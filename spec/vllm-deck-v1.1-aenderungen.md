@@ -145,4 +145,5 @@ Ergänzend zu §6:
 1. Format der Ausgabe von `radiance --help` und Verhalten von `/health` während des Ladens — an einer Installation zu erheben.
 2. Zeitgrenze von 3 s für die Registrierung (FR-02) — an echtem vLLM messen.
 3. Zulässige Abweichung beim Leistungsvergleich für Radiance.
-4. Ob Presets für Radiance im MVP mehrere Modelle je Server führen sollen. Das Datenmodell sieht eine Liste vor (`ServerPreset.models`); offen ist nur, ob die Oberfläche im MVP mehr als ein Modell anbietet.
+
+Entschieden am 04.12.2026: Mehrere Modelle je Server sind Sache der Engine. Die Oberfläche stellt wiederholbare Abschnitte des Schemas allgemein dar (hinzufügen, entfernen); einen Sonderfall für Modelle gibt es nicht.

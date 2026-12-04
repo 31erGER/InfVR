@@ -23,10 +23,10 @@ Erzeugt von `_tools/build-index.ps1` — nicht von Hand bearbeiten.
 | [15-runtimes-und-hardware.md](15-runtimes-und-hardware.md) | RT, HW | 6 | 4 | 3 | 13 |
 | [16-hub-und-geraeteverbund.md](16-hub-und-geraeteverbund.md) | HUB, VMOD, LINK | 0 | 0 | 17 | 17 |
 | [17-nichtfunktionale-anforderungen.md](17-nichtfunktionale-anforderungen.md) | NFR | 8 | 3 | 2 | 13 |
-| [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) | ENG, PROC, FLAG, CMD, TERM, RES, MDL, SMK, DEV, DIST | 62 | 11 | 3 | 76 |
-| **Gesamt** | | **191** | **117** | **102** | **410** |
+| [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) | ENG, PROC, FLAG, CMD, TERM, RES, MDL, SMK, DEV, DIST | 63 | 10 | 3 | 76 |
+| **Gesamt** | | **192** | **116** | **102** | **410** |
 
-Engine-gebunden (Engine-Bezug ungleich `neutral`): **31** von 410.
+Engine-gebunden (Engine-Bezug ungleich `neutral`): **30** von 410.
 
 ## Zielprodukt nach Phase
 
@@ -35,7 +35,7 @@ Nur Requirements mit Phase (Datei 18), ohne verworfene und zurückgestellte.
 | Phase | MUSS | SOLL | KANN | Summe | IDs |
 |---|---:|---:|---:|---:|---|
 | 1 | 13 | 0 | 0 | 13 | PROC-001, PROC-002, PROC-003, PROC-005, PROC-008, PROC-012, FLAG-005, FLAG-008, FLAG-012, RES-005, DEV-003, DEV-005, DIST-004 |
-| 2 | 34 | 7 | 0 | 41 | ENG-001, ENG-002, ENG-003, ENG-004, ENG-005, ENG-006, ENG-007, ENG-009, ENG-011, ENG-012, ENG-013, ENG-015, PROC-006, PROC-007, PROC-009, PROC-010, PROC-011, PROC-013, FLAG-001, FLAG-002, FLAG-003, FLAG-004, FLAG-006, FLAG-007, FLAG-009, FLAG-010, FLAG-013, CMD-001, CMD-002, CMD-003, CMD-004, CMD-005, TERM-001, TERM-002, TERM-003, TERM-005, RES-001, RES-002, RES-006, DEV-001, DEV-002 |
+| 2 | 35 | 6 | 0 | 41 | ENG-001, ENG-002, ENG-003, ENG-004, ENG-005, ENG-006, ENG-007, ENG-009, ENG-011, ENG-012, ENG-013, ENG-015, PROC-006, PROC-007, PROC-009, PROC-010, PROC-011, PROC-013, FLAG-001, FLAG-002, FLAG-003, FLAG-004, FLAG-006, FLAG-007, FLAG-009, FLAG-010, FLAG-013, CMD-001, CMD-002, CMD-003, CMD-004, CMD-005, TERM-001, TERM-002, TERM-003, TERM-005, RES-001, RES-002, RES-006, DEV-001, DEV-002 |
 | 3 | 15 | 2 | 1 | 18 | ENG-008, ENG-014, ENG-016, ENG-017, FLAG-011, CMD-006, CMD-007, RES-003, RES-004, MDL-001, MDL-002, SMK-001, DEV-004, DIST-001, DIST-002, DIST-003, DIST-005, DIST-006 |
 | 4 | 0 | 2 | 0 | 2 | ENG-010, DIST-007 |
 
@@ -389,7 +389,7 @@ Nur Requirements mit Phase (Datei 18), ohne verworfene und zurückgestellte.
 | ENG-010 | Weitere Laufzeitumgebungen | SOLL | 4 | neutral | Entwurf | 4 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | ENG-011 | Zwischenspeicher für Schemata | MUSS | 2 | neutral | Entwurf | 3 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | ENG-012 | Parameterübergabe per Konfigurationsdatei | MUSS | 2 | Radiance | Entwurf | 5 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
-| ENG-013 | Mehrere Modelle je Server | SOLL | 2 | Radiance | Entwurf | 3 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
+| ENG-013 | Wiederholbare Abschnitte des Schemas | MUSS | 2 | neutral | Entwurf | 4 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | ENG-014 | Engine über das Produkt beziehen | MUSS | 3 | neutral | Entwurf | 8 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | ENG-015 | Prüfung der Voraussetzungen | MUSS | 2 | neutral | Entwurf | 7 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | ENG-016 | Radiance als nativ gebautes Programm | MUSS | 3 | Radiance | Entwurf | 4 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |

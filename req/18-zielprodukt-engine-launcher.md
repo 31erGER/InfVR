@@ -244,14 +244,15 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
 - **Abhängigkeiten:** ENG-004, FLAG-006, FLAG-010
 - **Quelle:** Präzisierung (abgeleitet) · https://codeberg.org/StillDeadcode/radiance
 
-### ENG-013 — Mehrere Modelle je Server
-- **Priorität:** SOLL  ·  **Phase:** 2  ·  **Engine-Bezug:** Radiance  ·  **Status:** Entwurf
-- **Anforderung:** WO eine Engine mehrere Modelle in einem Server bedient, MUSS ein Preset mehrere Modelle mit je eigenen Parametern enthalten können.
+### ENG-013 — Wiederholbare Abschnitte des Schemas
+- **Priorität:** MUSS  ·  **Phase:** 2  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** WO das Schema einer Engine einen Abschnitt als wiederholbar ausweist, MUSS die Oberfläche das Hinzufügen und Entfernen weiterer Exemplare dieses Abschnitts anbieten und das Preset sie speichern.
 - **Akzeptanzkriterien:**
-  - AK1: WENN einem Preset ein weiteres Modell hinzugefügt wird, DANN erscheint für dieses ein eigener Parameterabschnitt.
-  - AK2: WENN gestartet wird, DANN enthält die Konfiguration alle Modelle des Presets.
-  - AK3: GEGEBEN eine Engine, die nur ein Modell je Server bedient, DANN bietet die Oberfläche das Hinzufügen nicht an.
-- **Details:** Betrifft das Datenmodell des Presets und sollte deshalb vor Phase 1 entschieden sein. Nicht in der Spec.
+  - AK1: WENN ein Exemplar eines wiederholbaren Abschnitts hinzugefügt wird, DANN erscheinen dessen Parameter als eigener Block mit denselben Bedienelementen wie beim ersten.
+  - AK2: WENN gestartet wird, DANN enthält die erzeugte Konfiguration alle Exemplare des Presets.
+  - AK3: GEGEBEN ein Schema ohne wiederholbare Abschnitte, DANN bietet die Oberfläche kein Hinzufügen an.
+  - AK4: Die Kernlogik kennt keinen Sonderfall für „Modelle"; ob und was wiederholbar ist, bestimmt allein das Schema.
+- **Details:** Mehrere Modelle in einem Server zu bedienen ist Sache der Engine. Das Produkt stellt nur dar, was das Schema hergibt: Bei Radiance ab 2.0 ist der Modell-Abschnitt (`models.<id>`) wiederholbar, bei vLLM gibt es keinen solchen Abschnitt. Folgt aus ENG-003 AK7 und FLAG-001; eine eigene Entscheidung über „mehrere Modelle" entfällt damit.
 - **Abhängigkeiten:** ENG-012, CMD-001
 - **Quelle:** Präzisierung (abgeleitet) · https://codeberg.org/StillDeadcode/radiance
 
