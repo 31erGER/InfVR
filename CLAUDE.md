@@ -47,5 +47,6 @@ Kein Chat (Ausnahme: Smoke-Test mit einem einzelnen Prompt), kein RAG, keine Age
 
 - **Keine Git-Worktrees.** Höchstens Feature-Branches.
 - **Subagenten nur, wenn sie das Ergebnis verbessern und dabei Tokens sparen.** Das ist eine harte Regel; im Zweifel selbst und nacheinander arbeiten.
+- **Wiederkehrende Prüfungen als Skript (empfohlen).** Was sich automatisiert prüfen lässt und häufiger ausgeführt wird, bekommt ein Skript im Projekt, statt es jedes Mal von Hand oder Schritt für Schritt zu prüfen. Das Skript gibt bei Erfolg eine knappe Zusammenfassung aus, bei Fehlern nur das Nötige und endet dann mit einem Exit-Code ungleich 0. Vorhandene Skripte zuerst nutzen (z. B. `req/_tools/build-index.ps1`).
 - Projektdokumente und Antworten auf Deutsch.
 - Angaben zu vLLM und Radiance nicht aus dem Gedächtnis übernehmen, sondern an Dokumentation oder Installation prüfen und Ungeprüftes kennzeichnen.
