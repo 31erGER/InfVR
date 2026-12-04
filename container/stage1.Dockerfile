@@ -1,0 +1,17 @@
+# Container-Umgebung Stufe 1 (DEV-005/AK1, AK3):
+# Linux-spezifische Tests (Pseudo-Terminal, Prozessgruppen, Signale,
+# Hintergrunddienst) ohne GPU, ohne Python und ohne Engine.
+# Die Rust-Version ist festgeschrieben und wird bewusst angehoben.
+FROM rust:1.100.1-trixie
+
+RUN rustup component add clippy rustfmt
+
+# Testläufe als gewöhnlicher Benutzer: Der Dienst darf keine Rechte brauchen.
+RUN useradd --create-home --uid 1000 deck \
+ && mkdir -p /cargo-home /work/target \
+ && chown -R deck:deck /cargo-home /work
+ENV CARGO_HOME=/cargo-home \
+    CARGO_TARGET_DIR=/work/target \
+    CARGO_TERM_COLOR=never
+USER deck
+WORKDIR /work/src

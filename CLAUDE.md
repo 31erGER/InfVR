@@ -43,6 +43,7 @@ Kein Chat (Ausnahme: Smoke-Test mit einem einzelnen Prompt), kein RAG, keine Age
 - **Testgetrieben (TDD):** Erst der fehlschlagende Test, dann die Implementierung. Jeder Test trägt die Kennung seines Akzeptanzkriteriums (`<ID>/AK<n>`).
 - **Ohne GPU testbar:** Kernlogik und Adapter laufen gegen eine simulierte Engine. Linux-spezifische Tests und Tests gegen ein echtes vLLM laufen in einem Container; echtes vLLM steht in diesem Projekt nur als Container zur Verfügung.
 - **Phasen** gemäß `req/index.md`, Abschnitt „Zielprodukt nach Phase".
+- **Prüfen:** `pwsh tools/test-container.ps1` baut die Container-Umgebung Stufe 1 und führt Formatierung, Clippy, Build und alle Tests aus, danach die AK-Abdeckung (`tools/check-ak.ps1`; bewusste Lücken mit Begründung in `tools/ak-luecken.txt`). Einzelbefehle: `pwsh tools/test-container.ps1 cargo test -p deck-core`. Rust wird nur im Container gebraucht.
 
 ## Arbeitsregeln für Claude
 

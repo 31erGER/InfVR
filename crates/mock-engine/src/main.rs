@@ -1,0 +1,319 @@
+//! Simulierte Engine für Tests (DEV-003/AK3).
+//!
+//! Aufrufformen:
+//!   mock-engine serve <modell> [--host H] [--port N] [weitere Flags] [Simulation]
+//!   mock-engine --config <datei.yaml> [--check] [Simulation]
+//!   mock-engine introspect            Schema im Austauschformat ausgeben
+//!   mock-engine --version
+//!
+//! Simulation (Flags oder Umgebungsvariablen in Klammern):
+//!   --simulate-introspection <datei>  Schema aus Datei ausgeben       (MOCK_SCHEMA_FILE)
+//!   --simulate-broken-introspection   kaputtes Schema, Exit-Code 1
+//!   --simulate-startup-ms <n>         /health liefert erst nach n ms 200
+//!   --simulate-children <n>           n echte Kindprozesse in derselben Prozessgruppe
+//!   --simulate-crash <code>           nach --crash-after-ms mit Exit-Code abstürzen
+//!   --crash-after-ms <n>              Zeitpunkt des Absturzes (Standard 0)
+//!   --simulate-log-flood <zeilen>     Ausgabeflut mit Farbcodes und Wagenrückläufen
+//!   --ignore-sigterm                  SIGTERM ignorieren (auch in Kindprozessen)
+//!   --sigterm-delay-ms <n>            nach SIGTERM erst nach n ms enden
+//!   --dump-invocation <datei>         Argumente und Umgebung als JSON schreiben
+//!   MOCK_VERSION                      ausgegebene Version (Standard 1.0.0)
+
+use std::collections::BTreeMap;
+use std::io::{BufRead, BufReader, IsTerminal, Write};
+use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+use std::{env, fs, process, thread};
+
+static TERM_REQUESTED: AtomicBool = AtomicBool::new(false);
+
+const DEFAULT_SCHEMA: &str = include_str!("default_schema.json");
+
+struct Opts {
+    args: Vec<String>,
+}
+
+impl Opts {
+    fn flag(&self, name: &str) -> bool {
+        self.args.iter().any(|a| a == name)
+    }
+
+    fn value(&self, name: &str) -> Option<String> {
+        let prefix = format!("{name}=");
+        let mut it = self.args.iter();
+        while let Some(a) = it.next() {
+            if a == name {
+                return it.next().cloned();
+            }
+            if let Some(v) = a.strip_prefix(&prefix) {
+                return Some(v.to_string());
+            }
+        }
+        None
+    }
+
+    fn number(&self, name: &str) -> Option<u64> {
+        self.value(name).and_then(|v| v.parse().ok())
+    }
+}
+
+fn main() {
+    let args: Vec<String> = env::args().skip(1).collect();
+    let opts = Opts { args };
+
+    match opts.args.first().map(String::as_str) {
+        Some("__child") => child(&opts),
+        Some("--version") => {
+            println!("mock-engine {}", version());
+        }
+        Some("introspect") => introspect(&opts),
+        Some("--help") | Some("-h") => {
+            println!("usage: mock-engine serve <model> [options]");
+        }
+        _ => serve(&opts),
+    }
+}
+
+fn version() -> String {
+    env::var("MOCK_VERSION").unwrap_or_else(|_| "1.0.0".into())
+}
+
+fn introspect(opts: &Opts) {
+    if opts.flag("--simulate-broken-introspection") {
+        println!("{{\"format\": 1, \"sections\": [ kaputt");
+        eprintln!(
+            "Traceback (most recent call last):\nAttributeError: 'NoneType' object has no attribute '_actions'"
+        );
+        process::exit(1);
+    }
+    let file = opts
+        .value("--simulate-introspection")
+        .or_else(|| env::var("MOCK_SCHEMA_FILE").ok());
+    let text = match file {
+        Some(path) => fs::read_to_string(&path).unwrap_or_else(|e| {
+            eprintln!("kann {path} nicht lesen: {e}");
+            process::exit(2)
+        }),
+        None => DEFAULT_SCHEMA.to_string(),
+    };
+    print!("{text}");
+}
+
+fn install_sigterm(ignore: bool) {
+    extern "C" fn on_term(_: libc::c_int) {
+        TERM_REQUESTED.store(true, Ordering::SeqCst);
+    }
+    // SAFETY: Setzen eines Signal-Handlers, der nur ein Atomic schreibt
+    // (async-signal-safe), bzw. Ignorieren des Signals.
+    unsafe {
+        let handler = if ignore {
+            libc::SIG_IGN
+        } else {
+            on_term as extern "C" fn(libc::c_int) as libc::sighandler_t
+        };
+        libc::signal(libc::SIGTERM, handler);
+    }
+}
+
+fn child(opts: &Opts) {
+    install_sigterm(opts.flag("--ignore-sigterm"));
+    println!("worker {} bereit", process::id());
+    loop {
+        if TERM_REQUESTED.load(Ordering::SeqCst) {
+            process::exit(0);
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+}
+
+fn dump_invocation(path: &str) {
+    let env: BTreeMap<String, String> = env::vars().collect();
+    let argv: Vec<String> = env::args().collect();
+    let json = serde_json::json!({ "argv": argv, "env": env, "pid": process::id() });
+    if let Err(e) = fs::write(path, json.to_string()) {
+        eprintln!("kann {path} nicht schreiben: {e}");
+    }
+}
+
+fn serve(opts: &Opts) {
+    install_sigterm(opts.flag("--ignore-sigterm"));
+    if let Some(path) = opts.value("--dump-invocation") {
+        dump_invocation(&path);
+    }
+
+    let tty = std::io::stdout().is_terminal();
+    println!(
+        "\x1b[32mINFO\x1b[0m mock-engine {} startet (tty={})",
+        version(),
+        if tty { "yes" } else { "no" }
+    );
+
+    let (host, port) = match opts.value("--config") {
+        Some(path) => {
+            let text = match fs::read_to_string(&path) {
+                Ok(t) => t,
+                Err(e) => {
+                    eprintln!("\x1b[31mERROR\x1b[0m Konfiguration {path} nicht lesbar: {e}");
+                    process::exit(2);
+                }
+            };
+            if opts.flag("--check") {
+                if text.contains("server:") {
+                    println!("Konfiguration gültig: {path}");
+                    process::exit(0);
+                }
+                eprintln!("ERROR Konfiguration ungültig: Abschnitt server fehlt");
+                process::exit(3);
+            }
+            println!("Konfiguration:\n{text}");
+            (
+                yaml_scalar(&text, "host").unwrap_or_else(|| "127.0.0.1".into()),
+                yaml_scalar(&text, "port")
+                    .and_then(|p| p.parse().ok())
+                    .unwrap_or(8000),
+            )
+        }
+        None => {
+            let model = opts
+                .args
+                .get(1)
+                .filter(|_| opts.args.first().map(String::as_str) == Some("serve"));
+            println!("INFO Modell: {}", model.map_or("(keins)", String::as_str));
+            (
+                opts.value("--host").unwrap_or_else(|| "127.0.0.1".into()),
+                opts.number("--port").unwrap_or(8000) as u16,
+            )
+        }
+    };
+
+    let mut children = Vec::new();
+    for _ in 0..opts.number("--simulate-children").unwrap_or(0) {
+        let mut cmd =
+            process::Command::new(env::current_exe().unwrap_or_else(|_| "mock-engine".into()));
+        cmd.arg("__child");
+        if opts.flag("--ignore-sigterm") {
+            cmd.arg("--ignore-sigterm");
+        }
+        match cmd.spawn() {
+            Ok(c) => children.push(c),
+            Err(e) => eprintln!("ERROR Kindprozess: {e}"),
+        }
+    }
+
+    let startup = Duration::from_millis(opts.number("--simulate-startup-ms").unwrap_or(0));
+    let started = Instant::now();
+    let listener = match TcpListener::bind((host.as_str(), port)) {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("\x1b[31mERROR\x1b[0m [Errno 98] Port {port} nicht verfügbar: {e}");
+            process::exit(1);
+        }
+    };
+    println!("INFO Listening on http://{host}:{port}");
+    thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let ready = started.elapsed() >= startup;
+            thread::spawn(move || handle(stream, ready));
+        }
+    });
+
+    if let Some(lines) = opts.number("--simulate-log-flood") {
+        flood(lines);
+    }
+
+    let crash = opts
+        .value("--simulate-crash")
+        .and_then(|c| c.parse::<i32>().ok());
+    let crash_at = Duration::from_millis(opts.number("--crash-after-ms").unwrap_or(0));
+    let term_delay = Duration::from_millis(opts.number("--sigterm-delay-ms").unwrap_or(0));
+    let mut announced = false;
+    let mut term_seen: Option<Instant> = None;
+    loop {
+        if let Some(code) = crash {
+            if started.elapsed() >= crash_at {
+                println!("Traceback (most recent call last):");
+                println!("  File \"mock_engine.py\", line 42, in run");
+                println!("\x1b[31mRuntimeError: simulierter Absturz mit Code {code}\x1b[0m");
+                let _ = std::io::stdout().flush();
+                process::exit(code);
+            }
+        }
+        if !announced && started.elapsed() >= startup {
+            println!("INFO Application startup complete.");
+            announced = true;
+        }
+        if TERM_REQUESTED.load(Ordering::SeqCst) {
+            let since = *term_seen.get_or_insert_with(Instant::now);
+            if since.elapsed() >= term_delay {
+                println!("INFO Shutting down");
+                process::exit(0);
+            }
+        }
+        let _ = std::io::stdout().flush();
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn flood(lines: u64) {
+    let mut out = std::io::stdout().lock();
+    for i in 0..lines {
+        if i % 100 == 0 {
+            for pct in [10, 50, 100] {
+                let _ = write!(
+                    out,
+                    "\rLoading safetensors: {pct:3}%|{}|",
+                    "#".repeat(pct / 10)
+                );
+            }
+            let _ = writeln!(out);
+        }
+        let _ = writeln!(
+            out,
+            "\x1b[36mDEBUG\x1b[0m Zeile {i} \x1b[1;33mmit Farbe\x1b[0m"
+        );
+    }
+    let _ = out.flush();
+}
+
+/// Liest den ersten Wert `schlüssel: wert` aus einfachem YAML (für die Simulation genügt das).
+fn yaml_scalar(text: &str, key: &str) -> Option<String> {
+    text.lines().find_map(|line| {
+        let rest = line.trim_start().strip_prefix(key)?.strip_prefix(':')?;
+        Some(rest.trim().trim_matches('"').to_string())
+    })
+}
+
+fn handle(mut stream: TcpStream, ready: bool) {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+    let mut reader = BufReader::new(match stream.try_clone() {
+        Ok(s) => s,
+        Err(_) => return,
+    });
+    let mut request_line = String::new();
+    if reader.read_line(&mut request_line).is_err() {
+        return;
+    }
+    // Rest des Kopfes überspringen
+    let mut line = String::new();
+    while reader.read_line(&mut line).map(|n| n > 2).unwrap_or(false) {
+        line.clear();
+    }
+    let path = request_line.split_whitespace().nth(1).unwrap_or("/");
+    let (status, body) = match path {
+        "/health" if ready => ("200 OK", String::new()),
+        "/health" => ("503 Service Unavailable", "loading".into()),
+        "/v1/models" => (
+            "200 OK",
+            r#"{"object":"list","data":[{"id":"mock"}]}"#.into(),
+        ),
+        _ => ("404 Not Found", String::new()),
+    };
+    let _ = write!(
+        stream,
+        "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    let _ = stream.flush();
+    let _ = stream.shutdown(std::net::Shutdown::Write);
+}

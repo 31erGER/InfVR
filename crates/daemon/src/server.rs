@@ -1,0 +1,268 @@
+//! Lokaler Kanal des Dienstes: Unix-Domain-Socket nur für den Benutzer (PROC-012/AK4),
+//! eine Instanz je Benutzer (AK5), Selbstbeendigung ohne Server und Oberfläche (AK3).
+
+use std::fs::OpenOptions;
+use std::io;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
+
+use nix::fcntl::{Flock, FlockArg};
+use serde_json::Value;
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::net::{UnixListener, UnixStream};
+use tokio::signal::unix::{SignalKind, signal};
+use tokio::sync::{broadcast, mpsc};
+
+use crate::paths::Paths;
+use crate::protocol::{
+    ErrorKind, Event, Hello, LaunchRequest, PROTOCOL, RemoteError, Request, ServerMsg, VERSION,
+    Welcome,
+};
+use crate::supervisor::{GuardSpec, Supervisor, SupervisorConfig};
+
+#[derive(Debug, Clone)]
+pub struct DaemonOptions {
+    pub paths: Paths,
+    /// Wartezeit ohne Server und ohne Oberfläche bis zum Beenden
+    pub idle_timeout: Duration,
+    pub ring_lines: usize,
+    pub guard: Option<GuardSpec>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RunOutcome {
+    /// Ein anderer Dienst desselben Benutzers läuft bereits (PROC-012/AK5).
+    AlreadyRunning,
+    Finished,
+}
+
+const CLIENT_QUEUE: usize = 256;
+
+/// Zählt verbundene Oberflächen; beim Fallenlassen wird abgezogen.
+struct ClientSlot {
+    clients: Arc<AtomicUsize>,
+    last_change: Arc<std::sync::Mutex<Instant>>,
+}
+
+impl ClientSlot {
+    fn new(clients: Arc<AtomicUsize>, last_change: Arc<std::sync::Mutex<Instant>>) -> Self {
+        clients.fetch_add(1, Ordering::SeqCst);
+        ClientSlot {
+            clients,
+            last_change,
+        }
+    }
+}
+
+impl Drop for ClientSlot {
+    fn drop(&mut self) {
+        self.clients.fetch_sub(1, Ordering::SeqCst);
+        if let Ok(mut t) = self.last_change.lock() {
+            *t = Instant::now();
+        }
+    }
+}
+
+pub async fn run(opts: DaemonOptions) -> io::Result<RunOutcome> {
+    opts.paths.ensure_runtime_dir()?;
+    let lock_file = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .mode(0o600)
+        .open(opts.paths.lock())?;
+    let _lock = match Flock::lock(lock_file, FlockArg::LockExclusiveNonblock) {
+        Ok(lock) => lock,
+        Err((_, nix::errno::Errno::EWOULDBLOCK)) => return Ok(RunOutcome::AlreadyRunning),
+        Err((_, e)) => return Err(e.into()),
+    };
+
+    let socket_path = opts.paths.socket();
+    match std::fs::remove_file(&socket_path) {
+        Ok(()) => {}
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e),
+    }
+    let listener = UnixListener::bind(&socket_path)?;
+    std::fs::set_permissions(&socket_path, std::fs::Permissions::from_mode(0o600))?;
+
+    let supervisor = Supervisor::new(SupervisorConfig {
+        ring_lines: opts.ring_lines,
+        guard: opts.guard.clone(),
+        crash_report: Some(opts.paths.crash_report()),
+    });
+    let clients = Arc::new(AtomicUsize::new(0));
+    let last_change = Arc::new(std::sync::Mutex::new(Instant::now()));
+    let mut sigterm = signal(SignalKind::terminate())?;
+    let mut sigint = signal(SignalKind::interrupt())?;
+    let mut tick = tokio::time::interval(Duration::from_millis(100));
+
+    loop {
+        tokio::select! {
+            accepted = listener.accept() => {
+                if let Ok((stream, _)) = accepted {
+                    let slot = ClientSlot::new(clients.clone(), last_change.clone());
+                    let sup = supervisor.clone();
+                    tokio::spawn(async move {
+                        handle_connection(stream, sup).await;
+                        drop(slot);
+                    });
+                }
+            }
+            _ = tick.tick() => {
+                let idle_since = last_change.lock().map(|t| *t).unwrap_or_else(|_| Instant::now());
+                if clients.load(Ordering::SeqCst) == 0
+                    && !supervisor.has_process()
+                    && idle_since.elapsed() >= opts.idle_timeout
+                {
+                    break;
+                }
+            }
+            _ = sigterm.recv() => { let _ = supervisor.stop().await; break; }
+            _ = sigint.recv() => { let _ = supervisor.stop().await; break; }
+        }
+    }
+
+    supervisor.persist_crash_report()?;
+    let _ = std::fs::remove_file(&socket_path);
+    Ok(RunOutcome::Finished)
+}
+
+fn response(id: u64, result: Result<Value, RemoteError>) -> String {
+    serde_json::to_string(&ServerMsg::Response { id, result }).unwrap_or_default()
+}
+
+fn event_line(event: Event) -> String {
+    serde_json::to_string(&ServerMsg::Event { event }).unwrap_or_default()
+}
+
+fn to_value<T: serde::Serialize>(v: T) -> Result<Value, RemoteError> {
+    serde_json::to_value(v).map_err(|e| RemoteError::new(ErrorKind::Io, e.to_string()))
+}
+
+fn params<T: serde::de::DeserializeOwned>(value: Value) -> Result<T, RemoteError> {
+    serde_json::from_value(value)
+        .map_err(|e| RemoteError::new(ErrorKind::BadRequest, format!("Parameter: {e}")))
+}
+
+async fn handle_connection(stream: UnixStream, sup: Supervisor) {
+    let (read, mut write) = stream.into_split();
+    let (tx, mut rx) = mpsc::channel::<String>(CLIENT_QUEUE);
+    let writer = tokio::spawn(async move {
+        while let Some(mut line) = rx.recv().await {
+            line.push('\n');
+            if write.write_all(line.as_bytes()).await.is_err() {
+                break;
+            }
+        }
+    });
+
+    let mut lines = BufReader::new(read).lines();
+    let mut greeted = false;
+    let mut forwarder: Option<tokio::task::JoinHandle<()>> = None;
+
+    while let Ok(Some(line)) = lines.next_line().await {
+        let req: Request = match serde_json::from_str(&line) {
+            Ok(r) => r,
+            Err(e) => {
+                let err =
+                    RemoteError::new(ErrorKind::BadRequest, format!("ungültige Anfrage: {e}"));
+                if tx.send(response(0, Err(err))).await.is_err() {
+                    break;
+                }
+                continue;
+            }
+        };
+        let id = req.id;
+        if !greeted && req.method != "hello" {
+            let err = RemoteError::new(ErrorKind::NotGreeted, "zuerst hello senden");
+            if tx.send(response(id, Err(err))).await.is_err() {
+                break;
+            }
+            continue;
+        }
+
+        let result = match req.method.as_str() {
+            "hello" => params::<Hello>(req.params).and_then(|hello| {
+                if hello.protocol != PROTOCOL || hello.version != VERSION {
+                    Err(RemoteError::new(
+                        ErrorKind::VersionMismatch,
+                        format!(
+                            "Versionen passen nicht zusammen: Oberfläche {} (Protokoll {}), Dienst {} (Protokoll {})",
+                            hello.version, hello.protocol, VERSION, PROTOCOL
+                        ),
+                    ))
+                } else {
+                    greeted = true;
+                    to_value(Welcome {
+                        protocol: PROTOCOL,
+                        version: VERSION.into(),
+                        daemon_pid: std::process::id(),
+                    })
+                }
+            }),
+            "attach" => {
+                let (snapshot, events) = sup.attach();
+                let reply = to_value(snapshot);
+                if tx.send(response(id, reply)).await.is_err() {
+                    break;
+                }
+                if let Some(old) = forwarder.take() {
+                    old.abort();
+                }
+                forwarder = Some(tokio::spawn(forward_events(events, tx.clone(), sup.clone())));
+                continue;
+            }
+            "status" => to_value(sup.snapshot()),
+            "start" => match params::<LaunchRequest>(req.params) {
+                Ok(launch) => sup.start(launch).await.and_then(to_value),
+                Err(e) => Err(e),
+            },
+            "stop" => sup.stop().await.and_then(to_value),
+            "acknowledge" => sup.acknowledge().and_then(to_value),
+            "set_ring_capacity" => match req.params.get("lines").and_then(Value::as_u64) {
+                Some(n) => {
+                    sup.set_ring_capacity(usize::try_from(n).unwrap_or(usize::MAX));
+                    Ok(Value::Null)
+                }
+                None => Err(RemoteError::new(ErrorKind::BadRequest, "lines fehlt")),
+            },
+            other => Err(RemoteError::new(
+                ErrorKind::BadRequest,
+                format!("unbekannte Methode {other:?}"),
+            )),
+        };
+        if tx.send(response(id, result)).await.is_err() {
+            break;
+        }
+    }
+
+    if let Some(f) = forwarder {
+        f.abort();
+    }
+    drop(tx);
+    let _ = writer.await;
+}
+
+/// Leitet Ereignisse an einen Client weiter. Ist er zu langsam, verwirft der Rundfunkkanal
+/// alte Ereignisse; der Client erhält dann den vollständigen aktuellen Stand (RES-002/AK2).
+async fn forward_events(
+    mut events: broadcast::Receiver<Event>,
+    tx: mpsc::Sender<String>,
+    sup: Supervisor,
+) {
+    loop {
+        let event = match events.recv().await {
+            Ok(e) => e,
+            Err(broadcast::error::RecvError::Lagged(_)) => Event::Resync {
+                snapshot: sup.snapshot(),
+            },
+            Err(broadcast::error::RecvError::Closed) => break,
+        };
+        if tx.send(event_line(event)).await.is_err() {
+            break;
+        }
+    }
+}

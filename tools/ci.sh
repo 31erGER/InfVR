@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Gesamtprüfung innerhalb der Container-Umgebung Stufe 1 (DEV-005/AK1).
+# Erfolg: knappe Zusammenfassung. Fehler: nur die nötige Ausgabe, Exit-Code != 0.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+
+log=$(mktemp)
+fail() {
+    echo "FEHLER: $1"
+    tail -n "${2:-60}" "$log"
+    exit 1
+}
+now() { date +%s%N; }
+secs() { awk -v a="$1" -v b="$2" 'BEGIN {printf "%.1f", (b-a)/1e9}'; }
+count() { grep -Eo "[0-9]+ $1" "$log" | awk '{s+=$1} END {print s+0}'; }
+
+cargo fmt --all --check >"$log" 2>&1 || fail "Formatierung (cargo fmt --all)" 40
+
+# RES-005/AK3: Clippy verbietet unwrap, expect, panic, unreachable, todo, unimplemented
+# und ungeprüften Indexzugriff in allen Produktionspfaden (Cargo.toml, [workspace.lints]).
+cargo clippy --workspace --all-targets --quiet -- -D warnings >"$log" 2>&1 \
+    || fail "Clippy (RES-005/AK3 und Warnungen)" 80
+
+# DEV-003/AK5: Die Kernlogik hängt weder von Betriebssystem noch von Ein-/Ausgabe ab.
+cargo tree -p deck-core -e normal --prefix none >"$log" 2>&1 || fail "cargo tree" 20
+if grep -Eq '^(libc|nix|tokio|getrandom|mio|socket2) ' "$log"; then
+    fail "deck-core hängt von Betriebssystem-Paketen ab (DEV-003/AK5)" 40
+fi
+if grep -REn 'std::(fs|net|process|thread|env)\b|std::io::std(in|out|err)|SystemTime|Instant' crates/core/src >"$log"; then
+    fail "deck-core nutzt Ein-/Ausgabe oder Systemzeit (DEV-003/AK5)" 20
+fi
+
+cargo build --workspace --bins --quiet >"$log" 2>&1 || fail "Build" 60
+
+# DEV-003/AK4: Tests der Kernlogik und der Adapter ohne GPU, Python und Engine in unter 10 s.
+cargo test -p deck-core -p deck-adapters --no-run --quiet >"$log" 2>&1 || fail "Build der Tests" 60
+t0=$(now)
+cargo test -p deck-core -p deck-adapters --quiet >"$log" 2>&1 || fail "Tests Kernlogik/Adapter" 80
+t1=$(now)
+core_passed=$(count passed)
+core_secs=$(secs "$t0" "$t1")
+awk -v s="$core_secs" 'BEGIN {exit !(s < 10)}' \
+    || fail "Kern- und Adaptertests brauchen ${core_secs} s, erlaubt sind < 10 s (DEV-003/AK4)" 5
+
+t0=$(now)
+cargo test --workspace --exclude deck-core --exclude deck-adapters --quiet >"$log" 2>&1 \
+    || fail "Tests Hintergrunddienst" 80
+t1=$(now)
+rest_passed=$(count passed)
+ignored=$(count ignored)
+
+printf 'OK: fmt, clippy, Kernlogik ohne OS-Abhängigkeit, build; Tests: %s Kern/Adapter (%s s), %s Dienst (%s s), %s ignoriert\n' \
+    "$core_passed" "$core_secs" "$rest_passed" "$(secs "$t0" "$t1")" "$ignored"

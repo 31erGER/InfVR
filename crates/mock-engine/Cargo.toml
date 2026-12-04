@@ -1,0 +1,18 @@
+[package]
+name = "mock-engine"
+description = "Simulierte Engine für Tests (DEV-003/AK3): steuerbares Schema, Bereitschaft, Kindprozesse, Absturz, Ausgabeflut, Kommandozeile und Konfigurationsdatei"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+# Testwerkzeug, kein Produktionspfad: Die Regeln aus RES-005/AK3 gelten hier nicht.
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"

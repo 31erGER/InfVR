@@ -1,0 +1,105 @@
+//! Preset: benannte Starteinstellungen einer Engine-Installation (CMD-001, CMD-005).
+//!
+//! Gespeichert als menschenlesbare TOML-Datei mit stabiler Reihenfolge der Schlüssel.
+
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::settings::LaunchSettings;
+
+pub const PRESET_FORMAT: u64 = 1;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ServerPreset {
+    pub id: Uuid,
+    pub name: String,
+    pub engine_id: Uuid,
+    pub settings: LaunchSettings,
+    /// Stand des Schemas beim Speichern (Engine-Version)
+    pub schema_version_snapshot: String,
+    /// Änderungszeitpunkt nach RFC 3339; gesetzt von der Ablage
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum PresetFileError {
+    #[error("Preset-Datei ist ungültig: {0}")]
+    Parse(String),
+    #[error("Preset-Datei hat Format {found}, unterstützt wird {expected}")]
+    UnsupportedFormat { found: u64, expected: u64 },
+    #[error("Preset lässt sich nicht als TOML schreiben: {0}")]
+    Serialize(String),
+}
+
+/// Dateiform; Felder in der Reihenfolge, in der sie in der Datei stehen.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PresetFile {
+    format: u64,
+    id: Uuid,
+    name: String,
+    engine_id: Uuid,
+    schema_version_snapshot: String,
+    updated_at: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    model_ref: Option<String>,
+    #[serde(default)]
+    raw_extra: Vec<String>,
+    #[serde(default)]
+    values: std::collections::BTreeMap<crate::settings::ParamPath, serde_json::Value>,
+    #[serde(default)]
+    env: std::collections::BTreeMap<String, String>,
+}
+
+impl ServerPreset {
+    pub fn new(id: Uuid, name: impl Into<String>, engine_id: Uuid) -> Self {
+        ServerPreset {
+            id,
+            name: name.into(),
+            engine_id,
+            settings: LaunchSettings::default(),
+            schema_version_snapshot: String::new(),
+            updated_at: String::new(),
+        }
+    }
+
+    pub fn to_toml(&self) -> Result<String, PresetFileError> {
+        let file = PresetFile {
+            format: PRESET_FORMAT,
+            id: self.id,
+            name: self.name.clone(),
+            engine_id: self.engine_id,
+            schema_version_snapshot: self.schema_version_snapshot.clone(),
+            updated_at: self.updated_at.clone(),
+            model_ref: self.settings.model_ref.clone(),
+            raw_extra: self.settings.raw_extra.clone(),
+            values: self.settings.values.clone(),
+            env: self.settings.env.clone(),
+        };
+        toml::to_string(&file).map_err(|e| PresetFileError::Serialize(e.to_string()))
+    }
+
+    pub fn from_toml(text: &str) -> Result<ServerPreset, PresetFileError> {
+        let file: PresetFile =
+            toml::from_str(text).map_err(|e| PresetFileError::Parse(e.to_string()))?;
+        if file.format != PRESET_FORMAT {
+            return Err(PresetFileError::UnsupportedFormat {
+                found: file.format,
+                expected: PRESET_FORMAT,
+            });
+        }
+        Ok(ServerPreset {
+            id: file.id,
+            name: file.name,
+            engine_id: file.engine_id,
+            schema_version_snapshot: file.schema_version_snapshot,
+            updated_at: file.updated_at,
+            settings: LaunchSettings {
+                model_ref: file.model_ref,
+                values: file.values,
+                env: file.env,
+                raw_extra: file.raw_extra,
+            },
+        })
+    }
+}

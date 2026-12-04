@@ -1,0 +1,183 @@
+//! Ausgabe der Engine: begrenzter Zeilenpuffer und Auswertung (RES-001/AK1, PROC-005/AK1).
+//!
+//! Der Puffer speichert die Rohbytes des Pseudo-Terminals zeilenweise, einschließlich
+//! Farbcodes und Wagenrückläufen; die terminaltreue Darstellung ist Sache der Oberfläche.
+
+use std::collections::VecDeque;
+
+use serde::{Deserialize, Serialize};
+
+/// Eine vollständige Zeile mit fortlaufender Nummer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Line {
+    pub seq: u64,
+    pub bytes: Vec<u8>,
+}
+
+/// Stand des Puffers für einen sich (wieder) verbindenden Client (PROC-011/AK3).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Snapshot {
+    pub lines: Vec<Line>,
+    /// angefangene, noch nicht abgeschlossene letzte Zeile
+    pub partial: Vec<u8>,
+    /// Zahl der seit Beginn verworfenen Zeilen
+    pub dropped: u64,
+}
+
+/// Ringspeicher mit fester Höchstzahl an Zeilen und Höchstlänge je Zeile.
+#[derive(Debug, Clone)]
+pub struct LineRing {
+    capacity: usize,
+    max_line_bytes: usize,
+    lines: VecDeque<Line>,
+    partial: Vec<u8>,
+    next_seq: u64,
+    dropped: u64,
+}
+
+impl LineRing {
+    pub fn new(capacity: usize, max_line_bytes: usize) -> Self {
+        LineRing {
+            capacity: capacity.max(1),
+            max_line_bytes: max_line_bytes.max(1),
+            lines: VecDeque::new(),
+            partial: Vec::new(),
+            next_seq: 1,
+            dropped: 0,
+        }
+    }
+
+    pub fn capacity(&self) -> usize {
+        self.capacity
+    }
+
+    /// Ändert die Höchstzahl; eine kleinere Zahl verwirft die ältesten Zeilen (RES-006/AK3).
+    pub fn set_capacity(&mut self, capacity: usize) {
+        self.capacity = capacity.max(1);
+        self.evict();
+    }
+
+    pub fn push(&mut self, mut chunk: &[u8]) {
+        while !chunk.is_empty() {
+            let room = self.max_line_bytes.saturating_sub(self.partial.len());
+            let newline = chunk.iter().position(|&b| b == b'\n');
+            match newline {
+                Some(pos) if pos <= room => {
+                    let (head, rest) = chunk.split_at(pos);
+                    self.partial.extend_from_slice(head);
+                    self.finish_line();
+                    chunk = rest.get(1..).unwrap_or_default();
+                }
+                _ => {
+                    let take = room.min(chunk.len());
+                    let (head, rest) = chunk.split_at(take);
+                    self.partial.extend_from_slice(head);
+                    if self.partial.len() >= self.max_line_bytes {
+                        self.finish_line();
+                    }
+                    chunk = rest;
+                }
+            }
+        }
+    }
+
+    fn finish_line(&mut self) {
+        let bytes = std::mem::take(&mut self.partial);
+        self.lines.push_back(Line {
+            seq: self.next_seq,
+            bytes,
+        });
+        self.next_seq += 1;
+        self.evict();
+    }
+
+    fn evict(&mut self) {
+        while self.lines.len() > self.capacity {
+            self.lines.pop_front();
+            self.dropped += 1;
+        }
+    }
+
+    pub fn snapshot(&self) -> Snapshot {
+        Snapshot {
+            lines: self.lines.iter().cloned().collect(),
+            partial: self.partial.clone(),
+            dropped: self.dropped,
+        }
+    }
+
+    pub fn lines(&self) -> impl Iterator<Item = &[u8]> {
+        self.lines.iter().map(|l| l.bytes.as_slice())
+    }
+
+    /// Zeilen einschließlich der angefangenen letzten Zeile.
+    pub fn lines_with_partial(&self) -> impl Iterator<Item = &[u8]> {
+        self.lines()
+            .chain(std::iter::once(self.partial.as_slice()).filter(|p| !p.is_empty()))
+    }
+}
+
+/// Entfernt Farb- und Steuersequenzen und wendet Wagenrückläufe an (sichtbarer Endstand).
+pub fn strip_ansi(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '\u{1b}' {
+            out.push(c);
+            continue;
+        }
+        match chars.next() {
+            // CSI: ESC [ Parameter … Endbyte 0x40–0x7E
+            Some('[') => {
+                for c in chars.by_ref() {
+                    if ('\u{40}'..='\u{7e}').contains(&c) {
+                        break;
+                    }
+                }
+            }
+            // OSC: ESC ] … BEL oder ESC \
+            Some(']') => {
+                while let Some(c) = chars.next() {
+                    if c == '\u{7}' {
+                        break;
+                    }
+                    if c == '\u{1b}' && chars.peek() == Some(&'\\') {
+                        chars.next();
+                        break;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    match out.rsplit('\r').find(|s| !s.is_empty()) {
+        Some(last) => last.to_string(),
+        None => String::new(),
+    }
+}
+
+fn is_error_line(line: &str) -> bool {
+    let lower = line.to_ascii_lowercase();
+    !lower.starts_with("traceback")
+        && ["error", "exception", "fatal", "killed", "panic"]
+            .iter()
+            .any(|k| lower.contains(k))
+}
+
+/// Letzte Fehlermeldung der Ausgabe; ohne erkennbare Fehlermeldung die letzte nicht leere
+/// Zeile (PROC-005/AK1).
+pub fn last_error_line<'a>(lines: impl Iterator<Item = &'a [u8]>) -> Option<String> {
+    let mut last_error = None;
+    let mut last_text = None;
+    for raw in lines {
+        let text = strip_ansi(&String::from_utf8_lossy(raw)).trim().to_string();
+        if text.is_empty() {
+            continue;
+        }
+        if is_error_line(&text) {
+            last_error = Some(text.clone());
+        }
+        last_text = Some(text);
+    }
+    last_error.or(last_text)
+}

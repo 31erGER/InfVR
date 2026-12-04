@@ -1,0 +1,143 @@
+//! Protokoll zwischen Oberfläche und Hintergrunddienst: JSON, eine Nachricht je Zeile.
+//!
+//! Anfrage:  `{"id": 1, "method": "start", "params": {...}}`
+//! Antwort:  `{"type": "response", "id": 1, "result": {"Ok": ...}}` bzw. `{"Err": {...}}`
+//! Ereignis: `{"type": "event", "event": {"kind": "state", ...}}`
+
+use deck_core::cmdline::{CommandSpec, Segment};
+use deck_core::state::ServerState;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+/// Version des Protokolls; muss bei Oberfläche und Dienst übereinstimmen (PROC-012/AK6).
+pub const PROTOCOL: u32 = 1;
+/// Version des Produkts.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Request {
+    pub id: u64,
+    pub method: String,
+    #[serde(default)]
+    pub params: Value,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ErrorKind {
+    /// Oberfläche und Dienst haben verschiedene Versionen (PROC-012/AK6).
+    VersionMismatch,
+    /// Anfrage vor der Begrüßung
+    NotGreeted,
+    /// Anfrage nicht verstanden
+    BadRequest,
+    /// Übergang im Zustand nicht erlaubt, z. B. zweiter Start (PROC-003/AK5)
+    NotAllowed,
+    /// Engine konnte nicht gestartet werden (PROC-001/AK4)
+    Spawn,
+    Io,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
+#[error("{message}")]
+pub struct RemoteError {
+    pub kind: ErrorKind,
+    pub message: String,
+}
+
+impl RemoteError {
+    pub fn new(kind: ErrorKind, message: impl Into<String>) -> Self {
+        RemoteError {
+            kind,
+            message: message.into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ServerMsg {
+    Response {
+        id: u64,
+        result: Result<Value, RemoteError>,
+    },
+    Event {
+        event: Event,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Event {
+    State {
+        state: ServerState,
+    },
+    /// Neue Ausgabe des Pseudo-Terminals (UTF-8, Farbcodes unverändert)
+    Output {
+        text: String,
+    },
+    /// Der Client war zu langsam; hier ist der vollständige aktuelle Stand (RES-002/AK2).
+    Resync {
+        snapshot: Snapshot,
+    },
+    /// Eskalation beim Beenden u. Ä.
+    Notice {
+        message: String,
+    },
+}
+
+/// Begrüßung durch die Oberfläche.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Hello {
+    pub protocol: u32,
+    pub version: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Welcome {
+    pub protocol: u32,
+    pub version: String,
+    pub daemon_pid: u32,
+}
+
+/// Startauftrag. In Phase 1 bereitet der Client den Befehl vor; ab Phase 2 entsteht er im
+/// Dienst aus Preset und Adapter.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LaunchRequest {
+    pub command: CommandSpec,
+    /// Bereitschafts-Endpunkt, z. B. `http://127.0.0.1:8000/health`
+    pub health_url: String,
+    /// Adresse der API für die Anzeige (PROC-009)
+    pub endpoint_url: String,
+    /// Frist bis SIGKILL (PROC-002/AK2, AK5)
+    pub stop_grace_ms: u64,
+    /// Bezeichnung für die Anzeige, z. B. Name des Presets
+    #[serde(default)]
+    pub label: String,
+}
+
+/// Angaben zum laufenden bzw. zuletzt gelaufenen Server.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RunInfo {
+    pub label: String,
+    pub command_line: String,
+    pub segments: Vec<Segment>,
+    pub endpoint_url: String,
+    pub stop_grace_ms: u64,
+}
+
+/// Stand für einen (wieder) verbindenden Client (PROC-011).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Snapshot {
+    pub state: ServerState,
+    pub run: Option<RunInfo>,
+    pub lines: Vec<String>,
+    pub partial: String,
+    pub dropped: u64,
+    pub ring_capacity: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StopResult {
+    pub escalated: bool,
+}

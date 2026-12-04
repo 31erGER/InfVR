@@ -1,0 +1,19 @@
+//! Kernlogik von vllm-deck.
+//!
+//! Reine Domänenlogik ohne Abhängigkeit auf Betriebssystem oder Ein-/Ausgabe
+//! (DEV-003/AK5): Schema, Einstellungen, Befehlsbau in beiden Übergabeformen,
+//! Gruppierung, Zustandsmaschine, Ausgabepuffer. Engine-spezifisches Wissen kommt als Daten
+//! von den Adaptern herein (ENG-004/AK3).
+
+#![forbid(unsafe_code)]
+
+pub mod cmdline;
+pub mod config_file;
+pub mod error;
+pub mod output;
+pub mod overlay;
+pub mod preset;
+pub mod schema;
+pub mod settings;
+pub mod shell;
+pub mod state;

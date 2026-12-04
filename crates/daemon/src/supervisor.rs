@@ -1,0 +1,504 @@
+//! Eigentümer des Servers: Zustandsmaschine, Prozess, Ausgabepuffer, Wächter
+//! (PROC-001, PROC-002, PROC-003, PROC-005, PROC-008, PROC-012/AK2).
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use deck_adapters::guard::Guard;
+use deck_adapters::health::probe;
+use deck_adapters::process::{ExitInfo, group_members, spawn_in_pty, terminate_group};
+use deck_core::output::{LineRing, last_error_line};
+use deck_core::state::{ServerEvent, ServerState, StateKind, TransitionError};
+use serde::{Deserialize, Serialize};
+use tokio::sync::{broadcast, oneshot};
+
+use crate::protocol::{
+    ErrorKind, Event, LaunchRequest, RemoteError, RunInfo, Snapshot, StopResult,
+};
+
+/// Standard des Terminalverlaufs (RES-001/AK1).
+pub const DEFAULT_RING_LINES: usize = 5_000;
+/// Höchstlänge einer gespeicherten Zeile; längere werden geteilt. 5 000 Zeilen ergeben so
+/// höchstens etwa 5 MB (RES-001, Spec NFR-01).
+pub const MAX_LINE_BYTES: usize = 1_024;
+const EVENT_QUEUE: usize = 1_024;
+const HEALTH_INTERVAL: Duration = Duration::from_millis(200);
+const HEALTH_TIMEOUT: Duration = Duration::from_secs(1);
+const OUTPUT_DRAIN: Duration = Duration::from_millis(500);
+
+/// Wie der Wächterprozess gestartet wird: Programm und Argumente vor `--pgid …`.
+#[derive(Debug, Clone)]
+pub struct GuardSpec {
+    pub program: PathBuf,
+    pub args: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct SupervisorConfig {
+    pub ring_lines: usize,
+    pub guard: Option<GuardSpec>,
+    /// Ablage des Absturzberichts, wenn der Dienst sich nach einem Absturz beendet
+    pub crash_report: Option<PathBuf>,
+}
+
+impl Default for SupervisorConfig {
+    fn default() -> Self {
+        SupervisorConfig {
+            ring_lines: DEFAULT_RING_LINES,
+            guard: None,
+            crash_report: None,
+        }
+    }
+}
+
+struct Inner {
+    state: ServerState,
+    ring: LineRing,
+    run: Option<RunInfo>,
+    utf8_tail: Vec<u8>,
+    guard: Option<Guard>,
+    generation: u64,
+}
+
+struct Shared {
+    inner: Mutex<Inner>,
+    events: broadcast::Sender<Event>,
+    config: SupervisorConfig,
+}
+
+#[derive(Clone)]
+pub struct Supervisor {
+    shared: Arc<Shared>,
+}
+
+/// Inhalt des Absturzberichts.
+#[derive(Debug, Serialize, Deserialize)]
+struct CrashReport {
+    state: ServerState,
+    run: Option<RunInfo>,
+    lines: Vec<String>,
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+        .unwrap_or(0)
+}
+
+/// Dekodiert einen Strom von Bytes als UTF-8; unvollständige Zeichen am Ende werden für
+/// das nächste Stück zurückgehalten, ungültige Bytes ersetzt.
+fn decode_stream(tail: &mut Vec<u8>, chunk: &[u8]) -> String {
+    let mut buf = std::mem::take(tail);
+    buf.extend_from_slice(chunk);
+    let mut out = String::new();
+    let mut rest: &[u8] = &buf;
+    loop {
+        match std::str::from_utf8(rest) {
+            Ok(s) => {
+                out.push_str(s);
+                break;
+            }
+            Err(e) => {
+                let (valid, after) = rest.split_at(e.valid_up_to());
+                out.push_str(&String::from_utf8_lossy(valid));
+                match e.error_len() {
+                    None => {
+                        *tail = after.to_vec();
+                        break;
+                    }
+                    Some(n) => {
+                        out.push('\u{FFFD}');
+                        rest = after.get(n..).unwrap_or_default();
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+impl Inner {
+    fn snapshot(&self) -> Snapshot {
+        let snap = self.ring.snapshot();
+        Snapshot {
+            state: self.state.clone(),
+            run: self.run.clone(),
+            lines: snap
+                .lines
+                .iter()
+                .map(|l| String::from_utf8_lossy(&l.bytes).into_owned())
+                .collect(),
+            partial: String::from_utf8_lossy(&snap.partial).into_owned(),
+            dropped: snap.dropped,
+            ring_capacity: self.ring.capacity(),
+        }
+    }
+}
+
+impl Supervisor {
+    pub fn new(config: SupervisorConfig) -> Supervisor {
+        let (events, _) = broadcast::channel(EVENT_QUEUE);
+        let mut inner = Inner {
+            state: ServerState::Idle,
+            ring: LineRing::new(config.ring_lines, MAX_LINE_BYTES),
+            run: None,
+            utf8_tail: Vec::new(),
+            guard: None,
+            generation: 0,
+        };
+        if let Some(report) = config.crash_report.as_ref().and_then(load_crash_report) {
+            inner.state = report.state;
+            inner.run = report.run;
+            for line in report.lines {
+                inner.ring.push(line.as_bytes());
+                inner.ring.push(b"\n");
+            }
+        }
+        Supervisor {
+            shared: Arc::new(Shared {
+                inner: Mutex::new(inner),
+                events,
+                config,
+            }),
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        self.shared
+            .inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Wendet ein Ereignis an und meldet den neuen Zustand. Wird unter der Sperre
+    /// aufgerufen, damit Momentaufnahme und Ereignisse eine feste Reihenfolge haben.
+    fn apply(&self, inner: &mut Inner, event: ServerEvent) -> Result<(), TransitionError> {
+        inner.state = inner.state.apply(&event)?;
+        let _ = self.shared.events.send(Event::State {
+            state: inner.state.clone(),
+        });
+        Ok(())
+    }
+
+    fn notice(&self, inner: &mut Inner, message: String) {
+        inner
+            .ring
+            .push(format!("[vllm-deck] {message}\n").as_bytes());
+        let _ = self.shared.events.send(Event::Notice { message });
+    }
+
+    pub fn state(&self) -> ServerState {
+        self.lock().state.clone()
+    }
+
+    pub fn has_process(&self) -> bool {
+        let state = self.lock().state.clone();
+        state.has_process() || state.kind() == StateKind::Inspecting
+    }
+
+    pub fn snapshot(&self) -> Snapshot {
+        self.lock().snapshot()
+    }
+
+    /// Momentaufnahme und Abonnement ohne Lücke dazwischen (PROC-011/AK3).
+    pub fn attach(&self) -> (Snapshot, broadcast::Receiver<Event>) {
+        let inner = self.lock();
+        (inner.snapshot(), self.shared.events.subscribe())
+    }
+
+    pub fn set_ring_capacity(&self, lines: usize) {
+        self.lock().ring.set_capacity(lines);
+    }
+
+    /// Startet die Engine (PROC-001). Höchstens ein Server (PROC-003/AK5).
+    pub async fn start(&self, req: LaunchRequest) -> Result<ServerState, RemoteError> {
+        let generation = {
+            let mut inner = self.lock();
+            self.apply(&mut inner, ServerEvent::StartRequested)
+                .map_err(|_| {
+                    RemoteError::new(
+                        ErrorKind::NotAllowed,
+                        format!(
+                            "Es läuft bereits ein Server (Zustand {:?}); höchstens ein Server ist möglich",
+                            inner.state.kind()
+                        ),
+                    )
+                })?;
+            inner.ring = LineRing::new(inner.ring.capacity(), MAX_LINE_BYTES);
+            inner.utf8_tail.clear();
+            inner.run = Some(RunInfo {
+                label: req.label.clone(),
+                command_line: req.command.to_shell_line(),
+                segments: req.command.segments.clone(),
+                endpoint_url: req.endpoint_url.clone(),
+                stop_grace_ms: req.stop_grace_ms,
+            });
+            inner.generation += 1;
+            inner.generation
+        };
+
+        let proc = match spawn_in_pty(&req.command) {
+            Ok(p) => p,
+            Err(e) => {
+                let message = e.to_string();
+                let mut inner = self.lock();
+                self.notice(&mut inner, message.clone());
+                let _ = self.apply(
+                    &mut inner,
+                    ServerEvent::SpawnFailed {
+                        error: message.clone(),
+                    },
+                );
+                return Err(RemoteError::new(ErrorKind::Spawn, message));
+            }
+        };
+        let pid = proc.pid;
+        let grace = Duration::from_millis(req.stop_grace_ms);
+
+        let guard = self.shared.config.guard.as_ref().map(|spec| {
+            let mut args = spec.args.clone();
+            args.extend([
+                "--pgid".into(),
+                pid.to_string(),
+                "--grace-ms".into(),
+                req.stop_grace_ms.to_string(),
+            ]);
+            Guard::spawn(&spec.program, &args)
+        });
+
+        let (aborted, unused_guard) = {
+            let mut inner = self.lock();
+            let aborted = self
+                .apply(
+                    &mut inner,
+                    ServerEvent::Spawned {
+                        pid,
+                        now_ms: now_ms(),
+                    },
+                )
+                .is_err();
+            let mut unused = None;
+            match guard {
+                Some(Ok(g)) if !aborted => inner.guard = Some(g),
+                Some(Ok(g)) => unused = Some(g),
+                Some(Err(e)) => self.notice(
+                    &mut inner,
+                    format!("Wächterprozess konnte nicht gestartet werden: {e}"),
+                ),
+                None => {}
+            }
+            (aborted, unused)
+        };
+        if aborted {
+            // Während des Startens wurde abgebrochen.
+            let _ = terminate_group(pid, grace, || {}).await;
+            if let Some(g) = unused_guard {
+                let _ = tokio::task::spawn_blocking(move || g.disarm()).await;
+            }
+            return Err(RemoteError::new(ErrorKind::NotAllowed, "Start abgebrochen"));
+        }
+
+        let (drained_tx, drained_rx) = oneshot::channel::<()>();
+        let mut output = proc.output;
+        let sup = self.clone();
+        tokio::spawn(async move {
+            while let Some(chunk) = output.recv().await {
+                sup.on_output(&chunk);
+            }
+            let _ = drained_tx.send(());
+        });
+
+        let sup = self.clone();
+        let health_url = req.health_url.clone();
+        let endpoint_url = req.endpoint_url.clone();
+        tokio::spawn(async move {
+            sup.watch_health(generation, health_url, endpoint_url).await;
+        });
+
+        let sup = self.clone();
+        let exit = proc.exit;
+        tokio::spawn(async move {
+            let info = exit.await.unwrap_or(ExitInfo {
+                code: None,
+                signal: None,
+            });
+            let _ = tokio::time::timeout(OUTPUT_DRAIN, drained_rx).await;
+            sup.on_exit(pid, grace, info).await;
+        });
+
+        Ok(self.state())
+    }
+
+    fn on_output(&self, chunk: &[u8]) {
+        let mut inner = self.lock();
+        inner.ring.push(chunk);
+        let text = decode_stream(&mut inner.utf8_tail, chunk);
+        if !text.is_empty() {
+            let _ = self.shared.events.send(Event::Output { text });
+        }
+    }
+
+    /// „bereit" ausschließlich nach HTTP 200 des Bereitschafts-Endpunkts (PROC-003/AK2).
+    async fn watch_health(&self, generation: u64, health_url: String, endpoint_url: String) {
+        loop {
+            tokio::time::sleep(HEALTH_INTERVAL).await;
+            {
+                let inner = self.lock();
+                if inner.generation != generation || inner.state.is_terminal_for_readiness() {
+                    return;
+                }
+            }
+            if let Ok(200) = probe(&health_url, HEALTH_TIMEOUT).await {
+                let mut inner = self.lock();
+                if inner.generation == generation {
+                    let _ = self.apply(
+                        &mut inner,
+                        ServerEvent::HealthOk {
+                            endpoint_url: endpoint_url.clone(),
+                        },
+                    );
+                }
+                return;
+            }
+        }
+    }
+
+    async fn on_exit(&self, pid: u32, grace: Duration, info: ExitInfo) {
+        let stopping = self.lock().state.kind() == StateKind::Stopping;
+        if stopping {
+            // Das Beenden läuft bereits (stop); auf die leere Gruppe warten.
+            let deadline = Instant::now() + grace + Duration::from_secs(6);
+            while !group_members(pid).is_empty() && Instant::now() < deadline {
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+        } else if !group_members(pid).is_empty() {
+            // Hauptprozess unerwartet beendet: übrige Prozesse der Gruppe nicht verwaisen
+            // lassen (PROC-008).
+            let _ = terminate_group(pid, grace, || {}).await;
+        }
+
+        let guard = {
+            let mut inner = self.lock();
+            let last_error =
+                last_error_line(inner.ring.lines_with_partial()).unwrap_or_else(|| {
+                    match (info.code, info.signal) {
+                        (_, Some(sig)) => format!("durch Signal {sig} beendet"),
+                        (Some(code), _) => format!("mit Exit-Code {code} beendet"),
+                        _ => "beendet".into(),
+                    }
+                });
+            let _ = self.apply(
+                &mut inner,
+                ServerEvent::ProcessExited {
+                    exit_code: info.code,
+                    signal: info.signal,
+                    last_error,
+                },
+            );
+            inner.guard.take()
+        };
+        if let Some(guard) = guard {
+            let _ = tokio::task::spawn_blocking(move || guard.disarm()).await;
+        }
+    }
+
+    /// Beendet den Server (PROC-002). Kehrt zurück, wenn kein Prozess der Gruppe mehr lebt.
+    pub async fn stop(&self) -> Result<StopResult, RemoteError> {
+        let (pid, grace) = {
+            let mut inner = self.lock();
+            let grace =
+                Duration::from_millis(inner.run.as_ref().map_or(10_000, |r| r.stop_grace_ms));
+            let pid = inner.state.pid();
+            self.apply(&mut inner, ServerEvent::StopRequested)
+                .map_err(|e| RemoteError::new(ErrorKind::NotAllowed, e.to_string()))?;
+            match pid {
+                Some(pid) => (pid, grace),
+                None => return Ok(StopResult { escalated: false }),
+            }
+        };
+        let sup = self.clone();
+        let outcome = terminate_group(pid, grace, move || {
+            let mut inner = sup.lock();
+            let _ = sup.apply(&mut inner, ServerEvent::StopEscalated);
+            sup.notice(
+                &mut inner,
+                format!(
+                    "Frist von {} ms abgelaufen, SIGKILL an die Prozessgruppe",
+                    grace.as_millis()
+                ),
+            );
+        })
+        .await
+        .map_err(|e| RemoteError::new(ErrorKind::Io, e.to_string()))?;
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while self.lock().state.kind() == StateKind::Stopping && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        Ok(StopResult {
+            escalated: outcome.escalated,
+        })
+    }
+
+    /// Absturz zur Kenntnis genommen: zurück nach „untätig".
+    pub fn acknowledge(&self) -> Result<ServerState, RemoteError> {
+        let mut inner = self.lock();
+        self.apply(&mut inner, ServerEvent::Acknowledged)
+            .map_err(|e| RemoteError::new(ErrorKind::NotAllowed, e.to_string()))?;
+        if let Some(path) = &self.shared.config.crash_report {
+            let _ = std::fs::remove_file(path);
+        }
+        Ok(inner.state.clone())
+    }
+
+    /// Sichert einen Absturz, bevor sich der Dienst ohne Oberfläche beendet, damit eine
+    /// später geöffnete Oberfläche ihn zeigen kann (PROC-011/AK5, PROC-012/AK7).
+    pub fn persist_crash_report(&self) -> std::io::Result<()> {
+        let Some(path) = &self.shared.config.crash_report else {
+            return Ok(());
+        };
+        let inner = self.lock();
+        if inner.state.kind() != StateKind::Crashed {
+            return Ok(());
+        }
+        let snap = inner.snapshot();
+        let report = CrashReport {
+            state: snap.state,
+            run: snap.run,
+            lines: snap.lines,
+        };
+        if let Some(dir) = path.parent() {
+            crate::paths::ensure_private_dir(dir)?;
+        }
+        let json = serde_json::to_string(&report).map_err(std::io::Error::other)?;
+        std::fs::write(path, json)
+    }
+}
+
+fn load_crash_report(path: &PathBuf) -> Option<CrashReport> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let _ = std::fs::remove_file(path);
+    let report: CrashReport = serde_json::from_str(&text).ok()?;
+    (report.state.kind() == StateKind::Crashed).then_some(report)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::decode_stream;
+
+    #[test]
+    fn utf8_ueber_stueckgrenzen() {
+        let text = "ä€😀";
+        let bytes = text.as_bytes();
+        let mut tail = Vec::new();
+        let mut out = String::new();
+        for b in bytes {
+            out.push_str(&decode_stream(&mut tail, std::slice::from_ref(b)));
+        }
+        assert_eq!(out, text);
+        assert!(tail.is_empty());
+        assert_eq!(decode_stream(&mut tail, &[b'a', 0xff, b'b']), "a\u{FFFD}b");
+    }
+}

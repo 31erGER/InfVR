@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "sections": [
+    {
+      "key": "",
+      "repeatable": false,
+      "params": [
+        {"name": "--host", "type": "string", "default": "127.0.0.1", "help": "Adresse, an die der Server bindet."},
+        {"name": "--port", "type": "integer", "default": 8000, "help": "Port des Servers."},
+        {"name": "--mock-memory-fraction", "type": "float", "default": 0.9, "help": "Anteil des simulierten GPU-Speichers."},
+        {"name": "--mock-cache", "type": "bool", "negation": "--no-mock-cache", "help": "Simulierten Cache einschalten."},
+        {"name": "--mock-eager", "type": "bool", "help": "Simulierten Eager-Modus einschalten."},
+        {"name": "--mock-precision", "type": "enum", "choices": ["auto", "half", "full"], "default": "auto", "help": "Simulierte Genauigkeit."},
+        {"name": "--mock-origins", "type": "string_list", "help": "Liste simulierter Ursprünge."},
+        {"name": "--mock-overrides", "type": "json", "help": "JSON-Objekt mit Überschreibungen."},
+        {"name": "--mock-parallel", "aliases": ["-mp"], "type": "integer", "default": 1, "help": "Simulierte Parallelität."},
+        {"name": "--mock-legacy", "type": "string", "deprecated": true, "help": "Veraltet."}
+      ]
+    }
+  ]
+}
