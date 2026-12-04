@@ -5,13 +5,13 @@ Entwürfe für die Oberfläche von `vllm-deck`. Sie sind **Referenz, nicht maßg
 - **Ansehen:** <https://claude.ai/artifact/V4vxpsRohy9dP7fghyzjq3> (privat; für andere erst nach Freigabe über „Teilen" erreichbar)
 - **Quelldateien:** [`leinwand/`](leinwand/) — Stand vom 04.12.2026
 
-Die Dateien in `leinwand/` sind die Quellen der Design-Leinwand (`canvas.json` als Index, je Ansicht eine `.dc.html`). Sie binden eine Laufzeit der Leinwand ein und lassen sich deshalb nicht einfach im Browser öffnen; zum Ansehen dient der Link. Als Vorlage für die Umsetzung sind sie trotzdem brauchbar: Aufbau, Abstände, Farben und Texte stehen als gewöhnliches HTML mit Inline-Stilen darin.
+Die Dateien in `leinwand/` sind die Quellen der Design-Leinwand (`canvas.json` als Index, je Ansicht eine `.dc.html`). Der Index im Repo führt nur die hier enthaltenen Ansichten und weicht darin von der Leinwand hinter dem Link ab. Sie binden eine Laufzeit der Leinwand ein und lassen sich deshalb nicht einfach im Browser öffnen; zum Ansehen dient der Link. Als Vorlage für die Umsetzung sind sie trotzdem brauchbar: Aufbau, Abstände, Farben und Texte stehen als gewöhnliches HTML mit Inline-Stilen darin.
 
 Alle Werte, Modellnamen und Flag-Namen in den Entwürfen sind Beispieldaten. Die Entwürfe wurden nicht gerendert geprüft.
 
-## Gewählte Richtung
+## Enthaltene Ansichten
 
-Die Reihe D kombiniert, was dem Auftraggeber an den ersten drei Richtungen gefiel: Preset-Leiste und Editor-Stil aus A, Dashboard mit Telemetrie und Smoke-Test aus C.
+Im Repo liegt nur die gewählte Richtung: die Kombination (Reihe D) und alle Ansichten, die danach entstanden sind. Sie verbindet eine Preset-Leiste und einen Parameter-Editor mit einem Dashboard für den laufenden Server samt Telemetrie und Smoke-Test. Die drei früheren Richtungen, aus denen die Kombination hervorging, sind bewusst nicht im Repo; sie sind nur noch auf der Leinwand hinter dem Link oben zu sehen.
 
 | Ansicht | Datei | Zeigt | Requirements |
 |---|---|---|---|
@@ -26,14 +26,6 @@ Die Reihe D kombiniert, was dem Auftraggeber an den ersten drei Richtungen gefie
 Gemeinsamer Rahmen von D1 bis D6: Preset-Leiste links (Presets je Modell, laufendes Preset markiert), Reiter Dashboard / Parameter / Engines / Einstellungen oben.
 
 Gestaltung: dunkler Grund (`#101418`), Flächen `#161B21`, Text `#E4E8EC`, gedämpfter Text `#A3ADB8`. Blau (`#7CC4F4`) für Bedienung und aktive Auswahl, Bernstein (`#F2A33A`, Text `#FFD79A`) für geänderte Werte und Warnungen, Grün und Rot nur für Zustände. Schriften: Inter für die Oberfläche, Space Grotesk für Überschriften, JetBrains Mono für Flags, Befehle und Ausgabe.
-
-## Verworfene bzw. aufgegangene Richtungen
-
-| Ansicht | Datei | Idee | Verbleib |
-|---|---|---|---|
-| A · Drei Spalten | `Main.dc.html` | Presets, vollständige Parameterliste und Befehl/Terminal nebeneinander | Preset-Leiste und Editor in D übernommen |
-| B · Befehl im Mittelpunkt | `Befehl.dc.html` | Befehl groß und direkt editierbar, Flags als Bausteine, nur gesetzte Parameter sichtbar | nicht übernommen; die Darstellung unbekannter Argumente bleibt eine Option für FLAG-008 und FLAG-010 |
-| C · Cockpit | `Cockpit.dc.html` | Zustand, Telemetrie, Terminal und Smoke-Test im Mittelpunkt | Dashboard in D übernommen |
 
 ## Offen
 
