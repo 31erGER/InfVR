@@ -122,12 +122,15 @@ impl<'de> Deserialize<'de> for ParamPath {
 /// Die zum Start nötigen Einstellungen eines Presets.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[derive(ts_rs::TS)]
+#[ts(export)]
 pub struct LaunchSettings {
     /// Modellangabe, wo der Adapter sie außerhalb des Schemas übergibt (z. B. Positionsargument).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_ref: Option<String>,
     /// Gesetzte Parameter; alles andere bleibt beim Standard der Engine.
     #[serde(default)]
+    #[ts(type = "Record<string, unknown>")]
     pub values: BTreeMap<ParamPath, Value>,
     #[serde(default)]
     pub env: BTreeMap<String, String>,

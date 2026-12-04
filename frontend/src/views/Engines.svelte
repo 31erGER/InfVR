@@ -3,7 +3,7 @@
   // Voraussetzungen mit Hinweisen (ENG-005, ENG-006, ENG-015).
   import { store } from '../lib/store.svelte';
   import { transport } from '../lib/transport';
-  import type { EngineInstallation, PrereqResult } from '../lib/types';
+  import type { EngineInstallation, PrereqResult, RegisterResponse } from '../lib/types';
 
   let program = $state('');
   let name = $state('');
@@ -14,7 +14,7 @@
   async function register() {
     busy = true;
     const r = await store.attempt(() =>
-      transport.invoke<{ installation: EngineInstallation; prerequisites: PrereqResult[] }>('engines.register', {
+      transport.invoke<RegisterResponse>('engines.register', {
         program: program.trim(),
         name: name.trim() || program.trim(),
       }),

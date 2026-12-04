@@ -71,7 +71,8 @@ impl Overlay {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
 pub struct GroupedParam {
     /// Schlüssel wie in der Zuordnungsdatei
     pub key: String,
@@ -83,14 +84,16 @@ pub struct GroupedParam {
     pub is_new: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
 pub struct Group {
     pub id: String,
     pub title: String,
     pub params: Vec<GroupedParam>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
 pub struct Grouping {
     pub groups: Vec<Group>,
     /// Hinweise zu Unstimmigkeiten der Zuordnungsdatei (FLAG-012/AK4)

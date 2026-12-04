@@ -1,12 +1,16 @@
 // Gemeinsamer Zustand der Oberfläche: Verbindung, Serverzustand, Terminal, Presets.
 import { TerminalModel } from './terminal';
 import { transport } from './transport';
-import type { EngineInstallation, RunInfo, ServerEvent, ServerPreset, ServerState } from './types';
-
-export interface PresetGroup {
-  model: string;
-  presets: ServerPreset[];
-}
+import type {
+  EngineInstallation,
+  PresetGroup,
+  PresetList,
+  RunInfo,
+  ServerEvent,
+  ServerPreset,
+  ServerState,
+  Snapshot,
+} from './types';
 
 class AppStore {
   connected = $state(false);
@@ -62,12 +66,12 @@ class AppStore {
   }
 
   async refreshStatus() {
-    const snap = await transport.invoke<{ run: RunInfo | null }>('status');
+    const snap = await transport.invoke<Snapshot>('status');
     this.run = snap.run;
   }
 
   async refreshPresets() {
-    const r = await transport.invoke<{ groups: PresetGroup[]; errors: string[] }>('presets.list');
+    const r = await transport.invoke<PresetList>('presets.list');
     this.presets = r.groups;
     this.presetErrors = r.errors;
   }

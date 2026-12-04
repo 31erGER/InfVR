@@ -25,6 +25,8 @@ pub struct Request {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[derive(ts_rs::TS)]
+#[ts(export)]
 pub enum ErrorKind {
     /// Oberfläche und Dienst haben verschiedene Versionen (PROC-012/AK6).
     VersionMismatch,
@@ -41,6 +43,8 @@ pub enum ErrorKind {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
 #[error("{message}")]
+#[derive(ts_rs::TS)]
+#[ts(export)]
 pub struct RemoteError {
     pub kind: ErrorKind,
     pub message: String,
@@ -69,6 +73,8 @@ pub enum ServerMsg {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
+#[derive(ts_rs::TS)]
+#[ts(export)]
 pub enum Event {
     State {
         state: ServerState,
@@ -94,7 +100,8 @@ pub struct Hello {
     pub version: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
 pub struct Welcome {
     pub protocol: u32,
     pub version: String,
@@ -153,7 +160,8 @@ pub struct SessionLogSpec {
 }
 
 /// Angaben zum laufenden bzw. zuletzt gelaufenen Server.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
 pub struct RunInfo {
     pub label: String,
     pub command_line: String,
@@ -167,7 +175,8 @@ pub struct RunInfo {
 }
 
 /// Stand für einen (wieder) verbindenden Client (PROC-011).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
 pub struct Snapshot {
     pub state: ServerState,
     pub run: Option<RunInfo>,
@@ -177,7 +186,72 @@ pub struct Snapshot {
     pub ring_capacity: usize,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
 pub struct StopResult {
     pub escalated: bool,
+}
+
+// --- Antworten der Anwendungslogik (DEV-002/AK3: Teil der Schnittstelle) ----------------
+
+/// Antwort auf `engines.schema`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct SchemaResponse {
+    pub schema: deck_core::schema::ParamSchema,
+    pub from_cache: bool,
+    pub version: String,
+    pub changes: Option<deck_adapters::schema_cache::SchemaChange>,
+    pub grouping: deck_core::overlay::Grouping,
+}
+
+/// Antwort auf `command.preview` (FLAG-006).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct Preview {
+    pub line: String,
+    pub segments: Vec<Segment>,
+    pub config_file: Option<String>,
+    pub endpoint_url: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct PresetGroup {
+    pub model: String,
+    pub presets: Vec<deck_core::preset::ServerPreset>,
+}
+
+/// Antwort auf `presets.list` (CMD-002, CMD-005/AK3).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct PresetList {
+    pub groups: Vec<PresetGroup>,
+    pub errors: Vec<String>,
+}
+
+/// Antwort auf `settings.get`, `settings.set`, `settings.reset` (RES-006).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct SettingsResponse {
+    pub settings: deck_core::app_settings::AppSettings,
+    pub estimate: deck_core::app_settings::Estimate,
+    pub describe_ring: String,
+}
+
+/// Antwort auf `server.start` und `server.restart`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct StartResponse {
+    pub state: ServerState,
+    /// z. B. nicht existierende Pfade (PROC-007/AK3)
+    pub warnings: Vec<String>,
+}
+
+/// Antwort auf `engines.register` (ENG-006, ENG-015/AK1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct RegisterResponse {
+    pub installation: deck_core::engine::EngineInstallation,
+    pub prerequisites: Vec<deck_core::prereq::PrereqResult>,
 }

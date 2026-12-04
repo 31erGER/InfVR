@@ -27,6 +27,7 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-uti
 nix = { version = "0.30", features = ["term", "process", "signal", "fs", "user"] }
 libc = "0.2"
 proptest = "1"
+ts-rs = { version = "12", features = ["serde-json-impl", "uuid-impl"] }
 
 # RES-005/AK3: In Verarbeitungspfaden äußerer Eingaben darf kein unbedingter
 # Programmabbruch vorkommen. Clippy weist das im Build nach (tools/ci.sh).

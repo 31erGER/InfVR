@@ -19,7 +19,8 @@ struct Entry {
 }
 
 /// Geänderter Stand einer Engine (ENG-007/AK4).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
 pub struct SchemaChange {
     pub old_version: String,
     pub new_version: String,

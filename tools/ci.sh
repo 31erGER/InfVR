@@ -38,6 +38,18 @@ fi
 
 cargo build --workspace --bins --quiet >"$log" 2>&1 || fail "Build" 60
 
+# DEV-002/AK3: Schnittstellentypen der Oberfläche aus den Rust-Typen. Frisch erzeugen und
+# mit dem eingecheckten Stand vergleichen; die Typprüfung der Oberfläche (tools/test-
+# container.ps1) prüft danach, ob die Oberfläche dazu passt.
+generated=frontend/src/lib/generated
+before=$(mktemp -d)
+cp -r "$generated/." "$before/" 2>/dev/null
+rm -rf "$generated"
+cargo test --workspace --quiet export_bindings >"$log" 2>&1 || fail "Erzeugen der Schnittstellentypen" 40
+if ! diff -r "$before" "$generated" >"$log" 2>&1; then
+    fail "Schnittstellentypen veraltet (DEV-002/AK3): neu erzeugt in $generated – Änderungen prüfen und übernehmen" 30
+fi
+
 # DEV-003/AK4: Tests der Kernlogik und der Adapter ohne GPU, Python und Engine in unter 10 s.
 cargo test -p deck-core -p deck-adapters --no-run --quiet >"$log" 2>&1 || fail "Build der Tests" 60
 t0=$(now)

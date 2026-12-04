@@ -13,6 +13,8 @@ pub const TYPICAL_LINE_BYTES: u64 = 120;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
+#[derive(ts_rs::TS)]
+#[ts(export)]
 pub struct AppSettings {
     /// Zeilen des Terminalverlaufs im Speicher (RES-001/AK1)
     pub ring_lines: u64,
@@ -21,6 +23,7 @@ pub struct AppSettings {
     /// so viele Sitzungsprotokolle bleiben erhalten (TERM-005/AK2)
     pub log_sessions_kept: u64,
     /// Frist bis zum Zwangsbeenden; ohne Angabe die des Adapters (PROC-002)
+    #[ts(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stop_grace_ms: Option<u64>,
 }
@@ -96,7 +99,8 @@ pub enum SettingError {
 }
 
 /// Erwarteter Bedarf zu den Einstellungen (RES-006/AK2).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
 pub struct Estimate {
     pub ring_typical_bytes: u64,
     pub ring_max_bytes: u64,

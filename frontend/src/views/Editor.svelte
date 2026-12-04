@@ -12,7 +12,7 @@
   } from '../lib/params';
   import { isRunning, store } from '../lib/store.svelte';
   import { transport } from '../lib/transport';
-  import type { Deviation, Preview, SchemaResponse, ServerPreset } from '../lib/types';
+  import type { Deviation, Preview, SchemaResponse, ServerPreset, StartResponse } from '../lib/types';
   import ParamRow from './ParamRow.svelte';
 
   const EXPERT_KEY = 'vllm-deck.expert';
@@ -193,7 +193,7 @@
   async function start() {
     if (!draft) return;
     const r = await store.attempt(() =>
-      transport.invoke<{ warnings: string[] }>(isRunning(store.state) ? 'server.restart' : 'server.start', {
+      transport.invoke<StartResponse>(isRunning(store.state) ? 'server.restart' : 'server.start', {
         preset: $state.snapshot(draft),
       }),
     );

@@ -6,8 +6,10 @@ use crate::schema::{ParamDef, ParamSchema};
 use crate::settings::ParamPath;
 
 /// Änderung an einem in beiden Schemata vorhandenen Parameter.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
 pub struct ParamChange {
+    #[ts(as = "String")]
     pub path: ParamPath,
     pub type_changed: bool,
     pub default_changed: bool,
@@ -16,11 +18,14 @@ pub struct ParamChange {
     pub new: ParamDef,
 }
 
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
 pub struct SchemaDiff {
     /// neu hinzugekommen, in der Reihenfolge des neuen Schemas
+    #[ts(as = "Vec<String>")]
     pub added: Vec<ParamPath>,
     /// entfallen, in der Reihenfolge des alten Schemas
+    #[ts(as = "Vec<String>")]
     pub removed: Vec<ParamPath>,
     pub changed: Vec<ParamChange>,
 }

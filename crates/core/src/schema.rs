@@ -11,6 +11,8 @@ use serde_json::Value;
 /// Werttyp eines Parameters (Spec §3.2).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
+#[derive(ts_rs::TS)]
+#[ts(export)]
 pub enum ValueType {
     /// Wahrheitswert; `negation` ist das Gegenstück (`--no-flag`), falls die Engine es kennt.
     Bool {
@@ -28,7 +30,8 @@ pub enum ValueType {
 
 /// Ein Parameter der Engine – auf der Kommandozeile ein Flag, in einer
 /// Konfigurationsdatei ein Schlüssel.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
 pub struct ParamDef {
     /// Name, wie die Engine ihn erwartet, z. B. `--max-model-len` oder `port`.
     pub name: String,
@@ -81,7 +84,8 @@ impl ParamDef {
 
 /// Abschnitt des Schemas (ENG-003/AK7). Bei Kommandozeilen-Engines gibt es genau einen
 /// Abschnitt mit leerem Schlüssel.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
 pub struct SectionDef {
     pub key: String,
     /// Wiederholbar, z. B. je Modell (ENG-013).
@@ -92,6 +96,8 @@ pub struct SectionDef {
 /// Woher das Schema stammt (ENG-003/AK1, AK2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[derive(ts_rs::TS)]
+#[ts(export)]
 pub enum SchemaSource {
     /// strukturiertes Auslesen der Parameterdefinition
     Introspection,
@@ -101,7 +107,8 @@ pub enum SchemaSource {
     HelpOutputFallback,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
 pub struct ParamSchema {
     pub sections: Vec<SectionDef>,
     pub source: SchemaSource,

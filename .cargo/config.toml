@@ -1,0 +1,7 @@
+# DEV-002/AK3: Die Schnittstellentypen der Oberfläche entstehen aus den Rust-Typen
+# (ts-rs, Ableitung `TS` mit `#[ts(export)]`). `cargo test` schreibt sie hierher;
+# tools/ci.sh schlägt fehl, wenn die eingecheckten Dateien davon abweichen.
+[env]
+TS_RS_EXPORT_DIR = { value = "frontend/src/lib/generated", relative = true }
+# Zahlen kommen als JSON-Zahlen an, nicht als bigint.
+TS_RS_LARGE_INT = "number"

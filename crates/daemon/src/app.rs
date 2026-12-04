@@ -21,12 +21,13 @@ use deck_core::preset::{ServerPreset, group_by_model};
 use deck_core::schema::ParamSchema;
 use deck_core::settings::ParamPath;
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 use uuid::Uuid;
 
 use crate::paths::Paths;
 use crate::protocol::{
-    ConfigFileSpec, ErrorKind, LaunchRequest, Precheck, RemoteError, SessionLogSpec,
+    ConfigFileSpec, ErrorKind, LaunchRequest, Precheck, PresetGroup, PresetList, Preview,
+    RegisterResponse, RemoteError, SchemaResponse, SessionLogSpec, SettingsResponse, StartResponse,
 };
 use crate::supervisor::Supervisor;
 
@@ -300,7 +301,7 @@ impl App {
         if let Ok(mut last) = self.inner.last_preset.lock() {
             *last = Some(preset);
         }
-        Ok(json!({ "state": state, "warnings": warnings }))
+        to_value(StartResponse { state, warnings })
     }
 
     pub async fn dispatch(&self, method: &str, p: Value) -> Result<Value, RemoteError> {
@@ -373,11 +374,17 @@ impl App {
                 let app = self.clone();
                 blocking(move || {
                     let listing = app.presets().list();
-                    let groups: Vec<Value> = group_by_model(&listing.presets)
+                    let groups = group_by_model(&listing.presets)
                         .into_iter()
-                        .map(|(model, ps)| json!({ "model": model, "presets": ps }))
+                        .map(|(model, ps)| PresetGroup {
+                            model,
+                            presets: ps.into_iter().cloned().collect(),
+                        })
                         .collect();
-                    Ok(json!({ "groups": groups, "errors": listing.errors }))
+                    to_value(PresetList {
+                        groups,
+                        errors: listing.errors,
+                    })
                 })
                 .await
             }
@@ -423,12 +430,12 @@ impl App {
                 let app = self.clone();
                 blocking(move || {
                     let (plan, _, _) = app.plan(&preset)?;
-                    Ok(json!({
-                        "line": plan.command.to_shell_line(),
-                        "segments": plan.command.segments,
-                        "config_file": plan.config_file,
-                        "endpoint_url": plan.endpoint_url,
-                    }))
+                    to_value(Preview {
+                        line: plan.command.to_shell_line(),
+                        segments: plan.command.segments,
+                        config_file: plan.config_file,
+                        endpoint_url: plan.endpoint_url,
+                    })
                 })
                 .await
             }
@@ -477,12 +484,7 @@ impl App {
                 self.start_preset(preset).await
             }
 
-            "settings.get" => {
-                let s = self.settings();
-                Ok(
-                    json!({ "settings": s, "estimate": s.estimate(), "describe_ring": s.estimate().describe_ring() }),
-                )
-            }
+            "settings.get" => to_value(settings_response(self.settings())),
             "settings.set" | "settings.reset" => {
                 let SettingParams { key, value } = params(p)?;
                 let setting = Setting::from_key(&key)
@@ -506,9 +508,7 @@ impl App {
                     text.as_bytes(),
                 )
                 .map_err(io)?;
-                Ok(
-                    json!({ "settings": updated, "estimate": updated.estimate(), "describe_ring": updated.estimate().describe_ring() }),
-                )
+                to_value(settings_response(updated))
             }
 
             other => Err(bad(format!("unbekannte Methode {other:?}"))),
@@ -537,7 +537,10 @@ impl App {
                         .recipe(adapter.as_ref())
                         .map(|r| check_recipe(&r))
                         .unwrap_or_default();
-                    return Ok(json!({ "installation": inst, "prerequisites": prerequisites }));
+                    return to_value(RegisterResponse {
+                        installation: inst,
+                        prerequisites,
+                    });
                 }
                 Err(e) => causes.push(format!("{}: {e}", adapter.profile().title)),
             }
@@ -568,13 +571,22 @@ impl App {
                 .and_then(|t| deck_core::overlay::Overlay::from_toml(t).ok());
             group(&outcome.schema, overlay.as_ref())
         };
-        Ok(json!({
-            "schema": outcome.schema,
-            "from_cache": outcome.from_cache,
-            "version": outcome.version,
-            "changes": outcome.changes,
-            "grouping": grouping,
-        }))
+        to_value(SchemaResponse {
+            schema: outcome.schema,
+            from_cache: outcome.from_cache,
+            version: outcome.version,
+            changes: outcome.changes,
+            grouping,
+        })
+    }
+}
+
+fn settings_response(settings: AppSettings) -> SettingsResponse {
+    let estimate = settings.estimate();
+    SettingsResponse {
+        describe_ring: estimate.describe_ring(),
+        estimate,
+        settings,
     }
 }
 

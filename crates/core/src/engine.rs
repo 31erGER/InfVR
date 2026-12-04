@@ -17,6 +17,8 @@ use crate::settings::{LaunchSettings, ParamPath};
 /// Herkunft einer Installation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
+#[derive(ts_rs::TS)]
+#[ts(export)]
 pub enum InstallOrigin {
     /// vom Benutzer selbst installiert und registriert (ENG-006)
     External,
@@ -25,7 +27,8 @@ pub enum InstallOrigin {
 }
 
 /// Eine registrierte Engine-Installation (ENG-005, ENG-006).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
 pub struct EngineInstallation {
     pub id: Uuid,
     /// frei vergebbare Bezeichnung (ENG-005/AK2)
@@ -46,13 +49,16 @@ pub struct EngineInstallation {
 /// Form der Parameterübergabe (ENG-004/AK2).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
+#[derive(ts_rs::TS)]
+#[ts(export)]
 pub enum Delivery {
     Cli { model: ModelArg },
     ConfigFile { flag: String },
 }
 
 /// Engine-spezifisches Wissen eines Adapters als Daten.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
 pub struct AdapterProfile {
     pub kind: String,
     pub title: String,
@@ -64,7 +70,9 @@ pub struct AdapterProfile {
     /// Frist bis SIGKILL, nicht kürzer als die der Engine selbst (PROC-002/AK5)
     pub default_stop_grace_ms: u64,
     pub default_env: BTreeMap<String, String>,
+    #[ts(as = "Option<String>")]
     pub host_param: Option<ParamPath>,
+    #[ts(as = "Option<String>")]
     pub port_param: Option<ParamPath>,
     pub default_host: String,
     pub default_port: u16,

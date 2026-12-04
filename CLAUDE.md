@@ -46,6 +46,7 @@ Kein Chat (Ausnahme: Smoke-Test mit einem einzelnen Prompt), kein RAG, keine Age
 - **Prüfen:** `pwsh tools/test-container.ps1` baut die Container-Umgebung Stufe 1 und führt Formatierung, Clippy, Build und alle Tests aus, danach die AK-Abdeckung (`tools/check-ak.ps1`; bewusste Lücken mit Begründung in `tools/ak-luecken.txt`). Einzelbefehle: `pwsh tools/test-container.ps1 cargo test -p deck-core`. Rust wird nur im Container gebraucht.
 - **Stufe 2 (echtes vLLM ohne GPU):** `pwsh tools/test-vllm.ps1`, gegen die neueste Version `pwsh tools/test-vllm.ps1 latest`.
 - **Entwicklungsmodus:** `pwsh tools/dev-server.ps1` (Dienst im Container, Port nur auf 127.0.0.1), danach im Ordner `frontend` `npm run dev` und `http://127.0.0.1:5173` öffnen. Die simulierte Engine ist dort unter `/work/target/debug/mock-engine` registrierbar.
+- **Schnittstellentypen:** `frontend/src/lib/generated` entsteht aus den Rust-Typen (ts-rs, `#[derive(ts_rs::TS)] #[ts(export)]`) bei jedem `cargo test`; nie von Hand ändern. Neue Typen der Schnittstelle bekommen diese Ableitung und einen Re-Export in `frontend/src/lib/types.ts`.
 
 ## Arbeitsregeln für Claude
 

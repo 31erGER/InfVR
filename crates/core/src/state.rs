@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 /// Zustand des (höchstens einen) Servers.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
+#[derive(ts_rs::TS)]
+#[ts(export)]
 pub enum ServerState {
     /// untätig
     Idle,

@@ -3,12 +3,7 @@
   // Einstellung einzeln zurücksetzbar; Bereichsfehler nennen den Bereich (RES-006).
   import { store } from '../lib/store.svelte';
   import { transport } from '../lib/transport';
-  import type { AppSettings } from '../lib/types';
-
-  interface Response {
-    settings: AppSettings;
-    describe_ring: string;
-  }
+  import type { SettingsResponse as Response } from '../lib/types';
 
   let current = $state<Response | null>(null);
   let errors = $state<Record<string, string>>({});

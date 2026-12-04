@@ -1,12 +1,9 @@
 // Transportschnittstelle (DEV-002/AK1): Die Oberfläche spricht ausschließlich hierüber mit
 // der Anwendungslogik. Je Modus genau eine Umsetzung: HTTP/WebSocket zum
 // Entwicklungsserver (DEV-001); die Desktop-App erhält später eine eigene.
-import type { ServerEvent } from './types';
+import type { RemoteError, ServerEvent } from './types';
 
-export interface RemoteError {
-  kind: string;
-  message: string;
-}
+export type { RemoteError };
 
 export class ApiError extends Error {
   constructor(public readonly remote: RemoteError) {

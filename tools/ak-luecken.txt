@@ -22,4 +22,3 @@ DEV-002/AK2   Abnahmetests gegen beide Modi: der zweite Modus (Tauri) folgt in P
 # Phase 2 – noch offen
 FLAG-007/AK3  Modelle aus dem lokalen Cache wählen hängt an MDL-001 (Phase 3).
 FLAG-010/AK5  Bearbeiten des Texts der Konfigurationsdatei: kommt mit dem Radiance-Adapter, dessen Konfigurationsform an einer echten Installation zu erheben ist.
-DEV-002/AK3   Schnittstellentypen sind in frontend/src/lib/types.ts noch von Hand gepflegt; die Erzeugung aus den Rust-Typen steht aus.

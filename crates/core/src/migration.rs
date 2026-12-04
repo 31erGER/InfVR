@@ -13,17 +13,24 @@ use crate::settings::{LaunchSettings, ParamPath};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
+#[derive(ts_rs::TS)]
+#[ts(export)]
 pub enum DeviationKind {
     /// Parameter gibt es im Schema nicht mehr.
     Removed,
     /// Der alte Name ist jetzt ein Alias eines anderen Parameters.
-    Renamed { to: ParamPath },
+    Renamed {
+        #[ts(as = "String")]
+        to: ParamPath,
+    },
     /// Typ geändert oder Wert passt nicht mehr (z. B. Auswahl ohne diesen Wert).
     InvalidValue { reason: String },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
 pub struct Deviation {
+    #[ts(as = "String")]
     pub path: ParamPath,
     pub kind: DeviationKind,
 }
@@ -31,10 +38,15 @@ pub struct Deviation {
 /// Entscheidung des Benutzers für eine Abweichung (FLAG-009/AK2).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
+#[derive(ts_rs::TS)]
+#[ts(export)]
 pub enum Resolution {
     Remove,
     MoveToRaw,
-    Rename { to: ParamPath },
+    Rename {
+        #[ts(as = "String")]
+        to: ParamPath,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

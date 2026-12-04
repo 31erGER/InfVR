@@ -16,6 +16,8 @@ use crate::shell::{self, SplitError, Token};
 /// Wie ein Adapter das Modell übergibt (ENG-004/AK2).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "flag", rename_all = "snake_case")]
+#[derive(ts_rs::TS)]
+#[ts(export)]
 pub enum ModelArg {
     /// erstes Positionsargument nach dem Startbefehl, z. B. `vllm serve <modell>`
     Positional,
@@ -36,6 +38,8 @@ pub struct CliLayout {
 /// Einteilung der Vorschau, nach der die Oberfläche färbt (FLAG-008/AK2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[derive(ts_rs::TS)]
+#[ts(export)]
 pub enum SegmentKind {
     Env,
     Program,
@@ -45,7 +49,8 @@ pub enum SegmentKind {
     Raw,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
 pub struct Segment {
     pub kind: SegmentKind,
     pub text: String,

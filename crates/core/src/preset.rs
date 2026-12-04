@@ -9,7 +9,8 @@ use crate::settings::LaunchSettings;
 
 pub const PRESET_FORMAT: u64 = 1;
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
 pub struct ServerPreset {
     pub id: Uuid,
     pub name: String,
