@@ -126,6 +126,17 @@ pub struct LaunchRequest {
     /// vollständige Ausgabe in eine Datei schreiben (TERM-005)
     #[serde(default)]
     pub session_log: Option<SessionLogSpec>,
+    /// Prüfungen im Zustand „prüft" vor dem Start (PROC-007)
+    #[serde(default)]
+    pub precheck: Option<Precheck>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Precheck {
+    /// muss frei sein (PROC-007/AK2)
+    pub port: Option<u16>,
+    /// eigene Prüfung der Engine; Exit-Code ungleich 0 verhindert den Start (AK4)
+    pub command: Option<CommandSpec>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -30,6 +30,12 @@ if grep -REn 'std::(fs|net|process|thread|env)\b|std::io::std(in|out|err)|System
     fail "deck-core nutzt Ein-/Ausgabe oder Systemzeit (DEV-003/AK5)" 20
 fi
 
+# ENG-001/AK1: Abhängigkeiten enthalten keine Engine und keine Engine-Bibliothek.
+if grep -Eiq '^name = "(vllm|radiance|torch|llama[-_]cpp)[^"]*"' Cargo.lock \
+    || grep -Eiq '"node_modules/(vllm|radiance|torch)' frontend/package-lock.json 2>/dev/null; then
+    fail "Engine-Paket unter den Abhängigkeiten (ENG-001/AK1)" 5
+fi
+
 cargo build --workspace --bins --quiet >"$log" 2>&1 || fail "Build" 60
 
 # DEV-003/AK4: Tests der Kernlogik und der Adapter ohne GPU, Python und Engine in unter 10 s.

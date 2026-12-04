@@ -156,6 +156,7 @@ impl EngineAdapter for VllmAdapter {
             port_param: Some(ParamPath::top("--port")),
             default_host: "127.0.0.1".into(),
             default_port: 8000,
+            check_args: vec![],
         }
     }
 

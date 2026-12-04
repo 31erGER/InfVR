@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "sections": [
+    {
+      "key": "server",
+      "repeatable": false,
+      "params": [
+        {"name": "host", "type": "string", "default": "127.0.0.1", "help": "Adresse, an die der Server bindet."},
+        {"name": "port", "type": "integer", "default": 8000, "help": "Port des Servers."},
+        {"name": "api-key-env", "type": "string", "help": "Umgebungsvariable mit dem API-Schlüssel."}
+      ]
+    },
+    {
+      "key": "models",
+      "repeatable": true,
+      "params": [
+        {"name": "path", "type": "string", "help": "Pfad oder Bezeichner des Modells."},
+        {"name": "max-model-len", "type": "integer", "help": "Höchste Kontextlänge."},
+        {"name": "enable-thinking", "type": "bool", "help": "Denkmodus einschalten."}
+      ]
+    }
+  ]
+}

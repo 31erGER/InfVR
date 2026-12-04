@@ -61,6 +61,7 @@ export function filterGroups(
   opts: FilterOptions,
 ): VisibleGroup[] {
   const { defs, haystack } = prepared(schema);
+  const repeated = new Set(repeatableSections(schema).map((s) => s.key));
   const query = opts.query.trim().toLowerCase();
   // Ohne Zuordnungsdatei gibt es keine Basis-Flags; dann ist alles sichtbar statt nichts.
   const staged = !opts.expert && grouping.groups.some((g) => g.params.some((p) => p.basic));
@@ -70,6 +71,8 @@ export function filterGroups(
     for (const p of g.params) {
       const def = defs.get(p.key);
       if (!def) continue;
+      // Parameter wiederholbarer Abschnitte stehen in ihren Exemplar-Blöcken.
+      if (repeated.has(p.section)) continue;
       const set = Object.prototype.hasOwnProperty.call(values, p.key);
       if (query && !(haystack.get(p.key) ?? '').includes(query)) continue;
       if (opts.changedOnly && !(set && differsFromDefault(def, values[p.key]))) continue;
@@ -131,4 +134,52 @@ export function parseInput(t: ValueType, input: string): Parsed {
     default:
       return { ok: true, value: input };
   }
+}
+
+// --- Wiederholbare Abschnitte (ENG-013) ----------------------------------------------
+
+export interface InstanceRef {
+  section: string;
+  instance: string;
+}
+
+export interface InstanceBlock extends InstanceRef {
+  params: { key: string; def: ParamDef }[];
+}
+
+/** Abschnitte, von denen sich Exemplare hinzufügen lassen; leer, wenn das Schema keine hat. */
+export function repeatableSections(schema: ParamSchema) {
+  return schema.sections.filter((s) => s.repeatable);
+}
+
+/** Erlaubte Kennung eines Exemplars (Teil des Parameterpfads `abschnitt[kennung].name`). */
+export function validInstanceId(id: string): boolean {
+  return /^[A-Za-z0-9_-]+$/.test(id);
+}
+
+/** Exemplare aus den gesetzten Werten und den neu angelegten, je mit allen Parametern. */
+export function instanceBlocks(schema: ParamSchema, values: Record<string, unknown>, added: InstanceRef[]): InstanceBlock[] {
+  const blocks: InstanceBlock[] = [];
+  for (const section of repeatableSections(schema)) {
+    const ids = new Set<string>();
+    const prefix = `${section.key}[`;
+    for (const key of Object.keys(values)) {
+      if (key.startsWith(prefix)) ids.add(key.slice(prefix.length, key.indexOf(']')));
+    }
+    for (const a of added) if (a.section === section.key) ids.add(a.instance);
+    for (const instance of [...ids].sort()) {
+      blocks.push({
+        section: section.key,
+        instance,
+        params: section.params.map((def) => ({ key: pathKey(section.key, def.name, instance), def })),
+      });
+    }
+  }
+  return blocks;
+}
+
+/** Werte ohne die des Exemplars. */
+export function removeInstance(values: Record<string, unknown>, section: string, instance: string): Record<string, unknown> {
+  const prefix = `${section}[${instance}].`;
+  return Object.fromEntries(Object.entries(values).filter(([k]) => !k.startsWith(prefix)));
 }

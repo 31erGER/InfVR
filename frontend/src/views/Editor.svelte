@@ -2,7 +2,14 @@
   // Parameter-Editor (D2): alle Flags der Engine gruppiert, durchsuchbar, typgerecht
   // einstellbar; Live-Vorschau des Befehls und Bearbeitung in beide Richtungen.
   import { untrack } from 'svelte';
-  import { filterGroups } from '../lib/params';
+  import {
+    filterGroups,
+    instanceBlocks,
+    removeInstance,
+    repeatableSections,
+    validInstanceId,
+    type InstanceRef,
+  } from '../lib/params';
   import { isRunning, store } from '../lib/store.svelte';
   import { transport } from '../lib/transport';
   import type { Deviation, Preview, SchemaResponse, ServerPreset } from '../lib/types';
@@ -103,6 +110,9 @@
 
   let values = $derived(draft?.settings.values ?? {});
   let groups = $derived(schema ? filterGroups(schema.grouping, schema.schema, values, { query, changedOnly, expert }) : []);
+  let added = $state<InstanceRef[]>([]);
+  let newInstance = $state<Record<string, string>>({});
+  let blocks = $derived(schema ? instanceBlocks(schema.schema, values, added) : []);
   let unsaved = $derived(draft ? JSON.stringify(draft) !== saved : false);
   let runningThis = $derived(isRunning(store.state) && store.run?.preset_id === draft?.id);
   let pendingRestart = $derived(
@@ -116,6 +126,19 @@
 
   function setValue(key: string, value: unknown) {
     if (draft) draft.settings.values[key] = value;
+  }
+
+  function addInst(section: string) {
+    const instance = (newInstance[section] ?? '').trim();
+    if (!validInstanceId(instance)) return;
+    added = [...added, { section, instance }];
+    newInstance[section] = '';
+  }
+
+  function removeInst(section: string, instance: string) {
+    if (!draft) return;
+    draft.settings.values = removeInstance(draft.settings.values, section, instance);
+    added = added.filter((a) => !(a.section === section && a.instance === instance));
   }
 
   function reset(key: string) {
@@ -287,6 +310,35 @@
           {:else}
             <p class="muted">Keine Flags für diese Auswahl.{!expert && !query ? ' Mit „alle Flags" werden auch Experten-Flags gezeigt.' : ''}</p>
           {/each}
+          <!-- ENG-013: wiederholbare Abschnitte, je Exemplar ein eigener Block -->
+          {#each repeatableSections(schema.schema) as section (section.key)}
+            <details open>
+              <summary><h3>Abschnitt {section.key}</h3> <span class="muted">wiederholbar</span></summary>
+              {#each blocks.filter((b) => b.section === section.key) as block (block.instance)}
+                <div class="instance">
+                  <div class="row instance-head">
+                    <strong class="mono">{section.key} · {block.instance}</strong>
+                    <span class="grow"></span>
+                    <button onclick={() => removeInst(block.section, block.instance)}>Exemplar entfernen</button>
+                  </div>
+                  {#each block.params as p (p.key)}
+                    <ParamRow
+                      def={p.def}
+                      isNew={false}
+                      set={p.key in values}
+                      value={values[p.key]}
+                      onchange={(v) => setValue(p.key, v)}
+                      onreset={() => reset(p.key)}
+                    />
+                  {/each}
+                </div>
+              {/each}
+              <div class="row add">
+                <input placeholder="Kennung, z. B. qwen" bind:value={newInstance[section.key]} />
+                <button onclick={() => addInst(section.key)} disabled={!validInstanceId(newInstance[section.key] ?? '')}>Exemplar hinzufügen</button>
+              </div>
+            </details>
+          {/each}
         {:else if loadingSchema}
           <p class="muted">Schema wird ermittelt; bei vLLM kann das beim ersten Mal eine Minute dauern.</p>
         {/if}
@@ -434,5 +486,15 @@
   pre {
     margin: 0;
     white-space: pre-wrap;
+  }
+  .instance {
+    border-top: 1px solid var(--line);
+    margin: 0 12px 8px;
+  }
+  .instance-head {
+    padding: 8px 0;
+  }
+  .add {
+    padding: 8px 12px 12px;
   }
 </style>

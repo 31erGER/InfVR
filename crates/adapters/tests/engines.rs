@@ -179,7 +179,7 @@ fn eng_003_ak2_ak6_ersatzweg_und_ursache() {
     );
 }
 
-/// ENG-011/AK1: Bei unveränderter Engine kommt das Schema in unter 50 ms aus dem
+/// ENG-011/AK1, AK3: Bei unveränderter Engine kommt das Schema in unter 50 ms aus dem
 /// Zwischenspeicher, ohne Engine-Prozess. AK3: Ein beschädigter Eintrag wird verworfen.
 #[test]
 fn eng_011_ak1_ak3_zwischenspeicher() {

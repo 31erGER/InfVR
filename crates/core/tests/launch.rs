@@ -31,6 +31,7 @@ fn cli_profile() -> AdapterProfile {
         port_param: Some(ParamPath::top("--port")),
         default_host: "127.0.0.1".into(),
         default_port: 9999,
+        check_args: vec![],
     }
 }
 
@@ -168,4 +169,46 @@ fn eng_012_ak1_plan_mit_konfigurationsdatei() {
         plan_launch(&s, &schema, &install(), &profile, None, None).is_err(),
         "Ort der Datei fehlt"
     );
+}
+
+/// ENG-004/AK4: Das Produkt setzt keine Flag-Namen voraus – fehlen Host und Port im Schema,
+/// gelten die Vorgaben des Adapters, und der Start bleibt möglich.
+#[test]
+fn eng_004_ak4_keine_flag_namen_vorausgesetzt() {
+    let empty = ParamSchema {
+        source: SchemaSource::HelpOutput,
+        sections: vec![],
+    };
+    let plan = plan_launch(
+        &LaunchSettings::default(),
+        &empty,
+        &install(),
+        &cli_profile(),
+        None,
+        None,
+    )
+    .unwrap();
+    assert_eq!(plan.endpoint_url, "http://127.0.0.1:9999");
+    assert_eq!(plan.command.args, vec!["serve"]);
+}
+
+/// FLAG-007/AK1, AK2: Ein Pfad wird so übergeben, wie es der Adapter vorsieht
+/// (Positionsargument), ein Bezeichner unverändert.
+#[test]
+fn flag_007_ak1_ak2_modellangabe() {
+    for model in [
+        "/modelle/Qwen 3 (lokal)/",
+        "Qwen/Qwen3-8B",
+        "org/name:rev@main",
+    ] {
+        let s = LaunchSettings {
+            model_ref: Some(model.into()),
+            ..LaunchSettings::default()
+        };
+        let plan = plan_launch(&s, &schema(), &install(), &cli_profile(), None, None).unwrap();
+        assert_eq!(
+            plan.command.args,
+            vec!["serve".to_string(), model.to_string()]
+        );
+    }
 }

@@ -17,6 +17,10 @@
 //!   --ignore-sigterm                  SIGTERM ignorieren (auch in Kindprozessen)
 //!   --sigterm-delay-ms <n>            nach SIGTERM erst nach n ms enden
 //!   --dump-invocation <datei>         Argumente und Umgebung als JSON schreiben
+//!   --simulate-download <dateien>     Download-Fortschritt vor dem Start ausgeben
+//!   --simulate-ticker-ms <n>          alle n ms eine Zeile „tick i"
+//!   introspect --sections            gegliedertes Schema (MOCK_SECTIONS)
+//!   MOCK_INTROSPECT_DELAY_MS          Schema-Ausgabe verzögern
 //!   MOCK_VERSION                      ausgegebene Version (Standard 1.0.0)
 //!   MOCK_BROKEN_INTROSPECTION         wie --simulate-broken-introspection
 //!   MOCK_CALL_LOG                     jeden Aufruf mit Argumenten in diese Datei schreiben
@@ -33,6 +37,7 @@ static TERM_REQUESTED: AtomicBool = AtomicBool::new(false);
 
 const DEFAULT_SCHEMA: &str = include_str!("default_schema.json");
 const DEFAULT_HELP: &str = include_str!("default_help.txt");
+const SECTIONS_SCHEMA: &str = include_str!("sections_schema.json");
 
 struct Opts {
     args: Vec<String>,
@@ -89,6 +94,16 @@ fn version() -> String {
 }
 
 fn introspect(opts: &Opts) {
+    if let Some(ms) = env::var("MOCK_INTROSPECT_DELAY_MS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+    {
+        thread::sleep(Duration::from_millis(ms));
+    }
+    if opts.flag("--sections") || env::var_os("MOCK_SECTIONS").is_some() {
+        print!("{SECTIONS_SCHEMA}");
+        return;
+    }
     if opts.flag("--simulate-broken-introspection")
         || env::var_os("MOCK_BROKEN_INTROSPECTION").is_some()
     {
@@ -212,6 +227,9 @@ fn serve(opts: &Opts) {
         }
     }
 
+    if let Some(files) = opts.number("--simulate-download") {
+        download(files);
+    }
     let startup = Duration::from_millis(opts.number("--simulate-startup-ms").unwrap_or(0));
     let started = Instant::now();
     let listener = match TcpListener::bind((host.as_str(), port)) {
@@ -231,6 +249,7 @@ fn serve(opts: &Opts) {
 
     if let Some(lines) = opts.number("--simulate-log-flood") {
         flood(lines);
+        println!("FLOOD_DONE");
     }
 
     let crash = opts
@@ -238,6 +257,11 @@ fn serve(opts: &Opts) {
         .and_then(|c| c.parse::<i32>().ok());
     let crash_at = Duration::from_millis(opts.number("--crash-after-ms").unwrap_or(0));
     let term_delay = Duration::from_millis(opts.number("--sigterm-delay-ms").unwrap_or(0));
+    let ticker = opts
+        .number("--simulate-ticker-ms")
+        .map(Duration::from_millis);
+    let mut last_tick = Instant::now();
+    let mut ticks = 0u64;
     let mut announced = false;
     let mut term_seen: Option<Instant> = None;
     loop {
@@ -253,6 +277,13 @@ fn serve(opts: &Opts) {
         if !announced && started.elapsed() >= startup {
             println!("INFO Application startup complete.");
             announced = true;
+        }
+        if let Some(every) = ticker {
+            if last_tick.elapsed() >= every {
+                println!("tick {ticks}");
+                ticks += 1;
+                last_tick = Instant::now();
+            }
         }
         if TERM_REQUESTED.load(Ordering::SeqCst) {
             let since = *term_seen.get_or_insert_with(Instant::now);
@@ -327,4 +358,21 @@ fn handle(mut stream: TcpStream, ready: bool) {
     );
     let _ = stream.flush();
     let _ = stream.shutdown(std::net::Shutdown::Write);
+}
+
+/// Fortschritt wie bei Hugging-Face-Downloads (tqdm), je Datei eine sich überschreibende Zeile.
+fn download(files: u64) {
+    let mut out = std::io::stdout().lock();
+    for i in 1..=files {
+        for pct in [0, 25, 50, 75, 100] {
+            let _ = write!(
+                out,
+                "\rDownloading model-{i:05}-of-{files:05}.safetensors: {pct:3}%|{:<10}| {pct}/100",
+                "#".repeat(pct / 10)
+            );
+            let _ = out.flush();
+            thread::sleep(Duration::from_millis(80));
+        }
+        let _ = writeln!(out);
+    }
 }

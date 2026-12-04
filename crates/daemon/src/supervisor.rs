@@ -8,14 +8,14 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use deck_adapters::guard::Guard;
 use deck_adapters::health::probe;
 use deck_adapters::process::{ExitInfo, group_members, spawn_in_pty, terminate_group};
-use deck_core::output::{LineRing, last_error_line};
+use deck_core::output::{DownloadProgress, LineRing, last_error_line, parse_download_progress};
 use deck_core::state::{ServerEvent, ServerState, StateKind, TransitionError};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{broadcast, oneshot};
 
 use crate::protocol::{
-    ConfigFileSpec, ErrorKind, Event, LaunchRequest, RemoteError, RunInfo, SessionLogSpec,
-    Snapshot, StopResult,
+    ConfigFileSpec, ErrorKind, Event, LaunchRequest, Precheck, RemoteError, RunInfo,
+    SessionLogSpec, Snapshot, StopResult,
 };
 
 /// Standard des Terminalverlaufs (RES-001/AK1).
@@ -23,10 +23,16 @@ pub const DEFAULT_RING_LINES: usize = 5_000;
 /// Höchstlänge einer gespeicherten Zeile; längere werden geteilt. 5 000 Zeilen ergeben so
 /// höchstens etwa 5 MB (RES-001, Spec NFR-01).
 pub const MAX_LINE_BYTES: usize = 1_024;
-const EVENT_QUEUE: usize = 1_024;
+/// Ereignisse je Client; mit MAX_PENDING_BYTES höchstens etwa 4 MB je Dienst (RES-001).
+const EVENT_QUEUE: usize = 128;
 const HEALTH_INTERVAL: Duration = Duration::from_millis(200);
 const HEALTH_TIMEOUT: Duration = Duration::from_secs(1);
 const OUTPUT_DRAIN: Duration = Duration::from_millis(500);
+/// Ausgabe geht gebündelt in diesem Takt hinaus, höchstens 50 ms verzögert (TERM-001/AK1).
+const FLUSH_INTERVAL: Duration = Duration::from_millis(25);
+/// Über dieser Menge wird sofort verschickt, damit der Puffer begrenzt bleibt.
+const MAX_PENDING_BYTES: usize = 32 * 1024;
+const CHECK_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Wie der Wächterprozess gestartet wird: Programm und Argumente vor `--pgid …`.
 #[derive(Debug, Clone)]
@@ -61,6 +67,8 @@ struct Inner {
     guard: Option<Guard>,
     generation: u64,
     log: Option<SessionLog>,
+    out_pending: String,
+    last_progress: Option<DownloadProgress>,
 }
 
 struct Shared {
@@ -150,6 +158,8 @@ impl Supervisor {
             guard: None,
             generation: 0,
             log: None,
+            out_pending: String::new(),
+            last_progress: None,
         };
         if let Some(report) = config.crash_report.as_ref().and_then(load_crash_report) {
             inner.state = report.state;
@@ -207,8 +217,75 @@ impl Supervisor {
 
     /// Momentaufnahme und Abonnement ohne Lücke dazwischen (PROC-011/AK3).
     pub fn attach(&self) -> (Snapshot, broadcast::Receiver<Event>) {
-        let inner = self.lock();
+        let mut inner = self.lock();
+        // Noch nicht verschickte Ausgabe geht an die bisherigen Clients; der neue erhält
+        // sie mit der Momentaufnahme, nicht doppelt.
+        self.flush(&mut inner);
         (inner.snapshot(), self.shared.events.subscribe())
+    }
+
+    /// Verschickt gesammelte Ausgabe als ein Ereignis (TERM-001/AK1).
+    fn flush(&self, inner: &mut Inner) {
+        if !inner.out_pending.is_empty() {
+            let text = std::mem::take(&mut inner.out_pending);
+            let _ = self.shared.events.send(Event::Output { text });
+        }
+    }
+
+    /// Bündelt die Ausgabe in festen Abständen, solange der Lauf besteht.
+    async fn flush_loop(&self, generation: u64) {
+        loop {
+            tokio::time::sleep(FLUSH_INTERVAL).await;
+            let mut inner = self.lock();
+            self.flush(&mut inner);
+            if inner.generation != generation || !inner.state.has_process() {
+                return;
+            }
+        }
+    }
+
+    /// Prüfungen im Zustand „prüft" (PROC-007). `None`, wenn alles passt.
+    async fn precheck(&self, pre: Option<Precheck>) -> Option<String> {
+        let pre = pre?;
+        #[cfg(target_os = "linux")]
+        if let Some(port) = pre.port {
+            if let Some(owner) = deck_adapters::ports::port_owner(port) {
+                let who = match (owner.pid, owner.command) {
+                    (Some(pid), Some(cmd)) => format!(" von {cmd} (PID {pid})"),
+                    (Some(pid), None) => format!(" von PID {pid}"),
+                    _ => String::new(),
+                };
+                return Some(format!("Port {port} ist bereits belegt{who}"));
+            }
+        }
+        let cmd = pre.command?;
+        let result = tokio::task::spawn_blocking(move || {
+            let args: Vec<&str> = cmd.args.iter().map(String::as_str).collect();
+            deck_adapters::run::run_capture(
+                std::path::Path::new(&cmd.program),
+                &args,
+                &cmd.env,
+                CHECK_TIMEOUT,
+            )
+        })
+        .await;
+        match result {
+            Ok(Ok(out)) if out.success() => {
+                let mut inner = self.lock();
+                self.notice(
+                    &mut inner,
+                    format!("Prüfung der Engine bestanden: {}", out.last_line()),
+                );
+                None
+            }
+            Ok(Ok(out)) => Some(format!(
+                "Prüfung der Engine meldet einen Fehler (Exit-Code {:?}): {}",
+                out.code,
+                out.last_line()
+            )),
+            Ok(Err(e)) => Some(format!("Prüfung der Engine nicht ausführbar: {e}")),
+            Err(e) => Some(format!("Prüfung der Engine abgebrochen: {e}")),
+        }
     }
 
     pub fn set_ring_capacity(&self, lines: usize) {
@@ -231,6 +308,8 @@ impl Supervisor {
                 })?;
             inner.ring = LineRing::new(inner.ring.capacity(), MAX_LINE_BYTES);
             inner.utf8_tail.clear();
+            inner.out_pending.clear();
+            inner.last_progress = None;
             inner.log = req.session_log.as_ref().and_then(open_session_log);
             inner.run = Some(RunInfo {
                 label: req.label.clone(),
@@ -247,8 +326,23 @@ impl Supervisor {
             inner.generation
         };
 
-        let spawned = write_config_file(req.config_file.as_ref())
-            .and_then(|()| spawn_in_pty(&req.command).map_err(|e| e.to_string()));
+        // PROC-007: Prüfungen laufen sichtbar im Zustand „prüft"; die Konfigurationsdatei
+        // muss dafür schon geschrieben sein (eigene Prüfung der Engine, AK4).
+        let written = write_config_file(req.config_file.as_ref());
+        if written.is_ok() {
+            if let Some(reason) = self.precheck(req.precheck.clone()).await {
+                let mut inner = self.lock();
+                self.notice(&mut inner, reason.clone());
+                let _ = self.apply(
+                    &mut inner,
+                    ServerEvent::InspectionFailed {
+                        reason: reason.clone(),
+                    },
+                );
+                return Err(RemoteError::new(ErrorKind::NotAllowed, reason));
+            }
+        }
+        let spawned = written.and_then(|()| spawn_in_pty(&req.command).map_err(|e| e.to_string()));
         let proc = match spawned {
             Ok(p) => p,
             Err(message) => {
@@ -309,6 +403,11 @@ impl Supervisor {
             return Err(RemoteError::new(ErrorKind::NotAllowed, "Start abgebrochen"));
         }
 
+        let sup = self.clone();
+        tokio::spawn(async move {
+            sup.flush_loop(generation).await;
+        });
+
         let (drained_tx, drained_rx) = oneshot::channel::<()>();
         let mut output = proc.output;
         let sup = self.clone();
@@ -347,8 +446,35 @@ impl Supervisor {
             log.write(chunk);
         }
         let text = decode_stream(&mut inner.utf8_tail, chunk);
-        if !text.is_empty() {
-            let _ = self.shared.events.send(Event::Output { text });
+        inner.out_pending.push_str(&text);
+        if inner.out_pending.len() > MAX_PENDING_BYTES {
+            self.flush(&mut inner);
+        }
+        // PROC-010: erkennbarer Download-Fortschritt schaltet auf „lädt herunter".
+        if chunk.contains(&b'%')
+            && matches!(
+                inner.state.kind(),
+                StateKind::Starting | StateKind::Downloading
+            )
+        {
+            let current = inner
+                .ring
+                .lines_with_partial()
+                .last()
+                .map(|l| String::from_utf8_lossy(l).into_owned());
+            if let Some(p) = current.as_deref().and_then(parse_download_progress) {
+                if inner.last_progress.as_ref() != Some(&p) {
+                    self.flush(&mut inner);
+                    let _ = self.apply(
+                        &mut inner,
+                        ServerEvent::DownloadProgress {
+                            progress_pct: p.progress_pct,
+                            current_file: p.current_file.clone(),
+                        },
+                    );
+                    inner.last_progress = Some(p);
+                }
+            }
         }
     }
 
@@ -393,6 +519,7 @@ impl Supervisor {
 
         let guard = {
             let mut inner = self.lock();
+            self.flush(&mut inner);
             let last_error =
                 last_error_line(inner.ring.lines_with_partial()).unwrap_or_else(|| {
                     match (info.code, info.signal) {

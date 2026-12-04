@@ -20,14 +20,15 @@ impl Captured {
 
     /// Letzte nicht leere Zeile der Fehlerausgabe, sonst der Standardausgabe.
     pub fn last_line(&self) -> String {
-        self.stderr
-            .lines()
-            .chain(self.stdout.lines())
-            .rev()
-            .find(|l| !l.trim().is_empty())
+        let last = |text: &str| {
+            text.lines()
+                .rev()
+                .find(|l| !l.trim().is_empty())
+                .map(|l| l.trim().to_string())
+        };
+        last(&self.stderr)
+            .or_else(|| last(&self.stdout))
             .unwrap_or_default()
-            .trim()
-            .to_string()
     }
 }
 

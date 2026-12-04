@@ -35,6 +35,7 @@ const SCHEMA: &str = r#"{
   ]
 }"#;
 
+/// ENG-003/AK7: Das Schema ist gegliedert; Abschnitte können sich wiederholen.
 #[test]
 fn schema_aus_json() {
     let schema = ParamSchema::from_json(SCHEMA, SchemaSource::Introspection).unwrap();

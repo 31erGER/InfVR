@@ -36,6 +36,7 @@ impl EngineAdapter for MockAdapter {
             port_param: Some(ParamPath::top("--port")),
             default_host: "127.0.0.1".into(),
             default_port: 8000,
+            check_args: vec![],
         }
     }
 
@@ -109,5 +110,57 @@ impl EngineAdapter for MockAdapter {
                 fallback: Some(e.to_string()),
             }),
         }
+    }
+}
+
+/// Simulierte Engine mit Konfigurationsdatei (DEV-003/AK3): bildet den Weg von Engines
+/// wie Radiance ab 2.0 nach – gegliedertes Schema mit wiederholbarem Abschnitt, Übergabe
+/// per `--config <datei>`, eigene Prüfung mit `--check`.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct MockConfigAdapter;
+
+impl EngineAdapter for MockConfigAdapter {
+    fn profile(&self) -> AdapterProfile {
+        AdapterProfile {
+            kind: "mock-config".into(),
+            title: "Simulierte Engine (Konfigurationsdatei)".into(),
+            launcher_args: vec![],
+            delivery: Delivery::ConfigFile {
+                flag: "--config".into(),
+            },
+            health_path: "/health".into(),
+            default_stop_grace_ms: 30_000,
+            default_env: BTreeMap::new(),
+            host_param: Some(ParamPath::section("server", "host")),
+            port_param: Some(ParamPath::section("server", "port")),
+            default_host: "127.0.0.1".into(),
+            default_port: 8000,
+            check_args: vec!["--check".into()],
+        }
+    }
+
+    fn detect(&self, program: &Path) -> Result<Detection, DetectError> {
+        MockAdapter.detect(program)
+    }
+
+    fn fingerprint(&self, install: &EngineInstallation) -> String {
+        MockAdapter.fingerprint(install)
+    }
+
+    fn read_schema(&self, install: &EngineInstallation) -> Result<ParamSchema, SchemaReadError> {
+        let out = run_capture(
+            Path::new(&install.program),
+            &["introspect", "--sections"],
+            &install.default_env,
+            TIMEOUT,
+        )
+        .map_err(|e| SchemaReadError {
+            primary: e.to_string(),
+            fallback: None,
+        })?;
+        ParamSchema::from_json(&out.stdout, SchemaSource::HelpOutput).map_err(|e| SchemaReadError {
+            primary: e.to_string(),
+            fallback: None,
+        })
     }
 }

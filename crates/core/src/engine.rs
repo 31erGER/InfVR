@@ -68,6 +68,9 @@ pub struct AdapterProfile {
     pub port_param: Option<ParamPath>,
     pub default_host: String,
     pub default_port: u16,
+    /// Argumente für die eigene Prüfung der Engine, an den Startbefehl angehängt (PROC-007/AK4)
+    #[serde(default)]
+    pub check_args: Vec<String>,
 }
 
 /// Alles, was der Dienst zum Starten braucht.

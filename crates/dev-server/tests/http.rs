@@ -59,6 +59,18 @@ fn dev_001_ak2_nur_loopback() {
     assert!(listen_addr(Some("kein-socket")).is_err());
 }
 
+/// PROC-009/AK2: Das Produkt stellt selbst keine Inferenz-API bereit.
+#[tokio::test]
+async fn proc_009_ak2_keine_eigene_inferenz_api() {
+    for path in ["/v1/models", "/v1/chat/completions", "/health"] {
+        let response = router(app("noapi"), None)
+            .oneshot(Request::get(path).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
+    }
+}
+
 /// DEV-002/AK1, DEV-001/AK1: Der Entwicklungsserver ruft dieselbe Anwendungslogik auf wie
 /// der Dienst; Anfragen und Fehler haben dieselbe Form.
 #[tokio::test]
@@ -75,7 +87,7 @@ async fn dev_002_ak1_dieselbe_anwendungslogik() {
         .iter()
         .map(|a| a["kind"].as_str().unwrap())
         .collect();
-    assert_eq!(kinds, vec!["vllm", "mock"]);
+    assert_eq!(kinds, vec!["vllm", "mock", "mock-config"]);
 
     let (_, body) = rpc(
         router(app("err"), None),

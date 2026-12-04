@@ -159,3 +159,18 @@ export class TerminalModel {
     if (this.style.fg === undefined) delete this.style.fg;
   }
 }
+
+/**
+ * Zeilenbereich [erste, letzte) des sichtbaren Ausschnitts mit Puffer; gezeichnet wird nur
+ * dieser (TERM-003/AK3).
+ */
+export function visibleRange(scrollTop: number, height: number, row: number, total: number, overscan: number): [number, number] {
+  const first = Math.min(total, Math.max(0, Math.floor(scrollTop / row) - overscan));
+  const last = Math.min(total, Math.ceil((scrollTop + height) / row) + overscan);
+  return [first, Math.max(first, last)];
+}
+
+/** Am Ende (innerhalb einer Zeile) folgt die Ansicht neuer Ausgabe, sonst hält sie (TERM-003/AK1). */
+export function followsEnd(scrollTop: number, clientHeight: number, scrollHeight: number, row: number): boolean {
+  return scrollTop + clientHeight >= scrollHeight - row;
+}

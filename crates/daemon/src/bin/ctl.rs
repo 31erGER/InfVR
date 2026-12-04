@@ -179,6 +179,7 @@ mod unix {
             settings: None,
             preset_id: None,
             session_log: None,
+            precheck: None,
         })
     }
 }

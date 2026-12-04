@@ -82,6 +82,7 @@ fn names(group: &deck_core::overlay::Group) -> Vec<String> {
     group.params.iter().map(|p| p.key.clone()).collect()
 }
 
+/// ENG-012/AK5: Zuordnung gilt auch für Schlüssel einer Konfigurationsdatei (`models.path`).
 /// FLAG-012/AK1: Ein genanntes Flag erscheint in seiner Kategorie an der Stelle seiner Priorität.
 #[test]
 fn flag_012_ak1_kategorie_und_prioritaet() {

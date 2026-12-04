@@ -11,7 +11,7 @@ use std::path::Path;
 use deck_core::engine::{AdapterProfile, EngineInstallation};
 use deck_core::schema::ParamSchema;
 
-pub use mock::MockAdapter;
+pub use mock::{MockAdapter, MockConfigAdapter};
 pub use vllm::{VllmAdapter, interpreter_of};
 
 use crate::run::RunError;
@@ -67,7 +67,11 @@ pub trait EngineAdapter: Send + Sync {
 
 /// Alle mitgelieferten Adapter.
 pub fn all() -> Vec<Box<dyn EngineAdapter>> {
-    vec![Box::new(VllmAdapter), Box::new(MockAdapter)]
+    vec![
+        Box::new(VllmAdapter),
+        Box::new(MockAdapter),
+        Box::new(MockConfigAdapter),
+    ]
 }
 
 /// Adapter zu einer Kennung.

@@ -116,3 +116,30 @@ fn res_005_ak2_kaputte_terminalausgabe() {
     }
     let _ = last_error_line(snap.lines.iter().map(|l| l.bytes.as_slice()));
 }
+
+/// PROC-010/AK1: Download-Fortschritt im tqdm-Format ergibt Prozent und Datei.
+/// PROC-010/AK2: Nicht erkennbarer Fortschritt ergibt nichts (Zustand bleibt „startet").
+#[test]
+fn proc_010_ak1_ak2_download_fortschritt() {
+    use deck_core::output::parse_download_progress;
+    let line = "\rDownloading model-00001-of-00002.safetensors:  45%|####      | 2.2G/4.9G";
+    let p = parse_download_progress(line).unwrap();
+    assert_eq!(p.progress_pct, Some(45.0));
+    assert_eq!(
+        p.current_file.as_deref(),
+        Some("model-00001-of-00002.safetensors")
+    );
+    let colored = "\u{1b}[32mDownloading\u{1b}[0m config.json: 100%|##########| 1/1";
+    assert_eq!(
+        parse_download_progress(colored).unwrap().progress_pct,
+        Some(100.0)
+    );
+    for other in [
+        "Loading safetensors checkpoint shards:  50%|#####     | 1/2",
+        "INFO Application startup complete.",
+        "Downloading ohne Prozent",
+        "",
+    ] {
+        assert_eq!(parse_download_progress(other), None, "{other}");
+    }
+}

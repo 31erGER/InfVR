@@ -25,7 +25,9 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::paths::Paths;
-use crate::protocol::{ConfigFileSpec, ErrorKind, LaunchRequest, RemoteError, SessionLogSpec};
+use crate::protocol::{
+    ConfigFileSpec, ErrorKind, LaunchRequest, Precheck, RemoteError, SessionLogSpec,
+};
 use crate::supervisor::Supervisor;
 
 #[derive(Clone)]
@@ -238,7 +240,7 @@ impl App {
     async fn start_preset(&self, preset: ServerPreset) -> Result<Value, RemoteError> {
         let app = self.clone();
         let p = preset.clone();
-        let plan = blocking(move || {
+        let (plan, check_args) = blocking(move || {
             let (inst, adapter) = app.install(p.engine_id)?;
             let schema = app.schema_of(&inst, adapter.as_ref())?;
             let deviations = check_settings(&p.settings, &schema);
@@ -251,24 +253,20 @@ impl App {
                     ),
                 ));
             }
-            app.plan(&p).map(|(plan, _, _)| plan)
+            let check_args = adapter.profile().check_args;
+            app.plan(&p).map(|(plan, _, _)| (plan, check_args))
         })
         .await?;
+        // PROC-007/AK2: Port; AK4: eigene Prüfung der Engine, wo sie eine anbietet.
         let port = plan
             .endpoint_url
             .rsplit_once(':')
             .and_then(|(_, p)| p.parse::<u16>().ok());
-        if let Some(owner) = port.and_then(deck_adapters::ports::port_owner) {
-            let who = match (owner.pid, owner.command) {
-                (Some(pid), Some(cmd)) => format!(" von {cmd} (PID {pid})"),
-                (Some(pid), None) => format!(" von PID {pid}"),
-                _ => String::new(),
-            };
-            return Err(err(
-                ErrorKind::NotAllowed,
-                format!("Port {} ist bereits belegt{who}", port.unwrap_or_default()),
-            ));
-        }
+        let check_command = (!check_args.is_empty()).then(|| {
+            let mut cmd = plan.command.clone();
+            cmd.args.extend(check_args.iter().cloned());
+            cmd
+        });
         let warnings = missing_paths(&preset);
         let settings = self.settings();
         let req = LaunchRequest {
@@ -292,6 +290,10 @@ impl App {
                     .display()
                     .to_string(),
                 keep: settings.log_sessions_kept,
+            }),
+            precheck: Some(Precheck {
+                port,
+                command: check_command,
             }),
         };
         let state = self.inner.supervisor.start(req).await?;

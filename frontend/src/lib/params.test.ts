@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filterGroups, parseInput, widgetFor } from './params';
+import { filterGroups, instanceBlocks, parseInput, removeInstance, repeatableSections, validInstanceId, widgetFor } from './params';
 import type { Grouping, ParamDef, ParamSchema } from './types';
 
 const def = (name: string, value_type: ParamDef['value_type'], extra: Partial<ParamDef> = {}): ParamDef => ({
@@ -124,5 +124,74 @@ describe('FLAG-002 typgerechte Bedienelemente', () => {
     expect(parseInput({ kind: 'json_object' }, '[1]').ok).toBe(false);
     expect(parseInput({ kind: 'string_list' }, 'a\nb\n')).toEqual({ ok: true, value: ['a', 'b'] });
     expect(parseInput({ kind: 'string_list' }, '').ok).toBe(false);
+  });
+});
+
+describe('FLAG-001 alle Flags einstellbar', () => {
+  const all = { query: '', changedOnly: false, expert: true };
+  const defs = schema.sections.flatMap((s) => s.params);
+
+  it('FLAG-001/AK1: n Flags im Schema – n Flags auffindbar', () => {
+    expect(names(filterGroups(grouping, schema, {}, all)).sort()).toEqual(defs.map((d) => d.name).sort());
+  });
+
+  it('FLAG-001/AK2: für jedes Flag gibt es ein Bedienelement', () => {
+    for (const d of defs) expect(widgetFor(d.value_type)).toBeTruthy();
+  });
+
+  it('FLAG-001/AK3: kein Flag ist dauerhaft verborgen – jedes ist über die Suche erreichbar', () => {
+    for (const d of defs) {
+      const found = names(filterGroups(grouping, schema, {}, { query: d.name, changedOnly: false, expert: false }));
+      expect(found).toContain(d.name);
+    }
+  });
+});
+
+describe('ENG-013 wiederholbare Abschnitte', () => {
+  const sectioned: ParamSchema = {
+    source: 'help_output',
+    sections: [
+      { key: 'server', repeatable: false, params: [def('port', { kind: 'integer' })] },
+      { key: 'models', repeatable: true, params: [def('path', { kind: 'string' }), def('max-model-len', { kind: 'integer' })] },
+    ],
+  };
+  const g: Grouping = {
+    warnings: [],
+    groups: [
+      {
+        id: 'uncategorized',
+        title: 'Nicht zugeordnet',
+        params: [
+          { key: 'server.port', section: 'server', name: 'port', priority: null, basic: false, is_new: true },
+          { key: 'models.path', section: 'models', name: 'path', priority: null, basic: false, is_new: true },
+          { key: 'models.max-model-len', section: 'models', name: 'max-model-len', priority: null, basic: false, is_new: true },
+        ],
+      },
+    ],
+  };
+
+  it('ENG-013/AK1: Exemplare erscheinen als eigene Blöcke mit denselben Parametern', () => {
+    const values = { 'models[b].path': '/b', 'models[a].path': '/a', 'models[a].max-model-len': 4 };
+    const blocks = instanceBlocks(sectioned, values, []);
+    expect(blocks.map((b) => [b.section, b.instance])).toEqual([
+      ['models', 'a'],
+      ['models', 'b'],
+    ]);
+    expect(blocks[1].params.map((p) => [p.key, p.def.name])).toEqual([
+      ['models[b].path', 'path'],
+      ['models[b].max-model-len', 'max-model-len'],
+    ]);
+    expect(instanceBlocks(sectioned, {}, [{ section: 'models', instance: 'neu' }]).map((b) => b.instance)).toEqual(['neu']);
+    expect(removeInstance(values, 'models', 'a')).toEqual({ 'models[b].path': '/b' });
+    // Parameter wiederholbarer Abschnitte stehen nicht zusätzlich in den Gruppen.
+    expect(names(filterGroups(g, sectioned, {}, { query: '', changedOnly: false, expert: true }))).toEqual(['port']);
+  });
+
+  it('ENG-013/AK3: ohne wiederholbaren Abschnitt wird kein Hinzufügen angeboten', () => {
+    expect(repeatableSections(schema)).toEqual([]);
+    expect(repeatableSections(sectioned).map((s) => s.key)).toEqual(['models']);
+    expect(validInstanceId('qwen-3')).toBe(true);
+    expect(validInstanceId('a.b')).toBe(false);
+    expect(validInstanceId('')).toBe(false);
   });
 });

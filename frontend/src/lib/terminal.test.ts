@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TerminalModel } from './terminal';
+import { TerminalModel, followsEnd, visibleRange } from './terminal';
 
 const text = (m: TerminalModel) => m.lines().map((l) => l.map((s) => s.text).join(''));
 
@@ -55,5 +55,18 @@ describe('TERM-002 terminaltreue Darstellung', () => {
     const m = new TerminalModel(100);
     m.write('ERROR a\nok\nerror b\n');
     expect(m.search('error')).toEqual([0, 2]);
+  });
+});
+
+describe('TERM-003 Verlauf', () => {
+  it('TERM-003/AK3: gezeichnet wird nur der sichtbare Ausschnitt (mit kleinem Puffer)', () => {
+    expect(visibleRange(0, 180, 18, 100_000, 5)).toEqual([0, 15]);
+    expect(visibleRange(18 * 5000, 180, 18, 100_000, 5)).toEqual([4995, 5015]);
+    expect(visibleRange(10_000_000, 180, 18, 100, 5)).toEqual([100, 100]);
+  });
+
+  it('TERM-003/AK1: zurückgescrollt hält die Ansicht ihre Position, am Ende folgt sie', () => {
+    expect(followsEnd(982, 200, 1200, 18)).toBe(true);
+    expect(followsEnd(400, 200, 1200, 18)).toBe(false);
   });
 });

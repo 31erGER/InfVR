@@ -3,3 +3,23 @@
 
 DEV-003/AK2   Vorgehen (erst roter, dann grüner Test) ist nicht automatisiert prüfbar; Nachweis über die Historie.
 DIST-004/AK1  Kernlogik, Adapter, Dienst und Entwicklungsserver sind Rust-Pakete des Workspace; die Anwendungshülle (Tauri, Phase 3) fehlt noch.
+
+# Phase 2 – hängt an Geheimnissen (FLAG-011, MDL-002; Phase 3)
+ENG-009/AK3   Als geheim markierte Variablen gibt es erst mit FLAG-011 (Phase 3).
+ENG-012/AK4   Geheime Werte in der Konfigurationsdatei folgen mit FLAG-011 (Phase 3).
+CMD-005/AK4   Preset-Dateien ohne Geheimnisse: Markierung geheimer Werte folgt mit FLAG-011 (Phase 3).
+TERM-005/AK3  Maskieren in Sitzungsprotokollen folgt mit FLAG-011 (Phase 3).
+
+# Phase 2 – hängt an der Anwendungshülle (Tauri, Phase 3)
+PROC-011/AK6  Zweites Öffnen holt das Fenster nach vorn: gibt es erst mit der Anwendungshülle.
+PROC-013/AK1  Warnung beim Schließen: gibt es erst mit der Anwendungshülle.
+PROC-013/AK2  Oberfläche endet vollständig, Server läuft weiter: Dienst nachgewiesen (PROC-012/AK2), Fenster folgt mit der Anwendungshülle.
+PROC-013/AK3  „Server beenden" beim Schließen: gibt es erst mit der Anwendungshülle.
+PROC-013/AK4  Schließen ohne Warnung ohne Server: gibt es erst mit der Anwendungshülle.
+RES-001/AK2   Speicher von Oberfläche und Dienst zusammen: Dienst gemessen (unter 40 MB bei zwei Fluten), Oberfläche erst mit der Anwendungshülle messbar.
+DEV-002/AK2   Abnahmetests gegen beide Modi: der zweite Modus (Tauri) folgt in Phase 3.
+
+# Phase 2 – noch offen
+FLAG-007/AK3  Modelle aus dem lokalen Cache wählen hängt an MDL-001 (Phase 3).
+FLAG-010/AK5  Bearbeiten des Texts der Konfigurationsdatei: kommt mit dem Radiance-Adapter, dessen Konfigurationsform an einer echten Installation zu erheben ist.
+DEV-002/AK3   Schnittstellentypen sind in frontend/src/lib/types.ts noch von Hand gepflegt; die Erzeugung aus den Rust-Typen steht aus.

@@ -41,6 +41,6 @@ if ($shell) {
     $uiPassed = ($ui | Select-String -Pattern 'Tests\s+(\d+) passed' | Select-Object -First 1).Matches.Groups[1].Value
     Write-Host "OK: Oberfläche: Typprüfung, $uiPassed Tests bestanden"
     # DEV-003/AK1: jedes Akzeptanzkriterium der umgesetzten Phasen hat einen Test.
-    pwsh (Join-Path $PSScriptRoot 'check-ak.ps1')
+    pwsh (Join-Path $PSScriptRoot 'check-ak.ps1') -Phase 2
 }
 exit $LASTEXITCODE

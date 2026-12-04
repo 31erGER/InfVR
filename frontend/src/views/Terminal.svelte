@@ -2,7 +2,7 @@
   // Terminalausgabe (TERM-001 bis TERM-003): Farben und Wagenrücklauf wie im Terminal,
   // nur der sichtbare Ausschnitt wird gezeichnet, Zurückscrollen hält die Position.
   import { store } from '../lib/store.svelte';
-  import type { Line } from '../lib/terminal';
+  import { followsEnd, visibleRange, type Line } from '../lib/terminal';
 
   const ROW = 18;
   let viewport: HTMLDivElement | undefined = $state();
@@ -19,8 +19,9 @@
     void store.terminalVersion;
     return new Set(store.terminal.search(query));
   });
-  let first = $derived(Math.max(0, Math.floor(scrollTop / ROW) - 5));
-  let last = $derived(Math.min(lines.length, Math.ceil((scrollTop + height) / ROW) + 5));
+  let range = $derived(visibleRange(scrollTop, height, ROW, lines.length, 5));
+  let first = $derived(range[0]);
+  let last = $derived(range[1]);
 
   $effect(() => {
     void lines.length;
@@ -30,7 +31,7 @@
   function onScroll() {
     if (!viewport) return;
     scrollTop = viewport.scrollTop;
-    follow = viewport.scrollTop + viewport.clientHeight >= viewport.scrollHeight - ROW;
+    follow = followsEnd(viewport.scrollTop, viewport.clientHeight, viewport.scrollHeight, ROW);
   }
 
   function toEnd() {

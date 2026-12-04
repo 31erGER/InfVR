@@ -181,3 +181,42 @@ pub fn last_error_line<'a>(lines: impl Iterator<Item = &'a [u8]>) -> Option<Stri
     }
     last_error.or(last_text)
 }
+
+/// Erkannter Download-Fortschritt (PROC-010/AK1).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DownloadProgress {
+    pub progress_pct: Option<f32>,
+    pub current_file: Option<String>,
+}
+
+/// Erkennt Download-Fortschritt im tqdm-Format, z. B.
+/// `Downloading model-00001.safetensors:  45%|####  | 2.2G/4.9G`. Maßgeblich ist der
+/// sichtbare Endstand der Zeile; ohne „download" und Prozentangabe gibt es nichts
+/// (PROC-010/AK2). Das Format ist dem von Hugging Face nachgebildet und an einem echten
+/// Download der Engine noch nicht geprüft.
+pub fn parse_download_progress(line: &str) -> Option<DownloadProgress> {
+    let visible = strip_ansi(line);
+    let lower = visible.to_ascii_lowercase();
+    let start = lower.find("download")?;
+    let bar = visible.find("%|")?;
+    let digits: String = visible
+        .get(..bar)?
+        .chars()
+        .rev()
+        .take_while(|c| c.is_ascii_digit() || *c == '.')
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+    let pct = digits.parse::<f32>().ok()?;
+    let head = visible.get(start..bar).unwrap_or_default();
+    let file = head
+        .split_once(':')
+        .map(|(before, _)| before)
+        .and_then(|b| b.split_whitespace().nth(1))
+        .map(str::to_string);
+    Some(DownloadProgress {
+        progress_pct: Some(pct),
+        current_file: file,
+    })
+}

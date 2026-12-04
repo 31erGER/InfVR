@@ -150,6 +150,7 @@ fn launch(args: &[&str], port: u16, grace_ms: u64) -> LaunchRequest {
         settings: None,
         preset_id: None,
         session_log: None,
+        precheck: None,
     }
 }
 
@@ -312,7 +313,8 @@ async fn proc_012_ak3_beendet_sich_ohne_server_und_oberflaeche() {
     assert!(!env.paths.socket().exists(), "Socket ist aufgeräumt");
 }
 
-/// PROC-012/AK2, PROC-008/AK2, AK4: Endet die Oberfläche (zwangsweise), läuft der Server
+/// PROC-012/AK2, PROC-008/AK2, AK4; PROC-011/AK1 (gleiche PID und Startzeit); TERM-001/AK4
+/// (Ausgabe wird ohne Oberfläche weiter gepuffert): Endet die Oberfläche (zwangsweise), läuft der Server
 /// unter dem Dienst weiter; Zustand und Ausgabe bleiben erhalten.
 #[tokio::test]
 async fn proc_012_ak2_proc_008_ak2_oberflaeche_endet_server_laeuft() {
@@ -416,6 +418,7 @@ async fn proc_008_ak3_enden_von_threads_beendet_keine_engine() {
     client.stop().await.unwrap();
 }
 
+/// TERM-001/AK3: Nach dem Ende bleibt die Ausgabe einsehbar.
 /// PROC-005/AK1, AK2: Unerwartetes Ende ergibt „abgestürzt" mit Exit-Code und letzter
 /// Fehlermeldung; Ausgabe bleibt einsehbar, der Dienst bedienbar.
 #[tokio::test]
