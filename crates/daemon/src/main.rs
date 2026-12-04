@@ -1,7 +1,7 @@
 //! `vllm-deck-daemon` – Hintergrunddienst.
 //!
 //!   vllm-deck-daemon [serve] [--runtime-dir D] [--state-dir D] [--idle-timeout-ms N]
-//!                            [--ring-lines N]
+//!                            [--ring-lines N] [--config-dir D] [--cache-dir D]
 //!   vllm-deck-daemon guard --pgid N --grace-ms N     (intern: Wächterprozess, PROC-008)
 
 use std::path::PathBuf;
@@ -50,8 +50,16 @@ fn main() -> ExitCode {
         program,
         args: vec!["guard".into()],
     });
+    let mut dirs = deck_adapters::files::DataDirs::from_env();
+    if let Some(dir) = value("--config-dir") {
+        dirs.config = PathBuf::from(dir);
+    }
+    if let Some(dir) = value("--cache-dir") {
+        dirs.cache = PathBuf::from(dir);
+    }
     let opts = DaemonOptions {
         paths,
+        dirs,
         idle_timeout: Duration::from_millis(number("--idle-timeout-ms").unwrap_or(30_000)),
         ring_lines: number("--ring-lines")
             .and_then(|n| usize::try_from(n).ok())

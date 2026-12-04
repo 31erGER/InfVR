@@ -14,7 +14,8 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::{broadcast, oneshot};
 
 use crate::protocol::{
-    ErrorKind, Event, LaunchRequest, RemoteError, RunInfo, Snapshot, StopResult,
+    ConfigFileSpec, ErrorKind, Event, LaunchRequest, RemoteError, RunInfo, SessionLogSpec,
+    Snapshot, StopResult,
 };
 
 /// Standard des Terminalverlaufs (RES-001/AK1).
@@ -59,6 +60,7 @@ struct Inner {
     utf8_tail: Vec<u8>,
     guard: Option<Guard>,
     generation: u64,
+    log: Option<SessionLog>,
 }
 
 struct Shared {
@@ -147,6 +149,7 @@ impl Supervisor {
             utf8_tail: Vec::new(),
             guard: None,
             generation: 0,
+            log: None,
         };
         if let Some(report) = config.crash_report.as_ref().and_then(load_crash_report) {
             inner.state = report.state;
@@ -228,21 +231,27 @@ impl Supervisor {
                 })?;
             inner.ring = LineRing::new(inner.ring.capacity(), MAX_LINE_BYTES);
             inner.utf8_tail.clear();
+            inner.log = req.session_log.as_ref().and_then(open_session_log);
             inner.run = Some(RunInfo {
                 label: req.label.clone(),
                 command_line: req.command.to_shell_line(),
                 segments: req.command.segments.clone(),
                 endpoint_url: req.endpoint_url.clone(),
                 stop_grace_ms: req.stop_grace_ms,
+                config_file: req.config_file.as_ref().map(|c| c.content.clone()),
+                settings: req.settings.clone(),
+                preset_id: req.preset_id.clone(),
+                session_log: inner.log.as_ref().map(|l| l.path.display().to_string()),
             });
             inner.generation += 1;
             inner.generation
         };
 
-        let proc = match spawn_in_pty(&req.command) {
+        let spawned = write_config_file(req.config_file.as_ref())
+            .and_then(|()| spawn_in_pty(&req.command).map_err(|e| e.to_string()));
+        let proc = match spawned {
             Ok(p) => p,
-            Err(e) => {
-                let message = e.to_string();
+            Err(message) => {
                 let mut inner = self.lock();
                 self.notice(&mut inner, message.clone());
                 let _ = self.apply(
@@ -334,6 +343,9 @@ impl Supervisor {
     fn on_output(&self, chunk: &[u8]) {
         let mut inner = self.lock();
         inner.ring.push(chunk);
+        if let Some(log) = inner.log.as_mut() {
+            log.write(chunk);
+        }
         let text = decode_stream(&mut inner.utf8_tail, chunk);
         if !text.is_empty() {
             let _ = self.shared.events.send(Event::Output { text });
@@ -397,6 +409,9 @@ impl Supervisor {
                     last_error,
                 },
             );
+            if let Some(mut log) = inner.log.take() {
+                log.finish();
+            }
             inner.guard.take()
         };
         if let Some(guard) = guard {
@@ -482,6 +497,63 @@ fn load_crash_report(path: &PathBuf) -> Option<CrashReport> {
     let _ = std::fs::remove_file(path);
     let report: CrashReport = serde_json::from_str(&text).ok()?;
     (report.state.kind() == StateKind::Crashed).then_some(report)
+}
+
+/// Schreibt die erzeugte Konfigurationsdatei in das verwaltete Verzeichnis (ENG-012/AK3).
+fn write_config_file(spec: Option<&ConfigFileSpec>) -> Result<(), String> {
+    let Some(spec) = spec else { return Ok(()) };
+    let path = std::path::Path::new(&spec.path);
+    if let Some(dir) = path.parent() {
+        crate::paths::ensure_private_dir(dir)
+            .map_err(|e| format!("Verzeichnis {}: {e}", dir.display()))?;
+    }
+    std::fs::write(path, &spec.content)
+        .map_err(|e| format!("Konfigurationsdatei {}: {e}", path.display()))
+}
+
+/// Sitzungsprotokoll mit der vollständigen Ausgabe einer Sitzung (TERM-005).
+struct SessionLog {
+    path: PathBuf,
+    file: std::io::BufWriter<std::fs::File>,
+}
+
+impl SessionLog {
+    fn write(&mut self, chunk: &[u8]) {
+        use std::io::Write as _;
+        let _ = self.file.write_all(chunk);
+    }
+
+    fn finish(&mut self) {
+        use std::io::Write as _;
+        let _ = self.file.flush();
+    }
+}
+
+/// Öffnet ein neues Protokoll und entfernt die ältesten über der Grenze (TERM-005/AK2).
+fn open_session_log(spec: &SessionLogSpec) -> Option<SessionLog> {
+    let dir = PathBuf::from(&spec.dir);
+    crate::paths::ensure_private_dir(&dir).ok()?;
+    let path = dir.join(format!("sitzung-{}.log", now_ms()));
+    let file = std::fs::File::create(&path).ok()?;
+    let mut logs: Vec<PathBuf> = std::fs::read_dir(&dir)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.file_name()
+                .is_some_and(|n| n.to_string_lossy().starts_with("sitzung-"))
+        })
+        .collect();
+    logs.sort();
+    let keep = usize::try_from(spec.keep.max(1)).unwrap_or(usize::MAX);
+    let excess = logs.len().saturating_sub(keep);
+    for old in logs.iter().take(excess) {
+        let _ = std::fs::remove_file(old);
+    }
+    Some(SessionLog {
+        path,
+        file: std::io::BufWriter::new(file),
+    })
 }
 
 #[cfg(test)]

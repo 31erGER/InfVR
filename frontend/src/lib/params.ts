@@ -1,0 +1,134 @@
+// Anzeige der Parameter: Suche, Filter, gestufte Anzeige (FLAG-003, FLAG-013) und
+// typgerechte Eingabe mit Prüfung (FLAG-002).
+import type { GroupedParam, Grouping, ParamDef, ParamSchema, ValueType } from './types';
+
+export interface FilterOptions {
+  query: string;
+  changedOnly: boolean;
+  expert: boolean;
+}
+
+export interface VisibleParam extends GroupedParam {
+  def: ParamDef;
+}
+
+export interface VisibleGroup {
+  id: string;
+  title: string;
+  params: VisibleParam[];
+}
+
+/** Schlüssel eines Parameters in den Werten eines Presets (Textform von ParamPath). */
+export function pathKey(section: string, name: string, instance?: string): string {
+  if (!section) return name;
+  return instance ? `${section}[${instance}].${name}` : `${section}.${name}`;
+}
+
+function index(schema: ParamSchema): Map<string, ParamDef> {
+  const map = new Map<string, ParamDef>();
+  for (const s of schema.sections) for (const p of s.params) map.set(pathKey(s.key, p.name), p);
+  return map;
+}
+
+const cache = new WeakMap<ParamSchema, { defs: Map<string, ParamDef>; haystack: Map<string, string> }>();
+
+function prepared(schema: ParamSchema) {
+  let entry = cache.get(schema);
+  if (!entry) {
+    const defs = index(schema);
+    const haystack = new Map<string, string>();
+    for (const [k, d] of defs) haystack.set(k, [d.name, ...d.aliases, d.help].join('\n').toLowerCase());
+    entry = { defs, haystack };
+    cache.set(schema, entry);
+  }
+  return entry;
+}
+
+export function differsFromDefault(def: ParamDef, value: unknown): boolean {
+  return JSON.stringify(value) !== JSON.stringify(def.default ?? null);
+}
+
+/**
+ * Sichtbare Parameter je Gruppe.
+ * - Suche über Name, Alias und Beschreibung, findet auch ausgeblendete (FLAG-003/AK1, AK4)
+ * - „nur geänderte" zeigt Werte, die vom Standard abweichen (FLAG-003/AK3)
+ * - ohne Experten-Umschalter nur Basis-Parameter, gesetzte immer (FLAG-013)
+ */
+export function filterGroups(
+  grouping: Grouping,
+  schema: ParamSchema,
+  values: Record<string, unknown>,
+  opts: FilterOptions,
+): VisibleGroup[] {
+  const { defs, haystack } = prepared(schema);
+  const query = opts.query.trim().toLowerCase();
+  // Ohne Zuordnungsdatei gibt es keine Basis-Flags; dann ist alles sichtbar statt nichts.
+  const staged = !opts.expert && grouping.groups.some((g) => g.params.some((p) => p.basic));
+  const out: VisibleGroup[] = [];
+  for (const g of grouping.groups) {
+    const params: VisibleParam[] = [];
+    for (const p of g.params) {
+      const def = defs.get(p.key);
+      if (!def) continue;
+      const set = Object.prototype.hasOwnProperty.call(values, p.key);
+      if (query && !(haystack.get(p.key) ?? '').includes(query)) continue;
+      if (opts.changedOnly && !(set && differsFromDefault(def, values[p.key]))) continue;
+      if (!query && staged && !p.basic && !set) continue;
+      params.push({ ...p, def });
+    }
+    if (params.length) out.push({ id: g.id, title: g.title, params });
+  }
+  return out;
+}
+
+export type Widget = 'switch' | 'select' | 'number' | 'list' | 'json' | 'text';
+
+export function widgetFor(t: ValueType): Widget {
+  switch (t.kind) {
+    case 'bool':
+      return 'switch';
+    case 'enum':
+      return 'select';
+    case 'integer':
+    case 'float':
+      return 'number';
+    case 'string_list':
+      return 'list';
+    case 'json_object':
+      return 'json';
+    default:
+      return 'text';
+  }
+}
+
+export type Parsed = { ok: true; value: unknown } | { ok: false; error: string };
+
+/** Prüft eine Eingabe gegen den Werttyp; Fehlerhaftes wird nicht übernommen (FLAG-002/AK2). */
+export function parseInput(t: ValueType, input: string): Parsed {
+  const s = input.trim();
+  switch (t.kind) {
+    case 'integer':
+      return /^-?\d+$/.test(s) ? { ok: true, value: Number(s) } : { ok: false, error: 'Ganzzahl erwartet' };
+    case 'float': {
+      const n = Number(s);
+      return s !== '' && Number.isFinite(n) ? { ok: true, value: n } : { ok: false, error: 'Zahl erwartet' };
+    }
+    case 'enum':
+      return t.choices.includes(s) ? { ok: true, value: s } : { ok: false, error: `einer von ${t.choices.join(', ')}` };
+    case 'json_object':
+      try {
+        const v = JSON.parse(s);
+        return v && typeof v === 'object' && !Array.isArray(v) ? { ok: true, value: v } : { ok: false, error: 'JSON-Objekt erwartet' };
+      } catch (e) {
+        return { ok: false, error: `kein gültiges JSON: ${(e as Error).message}` };
+      }
+    case 'string_list': {
+      const items = input.split('\n').map((x) => x.trim()).filter((x) => x);
+      return items.length ? { ok: true, value: items } : { ok: false, error: 'mindestens ein Eintrag' };
+    }
+    case 'bool':
+      return s === 'true' || s === 'false' ? { ok: true, value: s === 'true' } : { ok: false, error: 'Wahrheitswert erwartet' };
+    default:
+      return { ok: true, value: input };
+  }
+}

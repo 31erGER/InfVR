@@ -4,6 +4,7 @@
 //! Prozesse braucht: Erkennung, Fingerabdruck, Schema-Ermittlung.
 
 mod mock;
+mod vllm;
 
 use std::path::Path;
 
@@ -11,6 +12,7 @@ use deck_core::engine::{AdapterProfile, EngineInstallation};
 use deck_core::schema::ParamSchema;
 
 pub use mock::MockAdapter;
+pub use vllm::{VllmAdapter, interpreter_of};
 
 use crate::run::RunError;
 
@@ -57,11 +59,15 @@ pub trait EngineAdapter: Send + Sync {
     fn default_overlay(&self) -> Option<&'static str> {
         None
     }
+    /// Mitgeliefertes Rezept (Voraussetzungen, später Bezug) als Vorlage (ENG-015/AK5).
+    fn default_recipe(&self) -> Option<&'static str> {
+        None
+    }
 }
 
 /// Alle mitgelieferten Adapter.
 pub fn all() -> Vec<Box<dyn EngineAdapter>> {
-    vec![Box::new(MockAdapter)]
+    vec![Box::new(VllmAdapter), Box::new(MockAdapter)]
 }
 
 /// Adapter zu einer Kennung.

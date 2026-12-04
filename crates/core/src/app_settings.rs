@@ -1,0 +1,191 @@
+//! Einstellungen für Grenzen von Verlauf und Protokollen (RES-006).
+//!
+//! Grenzen werden in greifbaren Größen geführt (Zeilen, Sitzungen, Sekunden); den daraus
+//! zu erwartenden Bedarf rechnet [`AppSettings::estimate`] aus (RES-006/AK2, RES-001/AK5).
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+/// Höchstlänge einer Zeile im Ringspeicher; muss zum Dienst passen.
+pub const MAX_LINE_BYTES: u64 = 1_024;
+/// Annahme für eine typische Zeile der Engine-Ausgabe.
+pub const TYPICAL_LINE_BYTES: u64 = 120;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct AppSettings {
+    /// Zeilen des Terminalverlaufs im Speicher (RES-001/AK1)
+    pub ring_lines: u64,
+    /// vollständige Ausgabe je Sitzung in Dateien schreiben (TERM-005)
+    pub session_logs: bool,
+    /// so viele Sitzungsprotokolle bleiben erhalten (TERM-005/AK2)
+    pub log_sessions_kept: u64,
+    /// Frist bis zum Zwangsbeenden; ohne Angabe die des Adapters (PROC-002)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stop_grace_ms: Option<u64>,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        AppSettings {
+            ring_lines: 5_000,
+            session_logs: false,
+            log_sessions_kept: 20,
+            stop_grace_ms: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Setting {
+    RingLines,
+    SessionLogs,
+    LogSessionsKept,
+    StopGraceMs,
+}
+
+impl Setting {
+    pub const ALL: [Setting; 4] = [
+        Setting::RingLines,
+        Setting::SessionLogs,
+        Setting::LogSessionsKept,
+        Setting::StopGraceMs,
+    ];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Setting::RingLines => "ring_lines",
+            Setting::SessionLogs => "session_logs",
+            Setting::LogSessionsKept => "log_sessions_kept",
+            Setting::StopGraceMs => "stop_grace_ms",
+        }
+    }
+
+    /// Zulässiger Bereich für Zahlenwerte.
+    pub fn range(self) -> Option<(u64, u64)> {
+        match self {
+            Setting::RingLines => Some((100, 1_000_000)),
+            Setting::LogSessionsKept => Some((1, 1_000)),
+            Setting::StopGraceMs => Some((1_000, 600_000)),
+            Setting::SessionLogs => None,
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Setting> {
+        Setting::ALL.into_iter().find(|s| s.key() == key)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum SettingError {
+    #[error("{key}: {value} liegt außerhalb des zulässigen Bereichs {min} bis {max}")]
+    OutOfRange {
+        key: &'static str,
+        value: String,
+        min: u64,
+        max: u64,
+    },
+    #[error("{key}: {expected} erwartet")]
+    WrongType {
+        key: &'static str,
+        expected: &'static str,
+    },
+    #[error("Einstellungsdatei ist ungültig: {0}")]
+    File(String),
+}
+
+/// Erwarteter Bedarf zu den Einstellungen (RES-006/AK2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Estimate {
+    pub ring_typical_bytes: u64,
+    pub ring_max_bytes: u64,
+}
+
+impl Estimate {
+    pub fn describe_ring(&self) -> String {
+        format!(
+            "etwa {:.1} MB, höchstens {:.1} MB",
+            self.ring_typical_bytes as f64 / 1e6,
+            self.ring_max_bytes as f64 / 1e6
+        )
+    }
+}
+
+fn check_range(setting: Setting, n: u64) -> Result<u64, SettingError> {
+    match setting.range() {
+        Some((min, max)) if n < min || n > max => Err(SettingError::OutOfRange {
+            key: setting.key(),
+            value: n.to_string(),
+            min,
+            max,
+        }),
+        _ => Ok(n),
+    }
+}
+
+impl AppSettings {
+    /// Setzt einen Wert nach Prüfung; ein abgelehnter Wert ändert nichts (RES-006/AK4).
+    pub fn set(&mut self, setting: Setting, value: &Value) -> Result<(), SettingError> {
+        let number = || {
+            value.as_u64().ok_or(SettingError::WrongType {
+                key: setting.key(),
+                expected: "nicht negative Ganzzahl",
+            })
+        };
+        match setting {
+            Setting::RingLines => self.ring_lines = check_range(setting, number()?)?,
+            Setting::LogSessionsKept => self.log_sessions_kept = check_range(setting, number()?)?,
+            Setting::StopGraceMs => {
+                self.stop_grace_ms = match value {
+                    Value::Null => None,
+                    _ => Some(check_range(setting, number()?)?),
+                }
+            }
+            Setting::SessionLogs => {
+                self.session_logs = value.as_bool().ok_or(SettingError::WrongType {
+                    key: setting.key(),
+                    expected: "Wahrheitswert",
+                })?
+            }
+        }
+        Ok(())
+    }
+
+    /// Setzt eine Einstellung auf ihren Standard zurück (RES-006/AK5).
+    pub fn reset(&mut self, setting: Setting) {
+        let d = AppSettings::default();
+        match setting {
+            Setting::RingLines => self.ring_lines = d.ring_lines,
+            Setting::SessionLogs => self.session_logs = d.session_logs,
+            Setting::LogSessionsKept => self.log_sessions_kept = d.log_sessions_kept,
+            Setting::StopGraceMs => self.stop_grace_ms = d.stop_grace_ms,
+        }
+    }
+
+    pub fn estimate(&self) -> Estimate {
+        Estimate {
+            ring_typical_bytes: self.ring_lines.saturating_mul(TYPICAL_LINE_BYTES),
+            ring_max_bytes: self.ring_lines.saturating_mul(MAX_LINE_BYTES),
+        }
+    }
+
+    pub fn validate(&self) -> Result<(), SettingError> {
+        check_range(Setting::RingLines, self.ring_lines)?;
+        check_range(Setting::LogSessionsKept, self.log_sessions_kept)?;
+        if let Some(g) = self.stop_grace_ms {
+            check_range(Setting::StopGraceMs, g)?;
+        }
+        Ok(())
+    }
+
+    pub fn from_toml(text: &str) -> Result<AppSettings, SettingError> {
+        let s: AppSettings = toml::from_str(text).map_err(|e| SettingError::File(e.to_string()))?;
+        s.validate()?;
+        Ok(s)
+    }
+
+    pub fn to_toml(&self) -> Result<String, SettingError> {
+        toml::to_string(self).map_err(|e| SettingError::File(e.to_string()))
+    }
+}

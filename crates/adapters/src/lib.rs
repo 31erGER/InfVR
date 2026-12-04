@@ -8,6 +8,8 @@ pub mod files;
 pub mod guard;
 pub mod health;
 pub mod overlay_file;
+#[cfg(target_os = "linux")]
+pub mod ports;
 pub mod prereq_check;
 pub mod preset_store;
 #[cfg(unix)]

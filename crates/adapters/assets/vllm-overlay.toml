@@ -1,0 +1,80 @@
+# Zuordnungsdatei für vLLM (FLAG-012): Kategorie, Reihenfolge, Basis-Parameter.
+# Mitgelieferte Vorlage; eine Kopie unter ~/.config/vllm-deck/overlays/vllm.toml geht vor.
+# Alle Namen geprüft an vLLM 0.34.0. Nicht genannte Flags erscheinen unter
+# „Nicht zugeordnet" und sind als neu markiert; die Datei kann nichts verbergen.
+format = 1
+
+[[categories]]
+id = "essential"
+title = "Wesentliches"
+
+[[categories]]
+id = "memory"
+title = "Speicher und KV-Cache"
+
+[[categories]]
+id = "precision"
+title = "Quantisierung und Genauigkeit"
+
+[[categories]]
+id = "parallel"
+title = "Parallelität und Hardware"
+
+[[categories]]
+id = "performance"
+title = "Leistung und Batching"
+
+[[categories]]
+id = "api"
+title = "API und Fähigkeiten"
+
+[[categories]]
+id = "logging"
+title = "Protokollierung und Fehlersuche"
+
+[params]
+"--host" = { category = "essential", priority = 10, basic = true }
+"--port" = { category = "essential", priority = 20, basic = true }
+"--served-model-name" = { category = "essential", priority = 30, basic = true }
+"--api-key" = { category = "essential", priority = 40 }
+"--model" = { category = "essential", priority = 50 }
+"--tokenizer" = { category = "essential", priority = 60 }
+"--revision" = { category = "essential", priority = 70 }
+"--trust-remote-code" = { category = "essential", priority = 80 }
+"--hf-token" = { category = "essential", priority = 90 }
+"--download-dir" = { category = "essential", priority = 100 }
+"--load-format" = { category = "essential", priority = 110 }
+"--generation-config" = { category = "essential", priority = 120 }
+"--seed" = { category = "essential", priority = 130 }
+"--shutdown-timeout" = { category = "essential", priority = 140 }
+
+"--max-model-len" = { category = "memory", priority = 10, basic = true }
+"--gpu-memory-utilization" = { category = "memory", priority = 20, basic = true }
+"--kv-cache-dtype" = { category = "memory", priority = 30, basic = true }
+"--enable-prefix-caching" = { category = "memory", priority = 40, basic = true }
+"--block-size" = { category = "memory", priority = 50 }
+"--cpu-offload-gb" = { category = "memory", priority = 60 }
+
+"--dtype" = { category = "precision", priority = 10, basic = true }
+"--quantization" = { category = "precision", priority = 20, basic = true }
+
+"--tensor-parallel-size" = { category = "parallel", priority = 10, basic = true }
+"--pipeline-parallel-size" = { category = "parallel", priority = 20 }
+"--data-parallel-size" = { category = "parallel", priority = 30 }
+"--enforce-eager" = { category = "parallel", priority = 40, basic = true }
+
+"--max-num-seqs" = { category = "performance", priority = 10, basic = true }
+"--max-num-batched-tokens" = { category = "performance", priority = 20 }
+"--enable-chunked-prefill" = { category = "performance", priority = 30 }
+
+"--chat-template" = { category = "api", priority = 10 }
+"--tool-call-parser" = { category = "api", priority = 20 }
+"--enable-auto-tool-choice" = { category = "api", priority = 30 }
+"--reasoning-parser" = { category = "api", priority = 40 }
+"--override-generation-config" = { category = "api", priority = 50 }
+"--max-logprobs" = { category = "api", priority = 60 }
+"--limit-mm-per-prompt" = { category = "api", priority = 70 }
+
+"--uvicorn-log-level" = { category = "logging", priority = 10 }
+"--disable-log-stats" = { category = "logging", priority = 20 }
+"--enable-log-requests" = { category = "logging", priority = 30 }

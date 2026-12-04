@@ -63,10 +63,10 @@ impl EngineAdapter for MockAdapter {
         let env = &install.default_env;
         let mut fp = Fingerprint::default()
             .with(install.program.as_bytes())
-            .add_file_meta(Path::new(&install.program))
+            .with_file_meta(Path::new(&install.program))
             .with(env.get("MOCK_VERSION").map_or(&b""[..], |v| v.as_bytes()));
         if let Some(schema) = env.get("MOCK_SCHEMA_FILE") {
-            fp = fp.add_file(Path::new(schema));
+            fp = fp.with_file(Path::new(schema));
         }
         fp.hex()
     }

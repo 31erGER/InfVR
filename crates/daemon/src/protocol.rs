@@ -5,6 +5,7 @@
 //! Ereignis: `{"type": "event", "event": {"kind": "state", ...}}`
 
 use deck_core::cmdline::{CommandSpec, Segment};
+use deck_core::settings::LaunchSettings;
 use deck_core::state::ServerState;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -78,7 +79,7 @@ pub enum Event {
     },
     /// Der Client war zu langsam; hier ist der vollständige aktuelle Stand (RES-002/AK2).
     Resync {
-        snapshot: Snapshot,
+        snapshot: Box<Snapshot>,
     },
     /// Eskalation beim Beenden u. Ä.
     Notice {
@@ -114,6 +115,30 @@ pub struct LaunchRequest {
     /// Bezeichnung für die Anzeige, z. B. Name des Presets
     #[serde(default)]
     pub label: String,
+    /// Konfigurationsdatei, die der Dienst vor dem Start schreibt (ENG-012/AK3)
+    #[serde(default)]
+    pub config_file: Option<ConfigFileSpec>,
+    /// Einstellungen des Presets, für die Anzeige beim Wiederverbinden (PROC-011/AK2)
+    #[serde(default)]
+    pub settings: Option<LaunchSettings>,
+    #[serde(default)]
+    pub preset_id: Option<String>,
+    /// vollständige Ausgabe in eine Datei schreiben (TERM-005)
+    #[serde(default)]
+    pub session_log: Option<SessionLogSpec>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConfigFileSpec {
+    pub path: String,
+    pub content: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionLogSpec {
+    pub dir: String,
+    /// so viele Protokolle bleiben erhalten (TERM-005/AK2)
+    pub keep: u64,
 }
 
 /// Angaben zum laufenden bzw. zuletzt gelaufenen Server.
@@ -124,6 +149,10 @@ pub struct RunInfo {
     pub segments: Vec<Segment>,
     pub endpoint_url: String,
     pub stop_grace_ms: u64,
+    pub config_file: Option<String>,
+    pub settings: Option<LaunchSettings>,
+    pub preset_id: Option<String>,
+    pub session_log: Option<String>,
 }
 
 /// Stand für einen (wieder) verbindenden Client (PROC-011).

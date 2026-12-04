@@ -1,0 +1,89 @@
+//! Entwicklungsserver (DEV-001, DEV-002/AK1).
+// RES-005/AK3 gilt nur für Produktionspfade; Tests dürfen abbrechen.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
+
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use deck_dev_server::{DEFAULT_LISTEN, listen_addr, router};
+use http_body_util::BodyExt;
+use serde_json::{Value, json};
+use tower::ServiceExt;
+
+fn app(name: &str) -> deck_daemon::app::App {
+    let root = std::env::temp_dir().join(format!("deck-dev-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let dirs = deck_adapters::files::DataDirs {
+        config: root.join("config"),
+        cache: root.join("cache"),
+    };
+    let paths = deck_daemon::paths::Paths {
+        runtime_dir: root.join("run"),
+        state_dir: root.join("state"),
+    };
+    let sup = deck_daemon::supervisor::Supervisor::new(Default::default());
+    deck_daemon::app::App::new(dirs, paths, sup)
+}
+
+async fn rpc(router: axum::Router, body: Value) -> (StatusCode, Value) {
+    let response = router
+        .oneshot(
+            Request::post("/api/rpc")
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    (status, serde_json::from_slice(&bytes).unwrap())
+}
+
+/// DEV-001/AK2: Der Entwicklungsserver bindet standardmäßig nur an die Loopback-Adresse;
+/// eine andere Adresse muss ausdrücklich angegeben werden.
+#[test]
+fn dev_001_ak2_nur_loopback() {
+    assert_eq!(DEFAULT_LISTEN, "127.0.0.1:8787");
+    assert!(listen_addr(None).unwrap().ip().is_loopback());
+    assert!(
+        listen_addr(Some("127.0.0.1:9000"))
+            .unwrap()
+            .ip()
+            .is_loopback()
+    );
+    assert!(listen_addr(Some("kein-socket")).is_err());
+}
+
+/// DEV-002/AK1, DEV-001/AK1: Der Entwicklungsserver ruft dieselbe Anwendungslogik auf wie
+/// der Dienst; Anfragen und Fehler haben dieselbe Form.
+#[tokio::test]
+async fn dev_002_ak1_dieselbe_anwendungslogik() {
+    let (status, body) = rpc(
+        router(app("rpc"), None),
+        json!({ "method": "adapters.list" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let kinds: Vec<&str> = body["Ok"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(kinds, vec!["vllm", "mock"]);
+
+    let (_, body) = rpc(
+        router(app("err"), None),
+        json!({ "method": "gibt.es.nicht" }),
+    )
+    .await;
+    assert_eq!(body["Err"]["kind"], "bad_request");
+
+    let (_, body) = rpc(router(app("status"), None), json!({ "method": "status" })).await;
+    assert_eq!(body["Ok"]["state"]["state"], "idle");
+}

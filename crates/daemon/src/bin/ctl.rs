@@ -175,6 +175,10 @@ mod unix {
             endpoint_url: endpoint,
             stop_grace_ms: grace,
             label: String::new(),
+            config_file: None,
+            settings: None,
+            preset_id: None,
+            session_log: None,
         })
     }
 }

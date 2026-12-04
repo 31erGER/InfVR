@@ -5,6 +5,8 @@
 //! dass der Server endet.
 
 #[cfg(unix)]
+pub mod app;
+#[cfg(unix)]
 pub mod client;
 #[cfg(unix)]
 pub mod paths;

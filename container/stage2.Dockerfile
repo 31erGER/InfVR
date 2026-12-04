@@ -14,5 +14,9 @@ RUN uv venv /opt/vllm --python 3.12 \
  && if [ "$VLLM_VERSION" = "latest" ]; then SPEC=vllm; else SPEC="vllm==$VLLM_VERSION"; fi \
  && uv pip install --python /opt/vllm/bin/python --torch-backend=cpu "$SPEC" \
  && chown -R deck:deck /opt/vllm
+# Der von uv verwaltete Interpreter liegt unter /root; für den Testbenutzer lesbar machen.
+RUN chmod 755 /root && chmod -R a+rX /root/.local/share/uv
 USER deck
-ENV VLLM_DECK_TEST_VLLM=/opt/vllm/bin/vllm
+# Ohne GPU erkennt vLLM das Gerät nicht; die CPU-Plattform gilt nur in dieser Umgebung.
+ENV VLLM_DECK_TEST_VLLM=/opt/vllm/bin/vllm \
+    VLLM_TARGET_DEVICE=cpu

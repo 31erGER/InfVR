@@ -15,16 +15,20 @@ use tokio::net::{UnixListener, UnixStream};
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::{broadcast, mpsc};
 
+use crate::app::App;
 use crate::paths::Paths;
 use crate::protocol::{
     ErrorKind, Event, Hello, LaunchRequest, PROTOCOL, RemoteError, Request, ServerMsg, VERSION,
     Welcome,
 };
 use crate::supervisor::{GuardSpec, Supervisor, SupervisorConfig};
+use deck_adapters::files::DataDirs;
 
 #[derive(Debug, Clone)]
 pub struct DaemonOptions {
     pub paths: Paths,
+    /// Konfiguration (Presets, Register) und Zwischenspeicher
+    pub dirs: DataDirs,
     /// Wartezeit ohne Server und ohne Oberfläche bis zum Beenden
     pub idle_timeout: Duration,
     pub ring_lines: usize,
@@ -93,6 +97,7 @@ pub async fn run(opts: DaemonOptions) -> io::Result<RunOutcome> {
         guard: opts.guard.clone(),
         crash_report: Some(opts.paths.crash_report()),
     });
+    let app = App::new(opts.dirs.clone(), opts.paths.clone(), supervisor.clone());
     let clients = Arc::new(AtomicUsize::new(0));
     let last_change = Arc::new(std::sync::Mutex::new(Instant::now()));
     let mut sigterm = signal(SignalKind::terminate())?;
@@ -104,9 +109,9 @@ pub async fn run(opts: DaemonOptions) -> io::Result<RunOutcome> {
             accepted = listener.accept() => {
                 if let Ok((stream, _)) = accepted {
                     let slot = ClientSlot::new(clients.clone(), last_change.clone());
-                    let sup = supervisor.clone();
+                    let app = app.clone();
                     tokio::spawn(async move {
-                        handle_connection(stream, sup).await;
+                        handle_connection(stream, app).await;
                         drop(slot);
                     });
                 }
@@ -147,7 +152,8 @@ fn params<T: serde::de::DeserializeOwned>(value: Value) -> Result<T, RemoteError
         .map_err(|e| RemoteError::new(ErrorKind::BadRequest, format!("Parameter: {e}")))
 }
 
-async fn handle_connection(stream: UnixStream, sup: Supervisor) {
+async fn handle_connection(stream: UnixStream, app: App) {
+    let sup = app.supervisor().clone();
     let (read, mut write) = stream.into_split();
     let (tx, mut rx) = mpsc::channel::<String>(CLIENT_QUEUE);
     let writer = tokio::spawn(async move {
@@ -215,24 +221,12 @@ async fn handle_connection(stream: UnixStream, sup: Supervisor) {
                 forwarder = Some(tokio::spawn(forward_events(events, tx.clone(), sup.clone())));
                 continue;
             }
-            "status" => to_value(sup.snapshot()),
+            // Startauftrag mit fertigem Befehl (Phase 1, Werkzeuge und Tests)
             "start" => match params::<LaunchRequest>(req.params) {
                 Ok(launch) => sup.start(launch).await.and_then(to_value),
                 Err(e) => Err(e),
             },
-            "stop" => sup.stop().await.and_then(to_value),
-            "acknowledge" => sup.acknowledge().and_then(to_value),
-            "set_ring_capacity" => match req.params.get("lines").and_then(Value::as_u64) {
-                Some(n) => {
-                    sup.set_ring_capacity(usize::try_from(n).unwrap_or(usize::MAX));
-                    Ok(Value::Null)
-                }
-                None => Err(RemoteError::new(ErrorKind::BadRequest, "lines fehlt")),
-            },
-            other => Err(RemoteError::new(
-                ErrorKind::BadRequest,
-                format!("unbekannte Methode {other:?}"),
-            )),
+            method => app.dispatch(method, req.params).await,
         };
         if tx.send(response(id, result)).await.is_err() {
             break;
@@ -257,7 +251,7 @@ async fn forward_events(
         let event = match events.recv().await {
             Ok(e) => e,
             Err(broadcast::error::RecvError::Lagged(_)) => Event::Resync {
-                snapshot: sup.snapshot(),
+                snapshot: Box::new(sup.snapshot()),
             },
             Err(broadcast::error::RecvError::Closed) => break,
         };

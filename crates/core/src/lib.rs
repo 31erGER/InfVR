@@ -7,6 +7,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod app_settings;
 pub mod cmdline;
 pub mod config_file;
 pub mod engine;

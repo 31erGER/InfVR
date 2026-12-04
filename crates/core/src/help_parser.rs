@@ -123,13 +123,22 @@ fn finish(pending: Option<Pending>, params: &mut Vec<ParamDef>, seen: &mut BTree
     if seen.contains(&name) {
         return;
     }
-    let negation_name = format!("--no-{}", name.trim_start_matches('-'));
-    let negation = p
+    // Gegenstücke nach argparse-Konvention (`--no-x`) und im Stil `--enable-x`/`--disable-x`.
+    let bare = name.trim_start_matches('-');
+    let mut negation_names = vec![format!("--no-{bare}")];
+    if let Some(rest) = bare.strip_prefix("enable-") {
+        negation_names.push(format!("--disable-{rest}"));
+    }
+    if let Some(rest) = bare.strip_prefix("disable-") {
+        negation_names.push(format!("--enable-{rest}"));
+    }
+    let negation_name = p
         .spellings
         .iter()
-        .any(|(n, _)| *n == negation_name)
-        .then_some(negation_name.clone())
-        .filter(|n| !seen.contains(n));
+        .map(|(n, _)| n.clone())
+        .find(|n| negation_names.contains(n))
+        .unwrap_or_default();
+    let negation = Some(negation_name.clone()).filter(|n| !n.is_empty() && !seen.contains(n));
     let aliases: Vec<String> = p
         .spellings
         .iter()
@@ -188,7 +197,7 @@ pub fn parse_argparse_help(text: &str, source: SchemaSource) -> Result<ParamSche
         }
         let indent = line.len() - line.trim_start().len();
         let body = line.trim_start();
-        if !positional && (1..=4).contains(&indent) && body.starts_with('-') {
+        if !positional && indent == 2 && body.starts_with('-') {
             finish(pending.take(), &mut params, &mut seen);
             let (invocation, help) = match body.find("  ") {
                 Some(i) => (

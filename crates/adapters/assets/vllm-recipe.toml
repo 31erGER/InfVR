@@ -1,0 +1,20 @@
+# Rezept für vLLM – mitgelieferte Vorlage (ENG-014/AK6, ENG-015/AK5).
+# Python-Bereich aus den Paketmetadaten von vLLM 0.34.0 (Requires-Python: <3.15,>=3.11).
+# Bezugsschritte folgen mit ENG-014 (Phase 3).
+format = 1
+engine = "vllm"
+title = "vLLM"
+
+[[prerequisites]]
+id = "python"
+title = "Python"
+check = ["python3", "--version"]
+minimum = "3.11"
+below = "3.15"
+
+[prerequisites.hints]
+ubuntu = "sudo apt install python3 python3-venv"
+debian = "sudo apt install python3 python3-venv"
+fedora = "sudo dnf install python3"
+arch = "sudo pacman -S python"
+default = "Python 3.11 bis 3.14 installieren: https://www.python.org/downloads/"

@@ -29,6 +29,17 @@ if ($shell) {
 } else {
     docker @runArgs $image bash tools/ci.sh
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    # Oberfläche: Typprüfung und Logik-Tests mit Node auf dem Rechner.
+    $frontend = Join-Path $root 'frontend'
+    if (-not (Test-Path (Join-Path $frontend 'node_modules'))) {
+        npm --prefix $frontend ci --no-audit --no-fund 2>&1 | Out-Null
+    }
+    $check = npm --prefix $frontend run --silent check 2>&1
+    if ($LASTEXITCODE -ne 0) { Write-Host 'FEHLER: Typprüfung der Oberfläche'; $check | Select-Object -Last 30; exit 1 }
+    $ui = npm --prefix $frontend run --silent test 2>&1
+    if ($LASTEXITCODE -ne 0) { Write-Host 'FEHLER: Tests der Oberfläche'; $ui | Select-Object -Last 40; exit 1 }
+    $uiPassed = ($ui | Select-String -Pattern 'Tests\s+(\d+) passed' | Select-Object -First 1).Matches.Groups[1].Value
+    Write-Host "OK: Oberfläche: Typprüfung, $uiPassed Tests bestanden"
     # DEV-003/AK1: jedes Akzeptanzkriterium der umgesetzten Phasen hat einen Test.
     pwsh (Join-Path $PSScriptRoot 'check-ak.ps1')
 }

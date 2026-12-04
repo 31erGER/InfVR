@@ -5,6 +5,7 @@ members = [
     "crates/adapters",
     "crates/mock-engine",
     "crates/daemon",
+    "crates/dev-server",
 ]
 
 [workspace.package]

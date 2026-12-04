@@ -142,7 +142,7 @@ impl Fingerprint {
     }
 
     /// Größe und Änderungszeit einer Datei (billig, ohne den Inhalt zu lesen).
-    pub fn add_file_meta(self, path: &Path) -> Self {
+    pub fn with_file_meta(self, path: &Path) -> Self {
         match std::fs::metadata(path) {
             Ok(m) => {
                 let mtime = m
@@ -157,7 +157,7 @@ impl Fingerprint {
     }
 
     /// Inhalt einer (kleinen) Datei.
-    pub fn add_file(self, path: &Path) -> Self {
+    pub fn with_file(self, path: &Path) -> Self {
         match std::fs::read(path) {
             Ok(bytes) => self.with(&bytes),
             Err(_) => self.with(b"<fehlt>"),

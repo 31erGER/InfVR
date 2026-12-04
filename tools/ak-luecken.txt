@@ -2,6 +2,4 @@
 # Format: ID/AKn  Begründung. Geprüft von tools/check-ak.ps1 (DEV-003/AK1).
 
 DEV-003/AK2   Vorgehen (erst roter, dann grüner Test) ist nicht automatisiert prüfbar; Nachweis über die Historie.
-DEV-005/AK2   Stufe 2 mit echtem vLLM folgt mit dem vLLM-Adapter in Phase 2.
-DEV-005/AK4   Festgeschriebene vLLM-Version und Lauf gegen die neueste gehören zu Stufe 2 (Phase 2).
-DIST-004/AK1  Kernlogik, Adapter und Dienst sind Rust-Pakete des Workspace; Entwicklungsserver (Phase 2) und Anwendungshülle (Phase 3) fehlen noch.
+DIST-004/AK1  Kernlogik, Adapter, Dienst und Entwicklungsserver sind Rust-Pakete des Workspace; die Anwendungshülle (Tauri, Phase 3) fehlt noch.

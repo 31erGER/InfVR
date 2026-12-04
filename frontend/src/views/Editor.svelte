@@ -1,0 +1,438 @@
+<script lang="ts">
+  // Parameter-Editor (D2): alle Flags der Engine gruppiert, durchsuchbar, typgerecht
+  // einstellbar; Live-Vorschau des Befehls und Bearbeitung in beide Richtungen.
+  import { untrack } from 'svelte';
+  import { filterGroups } from '../lib/params';
+  import { isRunning, store } from '../lib/store.svelte';
+  import { transport } from '../lib/transport';
+  import type { Deviation, Preview, SchemaResponse, ServerPreset } from '../lib/types';
+  import ParamRow from './ParamRow.svelte';
+
+  const EXPERT_KEY = 'vllm-deck.expert';
+
+  let draft = $state<ServerPreset | null>(null);
+  let saved = $state<string>('');
+  let schema = $state<SchemaResponse | null>(null);
+  let schemaError = $state<string | null>(null);
+  let loadingSchema = $state(false);
+  let query = $state('');
+  let changedOnly = $state(false);
+  let expert = $state(readExpert());
+  let preview = $state<Preview | null>(null);
+  let previewError = $state<string | null>(null);
+  let deviations = $state<Deviation[]>([]);
+  let commandText = $state('');
+  let commandError = $state<string | null>(null);
+  let editingCommand = $state(false);
+
+  function readExpert(): boolean {
+    try {
+      return localStorage.getItem(EXPERT_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  $effect(() => {
+    try {
+      localStorage.setItem(EXPERT_KEY, expert ? '1' : '0');
+    } catch {
+      /* Speicher nicht verfügbar: Stellung gilt nur für diese Sitzung */
+    }
+  });
+
+  // Gewähltes Preset laden bzw. neues anlegen. Hängt nur von der Auswahl und der
+  // Presetliste ab, nicht vom Entwurf selbst.
+  $effect(() => {
+    const id = store.selectedPresetId;
+    const found = store.allPresets().find((p) => p.id === id);
+    const copy = found ? (structuredClone($state.snapshot(found)) as ServerPreset) : null;
+    untrack(() => {
+      draft = copy ?? blank();
+      saved = copy ? JSON.stringify(copy) : '';
+    });
+  });
+
+  function blank(): ServerPreset {
+    return {
+      id: crypto.randomUUID(),
+      name: 'Neues Preset',
+      engine_id: store.engines[0]?.id ?? '',
+      settings: { model_ref: null, values: {}, env: {}, raw_extra: [] },
+      schema_version_snapshot: '',
+      updated_at: '',
+    };
+  }
+
+  // Schema der gewählten Engine (aus dem Zwischenspeicher oder neu ermittelt).
+  $effect(() => {
+    const engine = draft?.engine_id;
+    if (engine) void loadSchema(engine, false);
+  });
+
+  async function loadSchema(id: string, refresh: boolean) {
+    loadingSchema = true;
+    schemaError = null;
+    try {
+      schema = await transport.invoke<SchemaResponse>('engines.schema', { id, refresh });
+      if (draft) draft.schema_version_snapshot = schema.version;
+    } catch (e) {
+      schemaError = (e as Error).message;
+      schema = null;
+    } finally {
+      loadingSchema = false;
+    }
+  }
+
+  // Vorschau und Prüfung bei jeder Änderung (FLAG-006/AK1, FLAG-009).
+  $effect(() => {
+    if (!draft || !schema) return;
+    const snapshot = $state.snapshot(draft);
+    const timer = setTimeout(async () => {
+      try {
+        preview = await transport.invoke<Preview>('command.preview', { preset: snapshot });
+        previewError = null;
+        if (!editingCommand) commandText = preview.line;
+      } catch (e) {
+        previewError = (e as Error).message;
+      }
+      deviations = await transport.invoke<Deviation[]>('presets.check', { preset: snapshot }).catch(() => []);
+    }, 120);
+    return () => clearTimeout(timer);
+  });
+
+  let values = $derived(draft?.settings.values ?? {});
+  let groups = $derived(schema ? filterGroups(schema.grouping, schema.schema, values, { query, changedOnly, expert }) : []);
+  let unsaved = $derived(draft ? JSON.stringify(draft) !== saved : false);
+  let runningThis = $derived(isRunning(store.state) && store.run?.preset_id === draft?.id);
+  let pendingRestart = $derived(
+    runningThis && draft !== null && JSON.stringify(draft.settings) !== JSON.stringify(store.run?.settings),
+  );
+  let duplicates = $derived.by(() => {
+    if (!draft) return [];
+    const set = new Set(Object.keys(draft.settings.values));
+    return draft.settings.raw_extra.filter((t) => t.startsWith('-') && set.has(t.split('=')[0]));
+  });
+
+  function setValue(key: string, value: unknown) {
+    if (draft) draft.settings.values[key] = value;
+  }
+
+  function reset(key: string) {
+    if (draft) delete draft.settings.values[key];
+  }
+
+  async function resolve(path: string, resolution: unknown) {
+    if (!draft) return;
+    const updated = await store.attempt(() =>
+      transport.invoke<ServerPreset>('presets.resolve', { preset: $state.snapshot(draft), path, resolution }),
+    );
+    if (updated) draft = updated;
+  }
+
+  async function applyCommand() {
+    if (!draft) return;
+    try {
+      const settings = await transport.invoke<ServerPreset['settings']>('command.parse', {
+        engine_id: draft.engine_id,
+        line: commandText,
+      });
+      draft.settings = settings;
+      commandError = null;
+      editingCommand = false;
+    } catch (e) {
+      // FLAG-010/AK3: bisherige Werte bleiben, die Meldung nennt die Position.
+      commandError = (e as Error).message;
+    }
+  }
+
+  async function save() {
+    if (!draft) return;
+    await store.attempt(() => transport.invoke('presets.save', { preset: $state.snapshot(draft) }));
+    saved = JSON.stringify(draft);
+    store.selectedPresetId = draft.id;
+    await store.refreshPresets();
+  }
+
+  function duplicate() {
+    if (!draft) return;
+    draft = { ...structuredClone($state.snapshot(draft)), id: crypto.randomUUID(), name: `${draft.name} (Kopie)` };
+    saved = '';
+  }
+
+  async function remove() {
+    if (!draft || !confirm(`Preset „${draft.name}" löschen?`)) return;
+    await store.attempt(() => transport.invoke('presets.delete', { id: draft!.id }));
+    store.selectedPresetId = null;
+    await store.refreshPresets();
+  }
+
+  async function start() {
+    if (!draft) return;
+    const r = await store.attempt(() =>
+      transport.invoke<{ warnings: string[] }>(isRunning(store.state) ? 'server.restart' : 'server.start', {
+        preset: $state.snapshot(draft),
+      }),
+    );
+    if (r?.warnings.length) store.notices = [...store.notices, ...r.warnings];
+  }
+
+  function envText(): string {
+    return Object.entries(draft?.settings.env ?? {})
+      .map(([k, v]) => `${k}=${v}`)
+      .join('\n');
+  }
+
+  function setEnv(text: string) {
+    if (!draft) return;
+    const env: Record<string, string> = {};
+    for (const line of text.split('\n')) {
+      const i = line.indexOf('=');
+      if (i > 0) env[line.slice(0, i).trim()] = line.slice(i + 1);
+    }
+    draft.settings.env = env;
+  }
+</script>
+
+{#if draft}
+  <section class="editor">
+    <div class="card top">
+      <div class="row">
+        <input class="title" bind:value={draft.name} aria-label="Name des Presets" />
+        {#if unsaved}<span class="changed">ungespeichert</span>{/if}
+        <span class="grow"></span>
+        <button onclick={save} disabled={!unsaved}>Speichern</button>
+        <button onclick={() => (store.selectedPresetId === draft?.id ? (draft = JSON.parse(saved)) : null)} disabled={!unsaved}>Verwerfen</button>
+        <button onclick={duplicate}>Duplizieren</button>
+        <button class="danger" onclick={remove}>Löschen</button>
+        <button class="primary" onclick={start} disabled={deviations.length > 0 || !schema || store.state.state === 'stopping'}>
+          {isRunning(store.state) ? 'Neu starten' : 'Starten'}
+        </button>
+      </div>
+      <div class="row fields">
+        <label>Engine
+          <select bind:value={draft.engine_id}>
+            {#each store.engines as e}<option value={e.id}>{e.name} · {e.kind} {e.detected_version}</option>{/each}
+          </select>
+        </label>
+        <label class="grow">Modell (Pfad oder Bezeichner)
+          <input class="mono" value={draft.settings.model_ref ?? ''} oninput={(e) => draft && (draft.settings.model_ref = (e.currentTarget as HTMLInputElement).value.trim() || null)} placeholder="z. B. Qwen/Qwen3-8B oder /pfad/zum/modell" />
+        </label>
+        <button onclick={() => draft && loadSchema(draft.engine_id, true)} disabled={loadingSchema}>
+          {loadingSchema ? 'ermittelt …' : 'Nach neuen Parametern suchen'}
+        </button>
+      </div>
+      {#if pendingRestart}
+        <p class="changed">Geänderte Parameter gelten erst nach einem Neustart.</p>
+      {/if}
+      {#if schemaError}<p class="error-text">{schemaError} – Start nur über Freitext-Argumente möglich.</p>{/if}
+      {#if schema?.schema.source === 'help_output_fallback'}
+        <p class="changed">Fallback-Parser aktiv: Das strukturierte Auslesen ist gescheitert, das Schema stammt aus der Hilfeausgabe.</p>
+      {/if}
+      {#if schema?.changes}
+        <div class="banner">
+          Engine geändert: {schema.changes.old_version} → {schema.changes.new_version}.
+          {schema.changes.diff.added.length} neu, {schema.changes.diff.removed.length} entfallen,
+          {schema.changes.diff.changed.length} geändert.
+          {#if schema.changes.diff.added.length}<span class="mono">Neu: {schema.changes.diff.added.join(', ')}</span>{/if}
+        </div>
+      {/if}
+      {#if deviations.length}
+        <div class="banner">
+          <strong>Das Preset passt nicht mehr zum Schema der Engine.</strong> Nichts wird ohne Entscheidung geändert.
+          {#each deviations as d}
+            <div class="row dev">
+              <span class="mono">{d.path}</span>
+              <span class="muted">
+                {d.kind.kind === 'removed' ? 'entfernt' : d.kind.kind === 'renamed' ? `umbenannt in ${d.kind.to}` : d.kind.reason}
+              </span>
+              <span class="grow"></span>
+              {#if d.kind.kind === 'renamed'}
+                <button onclick={() => resolve(d.path, { action: 'rename', to: d.kind.kind === 'renamed' ? d.kind.to : '' })}>Übernehmen</button>
+              {/if}
+              <button onclick={() => resolve(d.path, { action: 'move_to_raw' })}>In Freitext-Argumente verschieben</button>
+              <button onclick={() => resolve(d.path, { action: 'remove' })}>Entfernen</button>
+            </div>
+          {/each}
+        </div>
+      {/if}
+    </div>
+
+    <div class="body">
+      <div class="params card">
+        <div class="row filters">
+          <input class="grow" placeholder="Flags suchen (Name, Alias, Beschreibung)" bind:value={query} />
+          <label class="row"><input type="checkbox" bind:checked={changedOnly} /> nur geänderte</label>
+          <label class="row"><input type="checkbox" bind:checked={expert} /> alle Flags</label>
+        </div>
+        {#if schema}
+          <p class="muted count">
+            {schema.schema.sections.reduce((n, s) => n + s.params.length, 0)} Flags · {schema.version}
+            {schema.from_cache ? '· aus dem Zwischenspeicher' : ''}
+          </p>
+          {#each groups as g (g.id)}
+            <details open>
+              <summary><h3>{g.title}</h3> <span class="muted">{g.params.length}</span></summary>
+              {#each g.params as p (p.key)}
+                <ParamRow
+                  def={p.def}
+                  isNew={p.is_new}
+                  set={p.key in values}
+                  value={values[p.key]}
+                  onchange={(v) => setValue(p.key, v)}
+                  onreset={() => reset(p.key)}
+                />
+              {/each}
+            </details>
+          {:else}
+            <p class="muted">Keine Flags für diese Auswahl.{!expert && !query ? ' Mit „alle Flags" werden auch Experten-Flags gezeigt.' : ''}</p>
+          {/each}
+        {:else if loadingSchema}
+          <p class="muted">Schema wird ermittelt; bei vLLM kann das beim ersten Mal eine Minute dauern.</p>
+        {/if}
+      </div>
+
+      <aside class="side">
+        <div class="card">
+          <h3>Befehl</h3>
+          {#if preview && !editingCommand}
+            <p class="mono preview">
+              {#each preview.segments as seg}<span class="seg {seg.kind}">{seg.text}</span>{' '}{/each}
+            </p>
+          {/if}
+          {#if previewError}<p class="error-text">{previewError}</p>{/if}
+          <textarea class="mono cmd" rows="5" bind:value={commandText} onfocus={() => (editingCommand = true)}></textarea>
+          <div class="row">
+            <button onclick={applyCommand} disabled={!editingCommand}>In Bedienelemente übernehmen</button>
+            <button onclick={() => { editingCommand = false; commandText = preview?.line ?? ''; commandError = null; }} disabled={!editingCommand}>Verwerfen</button>
+            <button onclick={() => navigator.clipboard.writeText(preview?.line ?? '')}>Kopieren</button>
+          </div>
+          {#if commandError}<p class="error-text">{commandError}</p>{/if}
+          {#if preview?.config_file}
+            <h3>Konfigurationsdatei</h3>
+            <pre class="mono">{preview.config_file}</pre>
+          {/if}
+        </div>
+        <div class="card">
+          <h3>Freitext-Argumente</h3>
+          <textarea
+            class="mono raw"
+            rows="3"
+            value={draft.settings.raw_extra.join('\n')}
+            onchange={(e) => draft && (draft.settings.raw_extra = (e.currentTarget as HTMLTextAreaElement).value.split('\n').filter((x) => x.trim()))}
+            placeholder="ein Argument je Zeile"
+          ></textarea>
+          {#each duplicates as d}<p class="changed">{d} wiederholt ein gesetztes Flag.</p>{/each}
+        </div>
+        <div class="card">
+          <h3>Umgebungsvariablen</h3>
+          <textarea class="mono" rows="3" value={envText()} onchange={(e) => setEnv((e.currentTarget as HTMLTextAreaElement).value)} placeholder="HIP_VISIBLE_DEVICES=0"></textarea>
+        </div>
+      </aside>
+    </div>
+  </section>
+{/if}
+
+<style>
+  .editor {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    gap: 12px;
+    height: 100%;
+    min-height: 0;
+  }
+  .top {
+    display: grid;
+    gap: 10px;
+  }
+  .title {
+    font: 600 17px var(--font-head);
+    min-width: 280px;
+  }
+  .fields label {
+    display: grid;
+    gap: 4px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .banner {
+    border: 1px solid var(--amber);
+    border-radius: 8px;
+    padding: 8px 12px;
+    color: var(--amber-text);
+    display: grid;
+    gap: 6px;
+  }
+  .dev {
+    color: var(--text);
+  }
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 380px;
+    gap: 12px;
+    min-height: 0;
+  }
+  .params {
+    overflow: auto;
+    padding: 0;
+  }
+  .filters {
+    position: sticky;
+    top: 0;
+    background: var(--surface);
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--line);
+    z-index: 1;
+  }
+  .count {
+    padding: 0 12px;
+  }
+  summary {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+    padding: 10px 12px;
+    cursor: pointer;
+  }
+  summary h3 {
+    font-size: 15px;
+  }
+  .side {
+    display: grid;
+    gap: 12px;
+    align-content: start;
+    overflow: auto;
+  }
+  .side .card {
+    display: grid;
+    gap: 8px;
+  }
+  .preview {
+    margin: 0;
+    word-break: break-all;
+  }
+  .seg.env {
+    color: #6fd6d6;
+  }
+  .seg.program {
+    color: var(--muted);
+  }
+  .seg.model {
+    color: var(--green);
+  }
+  .seg.flag {
+    color: var(--blue);
+  }
+  .seg.raw {
+    color: var(--amber);
+    text-decoration: underline dotted;
+  }
+  .cmd,
+  .raw {
+    width: 100%;
+  }
+  pre {
+    margin: 0;
+    white-space: pre-wrap;
+  }
+</style>

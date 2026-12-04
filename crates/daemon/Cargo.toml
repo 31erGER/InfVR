@@ -18,6 +18,7 @@ path = "src/bin/ctl.rs"
 [dependencies]
 deck-core.workspace = true
 deck-adapters.workspace = true
+uuid.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

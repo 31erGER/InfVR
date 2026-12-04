@@ -146,6 +146,10 @@ fn launch(args: &[&str], port: u16, grace_ms: u64) -> LaunchRequest {
         endpoint_url: format!("http://127.0.0.1:{port}"),
         stop_grace_ms: grace_ms,
         label: "Test".into(),
+        config_file: None,
+        settings: None,
+        preset_id: None,
+        session_log: None,
     }
 }
 
