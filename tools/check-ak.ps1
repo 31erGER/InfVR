@@ -34,6 +34,8 @@ $covered = @{}
 $files = @(Get-ChildItem -Path (Join-Path $root 'crates'), (Join-Path $root 'tools'), (Join-Path $root 'container') -Recurse -File |
            Where-Object { $_.Extension -in '.rs', '.sh', '.ps1', '.toml', '.Dockerfile' -and $_.Name -ne 'check-ak.ps1' -and $_.Name -ne 'ak-luecken.txt' })
 $files += Get-Item (Join-Path $root 'Cargo.toml')
+# Tests der Oberfläche
+$files += @(Get-ChildItem -Path (Join-Path $root 'frontend/src') -Recurse -File -Filter '*.test.ts' -ErrorAction SilentlyContinue)
 $pattern = '([A-Z]+-\d{3})/AK(\d+)((?:\s*(?:,|und)\s*AK\d+)*)'
 foreach ($f in $files) {
     $text = Get-Content -LiteralPath $f.FullName -Raw -Encoding utf8
