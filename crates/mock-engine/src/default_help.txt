@@ -1,0 +1,39 @@
+usage: mock-engine serve [-h] [--host HOST] [--port PORT]
+                         [--mock-memory-fraction MOCK_MEMORY_FRACTION]
+                         [--mock-cache | --no-mock-cache] [--mock-eager]
+                         [--mock-precision {auto,half,full}]
+                         [--mock-origins MOCK_ORIGINS [MOCK_ORIGINS ...]]
+                         [--mock-overrides MOCK_OVERRIDES]
+                         [--mock-parallel MOCK_PARALLEL]
+                         [--mock-legacy MOCK_LEGACY]
+                         [model_tag]
+
+Simulierte Engine für Tests.
+
+positional arguments:
+  model_tag             Modell, das bedient wird. (default: None)
+
+options:
+  -h, --help            show this help message and exit
+  --host HOST           Adresse, an die der Server bindet. (default:
+                        127.0.0.1)
+  --port PORT           Port des Servers. (default: 8000)
+
+Speicher:
+  Einstellungen des simulierten Speichers.
+
+  --mock-memory-fraction MOCK_MEMORY_FRACTION
+                        Anteil des simulierten GPU-Speichers. (default: 0.9)
+  --mock-cache, --no-mock-cache
+                        Simulierten Cache einschalten. (default: None)
+  --mock-eager          Simulierten Eager-Modus einschalten. (default: False)
+  --mock-precision {auto,half,full}
+                        Simulierte Genauigkeit. (default: auto)
+  --mock-origins MOCK_ORIGINS [MOCK_ORIGINS ...]
+                        Liste simulierter Ursprünge. (default: None)
+  --mock-overrides MOCK_OVERRIDES
+                        JSON-Objekt mit Überschreibungen. (default: None)
+  --mock-parallel MOCK_PARALLEL, -mp MOCK_PARALLEL
+                        Simulierte Parallelität. (default: 1)
+  --mock-legacy MOCK_LEGACY
+                        [DEPRECATED] Veraltet. (default: None)

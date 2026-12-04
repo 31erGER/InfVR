@@ -18,6 +18,9 @@
 //!   --sigterm-delay-ms <n>            nach SIGTERM erst nach n ms enden
 //!   --dump-invocation <datei>         Argumente und Umgebung als JSON schreiben
 //!   MOCK_VERSION                      ausgegebene Version (Standard 1.0.0)
+//!   MOCK_BROKEN_INTROSPECTION         wie --simulate-broken-introspection
+//!   MOCK_CALL_LOG                     jeden Aufruf mit Argumenten in diese Datei schreiben
+//!   --help, serve --help              Hilfeausgabe im argparse-Format
 
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, IsTerminal, Write};
@@ -29,6 +32,7 @@ use std::{env, fs, process, thread};
 static TERM_REQUESTED: AtomicBool = AtomicBool::new(false);
 
 const DEFAULT_SCHEMA: &str = include_str!("default_schema.json");
+const DEFAULT_HELP: &str = include_str!("default_help.txt");
 
 struct Opts {
     args: Vec<String>,
@@ -60,6 +64,12 @@ impl Opts {
 
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
+    if let Ok(log) = env::var("MOCK_CALL_LOG") {
+        use std::io::Write as _;
+        if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(log) {
+            let _ = writeln!(f, "{}", args.join(" "));
+        }
+    }
     let opts = Opts { args };
 
     match opts.args.first().map(String::as_str) {
@@ -68,9 +78,8 @@ fn main() {
             println!("mock-engine {}", version());
         }
         Some("introspect") => introspect(&opts),
-        Some("--help") | Some("-h") => {
-            println!("usage: mock-engine serve <model> [options]");
-        }
+        Some("--help") | Some("-h") => print!("{DEFAULT_HELP}"),
+        Some("serve") if opts.flag("--help") => print!("{DEFAULT_HELP}"),
         _ => serve(&opts),
     }
 }
@@ -80,7 +89,9 @@ fn version() -> String {
 }
 
 fn introspect(opts: &Opts) {
-    if opts.flag("--simulate-broken-introspection") {
+    if opts.flag("--simulate-broken-introspection")
+        || env::var_os("MOCK_BROKEN_INTROSPECTION").is_some()
+    {
         println!("{{\"format\": 1, \"sections\": [ kaputt");
         eprintln!(
             "Traceback (most recent call last):\nAttributeError: 'NoneType' object has no attribute '_actions'"

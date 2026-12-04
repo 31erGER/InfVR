@@ -1,9 +1,17 @@
-//! Ein-/Ausgabe-Umsetzungen für vllm-deck: Prozesstreiber mit Pseudo-Terminal,
-//! Bereitschaftsprüfung, Schutz vor verwaisten Prozessen, Dateien der Zuordnung.
+//! Ein-/Ausgabe-Umsetzungen für vllm-deck: Engine-Adapter, Register, Schema-Zwischenspeicher,
+//! Preset-Ablage, Prozesstreiber mit Pseudo-Terminal, Bereitschaftsprüfung und Schutz vor
+//! verwaisten Prozessen.
 
+pub mod engines;
+pub mod files;
 #[cfg(unix)]
 pub mod guard;
 pub mod health;
 pub mod overlay_file;
+pub mod prereq_check;
+pub mod preset_store;
 #[cfg(unix)]
 pub mod process;
+pub mod registry;
+pub mod run;
+pub mod schema_cache;

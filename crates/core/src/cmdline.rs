@@ -109,6 +109,8 @@ pub enum BuildError {
     InvalidValue { path: ParamPath, reason: String },
     #[error("{0}: der Wert lässt sich auf der Kommandozeile nicht ausdrücken")]
     NotRepresentable(ParamPath),
+    #[error("Ort der Konfigurationsdatei fehlt")]
+    MissingConfigPath,
 }
 
 /// Fehler beim Einlesen einer Befehlszeile (FLAG-010/AK3). Positionen sind 0-basierte

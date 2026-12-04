@@ -1,0 +1,70 @@
+//! Adapter-Schnittstelle (ENG-004): Engine-spezifisches Wissen und Ein-/Ausgabe je Engine.
+//!
+//! Das Profil beschreibt als Daten, wie gestartet wird; die Methoden übernehmen das, was
+//! Prozesse braucht: Erkennung, Fingerabdruck, Schema-Ermittlung.
+
+mod mock;
+
+use std::path::Path;
+
+use deck_core::engine::{AdapterProfile, EngineInstallation};
+use deck_core::schema::ParamSchema;
+
+pub use mock::MockAdapter;
+
+use crate::run::RunError;
+
+/// Ergebnis der Erkennung einer Installation (ENG-006/AK1).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Detection {
+    pub version: String,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum DetectError {
+    #[error("{0}")]
+    Run(#[from] RunError),
+    #[error("{program}: {cause}")]
+    NotThisEngine { program: String, cause: String },
+    #[error("Version {found} wird nicht unterstützt, mindestens {minimum} ist nötig")]
+    Unsupported { found: String, minimum: String },
+}
+
+/// Beide Wege der Schema-Ermittlung sind gescheitert (ENG-003/AK6).
+#[derive(Debug, thiserror::Error)]
+#[error("Schema nicht ermittelbar – {}", describe(.primary, .fallback))]
+pub struct SchemaReadError {
+    pub primary: String,
+    pub fallback: Option<String>,
+}
+
+fn describe(primary: &str, fallback: &Option<String>) -> String {
+    match fallback {
+        Some(f) => format!("Hauptweg: {primary}; Hilfeausgabe: {f}"),
+        None => format!("Hilfeausgabe: {primary}"),
+    }
+}
+
+pub trait EngineAdapter: Send + Sync {
+    fn profile(&self) -> AdapterProfile;
+    /// Prüft ein angegebenes Programm und ermittelt die Version.
+    fn detect(&self, program: &Path) -> Result<Detection, DetectError>;
+    /// Billiger Fingerabdruck des installierten Stands, ohne Engine-Prozess (ENG-007/AK2).
+    fn fingerprint(&self, install: &EngineInstallation) -> String;
+    /// Schema über den Hauptweg, ersatzweise über die Hilfeausgabe (ENG-003).
+    fn read_schema(&self, install: &EngineInstallation) -> Result<ParamSchema, SchemaReadError>;
+    /// Zuordnungsdatei mit Kategorien (FLAG-012), als mitgelieferte Vorlage.
+    fn default_overlay(&self) -> Option<&'static str> {
+        None
+    }
+}
+
+/// Alle mitgelieferten Adapter.
+pub fn all() -> Vec<Box<dyn EngineAdapter>> {
+    vec![Box::new(MockAdapter)]
+}
+
+/// Adapter zu einer Kennung.
+pub fn by_kind(kind: &str) -> Option<Box<dyn EngineAdapter>> {
+    all().into_iter().find(|a| a.profile().kind == kind)
+}

@@ -103,3 +103,47 @@ impl ServerPreset {
         })
     }
 }
+
+impl ServerPreset {
+    /// Kopie mit neuer Kennung und neuem Namen; unabhängig vom Original (CMD-004/AK2).
+    pub fn duplicate(&self, id: Uuid, name: impl Into<String>) -> ServerPreset {
+        ServerPreset {
+            id,
+            name: name.into(),
+            ..self.clone()
+        }
+    }
+
+    /// Wahr, wenn sich Inhalt oder Name unterscheiden; der Zeitstempel zählt nicht
+    /// (CMD-004/AK1, CMD-005/AK2).
+    pub fn differs_from(&self, other: &ServerPreset) -> bool {
+        self.id != other.id
+            || self.name != other.name
+            || self.engine_id != other.engine_id
+            || self.settings != other.settings
+            || self.schema_version_snapshot != other.schema_version_snapshot
+    }
+}
+
+/// Bezeichnung der Gruppe für Presets ohne gesonderte Modellangabe.
+pub const NO_MODEL: &str = "(ohne Modellangabe)";
+
+/// Presets nach Modell gruppiert, Gruppen und Presets nach Namen sortiert (CMD-002/AK1).
+pub fn group_by_model(presets: &[ServerPreset]) -> Vec<(String, Vec<&ServerPreset>)> {
+    let mut groups: std::collections::BTreeMap<String, Vec<&ServerPreset>> = Default::default();
+    for p in presets {
+        let key = p
+            .settings
+            .model_ref
+            .clone()
+            .unwrap_or_else(|| NO_MODEL.to_string());
+        groups.entry(key).or_default().push(p);
+    }
+    groups
+        .into_iter()
+        .map(|(model, mut list)| {
+            list.sort_by(|a, b| a.name.cmp(&b.name));
+            (model, list)
+        })
+        .collect()
+}

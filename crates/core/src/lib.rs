@@ -9,11 +9,16 @@
 
 pub mod cmdline;
 pub mod config_file;
+pub mod engine;
 pub mod error;
+pub mod help_parser;
+pub mod migration;
 pub mod output;
 pub mod overlay;
+pub mod prereq;
 pub mod preset;
 pub mod schema;
+pub mod schema_diff;
 pub mod settings;
 pub mod shell;
 pub mod state;

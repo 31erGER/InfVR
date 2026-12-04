@@ -1,7 +1,6 @@
 # Akzeptanzkriterien umgesetzter Phasen ohne automatisierten Test, mit Begründung.
 # Format: ID/AKn  Begründung. Geprüft von tools/check-ak.ps1 (DEV-003/AK1).
 
-PROC-002/AK5  Vorgabewert der Frist kommt aus dem Engine-Adapter; die Adapter für vLLM und Radiance folgen in Phase 2 (ENG-004). Bis dahin setzt der Startauftrag die Frist.
 DEV-003/AK2   Vorgehen (erst roter, dann grüner Test) ist nicht automatisiert prüfbar; Nachweis über die Historie.
 DEV-005/AK2   Stufe 2 mit echtem vLLM folgt mit dem vLLM-Adapter in Phase 2.
 DEV-005/AK4   Festgeschriebene vLLM-Version und Lauf gegen die neueste gehören zu Stufe 2 (Phase 2).

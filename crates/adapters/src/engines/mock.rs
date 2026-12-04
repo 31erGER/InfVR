@@ -1,0 +1,113 @@
+//! Adapter der simulierten Engine (DEV-003/AK3, ENG-004/AK3).
+//!
+//! Wird wie jeder andere Adapter behandelt; er dient Tests und der Entwicklung ohne GPU.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::time::Duration;
+
+use deck_core::cmdline::ModelArg;
+use deck_core::engine::{AdapterProfile, Delivery, EngineInstallation};
+use deck_core::help_parser::parse_argparse_help;
+use deck_core::schema::{ParamSchema, SchemaSource};
+use deck_core::settings::ParamPath;
+
+use super::{DetectError, Detection, EngineAdapter, SchemaReadError};
+use crate::run::{Fingerprint, run_capture};
+
+const TIMEOUT: Duration = Duration::from_secs(3);
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct MockAdapter;
+
+impl EngineAdapter for MockAdapter {
+    fn profile(&self) -> AdapterProfile {
+        AdapterProfile {
+            kind: "mock".into(),
+            title: "Simulierte Engine".into(),
+            launcher_args: vec!["serve".into()],
+            delivery: Delivery::Cli {
+                model: ModelArg::Positional,
+            },
+            health_path: "/health".into(),
+            default_stop_grace_ms: 10_000,
+            default_env: BTreeMap::new(),
+            host_param: Some(ParamPath::top("--host")),
+            port_param: Some(ParamPath::top("--port")),
+            default_host: "127.0.0.1".into(),
+            default_port: 8000,
+        }
+    }
+
+    fn detect(&self, program: &Path) -> Result<Detection, DetectError> {
+        let out = run_capture(program, &["--version"], &BTreeMap::new(), TIMEOUT)?;
+        let line = out
+            .stdout
+            .lines()
+            .next()
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        match line.strip_prefix("mock-engine ") {
+            Some(version) if out.success() && !version.is_empty() => Ok(Detection {
+                version: version.to_string(),
+            }),
+            _ => Err(DetectError::NotThisEngine {
+                program: program.display().to_string(),
+                cause: format!("keine mock-engine (Ausgabe von --version: {line:?})"),
+            }),
+        }
+    }
+
+    fn fingerprint(&self, install: &EngineInstallation) -> String {
+        let env = &install.default_env;
+        let mut fp = Fingerprint::default()
+            .with(install.program.as_bytes())
+            .add_file_meta(Path::new(&install.program))
+            .with(env.get("MOCK_VERSION").map_or(&b""[..], |v| v.as_bytes()));
+        if let Some(schema) = env.get("MOCK_SCHEMA_FILE") {
+            fp = fp.add_file(Path::new(schema));
+        }
+        fp.hex()
+    }
+
+    fn read_schema(&self, install: &EngineInstallation) -> Result<ParamSchema, SchemaReadError> {
+        let program = Path::new(&install.program);
+        let env = &install.default_env;
+        let primary = match run_capture(program, &["introspect"], env, TIMEOUT) {
+            Ok(out) if out.success() => {
+                ParamSchema::from_json(&out.stdout, SchemaSource::Introspection)
+                    .map_err(|e| e.to_string())
+            }
+            Ok(out) => Err(format!(
+                "strukturiert: Exit-Code {:?}: {}",
+                out.code,
+                out.last_line()
+            )),
+            Err(e) => Err(e.to_string()),
+        };
+        let primary_err = match primary {
+            Ok(schema) => return Ok(schema),
+            Err(e) if e.starts_with("strukturiert") => e,
+            Err(e) => format!("strukturiert: {e}"),
+        };
+        match run_capture(program, &["serve", "--help"], env, TIMEOUT) {
+            Ok(out) if out.success() => {
+                parse_argparse_help(&out.stdout, SchemaSource::HelpOutputFallback).map_err(|e| {
+                    SchemaReadError {
+                        primary: primary_err.clone(),
+                        fallback: Some(e.to_string()),
+                    }
+                })
+            }
+            Ok(out) => Err(SchemaReadError {
+                primary: primary_err,
+                fallback: Some(format!("Exit-Code {:?}: {}", out.code, out.last_line())),
+            }),
+            Err(e) => Err(SchemaReadError {
+                primary: primary_err,
+                fallback: Some(e.to_string()),
+            }),
+        }
+    }
+}

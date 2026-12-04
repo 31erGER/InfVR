@@ -122,6 +122,8 @@ pub enum SchemaError {
     Duplicate { section: String, name: String },
     #[error("Abschnitt {0:?} ist mehrfach definiert")]
     DuplicateSection(String),
+    #[error("die Ausgabe enthält keine erkennbaren Parameter")]
+    NoParams,
 }
 
 /// Version des Austauschformats zwischen Ermittlungsskript und Produkt.

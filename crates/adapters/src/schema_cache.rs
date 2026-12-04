@@ -1,0 +1,112 @@
+//! Zwischenspeicher der Schemata je Installation (ENG-011) und Erkennen von Engine-Updates
+//! (ENG-007).
+
+use std::path::PathBuf;
+
+use deck_core::engine::EngineInstallation;
+use deck_core::schema::ParamSchema;
+use deck_core::schema_diff::{SchemaDiff, diff};
+use serde::{Deserialize, Serialize};
+
+use crate::engines::{EngineAdapter, SchemaReadError};
+use crate::files::write_atomic;
+
+#[derive(Debug, Serialize, Deserialize)]
+struct Entry {
+    fingerprint: String,
+    version: String,
+    schema: ParamSchema,
+}
+
+/// Geänderter Stand einer Engine (ENG-007/AK4).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SchemaChange {
+    pub old_version: String,
+    pub new_version: String,
+    pub diff: SchemaDiff,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SchemaOutcome {
+    pub schema: ParamSchema,
+    pub from_cache: bool,
+    /// Version laut Erkennung beim Ermitteln
+    pub version: String,
+    pub fingerprint: String,
+    /// gesetzt, wenn ein zuvor gespeichertes Schema abwich
+    pub changes: Option<SchemaChange>,
+}
+
+#[derive(Debug, Clone)]
+pub struct SchemaCache {
+    dir: PathBuf,
+}
+
+impl SchemaCache {
+    pub fn new(dir: PathBuf) -> Self {
+        SchemaCache { dir }
+    }
+
+    fn path(&self, inst: &EngineInstallation) -> PathBuf {
+        self.dir.join(format!("{}.json", inst.id))
+    }
+
+    /// Liefert das Schema: aus dem Zwischenspeicher, solange der Fingerabdruck stimmt und
+    /// `refresh` nicht gesetzt ist; sonst neu ermittelt und mit dem alten verglichen.
+    /// Ein beschädigter Eintrag wird verworfen (ENG-011/AK3).
+    pub fn get(
+        &self,
+        adapter: &dyn EngineAdapter,
+        inst: &EngineInstallation,
+        refresh: bool,
+    ) -> Result<SchemaOutcome, SchemaReadError> {
+        let fingerprint = adapter.fingerprint(inst);
+        let path = self.path(inst);
+        let cached: Option<Entry> = std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .filter(|e: &Entry| e.schema.validate().is_ok());
+
+        if let Some(entry) = &cached {
+            if !refresh && entry.fingerprint == fingerprint {
+                return Ok(SchemaOutcome {
+                    schema: entry.schema.clone(),
+                    from_cache: true,
+                    version: entry.version.clone(),
+                    fingerprint,
+                    changes: None,
+                });
+            }
+        }
+
+        let version = adapter
+            .detect(std::path::Path::new(&inst.program))
+            .map(|d| d.version)
+            .unwrap_or_else(|_| inst.detected_version.clone());
+        let schema = adapter.read_schema(inst)?;
+        let changes = cached.and_then(|old| {
+            let d = diff(&old.schema, &schema);
+            (!d.is_empty() || old.version != version).then(|| SchemaChange {
+                old_version: old.version,
+                new_version: version.clone(),
+                diff: d,
+            })
+        });
+        let entry = Entry {
+            fingerprint: fingerprint.clone(),
+            version: version.clone(),
+            schema,
+        };
+        if let Ok(json) = serde_json::to_string(&entry) {
+            // Ein nicht schreibbarer Zwischenspeicher verlangsamt nur, er verhindert nichts.
+            let _ = write_atomic(&path, json.as_bytes());
+        }
+        Ok(SchemaOutcome {
+            schema: entry.schema,
+            from_cache: false,
+            version,
+            fingerprint,
+            changes,
+        })
+    }
+}
