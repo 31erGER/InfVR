@@ -405,7 +405,7 @@ Nur Requirements mit Phase (Datei 18), ohne verworfene und zurückgestellte.
 | PROC-009 | Adresse des Servers | SOLL | 2 | neutral | Entwurf | 2 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | PROC-010 | Fortschritt beim Herunterladen | SOLL | 2 | neutral | Entwurf | 2 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | PROC-011 | Oberfläche wieder mit dem laufenden Server verbinden | MUSS | 2 | neutral | Entwurf | 6 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
-| PROC-012 | Hintergrunddienst als Eigentümer des Servers | MUSS | 1 | neutral | Entwurf | 6 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
+| PROC-012 | Hintergrunddienst als Eigentümer des Servers | MUSS | 1 | neutral | Entwurf | 7 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | PROC-013 | Schließen der Oberfläche bei laufendem Server | MUSS | 2 | neutral | Entwurf | 4 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | FLAG-001 | Alle Flags in der Oberfläche einstellbar | MUSS | 2 | neutral | Entwurf | 3 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | FLAG-002 | Typgerechte Bedienelemente | MUSS | 2 | neutral | Entwurf | 3 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |

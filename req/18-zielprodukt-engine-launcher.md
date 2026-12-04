@@ -440,7 +440,8 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
   - AK4: Oberfläche und Dienst sprechen über einen lokalen Kanal, der nur dem angemeldeten Benutzer zugänglich ist; es wird kein Netzwerkport geöffnet (DIST-005).
   - AK5: Es läuft höchstens ein Dienst je Benutzer; ein zweiter Startversuch verbindet sich mit dem bestehenden.
   - AK6: FALLS Oberfläche und Dienst unterschiedliche Versionen haben, DANN wird das erkannt und dem Benutzer gemeldet, statt fehlerhaft zu arbeiten.
-- **Details:** Folge von Präzisierung (i): Ein Server kann die Oberfläche nur überleben, wenn ihm ein anderer Prozess das Terminal offen hält und ihn überwacht. Im Entwicklungsmodus übernimmt der Entwicklungsserver diese Rolle; das Schließen des Browser-Tabs entspricht dem Schließen der Oberfläche. Vorbild in der Referenz: APP-023, SRV-040.
+  - AK7: FALLS sich der Dienst nach AK3 beendet, während der Zustand „abgestürzt" ist, DANN sichert er Zustand und letzte Ausgabe lokal, und der nächste Dienst zeigt sie, bis der Benutzer den Absturz zur Kenntnis nimmt (PROC-011/AK5).
+- **Details:** Folge von Präzisierung (i): Ein Server kann die Oberfläche nur überleben, wenn ihm ein anderer Prozess das Terminal offen hält und ihn überwacht. AK7 löst den Widerspruch zwischen AK3 (Dienst endet ohne Server und Oberfläche) und PROC-011/AK5 (Absturz beim Wiederöffnen sichtbar); ergänzt am 04.12.2026 (abgeleitet). Im Entwicklungsmodus übernimmt der Entwicklungsserver diese Rolle; das Schließen des Browser-Tabs entspricht dem Schließen der Oberfläche. Vorbild in der Referenz: APP-023, SRV-040.
 - **Quelle:** Präzisierung (i) (abgeleitet)
 
 ### PROC-013 — Schließen der Oberfläche bei laufendem Server
