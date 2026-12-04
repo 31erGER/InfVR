@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Entwurf D3: Engines</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+body{margin:0}
+a{color:#7CC4F4}a:hover{color:#A9DAFA}
+</style>
+</helmet>
+<div style="min-height: 900px; display: flex; flex-wrap: wrap; background: #101418; color: #E4E8EC; font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 1.45">
+
+<nav aria-label="Presets" style="flex: 1 1 230px; max-width: 280px; padding: 16px; background: #0B0E11; border-right: 1px solid #262D35; display: flex; flex-direction: column; gap: 16px">
+<span style="font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 600; font-size: 17px">vllm-deck</span>
+<label for="d3-engine" style="display: flex; flex-direction: column; gap: 6px; color: #A3ADB8; font-size: 13px">Engine
+<select id="d3-engine" style="min-height: 40px; padding: 0 10px; background: #161B21; color: #E4E8EC; border: 1px solid #333C46; border-radius: 6px; font: inherit; font-size: 14px">
+<option>vLLM (ROCm)</option>
+<option>vLLM (CUDA)</option>
+<option>Radiance</option>
+</select>
+</label>
+<h2 style="margin: 4px 0 0; font-size: 12px; font-weight: 600; letter-spacing: 0.8px; text-transform: uppercase; color: #A3ADB8">Presets je Modell</h2>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #A3ADB8">org/modell-a</span>
+<button type="button" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 0 12px; text-align: left; background: #17303F; color: #CDEAFB; border: 1px solid #2F5A72; border-radius: 6px; font: inherit; font-weight: 500">Langer Kontext
+<span style="display: flex; align-items: center; gap: 6px; font-weight: 400; font-size: 12px; color: #8BE3B0"><svg aria-hidden="true" width="8" height="8" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4" fill="#5CC98B"></circle></svg>läuft</span></button>
+<button type="button" style="min-height: 44px; padding: 0 12px; text-align: left; background: transparent; color: #E4E8EC; border: 1px solid transparent; border-radius: 6px; font: inherit">Standard</button>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #A3ADB8">org/modell-b</span>
+<button type="button" style="min-height: 44px; padding: 0 12px; text-align: left; background: transparent; color: #E4E8EC; border: 1px solid transparent; border-radius: 6px; font: inherit">Zwei GPUs</button>
+</div>
+<span style="flex: 1 1 0"></span>
+<button type="button" style="min-height: 44px; padding: 0 12px; background: transparent; color: #E4E8EC; border: 1px dashed #4A5460; border-radius: 6px; font: inherit">Neues Preset</button>
+</nav>
+
+<div style="flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column">
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 0 24px; border-bottom: 1px solid #262D35">
+<a href="Dashboard.dc.html" style="display: flex; align-items: center; min-height: 48px; padding: 0 14px; color: #A3ADB8; text-decoration: none; border-bottom: 2px solid transparent">Dashboard</a>
+<a href="Editor.dc.html" style="display: flex; align-items: center; min-height: 48px; padding: 0 14px; color: #A3ADB8; text-decoration: none; border-bottom: 2px solid transparent">Parameter</a>
+<a href="Engines.dc.html" aria-current="page" style="display: flex; align-items: center; min-height: 48px; padding: 0 14px; color: #E4E8EC; font-weight: 600; text-decoration: none; border-bottom: 2px solid #7CC4F4">Engines</a>
+<a href="Einstellungen.dc.html" style="display: flex; align-items: center; min-height: 48px; padding: 0 14px; color: #A3ADB8; text-decoration: none; border-bottom: 2px solid transparent">Einstellungen</a>
+<span style="flex: 1 1 0"></span>
+<span style="display: flex; align-items: center; gap: 8px; color: #8BE3B0"><svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#5CC98B"></circle></svg>Bereit</span>
+<span style="color: #A3ADB8; font-size: 12px; padding-left: 12px">Beispieldaten</span>
+</div>
+
+<div style="flex: 1 1 0; display: flex; flex-wrap: wrap">
+
+<main style="flex: 999 1 460px; min-width: 0; padding: 20px 24px; display: flex; flex-direction: column; gap: 16px">
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+<h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 22px; font-weight: 600">Engines</h1>
+<span style="flex: 1 1 0"></span>
+<button type="button" style="min-height: 44px; padding: 0 14px; background: #1A2028; color: #E4E8EC; border: 1px solid #333C46; border-radius: 6px; font: inherit">Vorhandene Installation registrieren</button>
+</div>
+
+<h2 style="margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.8px; text-transform: uppercase; color: #A3ADB8">Installiert</h2>
+
+<section aria-label="vLLM ROCm" style="display: flex; flex-direction: column; gap: 12px; padding: 16px; background: #161B21; border: 1px solid #262D35; border-radius: 8px">
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px">
+<h3 style="margin: 0; font-size: 16px; font-weight: 600">vLLM (ROCm)</h3>
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 13px">[VERSION]</span>
+<span style="padding: 2px 8px; border: 1px solid #2F5A72; border-radius: 999px; color: #CDEAFB; font-size: 12px">von der App verwaltet</span>
+<span style="display: flex; align-items: center; gap: 6px; color: #8BE3B0; font-size: 13px"><svg aria-hidden="true" width="8" height="8" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4" fill="#5CC98B"></circle></svg>in Verwendung</span>
+</div>
+<dl style="margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; font-size: 13px">
+<dt style="color: #A3ADB8">Ort</dt><dd style="margin: 0; font-family: 'JetBrains Mono', monospace; word-break: break-all">~/.local/share/vllm-deck/engines/vllm-rocm/</dd>
+<dt style="color: #A3ADB8">Parameter</dt><dd style="margin: 0">118 erkannt · aus der Engine ausgelesen</dd>
+<dt style="color: #A3ADB8">Letzte Änderung</dt><dd style="margin: 0; color: #8BE3B0">2 neue Flags, 1 entfallen · <a href="Editor.dc.html">im Editor ansehen</a></dd>
+</dl>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<button type="button" style="min-height: 44px; padding: 0 14px; background: #1A2028; color: #E4E8EC; border: 1px solid #333C46; border-radius: 6px; font: inherit">Nach neuen Parametern suchen</button>
+<button type="button" disabled style="min-height: 44px; padding: 0 14px; background: #1A2028; color: #A3ADB8; border: 1px solid #333C46; border-radius: 6px; font: inherit">Aktualisieren</button>
+<span style="display: flex; align-items: center; color: #A3ADB8; font-size: 13px">Aktualisieren ist gesperrt, solange der Server läuft.</span>
+</div>
+</section>
+
+<section aria-label="vLLM CUDA" style="display: flex; flex-direction: column; gap: 12px; padding: 16px; background: #161B21; border: 1px solid #262D35; border-radius: 8px">
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px">
+<h3 style="margin: 0; font-size: 16px; font-weight: 600">vLLM (CUDA)</h3>
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 13px">[VERSION]</span>
+<span style="padding: 2px 8px; border: 1px solid #4A5460; border-radius: 999px; color: #C7CED6; font-size: 12px">selbst installiert</span>
+</div>
+<dl style="margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; font-size: 13px">
+<dt style="color: #A3ADB8">Ort</dt><dd style="margin: 0; font-family: 'JetBrains Mono', monospace; word-break: break-all">~/venvs/vllm-cuda/bin/python</dd>
+<dt style="color: #A3ADB8">Parameter</dt><dd style="margin: 0">116 erkannt · <span style="color: #F5C27A">Fallback-Parser aktiv</span></dd>
+</dl>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<button type="button" style="min-height: 44px; padding: 0 14px; background: #1A2028; color: #E4E8EC; border: 1px solid #333C46; border-radius: 6px; font: inherit">Nach neuen Parametern suchen</button>
+<button type="button" style="min-height: 44px; padding: 0 14px; background: transparent; color: #FFB4AE; border: 1px solid #6B2E2A; border-radius: 6px; font: inherit">Registrierung entfernen</button>
+</div>
+</section>
+
+<h2 style="margin: 4px 0 0; font-size: 12px; font-weight: 600; letter-spacing: 0.8px; text-transform: uppercase; color: #A3ADB8">Beziehen</h2>
+
+<section aria-label="Radiance beziehen" style="display: flex; flex-direction: column; gap: 12px; padding: 16px; background: #161B21; border: 1px solid #262D35; border-radius: 8px">
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px">
+<h3 style="margin: 0; font-size: 16px; font-weight: 600">Radiance</h3>
+<span style="color: #A3ADB8; font-size: 13px">wird aus dem Quellcode für diese GPU gebaut</span>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+<label for="d3-ziel" style="color: #A3ADB8; font-size: 13px">Erkannte GPU-Familie</label>
+<select id="d3-ziel" style="min-height: 44px; padding: 0 10px; background: #0B0E11; color: #E4E8EC; border: 1px solid #333C46; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 13px">
+<option>gfx1201</option>
+<option>gfx1200</option>
+</select>
+<span style="flex: 1 1 0"></span>
+<a href="Rezept.dc.html" style="display: flex; align-items: center; min-height: 44px; padding: 0 14px; background: #1A2028; color: #E4E8EC; border: 1px solid #333C46; border-radius: 6px; text-decoration: none">Rezept ansehen</a>
+<button type="button" disabled style="min-height: 44px; padding: 0 16px; background: #24303A; color: #A3ADB8; border: 0; border-radius: 6px; font: inherit; font-weight: 600">Beziehen</button>
+</div>
+<span style="color: #F5C27A; font-size: 13px">2 Voraussetzungen fehlen oder sind veraltet. Der Bezug startet erst, wenn sie erfüllt sind.</span>
+<span style="color: #A3ADB8; font-size: 13px">Quelle: codeberg.org/StillDeadcode/radiance · Netzzugriff nur während des Bezugs</span>
+</section>
+
+</main>
+
+<aside aria-label="Voraussetzungen" style="flex: 1 1 340px; max-width: 440px; min-width: 0; padding: 20px 24px; background: #0D1115; border-left: 1px solid #262D35; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+<h2 style="margin: 0; font-size: 15px; font-weight: 600">Voraussetzungen für Radiance</h2>
+<button type="button" style="min-height: 44px; padding: 0 12px; background: transparent; color: #CDEAFB; border: 1px solid #2F5A72; border-radius: 6px; font: inherit">Erneut prüfen</button>
+</div>
+
+<ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px">
+<li style="display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 12px 14px; background: #161B21; border: 1px solid #262D35; border-radius: 8px">
+<span style="font-weight: 500">git</span><span style="color: #8BE3B0">vorhanden</span>
+<span style="color: #A3ADB8; font-size: 13px">gefunden 2.43</span><span></span>
+</li>
+<li style="display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 12px 14px; background: #161B21; border: 1px solid #262D35; border-radius: 8px">
+<span style="font-weight: 500">C++20-Compiler</span><span style="color: #8BE3B0">vorhanden</span>
+<span style="color: #A3ADB8; font-size: 13px">gefunden g++ 13.2</span><span></span>
+</li>
+<li style="display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; background: #2B2413; border: 1px solid #6B5220; border-radius: 8px">
+<div style="display: flex; justify-content: space-between; gap: 12px"><span style="font-weight: 500">CMake</span><span style="color: #FFD79A; font-weight: 600">veraltet</span></div>
+<span style="color: #FFE2B0; font-size: 13px">gefunden 3.18 · benötigt ab 3.21</span>
+<pre style="margin: 0; padding: 10px 12px; background: #0B0E11; border: 1px solid #6B5220; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12px; white-space: pre-wrap; color: #E4E8EC">sudo apt install cmake</pre>
+<button type="button" style="align-self: flex-start; min-height: 44px; padding: 0 12px; background: transparent; color: #FFE2B0; border: 1px solid #6B5220; border-radius: 6px; font: inherit">Hinweis kopieren</button>
+</li>
+<li style="display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; background: #2A1615; border: 1px solid #6B2E2A; border-radius: 8px">
+<div style="display: flex; justify-content: space-between; gap: 12px"><span style="font-weight: 500">Ninja</span><span style="color: #FFB4AE; font-weight: 600">fehlt</span></div>
+<pre style="margin: 0; padding: 10px 12px; background: #0B0E11; border: 1px solid #6B2E2A; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12px; white-space: pre-wrap; color: #E4E8EC">sudo apt install ninja-build</pre>
+<button type="button" style="align-self: flex-start; min-height: 44px; padding: 0 12px; background: transparent; color: #FFD6D2; border: 1px solid #6B2E2A; border-radius: 6px; font: inherit">Hinweis kopieren</button>
+</li>
+<li style="display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 12px 14px; background: #161B21; border: 1px solid #262D35; border-radius: 8px">
+<span style="font-weight: 500">amdgpu-Treiber</span><span style="color: #C7CED6">nicht prüfbar</span>
+<span style="color: #A3ADB8; font-size: 13px">blockiert den Bezug nicht</span><span></span>
+</li>
+</ul>
+
+<span style="color: #A3ADB8; font-size: 13px">Die App installiert keine Systempakete und verlangt keine Administratorrechte. Die Hinweise sind zum Kopieren gedacht.</span>
+</aside>
+
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

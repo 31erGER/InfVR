@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Entwurf D1: Dashboard</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+body{margin:0}
+a{color:#7CC4F4}a:hover{color:#A9DAFA}
+</style>
+</helmet>
+<div style="min-height: 900px; display: flex; flex-wrap: wrap; background: #101418; color: #E4E8EC; font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 1.45">
+
+<nav aria-label="Presets" style="flex: 1 1 230px; max-width: 280px; padding: 16px; background: #0B0E11; border-right: 1px solid #262D35; display: flex; flex-direction: column; gap: 16px">
+<span style="font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 600; font-size: 17px">vllm-deck</span>
+<label for="d1-engine" style="display: flex; flex-direction: column; gap: 6px; color: #A3ADB8; font-size: 13px">Engine
+<select id="d1-engine" style="min-height: 40px; padding: 0 10px; background: #161B21; color: #E4E8EC; border: 1px solid #333C46; border-radius: 6px; font: inherit; font-size: 14px">
+<option>vLLM (ROCm)</option>
+<option>vLLM (CUDA)</option>
+<option>Radiance</option>
+</select>
+</label>
+<h2 style="margin: 4px 0 0; font-size: 12px; font-weight: 600; letter-spacing: 0.8px; text-transform: uppercase; color: #A3ADB8">Presets je Modell</h2>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #A3ADB8">org/modell-a</span>
+<button type="button" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 0 12px; text-align: left; background: #17303F; color: #CDEAFB; border: 1px solid #2F5A72; border-radius: 6px; font: inherit; font-weight: 500">Langer Kontext
+<span style="display: flex; align-items: center; gap: 6px; font-weight: 400; font-size: 12px; color: #8BE3B0"><svg aria-hidden="true" width="8" height="8" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4" fill="#5CC98B"></circle></svg>läuft</span></button>
+<button type="button" style="min-height: 44px; padding: 0 12px; text-align: left; background: transparent; color: #E4E8EC; border: 1px solid transparent; border-radius: 6px; font: inherit">Standard</button>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #A3ADB8">org/modell-b</span>
+<button type="button" style="min-height: 44px; padding: 0 12px; text-align: left; background: transparent; color: #E4E8EC; border: 1px solid transparent; border-radius: 6px; font: inherit">Zwei GPUs</button>
+</div>
+<span style="flex: 1 1 0"></span>
+<button type="button" style="min-height: 44px; padding: 0 12px; background: transparent; color: #E4E8EC; border: 1px dashed #4A5460; border-radius: 6px; font: inherit">Neues Preset</button>
+</nav>
+
+<div style="flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column">
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 0 24px; border-bottom: 1px solid #262D35">
+<a href="Dashboard.dc.html" aria-current="page" style="display: flex; align-items: center; min-height: 48px; padding: 0 14px; color: #E4E8EC; font-weight: 600; text-decoration: none; border-bottom: 2px solid #7CC4F4">Dashboard</a>
+<a href="Editor.dc.html" style="display: flex; align-items: center; min-height: 48px; padding: 0 14px; color: #A3ADB8; text-decoration: none; border-bottom: 2px solid transparent">Parameter</a>
+<a href="Engines.dc.html" style="display: flex; align-items: center; min-height: 48px; padding: 0 14px; color: #A3ADB8; text-decoration: none; border-bottom: 2px solid transparent">Engines</a>
+<a href="Einstellungen.dc.html" style="display: flex; align-items: center; min-height: 48px; padding: 0 14px; color: #A3ADB8; text-decoration: none; border-bottom: 2px solid transparent">Einstellungen</a>
+<span style="flex: 1 1 0"></span>
+<span style="color: #A3ADB8; font-size: 12px">Beispieldaten</span>
+</div>
+
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 24px; padding: 20px 24px">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="color: #A3ADB8; font-size: 13px">org/modell-a · Langer Kontext</span>
+<h1 style="margin: 0; display: flex; align-items: center; gap: 12px; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 30px; font-weight: 600; color: #8BE3B0">
+<svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="7" r="7" fill="#5CC98B"></circle></svg>Bereit</h1>
+</div>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="color: #A3ADB8; font-size: 13px">Adresse</span>
+<span style="font-family: 'JetBrains Mono', monospace">http://127.0.0.1:8000</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="color: #A3ADB8; font-size: 13px">Läuft seit</span>
+<span style="font-family: 'JetBrains Mono', monospace">2 h 14 min · PID 48213</span>
+</div>
+<span style="flex: 1 1 0"></span>
+<button type="button" style="min-height: 44px; padding: 0 16px; background: #1A2028; color: #E4E8EC; border: 1px solid #333C46; border-radius: 6px; font: inherit; font-weight: 500">Neu starten</button>
+<button type="button" style="min-height: 44px; padding: 0 20px; background: #F0706A; color: #1A0B0A; border: 0; border-radius: 6px; font: inherit; font-weight: 600">Stopp</button>
+</header>
+
+<section aria-label="GPU-Telemetrie" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; padding: 0 24px 16px">
+<div style="display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; background: #161B21; border: 1px solid #262D35; border-radius: 8px">
+<span style="color: #A3ADB8; font-size: 13px">GPU-Speicher</span>
+<span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 24px; font-weight: 600">27,1 <span style="font-size: 14px; font-weight: 400; color: #A3ADB8">von 32 GB</span></span>
+<div role="img" aria-label="85 Prozent belegt" style="height: 8px; background: #262D35; border-radius: 4px; overflow: hidden"><div style="width: 85%; height: 100%; background: #F2A33A"></div></div>
+<span style="color: #A3ADB8; font-size: 13px">Schätzung vor dem Start: 26,4 GB</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; background: #161B21; border: 1px solid #262D35; border-radius: 8px">
+<span style="color: #A3ADB8; font-size: 13px">Auslastung</span>
+<span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 24px; font-weight: 600">64 <span style="font-size: 14px; font-weight: 400; color: #A3ADB8">%</span></span>
+<div role="img" aria-label="64 Prozent ausgelastet" style="height: 8px; background: #262D35; border-radius: 4px; overflow: hidden"><div style="width: 64%; height: 100%; background: #7CC4F4"></div></div>
+<span style="color: #A3ADB8; font-size: 13px">GPU 0</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; background: #161B21; border: 1px solid #262D35; border-radius: 8px">
+<span style="color: #A3ADB8; font-size: 13px">Temperatur</span>
+<span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 24px; font-weight: 600">71 <span style="font-size: 14px; font-weight: 400; color: #A3ADB8">°C</span></span>
+<span style="color: #A3ADB8; font-size: 13px">GPU 0</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; background: #161B21; border: 1px solid #262D35; border-radius: 8px">
+<span style="color: #A3ADB8; font-size: 13px">Leistungsaufnahme</span>
+<span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 24px; font-weight: 600">212 <span style="font-size: 14px; font-weight: 400; color: #A3ADB8">W</span></span>
+<span style="color: #A3ADB8; font-size: 13px">GPU 0</span>
+</div>
+</section>
+
+<div style="flex: 1 1 0; display: flex; flex-wrap: wrap; gap: 16px; padding: 0 24px 24px">
+
+<section aria-label="Terminal" style="flex: 999 1 440px; min-width: 0; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+<h2 style="margin: 0; font-size: 15px; font-weight: 600">Terminal</h2>
+<span style="color: #A3ADB8; font-size: 13px">Verlauf 5 000 Zeilen · folgt der Ausgabe</span>
+<span style="flex: 1 1 0"></span>
+<label for="d1-suche" style="position: absolute; width: 1px; height: 1px; overflow: hidden">In der Ausgabe suchen</label>
+<input id="d1-suche" type="search" placeholder="In der Ausgabe suchen" style="flex: 0 1 220px; min-height: 40px; padding: 0 12px; background: #161B21; color: #E4E8EC; border: 1px solid #333C46; border-radius: 6px; font: inherit">
+</div>
+<pre style="flex: 1 1 280px; margin: 0; padding: 16px; background: #0B0E11; border: 1px solid #262D35; border-radius: 8px; font-family: 'JetBrains Mono', monospace; font-size: 12.5px; line-height: 1.75; white-space: pre-wrap; word-break: break-word; color: #C7CED6">INFO  Modell wird geladen
+Gewichte laden: 100%|████████████████| 14/14
+INFO  KV-Cache angelegt
+INFO  Server gestartet
+<span style="color: #8BE3B0">INFO  GET /health 200 OK</span>
+INFO  POST /v1/chat/completions 200 OK
+<span style="color: #F5C27A">WARN  Anfrage gekürzt: Kontextlänge erreicht</span>
+INFO  POST /v1/chat/completions 200 OK</pre>
+</section>
+
+<aside style="flex: 1 1 320px; max-width: 420px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+
+<section aria-label="Smoke-Test" style="display: flex; flex-direction: column; gap: 10px; padding: 16px; background: #161B21; border: 1px solid #262D35; border-radius: 8px">
+<h2 style="margin: 0; font-size: 15px; font-weight: 600">Smoke-Test</h2>
+<label for="d1-prompt" style="color: #A3ADB8; font-size: 13px">Test-Prompt</label>
+<div style="display: flex; gap: 8px">
+<input id="d1-prompt" type="text" value="Sag Hallo in einem Satz." style="flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 12px; background: #0B0E11; color: #E4E8EC; border: 1px solid #333C46; border-radius: 6px; font: inherit">
+<button type="button" style="min-height: 44px; padding: 0 14px; background: #7CC4F4; color: #06202E; border: 0; border-radius: 6px; font: inherit; font-weight: 600">Senden</button>
+</div>
+<dl style="margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+<div><dt style="color: #A3ADB8; font-size: 12px">Erstes Token</dt><dd style="margin: 0; font-family: 'JetBrains Mono', monospace">184 ms</dd></div>
+<div><dt style="color: #A3ADB8; font-size: 12px">Je Token</dt><dd style="margin: 0; font-family: 'JetBrains Mono', monospace">11 ms</dd></div>
+<div><dt style="color: #A3ADB8; font-size: 12px">Tokens/s</dt><dd style="margin: 0; font-family: 'JetBrains Mono', monospace">91</dd></div>
+</dl>
+<pre style="margin: 0; padding: 10px 12px; background: #0B0E11; border: 1px solid #262D35; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12px; white-space: pre-wrap; color: #C7CED6">Hallo, schön dich zu sehen.</pre>
+</section>
+
+<section aria-label="Aktive Parameter" style="display: flex; flex-direction: column; gap: 10px; padding: 16px; background: #161B21; border: 1px solid #262D35; border-radius: 8px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+<h2 style="margin: 0; font-size: 15px; font-weight: 600">Aktive Parameter</h2>
+<a href="Editor.dc.html" style="display: flex; align-items: center; min-height: 44px; padding: 0 12px; color: #CDEAFB; border: 1px solid #2F5A72; border-radius: 6px; text-decoration: none">Im Editor öffnen</a>
+</div>
+<dl style="margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; font-family: 'JetBrains Mono', monospace; font-size: 12.5px">
+<dt style="color: #A3ADB8">--max-model-len</dt><dd style="margin: 0">32768</dd>
+<dt style="color: #A3ADB8">--gpu-memory-utilization</dt><dd style="margin: 0">0.92</dd>
+<dt style="color: #A3ADB8">--tensor-parallel-size</dt><dd style="margin: 0">2</dd>
+<dt style="color: #A3ADB8">--enable-prefix-caching</dt><dd style="margin: 0">an</dd>
+</dl>
+</section>
+
+</aside>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

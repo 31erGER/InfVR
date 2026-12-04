@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Entwurf B: Befehl im Mittelpunkt</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+body{margin:0}
+a{color:#1F5FD1}a:hover{color:#174AA6}
+</style>
+</helmet>
+<div style="min-height: 860px; display: flex; flex-direction: column; background: #F4F5F7; color: #16181D; font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 1.45">
+
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 12px 24px; background: #FFFFFF; border-bottom: 1px solid #D9DDE3">
+<span style="font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 600; font-size: 17px">vllm-deck</span>
+<label for="b-preset" style="display: flex; align-items: center; gap: 8px; color: #5B6370">Preset
+<select id="b-preset" style="min-height: 36px; padding: 0 10px; background: #FFFFFF; color: #16181D; border: 1px solid #C3C9D2; border-radius: 6px; font: inherit">
+<option>org/modell-a · Langer Kontext</option>
+<option>org/modell-a · Standard</option>
+<option>org/modell-b · Zwei GPUs</option>
+</select>
+</label>
+<span style="color: #5B6370">vLLM (ROCm)</span>
+<span style="color: #5B6370; font-size: 12px">Beispieldaten</span>
+<span style="flex: 1 1 0"></span>
+<span style="color: #5B6370">Untätig</span>
+<button type="button" style="min-height: 40px; padding: 0 20px; background: #1F5FD1; color: #FFFFFF; border: 0; border-radius: 6px; font: inherit; font-weight: 600">Starten</button>
+</header>
+
+<section aria-label="Befehl" style="padding: 24px 24px 20px; background: #FFFFFF; border-bottom: 1px solid #D9DDE3; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px">
+<h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 22px; font-weight: 600">Befehl</h1>
+<span style="color: #5B6370">Direkt bearbeitbar. Änderungen erscheinen sofort in den Parametern darunter und umgekehrt.</span>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 16px; background: #F4F5F7; border: 1px solid #C3C9D2; border-radius: 8px; font-family: 'JetBrains Mono', monospace; font-size: 13.5px">
+<span style="color: #5B6370">HIP_VISIBLE_DEVICES=0</span>
+<span style="font-weight: 500">vllm serve</span>
+<span style="padding: 4px 8px; background: #FFFFFF; border: 1px solid #C3C9D2; border-radius: 5px">org/modell-a</span>
+<span style="padding: 4px 8px; background: #E4ECFB; border: 1px solid #9DB8EE; border-radius: 5px; color: #123E8F">--max-model-len 32768</span>
+<span style="padding: 4px 8px; background: #E4ECFB; border: 1px solid #9DB8EE; border-radius: 5px; color: #123E8F">--gpu-memory-utilization 0.92</span>
+<span style="padding: 4px 8px; background: #E4ECFB; border: 1px solid #9DB8EE; border-radius: 5px; color: #123E8F">--tensor-parallel-size 2</span>
+<span style="padding: 4px 8px; background: #E4ECFB; border: 1px solid #9DB8EE; border-radius: 5px; color: #123E8F">--enable-prefix-caching</span>
+<span style="padding: 4px 8px; background: #FFF1D6; border: 1px dashed #A8741A; border-radius: 5px; color: #6B4706">--experimental-opt=2</span>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px; color: #5B6370; font-size: 13px">
+<span style="display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 12px; height: 12px; background: #E4ECFB; border: 1px solid #9DB8EE; border-radius: 3px"></span>bekanntes Flag</span>
+<span style="display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 12px; height: 12px; background: #FFF1D6; border: 1px dashed #A8741A; border-radius: 3px"></span>Freitext-Argument, der Engine unbekannt</span>
+<span style="flex: 1 1 0"></span>
+<button type="button" style="min-height: 40px; padding: 0 14px; background: #FFFFFF; color: #16181D; border: 1px solid #C3C9D2; border-radius: 6px; font: inherit">Kopieren</button>
+<button type="button" style="min-height: 40px; padding: 0 14px; background: #FFFFFF; color: #16181D; border: 1px solid #C3C9D2; border-radius: 6px; font: inherit">Als Skript exportieren</button>
+</div>
+</section>
+
+<div style="flex: 1 1 0; display: flex; flex-wrap: wrap; gap: 20px; padding: 20px 24px">
+
+<section aria-label="Gesetzte Parameter" style="flex: 999 1 460px; min-width: 0; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 15px; font-weight: 600">Gesetzte Parameter <span style="font-weight: 400; color: #5B6370">· 5 von 118</span></h2>
+<div style="background: #FFFFFF; border: 1px solid #D9DDE3; border-radius: 8px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid #E7EAEE">
+<label for="b-len" style="flex: 1 1 220px; font-family: 'JetBrains Mono', monospace; font-weight: 500">--max-model-len</label>
+<input id="b-len" type="number" value="32768" style="flex: 0 1 130px; min-height: 40px; padding: 0 12px; background: #FFFFFF; color: #16181D; border: 1px solid #C3C9D2; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 13px">
+<button type="button" style="min-height: 40px; padding: 0 12px; background: transparent; color: #5B6370; border: 0; font: inherit">Entfernen</button>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid #E7EAEE">
+<label for="b-mem" style="flex: 1 1 220px; font-family: 'JetBrains Mono', monospace; font-weight: 500">--gpu-memory-utilization</label>
+<input id="b-mem" type="number" step="0.01" value="0.92" style="flex: 0 1 130px; min-height: 40px; padding: 0 12px; background: #FFFFFF; color: #16181D; border: 1px solid #C3C9D2; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 13px">
+<button type="button" style="min-height: 40px; padding: 0 12px; background: transparent; color: #5B6370; border: 0; font: inherit">Entfernen</button>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid #E7EAEE">
+<label for="b-tp" style="flex: 1 1 220px; font-family: 'JetBrains Mono', monospace; font-weight: 500">--tensor-parallel-size</label>
+<input id="b-tp" type="number" value="2" style="flex: 0 1 130px; min-height: 40px; padding: 0 12px; background: #FFFFFF; color: #16181D; border: 1px solid #C3C9D2; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 13px">
+<button type="button" style="min-height: 40px; padding: 0 12px; background: transparent; color: #5B6370; border: 0; font: inherit">Entfernen</button>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 16px">
+<label for="b-pc" style="flex: 1 1 220px; font-family: 'JetBrains Mono', monospace; font-weight: 500">--enable-prefix-caching</label>
+<span style="flex: 0 1 130px; display: flex; align-items: center; min-height: 40px"><input id="b-pc" type="checkbox" checked style="width: 20px; height: 20px; accent-color: #1F5FD1"></span>
+<button type="button" style="min-height: 40px; padding: 0 12px; background: transparent; color: #5B6370; border: 0; font: inherit">Entfernen</button>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; background: #FFFFFF; border: 1px solid #D9DDE3; border-radius: 8px">
+<div style="display: flex; justify-content: space-between"><span style="color: #5B6370">VRAM-Schätzung</span><span>26,4 von 32 GB · knapp</span></div>
+<div role="img" aria-label="Geschätzte Belegung 82 Prozent" style="height: 10px; background: #E7EAEE; border-radius: 5px; overflow: hidden"><div style="width: 82%; height: 100%; background: #A8741A"></div></div>
+</div>
+</section>
+
+<section aria-label="Flag hinzufügen" style="flex: 1 1 380px; min-width: 0; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 15px; font-weight: 600">Flag hinzufügen</h2>
+<label for="b-suche" style="position: absolute; width: 1px; height: 1px; overflow: hidden">Flags durchsuchen</label>
+<input id="b-suche" type="search" value="kv" style="min-height: 44px; padding: 0 14px; background: #FFFFFF; color: #16181D; border: 2px solid #1F5FD1; border-radius: 8px; font: inherit">
+<div style="background: #FFFFFF; border: 1px solid #D9DDE3; border-radius: 8px">
+<button type="button" style="display: block; width: 100%; padding: 12px 16px; text-align: left; background: #E4ECFB; color: #16181D; border: 0; border-bottom: 1px solid #E7EAEE; font: inherit">
+<span style="display: block; font-family: 'JetBrains Mono', monospace; font-weight: 500">--kv-cache-dtype <span style="font-weight: 400; color: #5B6370">Auswahl · Standard auto</span></span>
+<span style="display: block; color: #3F4652; font-size: 13px">Datentyp des KV-Cache. Speicher und KV-Cache.</span>
+</button>
+<button type="button" style="display: block; width: 100%; padding: 12px 16px; text-align: left; background: #FFFFFF; color: #16181D; border: 0; border-bottom: 1px solid #E7EAEE; font: inherit">
+<span style="display: block; font-family: 'JetBrains Mono', monospace; font-weight: 500">--kv-cache-memory-bytes <span style="font-weight: 400; color: #1E7B4B">NEU</span></span>
+<span style="display: block; color: #3F4652; font-size: 13px">Seit dem letzten Engine-Update vorhanden. Nicht zugeordnet.</span>
+</button>
+<button type="button" style="display: block; width: 100%; padding: 12px 16px; text-align: left; background: #FFFFFF; color: #16181D; border: 0; font: inherit">
+<span style="display: block; font-family: 'JetBrains Mono', monospace; font-weight: 500">--calculate-kv-scales <span style="font-weight: 400; color: #5B6370">Schalter · Experten</span></span>
+<span style="display: block; color: #3F4652; font-size: 13px">Treffer in der Beschreibung. Quantisierung und Genauigkeit.</span>
+</button>
+</div>
+<span style="color: #5B6370; font-size: 13px">3 Treffer in Name, Alias und Beschreibung. Eingabe fügt den markierten Treffer hinzu.</span>
+</section>
+
+</div>
+
+<footer style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 24px; background: #16181D; color: #C9CED6; font-family: 'JetBrains Mono', monospace; font-size: 12.5px">
+<span style="color: #9AA2AE">Terminal</span>
+<span style="flex: 1 1 300px; min-width: 0">Letzter Lauf beendet mit Exit-Code 0</span>
+<button type="button" style="min-height: 36px; padding: 0 12px; background: transparent; color: #E6E8EC; border: 1px solid #4A5160; border-radius: 6px; font-family: Inter, sans-serif; font-size: 13px">Ausklappen</button>
+</footer>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":860}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

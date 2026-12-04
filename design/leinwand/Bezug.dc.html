@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Entwurf D6: Engine-Bezug läuft</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+body{margin:0}
+a{color:#7CC4F4}a:hover{color:#A9DAFA}
+</style>
+</helmet>
+<div style="min-height: 900px; display: flex; flex-wrap: wrap; background: #101418; color: #E4E8EC; font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 1.45">
+
+<nav aria-label="Presets" style="flex: 1 1 230px; max-width: 280px; padding: 16px; background: #0B0E11; border-right: 1px solid #262D35; display: flex; flex-direction: column; gap: 16px">
+<span style="font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 600; font-size: 17px">vllm-deck</span>
+<h2 style="margin: 4px 0 0; font-size: 12px; font-weight: 600; letter-spacing: 0.8px; text-transform: uppercase; color: #A3ADB8">Presets je Modell</h2>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #A3ADB8">org/modell-a</span>
+<button type="button" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 0 12px; text-align: left; background: #17303F; color: #CDEAFB; border: 1px solid #2F5A72; border-radius: 6px; font: inherit; font-weight: 500">Langer Kontext
+<span style="display: flex; align-items: center; gap: 6px; font-weight: 400; font-size: 12px; color: #8BE3B0"><svg aria-hidden="true" width="8" height="8" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4" fill="#5CC98B"></circle></svg>läuft</span></button>
+<button type="button" style="min-height: 44px; padding: 0 12px; text-align: left; background: transparent; color: #E4E8EC; border: 1px solid transparent; border-radius: 6px; font: inherit">Standard</button>
+</div>
+<span style="flex: 1 1 0"></span>
+<button type="button" style="min-height: 44px; padding: 0 12px; background: transparent; color: #E4E8EC; border: 1px dashed #4A5460; border-radius: 6px; font: inherit">Neues Preset</button>
+</nav>
+
+<div style="flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column">
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 0 24px; border-bottom: 1px solid #262D35">
+<a href="Dashboard.dc.html" style="display: flex; align-items: center; min-height: 48px; padding: 0 14px; color: #A3ADB8; text-decoration: none; border-bottom: 2px solid transparent">Dashboard</a>
+<a href="Editor.dc.html" style="display: flex; align-items: center; min-height: 48px; padding: 0 14px; color: #A3ADB8; text-decoration: none; border-bottom: 2px solid transparent">Parameter</a>
+<a href="Engines.dc.html" aria-current="page" style="display: flex; align-items: center; min-height: 48px; padding: 0 14px; color: #E4E8EC; font-weight: 600; text-decoration: none; border-bottom: 2px solid #7CC4F4">Engines</a>
+<a href="Einstellungen.dc.html" style="display: flex; align-items: center; min-height: 48px; padding: 0 14px; color: #A3ADB8; text-decoration: none; border-bottom: 2px solid transparent">Einstellungen</a>
+<span style="flex: 1 1 0"></span>
+<span style="color: #A3ADB8; font-size: 12px">Beispieldaten</span>
+</div>
+
+<div style="flex: 1 1 0; display: flex; flex-wrap: wrap">
+
+<main style="flex: 999 1 460px; min-width: 0; padding: 20px 24px; display: flex; flex-direction: column; gap: 16px">
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+<a href="Engines.dc.html" style="display: flex; align-items: center; min-height: 44px">Engines</a>
+<span aria-hidden="true" style="color: #A3ADB8">/</span>
+<h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 22px; font-weight: 600">Radiance wird bezogen</h1>
+<span style="flex: 1 1 0"></span>
+<button type="button" style="min-height: 44px; padding: 0 16px; background: transparent; color: #FFB4AE; border: 1px solid #6B2E2A; border-radius: 6px; font: inherit; font-weight: 500">Abbrechen</button>
+</div>
+
+<ol aria-label="Schritte" style="margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px">
+<li style="display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; background: #12261B; border: 1px solid #2E6B4A; border-radius: 8px">
+<span style="font-weight: 600; color: #B6F0CD">1 · Quellcode holen</span>
+<span style="color: #B6F0CD; font-size: 13px">fertig · 14 s</span>
+</li>
+<li style="display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; background: #12261B; border: 1px solid #2E6B4A; border-radius: 8px">
+<span style="font-weight: 600; color: #B6F0CD">2 · Konfigurieren</span>
+<span style="color: #B6F0CD; font-size: 13px">fertig · 9 s</span>
+</li>
+<li aria-current="step" style="display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; background: #17303F; border: 1px solid #2F5A72; border-radius: 8px">
+<span style="font-weight: 600; color: #CDEAFB">3 · Bauen</span>
+<span style="color: #CDEAFB; font-size: 13px">läuft · 412 von 1 380</span>
+<div role="img" aria-label="30 Prozent" style="height: 6px; background: #0B0E11; border-radius: 3px; overflow: hidden"><div style="width: 30%; height: 100%; background: #7CC4F4"></div></div>
+</li>
+<li style="display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; background: #161B21; border: 1px solid #262D35; border-radius: 8px">
+<span style="font-weight: 600">4 · Installieren</span>
+<span style="color: #A3ADB8; font-size: 13px">wartet</span>
+</li>
+</ol>
+
+<section aria-label="Ausgabe" style="flex: 1 1 0; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+<h2 style="margin: 0; font-size: 15px; font-weight: 600">Ausgabe</h2>
+<span style="color: #A3ADB8; font-size: 13px">folgt der Ausgabe</span>
+</div>
+<pre style="flex: 1 1 360px; margin: 0; padding: 16px; background: #0B0E11; border: 1px solid #262D35; border-radius: 8px; font-family: 'JetBrains Mono', monospace; font-size: 12.5px; line-height: 1.75; white-space: pre-wrap; word-break: break-word; color: #C7CED6"><span style="color: #A3ADB8">$ cmake --build build</span>
+[408/1380] Building CXX object src/kernels/attention.cpp.o
+[409/1380] Building CXX object src/kernels/layernorm.cpp.o
+[410/1380] Building HIP object src/kernels/gfx1201/matmul.hip.o
+[411/1380] Building CXX object src/server/http.cpp.o
+<span style="color: #F5C27A">warning: unused variable 'slot' [-Wunused-variable]</span>
+[412/1380] Building CXX object src/server/router.cpp.o</pre>
+</section>
+</main>
+
+<aside aria-label="Einzelheiten zum Bezug" style="flex: 1 1 340px; max-width: 440px; min-width: 0; padding: 20px 24px; background: #0D1115; border-left: 1px solid #262D35; display: flex; flex-direction: column; gap: 14px">
+<section aria-label="Einzelheiten" style="display: flex; flex-direction: column; gap: 10px; padding: 16px; background: #161B21; border: 1px solid #262D35; border-radius: 8px">
+<h2 style="margin: 0; font-size: 15px; font-weight: 600">Einzelheiten</h2>
+<dl style="margin: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13px">
+<div><dt style="color: #A3ADB8">Quelle</dt><dd style="margin: 0; font-family: 'JetBrains Mono', monospace; word-break: break-all">codeberg.org/StillDeadcode/radiance</dd></div>
+<div><dt style="color: #A3ADB8">GPU-Familie</dt><dd style="margin: 0; font-family: 'JetBrains Mono', monospace">gfx1201</dd></div>
+<div><dt style="color: #A3ADB8">Zielordner</dt><dd style="margin: 0; font-family: 'JetBrains Mono', monospace; word-break: break-all">~/.local/share/vllm-deck/engines/radiance/</dd></div>
+<div><dt style="color: #A3ADB8">Rezept</dt><dd style="margin: 0">Radiance · <span style="color: #FFD79A">vom Benutzer angepasst</span> · <a href="Rezept.dc.html">ansehen</a></dd></div>
+</dl>
+</section>
+<section aria-label="Voraussetzungen" style="display: flex; flex-direction: column; gap: 8px; padding: 16px; background: #161B21; border: 1px solid #262D35; border-radius: 8px">
+<h2 style="margin: 0; font-size: 15px; font-weight: 600">Voraussetzungen</h2>
+<span style="color: #8BE3B0">4 vorhanden</span>
+<span style="color: #A3ADB8; font-size: 13px">1 nicht prüfbar: amdgpu-Treiber</span>
+</section>
+<section aria-label="Hinweise" style="display: flex; flex-direction: column; gap: 8px; padding: 16px; background: #161B21; border: 1px solid #262D35; border-radius: 8px; font-size: 13px; color: #C7CED6">
+<span>Der laufende Server ist davon nicht betroffen.</span>
+<span>Nach dem letzten Schritt wird die Installation geprüft und automatisch registriert.</span>
+<span>Ein Abbruch entfernt den Zielordner; es bleibt keine halbe Installation zurück.</span>
+</section>
+</aside>
+
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

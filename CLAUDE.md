@@ -14,6 +14,7 @@ Der Mehrwert liegt in der Parameter-Oberfläche: **Alle** Einstellungen der Engi
 | `spec/vllm-deck-v1.0.md` + `spec/vllm-deck-v1.1-aenderungen.md` | Architektur, Datenmodell, Phasenplan. v1.1 geht v1.0 vor. |
 | `req/19-zielabgleich.md`, `req/00`–`17` | LM-Studio-Referenz und ihre Zuordnung zum Ziel. Nachschlagewerk, kein Auftrag. |
 | `REQUEST_TO_SPEC.md` | Ursprünglicher Wunsch: alle Einstellungen sichtbar. |
+| `design/` | Oberflächenentwürfe (gewählte Richtung: Reihe D). Vorlage für Aufbau und Gestaltung, nicht maßgeblich. |
 
 Bei Widerspruch gilt `req/18`. Wer dort etwas ändert, führt danach `pwsh req/_tools/build-index.ps1` aus; das Skript prüft IDs, Pflichtfelder und Verweise und erzeugt `req/index.md`.
 

@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Entwurf D5: Rezept-Editor</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+body{margin:0}
+a{color:#7CC4F4}a:hover{color:#A9DAFA}
+</style>
+</helmet>
+<div style="min-height: 900px; display: flex; flex-wrap: wrap; background: #101418; color: #E4E8EC; font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 1.45">
+
+<nav aria-label="Presets" style="flex: 1 1 230px; max-width: 280px; padding: 16px; background: #0B0E11; border-right: 1px solid #262D35; display: flex; flex-direction: column; gap: 16px">
+<span style="font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 600; font-size: 17px">vllm-deck</span>
+<h2 style="margin: 4px 0 0; font-size: 12px; font-weight: 600; letter-spacing: 0.8px; text-transform: uppercase; color: #A3ADB8">Presets je Modell</h2>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #A3ADB8">org/modell-a</span>
+<button type="button" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 0 12px; text-align: left; background: #17303F; color: #CDEAFB; border: 1px solid #2F5A72; border-radius: 6px; font: inherit; font-weight: 500">Langer Kontext
+<span style="display: flex; align-items: center; gap: 6px; font-weight: 400; font-size: 12px; color: #8BE3B0"><svg aria-hidden="true" width="8" height="8" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4" fill="#5CC98B"></circle></svg>läuft</span></button>
+<button type="button" style="min-height: 44px; padding: 0 12px; text-align: left; background: transparent; color: #E4E8EC; border: 1px solid transparent; border-radius: 6px; font: inherit">Standard</button>
+</div>
+<span style="flex: 1 1 0"></span>
+<button type="button" style="min-height: 44px; padding: 0 12px; background: transparent; color: #E4E8EC; border: 1px dashed #4A5460; border-radius: 6px; font: inherit">Neues Preset</button>
+</nav>
+
+<div style="flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column">
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 0 24px; border-bottom: 1px solid #262D35">
+<a href="Dashboard.dc.html" style="display: flex; align-items: center; min-height: 48px; padding: 0 14px; color: #A3ADB8; text-decoration: none; border-bottom: 2px solid transparent">Dashboard</a>
+<a href="Editor.dc.html" style="display: flex; align-items: center; min-height: 48px; padding: 0 14px; color: #A3ADB8; text-decoration: none; border-bottom: 2px solid transparent">Parameter</a>
+<a href="Engines.dc.html" aria-current="page" style="display: flex; align-items: center; min-height: 48px; padding: 0 14px; color: #E4E8EC; font-weight: 600; text-decoration: none; border-bottom: 2px solid #7CC4F4">Engines</a>
+<a href="Einstellungen.dc.html" style="display: flex; align-items: center; min-height: 48px; padding: 0 14px; color: #A3ADB8; text-decoration: none; border-bottom: 2px solid transparent">Einstellungen</a>
+<span style="flex: 1 1 0"></span>
+<span style="color: #A3ADB8; font-size: 12px">Beispieldaten</span>
+</div>
+
+<div style="flex: 1 1 0; display: flex; flex-wrap: wrap">
+
+<main style="flex: 999 1 460px; min-width: 0; padding: 20px 24px; display: flex; flex-direction: column; gap: 16px">
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+<a href="Engines.dc.html" style="display: flex; align-items: center; min-height: 44px">Engines</a>
+<span aria-hidden="true" style="color: #A3ADB8">/</span>
+<h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 22px; font-weight: 600">Rezept: Radiance</h1>
+<span style="padding: 2px 8px; border: 1px solid #6B5220; border-radius: 999px; color: #FFD79A; font-size: 12px">vom Benutzer angepasst</span>
+<span style="flex: 1 1 0"></span>
+<button type="button" style="min-height: 44px; padding: 0 12px; background: transparent; color: #E4E8EC; border: 1px solid #333C46; border-radius: 6px; font: inherit">Duplizieren</button>
+<button type="button" style="min-height: 44px; padding: 0 12px; background: transparent; color: #E4E8EC; border: 1px solid #333C46; border-radius: 6px; font: inherit">Auf Vorlage zurücksetzen</button>
+<button type="button" style="min-height: 44px; padding: 0 16px; background: #7CC4F4; color: #06202E; border: 0; border-radius: 6px; font: inherit; font-weight: 600">Speichern</button>
+</div>
+
+<section aria-label="Voraussetzungen" style="background: #161B21; border: 1px solid #262D35; border-radius: 8px">
+<h2 style="margin: 0; padding: 12px 16px; font-size: 14px; font-weight: 600; border-bottom: 1px solid #262D35">Voraussetzungen</h2>
+<div style="overflow-x: auto">
+<table style="width: 100%; min-width: 560px; border-collapse: collapse; font-size: 13px">
+<thead>
+<tr style="text-align: left; color: #A3ADB8">
+<th scope="col" style="padding: 10px 16px; font-weight: 500">Name</th>
+<th scope="col" style="padding: 10px 8px; font-weight: 500">Prüfbefehl</th>
+<th scope="col" style="padding: 10px 8px; font-weight: 500">Mindestversion</th>
+<th scope="col" style="padding: 10px 16px 10px 8px; font-weight: 500">Hinweis (Debian/Ubuntu)</th>
+</tr>
+</thead>
+<tbody>
+<tr style="border-top: 1px solid #1F252C">
+<td style="padding: 8px 16px">git</td>
+<td style="padding: 8px"><input aria-label="Prüfbefehl für git" type="text" value="git --version" style="width: 100%; min-height: 40px; box-sizing: border-box; padding: 0 10px; background: #0B0E11; color: #E4E8EC; border: 1px solid #333C46; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12.5px"></td>
+<td style="padding: 8px"><input aria-label="Mindestversion für git" type="text" value="" placeholder="beliebig" style="width: 100%; min-height: 40px; box-sizing: border-box; padding: 0 10px; background: #0B0E11; color: #E4E8EC; border: 1px solid #333C46; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12.5px"></td>
+<td style="padding: 8px 16px 8px 8px"><input aria-label="Hinweis für git" type="text" value="sudo apt install git" style="width: 100%; min-height: 40px; box-sizing: border-box; padding: 0 10px; background: #0B0E11; color: #E4E8EC; border: 1px solid #333C46; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12.5px"></td>
+</tr>
+<tr style="border-top: 1px solid #1F252C">
+<td style="padding: 8px 16px">CMake</td>
+<td style="padding: 8px"><input aria-label="Prüfbefehl für CMake" type="text" value="cmake --version" style="width: 100%; min-height: 40px; box-sizing: border-box; padding: 0 10px; background: #0B0E11; color: #E4E8EC; border: 1px solid #333C46; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12.5px"></td>
+<td style="padding: 8px"><input aria-label="Mindestversion für CMake" type="text" value="3.21" style="width: 100%; min-height: 40px; box-sizing: border-box; padding: 0 10px; background: #0B0E11; color: #E4E8EC; border: 1px solid #333C46; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12.5px"></td>
+<td style="padding: 8px 16px 8px 8px"><input aria-label="Hinweis für CMake" type="text" value="sudo apt install cmake" style="width: 100%; min-height: 40px; box-sizing: border-box; padding: 0 10px; background: #0B0E11; color: #E4E8EC; border: 1px solid #333C46; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12.5px"></td>
+</tr>
+<tr style="border-top: 1px solid #1F252C">
+<td style="padding: 8px 16px">Ninja</td>
+<td style="padding: 8px"><input aria-label="Prüfbefehl für Ninja" type="text" value="ninja --version" style="width: 100%; min-height: 40px; box-sizing: border-box; padding: 0 10px; background: #0B0E11; color: #E4E8EC; border: 1px solid #333C46; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12.5px"></td>
+<td style="padding: 8px"><input aria-label="Mindestversion für Ninja" type="text" value="" placeholder="beliebig" style="width: 100%; min-height: 40px; box-sizing: border-box; padding: 0 10px; background: #0B0E11; color: #E4E8EC; border: 1px solid #333C46; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12.5px"></td>
+<td style="padding: 8px 16px 8px 8px"><input aria-label="Hinweis für Ninja" type="text" value="sudo apt install ninja-build" style="width: 100%; min-height: 40px; box-sizing: border-box; padding: 0 10px; background: #0B0E11; color: #E4E8EC; border: 1px solid #333C46; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12.5px"></td>
+</tr>
+</tbody>
+</table>
+</div>
+<div style="padding: 10px 16px; border-top: 1px solid #1F252C">
+<button type="button" style="min-height: 44px; padding: 0 12px; background: transparent; color: #E4E8EC; border: 1px dashed #4A5460; border-radius: 6px; font: inherit">Voraussetzung hinzufügen</button>
+</div>
+</section>
+
+<section aria-label="Schritte" style="background: #161B21; border: 1px solid #262D35; border-radius: 8px">
+<h2 style="margin: 0; padding: 12px 16px; font-size: 14px; font-weight: 600; border-bottom: 1px solid #262D35">Schritte für den Bezug</h2>
+<ol style="margin: 0; padding: 0; list-style: none">
+<li style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid #1F252C">
+<label for="d5-s1" style="flex: 0 0 150px; font-weight: 500">1 · Quellcode holen</label>
+<input id="d5-s1" type="text" value="git clone https://codeberg.org/StillDeadcode/radiance.git {quellordner}" style="flex: 1 1 320px; min-width: 0; min-height: 44px; padding: 0 12px; background: #0B0E11; color: #E4E8EC; border: 1px solid #333C46; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12.5px">
+</li>
+<li style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid #1F252C">
+<label for="d5-s2" style="flex: 0 0 150px; font-weight: 500; color: #FFD79A">2 · Konfigurieren</label>
+<input id="d5-s2" type="text" value="cmake -S {quellordner} -B build -G Ninja -DRAD_GPU_TARGETS='{gpu_ziel}'" style="flex: 1 1 320px; min-width: 0; min-height: 44px; padding: 0 12px; background: #0B0E11; color: #E4E8EC; border: 1px solid #6B5220; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12.5px">
+</li>
+<li style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid #1F252C">
+<label for="d5-s3" style="flex: 0 0 150px; font-weight: 500">3 · Bauen</label>
+<input id="d5-s3" type="text" value="cmake --build build" style="flex: 1 1 320px; min-width: 0; min-height: 44px; padding: 0 12px; background: #0B0E11; color: #E4E8EC; border: 1px solid #333C46; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12.5px">
+</li>
+<li style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 16px">
+<label for="d5-s4" style="flex: 0 0 150px; font-weight: 500">4 · Installieren</label>
+<input id="d5-s4" type="text" value="cmake --install build --prefix {zielordner}" style="flex: 1 1 320px; min-width: 0; min-height: 44px; padding: 0 12px; background: #0B0E11; color: #E4E8EC; border: 1px solid #333C46; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12.5px">
+</li>
+</ol>
+<div style="padding: 10px 16px; border-top: 1px solid #1F252C">
+<button type="button" style="min-height: 44px; padding: 0 12px; background: transparent; color: #E4E8EC; border: 1px dashed #4A5460; border-radius: 6px; font: inherit">Schritt hinzufügen</button>
+</div>
+</section>
+</main>
+
+<aside aria-label="Vorschau und Prüfung" style="flex: 1 1 340px; max-width: 440px; min-width: 0; padding: 20px 24px; background: #0D1115; border-left: 1px solid #262D35; display: flex; flex-direction: column; gap: 14px">
+<h2 style="margin: 0; font-size: 15px; font-weight: 600">So wird es ausgeführt</h2>
+<pre style="margin: 0; padding: 14px; background: #0B0E11; border: 1px solid #262D35; border-radius: 8px; font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 1.7; white-space: pre-wrap; word-break: break-word; color: #E4E8EC">git clone https://codeberg.org/StillDeadcode/radiance.git ~/.local/share/vllm-deck/engines/radiance/src
+<span style="color: #FFD79A">cmake -S ~/.local/share/vllm-deck/engines/radiance/src -B build -G Ninja -DRAD_GPU_TARGETS='gfx1201'</span>
+cmake --build build
+cmake --install build --prefix ~/.local/share/vllm-deck/engines/radiance</pre>
+<div style="display: flex; align-items: center; gap: 8px; padding: 12px 14px; background: #12261B; border: 1px solid #2E6B4A; border-radius: 8px; color: #B6F0CD">
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.2 3L13 4.5"></path></svg>
+Rezept ist gültig · 1 Schritt weicht von der Vorlage ab</div>
+<section aria-label="Platzhalter" style="display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; background: #161B21; border: 1px solid #262D35; border-radius: 8px">
+<h3 style="margin: 0; font-size: 14px; font-weight: 600">Platzhalter</h3>
+<dl style="margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 12px; font-size: 13px">
+<dt style="font-family: 'JetBrains Mono', monospace">{gpu_ziel}</dt><dd style="margin: 0; color: #A3ADB8">erkannte GPU-Familie, beim Bezug änderbar</dd>
+<dt style="font-family: 'JetBrains Mono', monospace">{quellordner}</dt><dd style="margin: 0; color: #A3ADB8">Arbeitskopie im Ordner der Installation</dd>
+<dt style="font-family: 'JetBrains Mono', monospace">{zielordner}</dt><dd style="margin: 0; color: #A3ADB8">eigener Ordner der Installation</dd>
+</dl>
+</section>
+<span style="color: #A3ADB8; font-size: 13px">Ein Rezept führt Befehle auf deinem Rechner aus. Vor jedem Bezug siehst du die Schritte noch einmal genau so, wie sie laufen.</span>
+</aside>
+
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Entwurf D7: Schließen bei laufendem Server</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+body{margin:0}
+a{color:#7CC4F4}a:hover{color:#A9DAFA}
+</style>
+</helmet>
+<div style="width: 760px; height: 460px; box-sizing: border-box; padding: 40px; display: flex; align-items: center; justify-content: center; background: #07090B; color: #E4E8EC; font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 1.5">
+<div role="dialog" aria-labelledby="d7-titel" aria-describedby="d7-text" style="width: 100%; box-sizing: border-box; padding: 28px; display: flex; flex-direction: column; gap: 18px; background: #161B21; border: 1px solid #333C46; border-radius: 12px">
+<h1 id="d7-titel" style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 24px; font-weight: 600">Der Server läuft noch</h1>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 14px; background: #0B0E11; border: 1px solid #262D35; border-radius: 8px">
+<svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#5CC98B"></circle></svg>
+<span style="font-weight: 500">org/modell-a · Langer Kontext</span>
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #C7CED6">http://127.0.0.1:8000</span>
+<span style="color: #A3ADB8; font-size: 13px">seit 2 h 14 min</span>
+</div>
+<p id="d7-text" style="margin: 0; color: #C7CED6">Du kannst nur die Oberfläche schließen. Der Server läuft dann weiter, die Oberfläche gibt ihren Speicher frei, und beim nächsten Öffnen siehst du denselben Server mit seiner Ausgabe.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 10px">
+<button type="button" style="flex: 1 1 220px; min-height: 48px; padding: 0 16px; background: #7CC4F4; color: #06202E; border: 0; border-radius: 6px; font: inherit; font-weight: 600">Server weiterlaufen lassen</button>
+<button type="button" style="flex: 1 1 160px; min-height: 48px; padding: 0 16px; background: transparent; color: #FFB4AE; border: 1px solid #6B2E2A; border-radius: 6px; font: inherit; font-weight: 500">Server beenden</button>
+<button type="button" style="flex: 0 1 130px; min-height: 48px; padding: 0 16px; background: transparent; color: #E4E8EC; border: 1px solid #333C46; border-radius: 6px; font: inherit">Abbrechen</button>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":760,"height":460}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
