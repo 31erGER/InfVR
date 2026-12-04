@@ -55,3 +55,18 @@ describe('Parameterzeile', () => {
     expect(screen.getByText(/Ganzzahl erwartet/)).toBeTruthy();
   });
 });
+
+describe('Geheime Werte in der Parameterzeile', () => {
+  it('FLAG-011/AK1: Ein Verweis erscheint als Platzhalter, nie als Wert', () => {
+    render(ParamRow, {
+      def: { ...def, value_type: { kind: 'string' }, deprecated: false },
+      isNew: false,
+      set: true,
+      value: { $secret: 'api_key' },
+      onchange: vi.fn(),
+      onreset: vi.fn(),
+    });
+    expect(screen.getByText('‹geheim:api_key›')).toBeTruthy();
+    expect(screen.queryByDisplayValue(/api_key/)).toBeNull();
+  });
+});

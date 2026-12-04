@@ -16,6 +16,7 @@ name = "vllm-deck-ctl"
 path = "src/bin/ctl.rs"
 
 [dependencies]
+toml.workspace = true
 ts-rs.workspace = true
 deck-core.workspace = true
 deck-adapters.workspace = true

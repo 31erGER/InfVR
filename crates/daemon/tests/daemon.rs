@@ -151,6 +151,8 @@ fn launch(args: &[&str], port: u16, grace_ms: u64) -> LaunchRequest {
         preset_id: None,
         session_log: None,
         precheck: None,
+        display: None,
+        mask: vec![],
     }
 }
 

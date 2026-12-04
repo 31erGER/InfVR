@@ -19,6 +19,7 @@
 //!   --dump-invocation <datei>         Argumente und Umgebung als JSON schreiben
 //!   --simulate-download <dateien>     Download-Fortschritt vor dem Start ausgeben
 //!   --simulate-ticker-ms <n>          alle n ms eine Zeile „tick i"
+//!   --print-env <name>                Wert einer Umgebungsvariable ausgeben
 //!   introspect --sections            gegliedertes Schema (MOCK_SECTIONS)
 //!   MOCK_INTROSPECT_DELAY_MS          Schema-Ausgabe verzögern
 //!   MOCK_VERSION                      ausgegebene Version (Standard 1.0.0)
@@ -168,6 +169,9 @@ fn serve(opts: &Opts) {
         dump_invocation(&path);
     }
 
+    if let Some(name) = opts.value("--print-env") {
+        println!("ENV {name}={}", env::var(&name).unwrap_or_default());
+    }
     let tty = std::io::stdout().is_terminal();
     println!(
         "\x1b[32mINFO\x1b[0m mock-engine {} startet (tty={})",
@@ -336,12 +340,34 @@ fn handle(mut stream: TcpStream, ready: bool) {
     if reader.read_line(&mut request_line).is_err() {
         return;
     }
-    // Rest des Kopfes überspringen
+    // Kopf lesen, Länge des Körpers merken
     let mut line = String::new();
+    let mut length = 0usize;
     while reader.read_line(&mut line).map(|n| n > 2).unwrap_or(false) {
+        if let Some(v) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+            length = v.trim().parse().unwrap_or(0);
+        }
         line.clear();
     }
+    let mut body_in = vec![0u8; length];
+    if length > 0 && std::io::Read::read_exact(&mut reader, &mut body_in).is_err() {
+        return;
+    }
     let path = request_line.split_whitespace().nth(1).unwrap_or("/");
+    if let Ok(log) = env::var("MOCK_CALL_LOG") {
+        if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(log) {
+            let _ = writeln!(
+                f,
+                "HTTP {} {}",
+                request_line.trim(),
+                String::from_utf8_lossy(&body_in)
+            );
+        }
+    }
+    if path == "/v1/chat/completions" && request_line.starts_with("POST") {
+        stream_completion(stream, &body_in);
+        return;
+    }
     let (status, body) = match path {
         "/health" if ready => ("200 OK", String::new()),
         "/health" => ("503 Service Unavailable", "loading".into()),
@@ -375,4 +401,34 @@ fn download(files: u64) {
         }
         let _ = writeln!(out);
     }
+}
+
+/// Gestreamte Antwort im Format der OpenAI-kompatiblen API (SSE, `data: …`, `[DONE]`),
+/// übertragen in Stücken (Transfer-Encoding: chunked) wie bei uvicorn. Fünf Tokens im
+/// Abstand von 30 ms, danach die Zählung, wenn `stream_options.include_usage` gesetzt ist.
+fn stream_completion(mut stream: TcpStream, body: &[u8]) {
+    let request: serde_json::Value = serde_json::from_slice(body).unwrap_or_default();
+    let usage = request["stream_options"]["include_usage"] == true;
+    let _ = write!(
+        stream,
+        "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n"
+    );
+    let mut send = |event: String| {
+        let data = format!("data: {event}\n\n");
+        let _ = write!(stream, "{:x}\r\n{data}\r\n", data.len());
+        let _ = stream.flush();
+    };
+    thread::sleep(Duration::from_millis(40));
+    let tokens = ["Hallo", " aus", " der", " Mock", "-Engine."];
+    for t in tokens {
+        send(serde_json::json!({"object": "chat.completion.chunk", "choices": [{"index": 0, "delta": {"content": t}}]}).to_string());
+        thread::sleep(Duration::from_millis(30));
+    }
+    if usage {
+        send(serde_json::json!({"object": "chat.completion.chunk", "choices": [], "usage": {"prompt_tokens": 3, "completion_tokens": tokens.len(), "total_tokens": 3 + tokens.len()}}).to_string());
+    }
+    send("[DONE]".into());
+    let _ = write!(stream, "0\r\n\r\n");
+    let _ = stream.flush();
+    let _ = stream.shutdown(std::net::Shutdown::Write);
 }

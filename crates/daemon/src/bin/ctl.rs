@@ -180,6 +180,8 @@ mod unix {
             preset_id: None,
             session_log: None,
             precheck: None,
+            display: None,
+            mask: vec![],
         })
     }
 }

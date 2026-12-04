@@ -2,6 +2,7 @@
   // Laufender Server (D1): Zustand, Adresse, Befehl, Steuerung, Terminal.
   import { isRunning, stateLabel, store } from '../lib/store.svelte';
   import { transport } from '../lib/transport';
+  import Smoke from './Smoke.svelte';
   import Terminal from './Terminal.svelte';
 
   let s = $derived(store.state);
@@ -63,13 +64,14 @@
       <p class="changed">{n}</p>
     {/each}
   </div>
+  <Smoke />
   <Terminal />
 </section>
 
 <style>
   .dashboard {
     display: grid;
-    grid-template-rows: auto 1fr;
+    grid-template-rows: auto auto 1fr;
     gap: 12px;
     height: 100%;
     min-height: 0;

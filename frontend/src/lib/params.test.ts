@@ -121,7 +121,8 @@ describe('FLAG-002 typgerechte Bedienelemente', () => {
     expect(parseInput({ kind: 'float' }, 'abc').ok).toBe(false);
     expect(parseInput({ kind: 'enum', choices: ['a', 'b'] }, 'c').ok).toBe(false);
     expect(parseInput({ kind: 'json_object' }, '{"a": 1}')).toEqual({ ok: true, value: { a: 1 } });
-    expect(parseInput({ kind: 'json_object' }, '[1]').ok).toBe(false);
+    expect(parseInput({ kind: 'json_object' }, '["*"]')).toEqual({ ok: true, value: ['*'] });
+    expect(parseInput({ kind: 'json_object' }, '1').ok).toBe(false);
     expect(parseInput({ kind: 'string_list' }, 'a\nb\n')).toEqual({ ok: true, value: ['a', 'b'] });
     expect(parseInput({ kind: 'string_list' }, '').ok).toBe(false);
   });

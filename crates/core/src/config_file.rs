@@ -44,7 +44,7 @@ fn json_string(s: &str) -> String {
 }
 
 /// Flussschreibweise eines JSON-Werts mit festen Abständen.
-fn yaml_flow(value: &Value) -> String {
+pub(crate) fn yaml_flow(value: &Value) -> String {
     match value {
         Value::Null => "null".into(),
         Value::Bool(b) => b.to_string(),

@@ -11,15 +11,21 @@ use deck_adapters::prereq_check::check_recipe;
 use deck_adapters::preset_store::PresetStore;
 use deck_adapters::registry::InstallationStore;
 use deck_adapters::schema_cache::SchemaCache;
+use deck_adapters::secrets::{KeyringStore, SecretStore};
 use deck_core::app_settings::{AppSettings, Setting};
 use deck_core::cmdline::{CliLayout, parse_cli};
 use deck_core::engine::{Delivery, EngineInstallation, LaunchPlan, plan_launch};
+use deck_core::export::{ExportKind, export_engine_config, export_shell, export_systemd};
 use deck_core::migration::{Resolution, check_settings, resolve};
 use deck_core::overlay::group;
 use deck_core::prereq::Recipe;
 use deck_core::preset::{ServerPreset, group_by_model};
 use deck_core::schema::ParamSchema;
-use deck_core::settings::ParamPath;
+use deck_core::secrets::{
+    mask_placeholder, referenced_secrets, resolve_secrets, valid_secret_name,
+};
+use deck_core::settings::{LaunchSettings, ParamPath};
+use deck_core::state::ServerState;
 use serde::Deserialize;
 use serde_json::Value;
 use uuid::Uuid;
@@ -27,7 +33,8 @@ use uuid::Uuid;
 use crate::paths::Paths;
 use crate::protocol::{
     ConfigFileSpec, ErrorKind, LaunchRequest, Precheck, PresetGroup, PresetList, Preview,
-    RegisterResponse, RemoteError, SchemaResponse, SessionLogSpec, SettingsResponse, StartResponse,
+    RegisterResponse, RemoteError, SchemaResponse, SecretInfo, SecretList, SessionLogSpec,
+    SettingsResponse, StartResponse,
 };
 use crate::supervisor::Supervisor;
 
@@ -42,7 +49,21 @@ struct AppInner {
     supervisor: Supervisor,
     settings: Mutex<AppSettings>,
     last_preset: Mutex<Option<ServerPreset>>,
+    /// Ablage geheimer Werte (MDL-002); Werte stehen nie in Dateien des Produkts.
+    secrets: Box<dyn SecretStore>,
 }
+
+/// Wie Verweise auf geheime Werte aufgelöst werden.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reveal {
+    /// Platzhalter, für Vorschau und Anzeige (FLAG-011/AK1)
+    Mask,
+    /// echte Werte, für den Start und auf ausdrücklichen Wunsch (FLAG-011/AK2)
+    Real,
+}
+
+/// Name des Zugangstokens; ist er hinterlegt, erhält jeder Start `HF_TOKEN` (MDL-002/AK2).
+pub const HF_TOKEN_SECRET: &str = "hf_token";
 
 fn err(kind: ErrorKind, message: impl Into<String>) -> RemoteError {
     RemoteError::new(kind, message)
@@ -115,6 +136,15 @@ struct KindParam {
 
 impl App {
     pub fn new(dirs: DataDirs, paths: Paths, supervisor: Supervisor) -> App {
+        Self::with_secrets(dirs, paths, supervisor, Box::new(KeyringStore))
+    }
+
+    pub fn with_secrets(
+        dirs: DataDirs,
+        paths: Paths,
+        supervisor: Supervisor,
+        secrets: Box<dyn SecretStore>,
+    ) -> App {
         let settings = std::fs::read_to_string(dirs.config.join("settings.toml"))
             .ok()
             .and_then(|t| AppSettings::from_toml(&t).ok())
@@ -128,6 +158,7 @@ impl App {
                 supervisor,
                 settings: Mutex::new(settings),
                 last_preset: Mutex::new(None),
+                secrets,
             }),
         }
     }
@@ -215,17 +246,82 @@ impl App {
             .to_string()
     }
 
+    fn secrets_index(&self) -> PathBuf {
+        self.inner.dirs.config.join("secrets.toml")
+    }
+
+    /// Namen hinterlegter geheimer Werte; die Werte selbst stehen nur im Schlüsselbund.
+    fn secret_names(&self) -> Vec<String> {
+        #[derive(Deserialize, Default)]
+        struct Index {
+            #[serde(default)]
+            names: Vec<String>,
+        }
+        std::fs::read_to_string(self.secrets_index())
+            .ok()
+            .and_then(|t| toml::from_str::<Index>(&t).ok())
+            .unwrap_or_default()
+            .names
+    }
+
+    fn write_secret_names(&self, mut names: Vec<String>) -> Result<(), RemoteError> {
+        names.sort();
+        names.dedup();
+        let text = toml::to_string(&serde_json::json!({ "names": names })).map_err(io)?;
+        write_atomic(&self.secrets_index(), text.as_bytes()).map_err(io)
+    }
+
+    /// Einstellungen mit aufgelösten Verweisen; dazu die echten Werte zum Maskieren.
+    fn resolved(
+        &self,
+        settings: &LaunchSettings,
+        reveal: Reveal,
+    ) -> Result<(LaunchSettings, Vec<String>), RemoteError> {
+        let mut settings = settings.clone();
+        // MDL-002/AK2: ein hinterlegtes Zugangstoken erhält jeder Start als HF_TOKEN.
+        if !settings.env.contains_key("HF_TOKEN")
+            && !settings.secret_env.contains_key("HF_TOKEN")
+            && self.secret_names().iter().any(|n| n == HF_TOKEN_SECRET)
+        {
+            settings
+                .secret_env
+                .insert("HF_TOKEN".into(), HF_TOKEN_SECRET.into());
+        }
+        let mut values = Vec::new();
+        if reveal == Reveal::Real {
+            for name in referenced_secrets(&settings) {
+                match self.inner.secrets.get(&name) {
+                    Ok(Some(v)) => values.push((name, v)),
+                    Ok(None) => {}
+                    Err(e) => return Err(err(ErrorKind::NotAllowed, e.to_string())),
+                }
+            }
+        }
+        let lookup = |name: &str| match reveal {
+            Reveal::Mask => Some(mask_placeholder(name)),
+            Reveal::Real => values
+                .iter()
+                .find(|(n, _)| n == name)
+                .map(|(_, v)| v.clone()),
+        };
+        let out = resolve_secrets(&settings, &lookup)
+            .map_err(|e| err(ErrorKind::NotAllowed, e.to_string()))?;
+        Ok((out, values.into_iter().map(|(_, v)| v).collect()))
+    }
+
     fn plan(
         &self,
         preset: &ServerPreset,
-    ) -> Result<(LaunchPlan, EngineInstallation, ParamSchema), RemoteError> {
+        reveal: Reveal,
+    ) -> Result<(LaunchPlan, Vec<String>, ParamSchema), RemoteError> {
         let (inst, adapter) = self.install(preset.engine_id)?;
         let schema = self.schema_of(&inst, adapter.as_ref())?;
         let profile = adapter.profile();
         let config_path =
             matches!(profile.delivery, Delivery::ConfigFile { .. }).then(|| self.config_path());
+        let (settings, secret_values) = self.resolved(&preset.settings, reveal)?;
         let plan = plan_launch(
-            &preset.settings,
+            &settings,
             &schema,
             &inst,
             &profile,
@@ -233,7 +329,7 @@ impl App {
             self.settings().stop_grace_ms,
         )
         .map_err(bad)?;
-        Ok((plan, inst, schema))
+        Ok((plan, secret_values, schema))
     }
 
     /// Startet ein Preset (CMD-003/AK2). Abweichungen vom Schema verhindern den Start
@@ -241,7 +337,7 @@ impl App {
     async fn start_preset(&self, preset: ServerPreset) -> Result<Value, RemoteError> {
         let app = self.clone();
         let p = preset.clone();
-        let (plan, check_args) = blocking(move || {
+        let (plan, check_args, display, mask) = blocking(move || {
             let (inst, adapter) = app.install(p.engine_id)?;
             let schema = app.schema_of(&inst, adapter.as_ref())?;
             let deviations = check_settings(&p.settings, &schema);
@@ -255,7 +351,9 @@ impl App {
                 ));
             }
             let check_args = adapter.profile().check_args;
-            app.plan(&p).map(|(plan, _, _)| (plan, check_args))
+            let (display, _, _) = app.plan(&p, Reveal::Mask)?;
+            let (plan, mask, _) = app.plan(&p, Reveal::Real)?;
+            Ok((plan, check_args, display, mask))
         })
         .await?;
         // PROC-007/AK2: Port; AK4: eigene Prüfung der Engine, wo sie eine anbietet.
@@ -296,6 +394,8 @@ impl App {
                 port,
                 command: check_command,
             }),
+            display: Some(display.command),
+            mask,
         };
         let state = self.inner.supervisor.start(req).await?;
         if let Ok(mut last) = self.inner.last_preset.lock() {
@@ -425,11 +525,159 @@ impl App {
                 resolve(&mut preset.settings, &path, resolution).map_err(bad)?;
                 to_value(preset)
             }
-            "command.preview" => {
-                let PresetParam { preset } = params(p)?;
+            "smoke.run" => {
+                // SMK-001: nur bei bereitem Server (AK5), ein einzelner Prompt (AK4).
+                #[derive(Deserialize)]
+                struct P {
+                    prompt: String,
+                    #[serde(default = "default_max_tokens")]
+                    max_tokens: u32,
+                }
+                fn default_max_tokens() -> u32 {
+                    128
+                }
+                let P { prompt, max_tokens } = params(p)?;
+                let ServerState::Ready { endpoint_url, .. } = sup.state() else {
+                    return Err(err(
+                        ErrorKind::NotAllowed,
+                        "Der Smoke-Test braucht einen bereiten Server",
+                    ));
+                };
+                let result = deck_adapters::smoke::run_smoke(
+                    &endpoint_url,
+                    &prompt,
+                    max_tokens,
+                    std::time::Duration::from_secs(120),
+                )
+                .await
+                .map_err(|e| err(ErrorKind::Io, e.to_string()))?;
+                to_value(result)
+            }
+            "models.list" => {
+                // MDL-001: allein aus dem Dateisystem, ohne Netzverbindung (AK3).
+                blocking(|| {
+                    to_value(deck_adapters::models::list_models(&engines::all(), &|k| {
+                        std::env::var(k).ok()
+                    }))
+                })
+                .await
+            }
+            "presets.export" => {
+                // CMD-006, CMD-007: ohne geheime Werte, mit Hinweisen.
+                #[derive(Deserialize)]
+                struct P {
+                    preset: ServerPreset,
+                    kind: ExportKind,
+                }
+                let P { preset, kind } = params(p)?;
                 let app = self.clone();
                 blocking(move || {
-                    let (plan, _, _) = app.plan(&preset)?;
+                    let (plan, _, _) = app.plan(&preset, Reveal::Mask)?;
+                    let config_path = app.config_path();
+                    let export = match kind {
+                        ExportKind::ShellScript => export_shell(&preset.name, &plan, &config_path),
+                        ExportKind::SystemdUnit => {
+                            export_systemd(&preset.name, &plan, &config_path)
+                        }
+                        ExportKind::EngineConfig => {
+                            let (inst, adapter) = app.install(preset.engine_id)?;
+                            let schema = app.schema_of(&inst, adapter.as_ref())?;
+                            let key = adapter.profile().config_export.ok_or_else(|| {
+                                bad("diese Engine liest keine Konfigurationsdatei im Stil --config")
+                            })?;
+                            export_engine_config(
+                                &preset.name,
+                                &preset.settings,
+                                &schema,
+                                Some(&key),
+                            )
+                            .map_err(bad)?
+                        }
+                    };
+                    to_value(export)
+                })
+                .await
+            }
+            "secrets.list" => {
+                // Namen und ob ein Wert hinterlegt ist; Werte verlassen den Dienst nicht.
+                let app = self.clone();
+                blocking(move || {
+                    let names = app.secret_names();
+                    let list: Vec<SecretInfo> = names
+                        .into_iter()
+                        .map(|name| {
+                            let stored = matches!(app.inner.secrets.get(&name), Ok(Some(_)));
+                            SecretInfo { name, stored }
+                        })
+                        .collect();
+                    to_value(SecretList {
+                        store: app.inner.secrets.describe().to_string(),
+                        secrets: list,
+                    })
+                })
+                .await
+            }
+            "secrets.set" => {
+                #[derive(Deserialize)]
+                struct P {
+                    name: String,
+                    value: String,
+                }
+                let P { name, value } = params(p)?;
+                if !valid_secret_name(&name) {
+                    return Err(bad(format!(
+                        "Name {name:?}: nur Kleinbuchstaben, Ziffern, _ und -"
+                    )));
+                }
+                let app = self.clone();
+                blocking(move || {
+                    // MDL-002/AK4: ohne Schlüsselbund kein Ersatz im Klartext.
+                    app.inner
+                        .secrets
+                        .set(&name, &value)
+                        .map_err(|e| err(ErrorKind::NotAllowed, e.to_string()))?;
+                    let mut names = app.secret_names();
+                    names.push(name);
+                    app.write_secret_names(names)?;
+                    Ok(Value::Null)
+                })
+                .await
+            }
+            "secrets.delete" => {
+                #[derive(Deserialize)]
+                struct P {
+                    name: String,
+                }
+                let P { name } = params(p)?;
+                let app = self.clone();
+                blocking(move || {
+                    app.inner
+                        .secrets
+                        .delete(&name)
+                        .map_err(|e| err(ErrorKind::NotAllowed, e.to_string()))?;
+                    let names = app
+                        .secret_names()
+                        .into_iter()
+                        .filter(|n| *n != name)
+                        .collect();
+                    app.write_secret_names(names)?;
+                    Ok(Value::Null)
+                })
+                .await
+            }
+            "command.preview" => {
+                #[derive(Deserialize)]
+                struct P {
+                    preset: ServerPreset,
+                    /// FLAG-011/AK2: echte Werte nur auf ausdrückliche Aktion
+                    #[serde(default)]
+                    reveal: bool,
+                }
+                let P { preset, reveal } = params(p)?;
+                let app = self.clone();
+                blocking(move || {
+                    let mode = if reveal { Reveal::Real } else { Reveal::Mask };
+                    let (plan, _, _) = app.plan(&preset, mode)?;
                     to_value(Preview {
                         line: plan.command.to_shell_line(),
                         segments: plan.command.segments,

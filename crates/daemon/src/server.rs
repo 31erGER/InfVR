@@ -33,6 +33,8 @@ pub struct DaemonOptions {
     pub idle_timeout: Duration,
     pub ring_lines: usize,
     pub guard: Option<GuardSpec>,
+    /// Ablage geheimer Werte: `keyring` (Standard), `memory` (Entwicklung), `unavailable`
+    pub secret_store: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,7 +99,14 @@ pub async fn run(opts: DaemonOptions) -> io::Result<RunOutcome> {
         guard: opts.guard.clone(),
         crash_report: Some(opts.paths.crash_report()),
     });
-    let app = App::new(opts.dirs.clone(), opts.paths.clone(), supervisor.clone());
+    let secrets = deck_adapters::secrets::store_by_name(&opts.secret_store)
+        .unwrap_or_else(|| Box::new(deck_adapters::secrets::KeyringStore));
+    let app = App::with_secrets(
+        opts.dirs.clone(),
+        opts.paths.clone(),
+        supervisor.clone(),
+        secrets,
+    );
     let clients = Arc::new(AtomicUsize::new(0));
     let last_change = Arc::new(std::sync::Mutex::new(Instant::now()));
     let mut sigterm = signal(SignalKind::terminate())?;

@@ -136,6 +136,13 @@ pub struct LaunchRequest {
     /// Prüfungen im Zustand „prüft" vor dem Start (PROC-007)
     #[serde(default)]
     pub precheck: Option<Precheck>,
+    /// Befehl für Anzeige und Wiederverbinden, mit Platzhaltern statt geheimer Werte
+    /// (FLAG-011/AK1); ohne Angabe der Befehl selbst.
+    #[serde(default)]
+    pub display: Option<CommandSpec>,
+    /// Geheime Werte, die in Ausgabe und Protokollen maskiert werden (FLAG-011/AK3).
+    #[serde(default)]
+    pub mask: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -254,4 +261,23 @@ pub struct StartResponse {
 pub struct RegisterResponse {
     pub installation: deck_core::engine::EngineInstallation,
     pub prerequisites: Vec<deck_core::prereq::PrereqResult>,
+}
+
+/// Ein geheimer Wert: nur Name und ob er hinterlegt ist (MDL-002).
+#[derive(ts_rs::TS)]
+#[ts(export)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SecretInfo {
+    pub name: String,
+    pub stored: bool,
+}
+
+/// Antwort auf `secrets.list`.
+#[derive(ts_rs::TS)]
+#[ts(export)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SecretList {
+    /// Art der Ablage, z. B. „Schlüsselbund des Betriebssystems"
+    pub store: String,
+    pub secrets: Vec<SecretInfo>,
 }

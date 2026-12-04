@@ -4,11 +4,9 @@
 DEV-003/AK2   Vorgehen (erst roter, dann grüner Test) ist nicht automatisiert prüfbar; Nachweis über die Historie.
 DIST-004/AK1  Kernlogik, Adapter, Dienst und Entwicklungsserver sind Rust-Pakete des Workspace; die Anwendungshülle (Tauri, Phase 3) fehlt noch.
 
-# Phase 2 – hängt an Geheimnissen (FLAG-011, MDL-002; Phase 3)
-ENG-009/AK3   Als geheim markierte Variablen gibt es erst mit FLAG-011 (Phase 3).
-ENG-012/AK4   Geheime Werte in der Konfigurationsdatei folgen mit FLAG-011 (Phase 3).
-CMD-005/AK4   Preset-Dateien ohne Geheimnisse: Markierung geheimer Werte folgt mit FLAG-011 (Phase 3).
-TERM-005/AK3  Maskieren in Sitzungsprotokollen folgt mit FLAG-011 (Phase 3).
+# Phase 2 – Radiance-Adapter
+ENG-012/AK4   Verweis auf eine Umgebungsvariable statt Klartext in der Konfigurationsdatei ist engine-spezifisch (Radiance: api-key-env) und kommt mit dem Radiance-Adapter.
+FLAG-010/AK5  Bearbeiten des Texts der Konfigurationsdatei: kommt mit dem Radiance-Adapter, dessen Konfigurationsform an einer echten Installation zu erheben ist.
 
 # Phase 2 – hängt an der Anwendungshülle (Tauri, Phase 3)
 PROC-011/AK6  Zweites Öffnen holt das Fenster nach vorn: gibt es erst mit der Anwendungshülle.
@@ -19,6 +17,5 @@ PROC-013/AK4  Schließen ohne Warnung ohne Server: gibt es erst mit der Anwendun
 RES-001/AK2   Speicher von Oberfläche und Dienst zusammen: Dienst gemessen (unter 40 MB bei zwei Fluten), Oberfläche erst mit der Anwendungshülle messbar.
 DEV-002/AK2   Abnahmetests gegen beide Modi: der zweite Modus (Tauri) folgt in Phase 3.
 
-# Phase 2 – noch offen
-FLAG-007/AK3  Modelle aus dem lokalen Cache wählen hängt an MDL-001 (Phase 3).
-FLAG-010/AK5  Bearbeiten des Texts der Konfigurationsdatei: kommt mit dem Radiance-Adapter, dessen Konfigurationsform an einer echten Installation zu erheben ist.
+# Phase 3
+CMD-006/AK2   Form und Argumente der Dienstdatei sind geprüft (crates/core/tests/export.rs); der Start als Benutzerdienst braucht systemd und wird auf dem Zielsystem nachgewiesen (DEV-004).

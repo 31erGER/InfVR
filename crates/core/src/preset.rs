@@ -50,6 +50,8 @@ struct PresetFile {
     values: std::collections::BTreeMap<crate::settings::ParamPath, serde_json::Value>,
     #[serde(default)]
     env: std::collections::BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    secret_env: std::collections::BTreeMap<String, String>,
 }
 
 impl ServerPreset {
@@ -76,6 +78,7 @@ impl ServerPreset {
             raw_extra: self.settings.raw_extra.clone(),
             values: self.settings.values.clone(),
             env: self.settings.env.clone(),
+            secret_env: self.settings.secret_env.clone(),
         };
         toml::to_string(&file).map_err(|e| PresetFileError::Serialize(e.to_string()))
     }
@@ -99,6 +102,7 @@ impl ServerPreset {
                 model_ref: file.model_ref,
                 values: file.values,
                 env: file.env,
+                secret_env: file.secret_env,
                 raw_extra: file.raw_extra,
             },
         })

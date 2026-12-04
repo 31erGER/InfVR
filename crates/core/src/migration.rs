@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use crate::cmdline::{BuildError, check_value};
 use crate::schema::ParamSchema;
+use crate::secrets::secret_ref;
 use crate::settings::{LaunchSettings, ParamPath};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,6 +73,8 @@ pub fn check_settings(settings: &LaunchSettings, schema: &ParamSchema) -> Vec<De
             .filter(|_| shape_ok)
             .and_then(|s| s.params.iter().find(|p| p.name == path.name));
         let kind = match def {
+            // Ein Verweis auf einen geheimen Wert wird erst beim Start aufgelöst und geprüft.
+            Some(_) if secret_ref(value).is_some() => continue,
             Some(def) => match check_value(path, def, value) {
                 Ok(()) => continue,
                 Err(BuildError::InvalidValue { reason, .. }) => {

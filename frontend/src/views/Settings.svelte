@@ -3,7 +3,7 @@
   // Einstellung einzeln zurücksetzbar; Bereichsfehler nennen den Bereich (RES-006).
   import { store } from '../lib/store.svelte';
   import { transport } from '../lib/transport';
-  import type { SettingsResponse as Response } from '../lib/types';
+  import type { SecretList, SettingsResponse as Response } from '../lib/types';
 
   let current = $state<Response | null>(null);
   let errors = $state<Record<string, string>>({});
@@ -28,10 +28,62 @@
   }
 
   void load();
+
+  // Zugangsdaten (MDL-002): Werte gehen nur in den Schlüsselbund und kommen nie zurück.
+  let secrets = $state<SecretList | null>(null);
+  let secretName = $state('hf_token');
+  let secretValue = $state('');
+  let secretError = $state<string | null>(null);
+
+  async function loadSecrets() {
+    secrets = await transport.invoke<SecretList>('secrets.list');
+  }
+
+  async function saveSecret() {
+    try {
+      await transport.invoke('secrets.set', { name: secretName.trim(), value: secretValue });
+      secretValue = '';
+      secretError = null;
+      await loadSecrets();
+    } catch (e) {
+      secretError = (e as Error).message;
+    }
+  }
+
+  async function deleteSecret(name: string) {
+    if (!confirm(`Geheimen Wert „${name}" aus dem Schlüsselbund löschen?`)) return;
+    await store.attempt(() => transport.invoke('secrets.delete', { name }));
+    await loadSecrets();
+  }
+
+  void loadSecrets();
 </script>
 
 {#if current}
   <section class="settings">
+    {#if secrets}
+      <div class="card">
+        <h2>Zugangsdaten</h2>
+        <p class="muted">
+          Ablage: {secrets.store}. Ein Wert namens <span class="mono">hf_token</span> wird jedem Start als
+          <span class="mono">HF_TOKEN</span> übergeben. Presets verweisen mit <span class="mono">NAME=@geheim:name</span>
+          oder über „geheim“ an einem Parameter darauf.
+        </p>
+        {#each secrets.secrets as s (s.name)}
+          <div class="row">
+            <span class="mono grow">{s.name}</span>
+            <span class={s.stored ? 'muted' : 'error-text'}>{s.stored ? 'hinterlegt' : 'fehlt im Schlüsselbund'}</span>
+            <button class="danger" onclick={() => deleteSecret(s.name)}>Löschen</button>
+          </div>
+        {/each}
+        <div class="row">
+          <input class="mono" bind:value={secretName} aria-label="Name des geheimen Werts" />
+          <input class="grow" type="password" bind:value={secretValue} placeholder="Wert" autocomplete="off" aria-label="Geheimer Wert" />
+          <button onclick={saveSecret} disabled={!secretName.trim() || !secretValue}>Im Schlüsselbund speichern</button>
+        </div>
+        {#if secretError}<p class="error-text">{secretError}</p>{/if}
+      </div>
+    {/if}
     <div class="card">
       <h2>Terminalverlauf</h2>
       <div class="setting">

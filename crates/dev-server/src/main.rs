@@ -58,7 +58,10 @@ fn main() -> ExitCode {
         crash_report: Some(paths.crash_report()),
         ..SupervisorConfig::default()
     });
-    let app = App::new(dirs, paths, supervisor.clone());
+    let secrets = value("--secret-store")
+        .and_then(|s| deck_adapters::secrets::store_by_name(&s))
+        .unwrap_or_else(|| Box::new(deck_adapters::secrets::KeyringStore));
+    let app = App::with_secrets(dirs, paths, supervisor.clone(), secrets);
     let router = deck_dev_server::router(app, value("--static").map(PathBuf::from));
 
     let runtime = match tokio::runtime::Builder::new_multi_thread()

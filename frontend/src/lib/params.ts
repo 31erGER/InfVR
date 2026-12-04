@@ -121,7 +121,8 @@ export function parseInput(t: ValueType, input: string): Parsed {
     case 'json_object':
       try {
         const v = JSON.parse(s);
-        return v && typeof v === 'object' && !Array.isArray(v) ? { ok: true, value: v } : { ok: false, error: 'JSON-Objekt erwartet' };
+        // JSON-Objekt oder -Liste (vLLM 0.34 liest z. B. --allowed-origins als Liste)
+        return v && typeof v === 'object' ? { ok: true, value: v } : { ok: false, error: 'JSON-Objekt oder -Liste erwartet' };
       } catch (e) {
         return { ok: false, error: `kein gültiges JSON: ${(e as Error).message}` };
       }

@@ -157,6 +157,8 @@ impl EngineAdapter for VllmAdapter {
             default_host: "127.0.0.1".into(),
             default_port: 8000,
             check_args: vec![],
+            // geprüft an vLLM 0.34.0: `vllm serve --config <datei.yaml>` (load_config_file)
+            config_export: Some("model".into()),
         }
     }
 
@@ -214,6 +216,11 @@ impl EngineAdapter for VllmAdapter {
 
     fn default_overlay(&self) -> Option<&'static str> {
         Some(OVERLAY)
+    }
+
+    // vLLM lädt Modelle über huggingface_hub (in 0.34.0 als Abhängigkeit installiert).
+    fn uses_hf_cache(&self) -> bool {
+        true
     }
 
     fn default_recipe(&self) -> Option<&'static str> {

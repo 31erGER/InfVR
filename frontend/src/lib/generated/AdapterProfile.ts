@@ -20,4 +20,9 @@ default_stop_grace_ms: number, default_env: { [key in string]: string }, host_pa
 /**
  * Argumente für die eigene Prüfung der Engine, an den Startbefehl angehängt (PROC-007/AK4)
  */
-check_args: Array<string>, };
+check_args: Array<string>, 
+/**
+ * Liest die Engine eine Konfigurationsdatei mit den Flag-Namen als Schlüsseln, steht
+ * hier der Schlüssel für das Modell (CMD-007); sonst gibt es diesen Export nicht.
+ */
+config_export: string | null, };

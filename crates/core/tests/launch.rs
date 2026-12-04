@@ -32,6 +32,7 @@ fn cli_profile() -> AdapterProfile {
         default_host: "127.0.0.1".into(),
         default_port: 9999,
         check_args: vec![],
+        config_export: None,
     }
 }
 

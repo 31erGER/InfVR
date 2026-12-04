@@ -126,3 +126,84 @@ fn eng_015_ak2_dev_005_ak2_voraussetzungen() {
     assert_ne!(python.status, PrereqStatus::Unverifiable);
     assert!(python.found.is_some(), "{python:?}");
 }
+
+const COMPARE: &str = r#"
+import json, os, sys
+sys.argv = ["vllm", "serve", "--help=all"]
+from vllm.utils.argparse_utils import FlexibleArgumentParser
+from vllm.entrypoints.common.cli_args import make_arg_parser
+parser = make_arg_parser(FlexibleArgumentParser(prog="vllm serve"))
+def norm(ns):
+    d = vars(ns)
+    if d.get("model_tag"):
+        d["model"] = d["model_tag"]
+    d.pop("model_tag", None)
+    return {k: repr(v) for k, v in d.items()}
+a = norm(parser.parse_args(json.loads(os.environ["DECK_CLI"])))
+b = norm(parser.parse_args(["--config", os.environ["DECK_CFG"]]))
+diff = {k: (a.get(k), b.get(k)) for k in set(a) | set(b) if a.get(k) != b.get(k)}
+print("@@DIFF@@" + json.dumps(diff))
+"#;
+
+/// CMD-007/AK1: Mit der exportierten Konfigurationsdatei gelten für den Parser von vLLM
+/// dieselben Parameter wie beim Start aus dem Preset.
+#[test]
+#[ignore = "braucht Stufe 2 (echtes vLLM)"]
+fn cmd_007_ak1_konfigurationsdatei_gleichwertig() {
+    use deck_core::cmdline::{CliLayout, ModelArg, build_cli};
+    use deck_core::export::export_engine_config;
+    use deck_core::settings::{LaunchSettings, ParamPath};
+    use serde_json::json;
+
+    let schema = ParamSchema::from_json(FIXTURE, SchemaSource::Introspection).unwrap();
+    let mut s = LaunchSettings {
+        model_ref: Some("Qwen/Qwen3-0.6B".into()),
+        ..LaunchSettings::default()
+    };
+    s.set(ParamPath::top("--port"), json!(8011));
+    s.set(ParamPath::top("--max-num-seqs"), json!(8));
+    s.set(ParamPath::top("--enable-prefix-caching"), json!(false));
+    s.set(ParamPath::top("--enforce-eager"), json!(true));
+    s.set(ParamPath::top("--dtype"), json!("half"));
+    s.set(ParamPath::top("--allowed-origins"), json!(["a", "b c"]));
+    s.set(
+        ParamPath::top("--override-generation-config"),
+        json!({"temperature": 0.5}),
+    );
+    let cmd = build_cli(
+        &s,
+        &schema,
+        &CliLayout {
+            launcher: vec!["vllm".into(), "serve".into()],
+            model: ModelArg::Positional,
+        },
+    )
+    .unwrap();
+    let export = export_engine_config("x", &s, &schema, Some("model")).unwrap();
+    let dir = temp("config-export");
+    let file = dir.join("x.yaml");
+    std::fs::write(&file, &export.files[0].content).unwrap();
+
+    let interpreter = deck_adapters::engines::interpreter_of(&vllm()).unwrap();
+    let mut env = std::collections::BTreeMap::new();
+    env.insert(
+        "DECK_CLI".to_string(),
+        serde_json::to_string(&cmd.args[1..]).unwrap(),
+    );
+    env.insert("DECK_CFG".to_string(), file.display().to_string());
+    let mut args: Vec<&str> = interpreter[1..].iter().map(String::as_str).collect();
+    args.extend(["-c", COMPARE]);
+    let out = deck_adapters::run::run_capture(
+        std::path::Path::new(&interpreter[0]),
+        &args,
+        &env,
+        Duration::from_secs(300),
+    )
+    .unwrap();
+    let diff = out
+        .stdout
+        .lines()
+        .find_map(|l| l.strip_prefix("@@DIFF@@"))
+        .unwrap_or_else(|| panic!("{}", out.stderr));
+    assert_eq!(diff, "{}", "Unterschiede zwischen Kommandozeile und Datei");
+}

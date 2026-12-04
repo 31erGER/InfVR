@@ -210,8 +210,8 @@ pub(crate) fn check_value(
             Some(items) if !items.is_empty() && items.iter().all(Value::is_string) => Ok(()),
             _ => Err(invalid("nicht leere Liste von Texten erwartet")),
         },
-        ValueType::JsonObject if value.is_object() => Ok(()),
-        ValueType::JsonObject => Err(invalid("JSON-Objekt erwartet")),
+        ValueType::JsonObject if value.is_object() || value.is_array() => Ok(()),
+        ValueType::JsonObject => Err(invalid("JSON-Objekt oder -Liste erwartet")),
     }
 }
 
@@ -478,8 +478,8 @@ fn parse_value(
         ValueType::JsonObject => {
             let text = take_value(spelling, inline, token, tokens, idx, false)?;
             match serde_json::from_str::<Value>(&text) {
-                Ok(v @ Value::Object(_)) => Ok(v),
-                _ => Err(invalid(&text, "JSON-Objekt erwartet")),
+                Ok(v @ (Value::Object(_) | Value::Array(_))) => Ok(v),
+                _ => Err(invalid(&text, "JSON-Objekt oder -Liste erwartet")),
             }
         }
     }

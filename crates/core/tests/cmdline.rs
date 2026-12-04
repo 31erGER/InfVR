@@ -352,10 +352,24 @@ fn unpassende_werte_werden_abgewiesen() {
         ("--dtype", json!("float7")),
         ("--enforce-eager", json!(false)),
         ("--allowed-origins", json!([])),
-        ("--override-generation-config", json!([1])),
+        ("--override-generation-config", json!(1)),
         ("--unbekannt", json!(1)),
     ] {
         let s = settings_with(&[(name, value)]);
         assert!(build_cli(&s, &schema(), &layout()).is_err(), "{name}");
     }
+}
+
+/// ENG-003/AK3, FLAG-002/AK1: Der JSON-Typ nimmt Objekte und Listen (vLLM 0.34 liest z. B.
+/// `--allowed-origins` mit `json.loads` als Liste).
+#[test]
+fn json_typ_nimmt_objekte_und_listen() {
+    let s = settings_with(&[("--override-generation-config", json!(["a", "b"]))]);
+    let cmd = build_cli(&s, &schema(), &layout()).unwrap();
+    assert!(cmd.args.contains(&r#"["a","b"]"#.to_string()));
+    let back = parse_cli(&cmd.to_shell_line(), &schema(), &layout()).unwrap();
+    assert_eq!(
+        back.get(&p("--override-generation-config")),
+        Some(&json!(["a", "b"]))
+    );
 }

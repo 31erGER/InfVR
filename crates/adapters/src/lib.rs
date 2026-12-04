@@ -7,6 +7,7 @@ pub mod files;
 #[cfg(unix)]
 pub mod guard;
 pub mod health;
+pub mod models;
 pub mod overlay_file;
 #[cfg(target_os = "linux")]
 pub mod ports;
@@ -17,3 +18,5 @@ pub mod process;
 pub mod registry;
 pub mod run;
 pub mod schema_cache;
+pub mod secrets;
+pub mod smoke;

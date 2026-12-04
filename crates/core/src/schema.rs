@@ -25,6 +25,7 @@ pub enum ValueType {
         choices: Vec<String>,
     },
     StringList,
+    /// JSON-Wert (Objekt oder Liste); vLLM 0.34 liest so z. B. `--allowed-origins` als Liste.
     JsonObject,
 }
 

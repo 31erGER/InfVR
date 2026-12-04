@@ -3,13 +3,18 @@
   // Voraussetzungen mit Hinweisen (ENG-005, ENG-006, ENG-015).
   import { store } from '../lib/store.svelte';
   import { transport } from '../lib/transport';
-  import type { EngineInstallation, PrereqResult, RegisterResponse } from '../lib/types';
+  import type { CachedModel, EngineInstallation, PrereqResult, RegisterResponse } from '../lib/types';
 
   let program = $state('');
   let name = $state('');
   let busy = $state(false);
   let lastPrereqs = $state<PrereqResult[]>([]);
   let checks = $state<Record<string, PrereqResult[]>>({});
+
+  // Lokale Modelle (MDL-001): aus dem Hugging-Face-Cache, ohne Netzverbindung.
+  let models = $state<CachedModel[]>([]);
+  void transport.invoke<CachedModel[]>('models.list').then((m) => (models = m ?? []));
+  const size = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${(b / 1e6).toFixed(1)} MB`);
 
   async function register() {
     busy = true;
@@ -108,6 +113,19 @@
   {:else}
     <p class="muted">Noch keine Engine registriert. Ohne Engine bleibt die App bedienbar, kann aber nichts starten.</p>
   {/each}
+
+  <div class="card">
+    <h2>Lokale Modelle</h2>
+    {#each models as m (m.id)}
+      <div class="row">
+        <span class="mono grow">{m.id}</span>
+        <span class="muted">{size(m.size_bytes)}</span>
+        <span class="muted">für {m.engines.join(', ')}</span>
+      </div>
+    {:else}
+      <p class="muted">Keine Modelle im Hugging-Face-Cache gefunden.</p>
+    {/each}
+  </div>
 </section>
 
 <style>

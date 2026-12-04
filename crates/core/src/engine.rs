@@ -79,6 +79,10 @@ pub struct AdapterProfile {
     /// Argumente für die eigene Prüfung der Engine, an den Startbefehl angehängt (PROC-007/AK4)
     #[serde(default)]
     pub check_args: Vec<String>,
+    /// Liest die Engine eine Konfigurationsdatei mit den Flag-Namen als Schlüsseln, steht
+    /// hier der Schlüssel für das Modell (CMD-007); sonst gibt es diesen Export nicht.
+    #[serde(default)]
+    pub config_export: Option<String>,
 }
 
 /// Alles, was der Dienst zum Starten braucht.

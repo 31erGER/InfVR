@@ -59,6 +59,10 @@ pub trait EngineAdapter: Send + Sync {
     fn default_overlay(&self) -> Option<&'static str> {
         None
     }
+    /// Nutzt die Engine Modelle aus dem Hugging-Face-Cache (MDL-001/AK5)?
+    fn uses_hf_cache(&self) -> bool {
+        false
+    }
     /// Mitgeliefertes Rezept (Voraussetzungen, später Bezug) als Vorlage (ENG-015/AK5).
     fn default_recipe(&self) -> Option<&'static str> {
         None

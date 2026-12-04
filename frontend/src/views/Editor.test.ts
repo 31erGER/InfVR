@@ -40,8 +40,16 @@ vi.mock('../lib/transport', () => ({
               ],
             },
           };
+        case 'models.list':
+          return [
+            { id: 'Qwen/Qwen3-8B', size_bytes: 5e9, location: '', source: 'huggingface', engines: ['mock'] },
+            { id: 'nur/fuer-andere', size_bytes: 1e6, location: '', source: 'huggingface', engines: ['vllm'] },
+          ];
         case 'command.preview': {
-          const line = `engine serve m --port ${String(params.preset.settings.values['--port'])}`;
+          const reveal = (params as unknown as { reveal?: boolean }).reveal;
+          const line = reveal
+            ? 'engine serve m --api-key sk-echt'
+            : `engine serve m --port ${String(params.preset.settings.values['--port'])}`;
           return { line, segments: [{ kind: 'program', text: line }], config_file: null, endpoint_url: '' };
         }
         case 'presets.check':
@@ -60,7 +68,7 @@ const preset: ServerPreset = {
   id: 'p1',
   name: 'Mein Preset',
   engine_id: 'e1',
-  settings: { model_ref: 'm', values: { '--port': 8001 }, env: {}, raw_extra: [] },
+  settings: { model_ref: 'm', values: { '--port': 8001 }, env: {}, raw_extra: [], secret_env: {} },
   schema_version_snapshot: '1.0.0',
   updated_at: '',
 };
@@ -110,5 +118,33 @@ describe('Parameter-Editor', () => {
     await fireEvent.input(input, { target: { value: '9003' } });
     await fireEvent.change(input);
     await waitFor(() => expect(screen.getByText(/erst nach einem Neustart/)).toBeTruthy());
+  });
+});
+
+describe('Phase 3 im Editor', () => {
+  it('FLAG-011/AK2: Kopieren mit geheimen Werten nur nach ausdrücklicher Bestätigung', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    render(Editor);
+    const button = await waitFor(() => screen.getByText('Mit geheimen Werten kopieren'));
+    window.confirm = vi.fn(() => false);
+    await fireEvent.click(button);
+    expect(writeText).not.toHaveBeenCalled();
+    window.confirm = vi.fn(() => true);
+    await fireEvent.click(button);
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('engine serve m --api-key sk-echt'));
+  });
+
+  it('FLAG-007/AK3, MDL-001/AK2: Modelle aus dem lokalen Cache sind direkt wählbar und setzen die Modellangabe', async () => {
+    store.presets = [{ model: 'm', presets: [{ ...structuredClone(preset), settings: { ...preset.settings, model_ref: null } }] }];
+    const { container } = render(Editor);
+    await waitFor(() => expect(container.querySelectorAll('#cached-models option').length).toBe(1));
+    const option = container.querySelector('#cached-models option') as HTMLOptionElement;
+    expect(option.value).toBe('Qwen/Qwen3-8B');
+    expect(option.textContent).toContain('5.0 GB');
+    const input = container.querySelector('input[list="cached-models"]') as HTMLInputElement;
+    await fireEvent.input(input, { target: { value: option.value } });
+    expect(input.value).toBe('Qwen/Qwen3-8B');
+    expect(screen.getByText('ungespeichert')).toBeTruthy();
   });
 });

@@ -21,6 +21,10 @@ const TIMEOUT: Duration = Duration::from_secs(3);
 pub struct MockAdapter;
 
 impl EngineAdapter for MockAdapter {
+    fn uses_hf_cache(&self) -> bool {
+        true
+    }
+
     fn profile(&self) -> AdapterProfile {
         AdapterProfile {
             kind: "mock".into(),
@@ -37,6 +41,7 @@ impl EngineAdapter for MockAdapter {
             default_host: "127.0.0.1".into(),
             default_port: 8000,
             check_args: vec![],
+            config_export: None,
         }
     }
 
@@ -136,6 +141,7 @@ impl EngineAdapter for MockConfigAdapter {
             default_host: "127.0.0.1".into(),
             default_port: 8000,
             check_args: vec!["--check".into()],
+            config_export: None,
         }
     }
 

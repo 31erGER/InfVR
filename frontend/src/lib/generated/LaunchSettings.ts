@@ -15,4 +15,8 @@ values: Record<string, unknown>, env: { [key in string]: string },
 /**
  * Freitext-Argumente, unverändert angehängt (FLAG-008).
  */
-raw_extra: Array<string>, };
+raw_extra: Array<string>, 
+/**
+ * Umgebungsvariablen mit geheimem Wert: Variable → Name im Schlüsselbund (FLAG-011).
+ */
+secret_env: { [key in string]: string }, };

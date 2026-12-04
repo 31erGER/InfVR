@@ -511,3 +511,88 @@ async fn res_002_ak3_bedienbar_waehrend_schema_ermittlung() {
     );
     assert!(schema.await.unwrap() >= Duration::from_millis(1500));
 }
+
+/// SMK-001/AK1, AK2, AK3, AK4, AK5: Gestreamte Anfrage an `/v1/chat/completions`, Rohdaten und
+/// Leistungswerte; ohne bereiten Server gesperrt; kein Verlauf über mehrere Nachrichten.
+#[tokio::test]
+async fn smk_001_smoke_test() {
+    let mut env = Env::new("smoke");
+    let mut c = env.client().await;
+    let engine = register(&mut c, "mock").await;
+    let log = env.root.join("calls.log");
+    let mut inst: Value = c.call("engines.list", Value::Null).await.unwrap();
+    inst[0]["default_env"]["MOCK_CALL_LOG"] = json!(log.display().to_string());
+    let _: Value = c
+        .call("engines.update", json!({ "installation": inst[0] }))
+        .await
+        .unwrap();
+
+    let refused = c
+        .call::<Value>("smoke.run", json!({ "prompt": "Hallo?" }))
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(refused, ClientError::Remote(ref e) if e.kind == ErrorKind::NotAllowed),
+        "AK5: {refused}"
+    );
+
+    let _: Value = c
+        .call(
+            "server.start",
+            json!({ "preset": cli_preset(engine, free_port(), &[]) }),
+        )
+        .await
+        .unwrap();
+    wait_kind(&mut c, StateKind::Ready, Duration::from_secs(10)).await;
+    let r: Value = c
+        .call("smoke.run", json!({ "prompt": "Wer bist du?" }))
+        .await
+        .unwrap();
+    assert_eq!(r["model"], "mock");
+    assert_eq!(
+        r["text"], "Hallo aus der Mock-Engine.",
+        "Antwort unaufbereitet (AK4)"
+    );
+    assert_eq!(r["completion_tokens"], 5);
+    assert!(
+        r["raw"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|l| l.as_str().unwrap().contains("\"delta\"")),
+        "Rohdaten (AK2)"
+    );
+    assert_eq!(r["raw"].as_array().unwrap().last().unwrap(), "[DONE]");
+    let ttft = r["ttft_ms"].as_f64().unwrap();
+    let tpot = r["tpot_ms"].as_f64().unwrap();
+    let tps = r["tokens_per_s"].as_f64().unwrap();
+    assert!(ttft >= 30.0, "TTFT {ttft}");
+    assert!((20.0..80.0).contains(&tpot), "TPOT {tpot}");
+    assert!((10.0..60.0).contains(&tps), "Tokens/s {tps}");
+
+    let calls = std::fs::read_to_string(&log).unwrap();
+    let post = calls
+        .lines()
+        .find(|l| l.contains("POST /v1/chat/completions"))
+        .expect("AK1: Anfrage an /v1/chat/completions");
+    assert!(
+        post.contains("\"stream\":true") && post.contains("Wer bist du?"),
+        "{post}"
+    );
+    assert_eq!(calls.matches("POST /v1/chat/completions").count(), 1);
+    let second: Value = c
+        .call("smoke.run", json!({ "prompt": "Zweite Frage" }))
+        .await
+        .unwrap();
+    let calls = std::fs::read_to_string(&log).unwrap();
+    let last = calls
+        .lines()
+        .rfind(|l| l.contains("POST /v1/chat/completions"))
+        .unwrap();
+    assert!(
+        !last.contains("Wer bist du?"),
+        "AK4: kein Verlauf aus der ersten Frage"
+    );
+    assert_eq!(second["text"], "Hallo aus der Mock-Engine.");
+    c.stop().await.unwrap();
+}

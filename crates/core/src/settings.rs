@@ -137,6 +137,9 @@ pub struct LaunchSettings {
     /// Freitext-Argumente, unverändert angehängt (FLAG-008).
     #[serde(default)]
     pub raw_extra: Vec<String>,
+    /// Umgebungsvariablen mit geheimem Wert: Variable → Name im Schlüsselbund (FLAG-011).
+    #[serde(default)]
+    pub secret_env: BTreeMap<String, String>,
 }
 
 impl LaunchSettings {

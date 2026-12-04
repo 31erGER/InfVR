@@ -21,6 +21,10 @@ tokio.workspace = true
 nix.workspace = true
 libc.workspace = true
 
+# MDL-002: Schlüsselbund des Betriebssystems (Secret Service über D-Bus, reines Rust).
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3.6", default-features = false, features = ["async-secret-service", "async-io", "crypto-rust"] }
+
 [dev-dependencies]
 serde_json.workspace = true
 tokio = { workspace = true, features = ["test-util"] }

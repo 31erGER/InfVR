@@ -12,7 +12,16 @@
   } from '../lib/params';
   import { isRunning, store } from '../lib/store.svelte';
   import { transport } from '../lib/transport';
-  import type { Deviation, Preview, SchemaResponse, ServerPreset, StartResponse } from '../lib/types';
+  import type {
+    CachedModel,
+    Deviation,
+    Export,
+    ExportKind,
+    Preview,
+    SchemaResponse,
+    ServerPreset,
+    StartResponse,
+  } from '../lib/types';
   import ParamRow from './ParamRow.svelte';
 
   const EXPERT_KEY = 'vllm-deck.expert';
@@ -65,7 +74,7 @@
       id: crypto.randomUUID(),
       name: 'Neues Preset',
       engine_id: store.engines[0]?.id ?? '',
-      settings: { model_ref: null, values: {}, env: {}, raw_extra: [] },
+      settings: { model_ref: null, values: {}, env: {}, raw_extra: [], secret_env: {} },
       schema_version_snapshot: '',
       updated_at: '',
     };
@@ -200,20 +209,68 @@
     if (r?.warnings.length) store.notices = [...store.notices, ...r.warnings];
   }
 
+  // Geheime Umgebungsvariablen schreiben sich `NAME=@geheim:name` (FLAG-011).
+  const SECRET_PREFIX = '@geheim:';
+
   function envText(): string {
-    return Object.entries(draft?.settings.env ?? {})
-      .map(([k, v]) => `${k}=${v}`)
-      .join('\n');
+    const plain = Object.entries(draft?.settings.env ?? {}).map(([k, v]) => `${k}=${v}`);
+    const secret = Object.entries(draft?.settings.secret_env ?? {}).map(([k, n]) => `${k}=${SECRET_PREFIX}${n}`);
+    return [...plain, ...secret].join('\n');
+  }
+
+  // Lokale Modelle für die Auswahl (FLAG-007/AK3, MDL-001).
+  let models = $state<CachedModel[]>([]);
+  $effect(() => {
+    void transport
+      .invoke<CachedModel[]>('models.list')
+      .then((m) => (models = m ?? []))
+      .catch(() => (models = []));
+  });
+
+  const size = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${(b / 1e6).toFixed(0)} MB`);
+
+  // FLAG-011/AK2: Kopieren mit geheimen Werten nur nach ausdrücklicher Bestätigung.
+  async function copyWithSecrets() {
+    if (!draft || !confirm('Befehl mit geheimen Werten im Klartext in die Zwischenablage kopieren?')) return;
+    const revealed = await store.attempt(() =>
+      transport.invoke<Preview>('command.preview', { preset: $state.snapshot(draft), reveal: true }),
+    );
+    if (revealed) await navigator.clipboard.writeText(revealed.line);
+  }
+
+  // CMD-006, CMD-007: Export als Dateien zum Herunterladen.
+  let exportNotes = $state<string[]>([]);
+  async function exportAs(kind: ExportKind) {
+    if (!draft) return;
+    const result = await store.attempt(() =>
+      transport.invoke<Export>('presets.export', { preset: $state.snapshot(draft), kind }),
+    );
+    if (!result) return;
+    exportNotes = result.notes;
+    for (const file of result.files) {
+      const url = URL.createObjectURL(new Blob([file.content], { type: 'text/plain' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = file.name;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
   }
 
   function setEnv(text: string) {
     if (!draft) return;
     const env: Record<string, string> = {};
+    const secret: Record<string, string> = {};
     for (const line of text.split('\n')) {
       const i = line.indexOf('=');
-      if (i > 0) env[line.slice(0, i).trim()] = line.slice(i + 1);
+      if (i <= 0) continue;
+      const name = line.slice(0, i).trim();
+      const value = line.slice(i + 1);
+      if (value.startsWith(SECRET_PREFIX)) secret[name] = value.slice(SECRET_PREFIX.length).trim();
+      else env[name] = value;
     }
     draft.settings.env = env;
+    draft.settings.secret_env = secret;
   }
 </script>
 
@@ -228,6 +285,19 @@
         <button onclick={() => (store.selectedPresetId === draft?.id ? (draft = JSON.parse(saved)) : null)} disabled={!unsaved}>Verwerfen</button>
         <button onclick={duplicate}>Duplizieren</button>
         <button class="danger" onclick={remove}>Löschen</button>
+        <select
+          aria-label="Exportieren"
+          onchange={(e) => {
+            const el = e.currentTarget as HTMLSelectElement;
+            if (el.value) void exportAs(el.value as ExportKind);
+            el.value = '';
+          }}
+        >
+          <option value="">Exportieren …</option>
+          <option value="shell_script">als Shell-Skript</option>
+          <option value="systemd_unit">als systemd-Dienst</option>
+          <option value="engine_config">als Konfigurationsdatei der Engine</option>
+        </select>
         <button class="primary" onclick={start} disabled={deviations.length > 0 || !schema || store.state.state === 'stopping'}>
           {isRunning(store.state) ? 'Neu starten' : 'Starten'}
         </button>
@@ -239,12 +309,18 @@
           </select>
         </label>
         <label class="grow">Modell (Pfad oder Bezeichner)
-          <input class="mono" value={draft.settings.model_ref ?? ''} oninput={(e) => draft && (draft.settings.model_ref = (e.currentTarget as HTMLInputElement).value.trim() || null)} placeholder="z. B. Qwen/Qwen3-8B oder /pfad/zum/modell" />
+          <input class="mono" list="cached-models" value={draft.settings.model_ref ?? ''} oninput={(e) => draft && (draft.settings.model_ref = (e.currentTarget as HTMLInputElement).value.trim() || null)} placeholder="z. B. Qwen/Qwen3-8B oder /pfad/zum/modell" />
+          <datalist id="cached-models">
+            {#each models.filter((m) => m.engines.includes(store.engines.find((e) => e.id === draft?.engine_id)?.kind ?? '')) as m}
+              <option value={m.id}>{m.id} · {size(m.size_bytes)}</option>
+            {/each}
+          </datalist>
         </label>
         <button onclick={() => draft && loadSchema(draft.engine_id, true)} disabled={loadingSchema}>
           {loadingSchema ? 'ermittelt …' : 'Nach neuen Parametern suchen'}
         </button>
       </div>
+      {#each exportNotes as n}<p class="changed">{n}</p>{/each}
       {#if pendingRestart}
         <p class="changed">Geänderte Parameter gelten erst nach einem Neustart.</p>
       {/if}
@@ -358,6 +434,7 @@
             <button onclick={applyCommand} disabled={!editingCommand}>In Bedienelemente übernehmen</button>
             <button onclick={() => { editingCommand = false; commandText = preview?.line ?? ''; commandError = null; }} disabled={!editingCommand}>Verwerfen</button>
             <button onclick={() => navigator.clipboard.writeText(preview?.line ?? '')}>Kopieren</button>
+            <button onclick={copyWithSecrets}>Mit geheimen Werten kopieren</button>
           </div>
           {#if commandError}<p class="error-text">{commandError}</p>{/if}
           {#if preview?.config_file}

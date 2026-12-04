@@ -15,6 +15,17 @@
 
   let { def, isNew, set, value, onchange, onreset }: Props = $props();
   let widget = $derived(widgetFor(def.value_type));
+  // FLAG-011: Verweis auf einen geheimen Wert statt Klartext
+  let secretName = $derived(
+    value && typeof value === 'object' && !Array.isArray(value) && '$secret' in value
+      ? String((value as Record<string, unknown>)['$secret'])
+      : null,
+  );
+
+  function makeSecret() {
+    const name = prompt('Name des geheimen Werts im Schlüsselbund (z. B. api_key):')?.trim();
+    if (name && /^[a-z0-9_-]+$/.test(name)) onchange({ $secret: name });
+  }
   let error = $state<string | null>(null);
   let draft = $state('');
 
@@ -62,7 +73,9 @@
   </div>
   {#if def.help}<p class="help">{def.help}</p>{/if}
   <div class="control">
-    {#if widget === 'switch'}
+    {#if secretName}
+      <span class="mono secret">‹geheim:{secretName}›</span>
+    {:else if widget === 'switch'}
       <select
         value={set ? String(value) : ''}
         onchange={(e) => {
@@ -100,6 +113,9 @@
       />
     {/if}
     {#if error}<span class="error-text">{error} – nicht übernommen</span>{/if}
+    {#if !secretName && widget === 'text'}
+      <button class="secret-btn" onclick={makeSecret} title="Wert aus dem Schlüsselbund verwenden">geheim</button>
+    {/if}
   </div>
 </div>
 
@@ -154,6 +170,13 @@
     display: flex;
     gap: 8px;
     align-items: center;
+  }
+  .secret {
+    color: var(--amber-text);
+  }
+  .secret-btn {
+    padding: 2px 8px;
+    font-size: 12px;
   }
   .control input,
   .control textarea {

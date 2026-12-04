@@ -9,6 +9,7 @@ use deck_adapters::guard::Guard;
 use deck_adapters::health::probe;
 use deck_adapters::process::{ExitInfo, group_members, spawn_in_pty, terminate_group};
 use deck_core::output::{DownloadProgress, LineRing, last_error_line, parse_download_progress};
+use deck_core::secrets::Masker;
 use deck_core::state::{ServerEvent, ServerState, StateKind, TransitionError};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{broadcast, oneshot};
@@ -69,6 +70,7 @@ struct Inner {
     log: Option<SessionLog>,
     out_pending: String,
     last_progress: Option<DownloadProgress>,
+    masker: Option<Masker>,
 }
 
 struct Shared {
@@ -160,6 +162,7 @@ impl Supervisor {
             log: None,
             out_pending: String::new(),
             last_progress: None,
+            masker: None,
         };
         if let Some(report) = config.crash_report.as_ref().and_then(load_crash_report) {
             inner.state = report.state;
@@ -309,15 +312,27 @@ impl Supervisor {
             inner.ring = LineRing::new(inner.ring.capacity(), MAX_LINE_BYTES);
             inner.utf8_tail.clear();
             inner.out_pending.clear();
+            inner.masker = (!req.mask.is_empty()).then(|| Masker::new(req.mask.clone()));
             inner.last_progress = None;
             inner.log = req.session_log.as_ref().and_then(open_session_log);
             inner.run = Some(RunInfo {
                 label: req.label.clone(),
-                command_line: req.command.to_shell_line(),
-                segments: req.command.segments.clone(),
+                command_line: req.display.as_ref().unwrap_or(&req.command).to_shell_line(),
+                segments: req
+                    .display
+                    .as_ref()
+                    .unwrap_or(&req.command)
+                    .segments
+                    .clone(),
                 endpoint_url: req.endpoint_url.clone(),
                 stop_grace_ms: req.stop_grace_ms,
-                config_file: req.config_file.as_ref().map(|c| c.content.clone()),
+                // Anzeige ohne geheime Werte (FLAG-011/AK1); die Datei selbst enthält sie.
+                config_file: req.config_file.as_ref().map(|c| {
+                    let mut m = Masker::new(req.mask.clone());
+                    let mut out = m.feed(c.content.as_bytes());
+                    out.extend(m.finish());
+                    String::from_utf8_lossy(&out).into_owned()
+                }),
                 settings: req.settings.clone(),
                 preset_id: req.preset_id.clone(),
                 session_log: inner.log.as_ref().map(|l| l.path.display().to_string()),
@@ -439,8 +454,14 @@ impl Supervisor {
         Ok(self.state())
     }
 
-    fn on_output(&self, chunk: &[u8]) {
+    fn on_output(&self, raw: &[u8]) {
         let mut inner = self.lock();
+        // FLAG-011/AK3: geheime Werte erscheinen weder im Verlauf noch im Protokoll.
+        let masked = inner.masker.as_mut().map(|m| m.feed(raw));
+        let chunk: &[u8] = masked.as_deref().unwrap_or(raw);
+        if chunk.is_empty() {
+            return;
+        }
         inner.ring.push(chunk);
         if let Some(log) = inner.log.as_mut() {
             log.write(chunk);
@@ -520,6 +541,14 @@ impl Supervisor {
         let guard = {
             let mut inner = self.lock();
             self.flush(&mut inner);
+            if let Some(rest) = inner.masker.as_mut().map(Masker::finish) {
+                inner.ring.push(&rest);
+                if let Some(log) = inner.log.as_mut() {
+                    log.write(&rest);
+                }
+                inner.out_pending.push_str(&String::from_utf8_lossy(&rest));
+                self.flush(&mut inner);
+            }
             let last_error =
                 last_error_line(inner.ring.lines_with_partial()).unwrap_or_else(|| {
                     match (info.code, info.signal) {
