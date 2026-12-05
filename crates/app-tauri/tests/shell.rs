@@ -79,6 +79,10 @@ impl Env {
     }
 
     async fn start_mock_server(&self) -> ServerPreset {
+        self.start_mock_server_with(&[]).await
+    }
+
+    async fn start_mock_server_with(&self, extra: &[&str]) -> ServerPreset {
         let reg = self
             .bridge
             .rpc(
@@ -91,6 +95,7 @@ impl Env {
         let mut p = ServerPreset::new(Uuid::new_v4(), "Hüllentest", engine);
         p.settings.model_ref = Some("org/model".into());
         p.settings.set(ParamPath::top("--port"), json!(free_port()));
+        p.settings.raw_extra = extra.iter().map(|s| s.to_string()).collect();
         self.bridge
             .rpc("server.start", json!({ "preset": p }))
             .await
@@ -161,10 +166,27 @@ async fn dev_002_ak1_aufrufe_wie_beim_entwicklungsserver() {
 #[derive(Default)]
 struct Collect {
     seen: Mutex<Vec<String>>,
+    /// Summe der weitergegebenen Ausgabe in Bytes
+    output_bytes: AtomicUsize,
+    /// letzte Zeilen des zuletzt gesendeten vollständigen Stands
+    last_resync_line: Mutex<String>,
 }
 
 impl EventSink for Collect {
     fn event(&self, event: &Event) {
+        match event {
+            Event::Output { text } => {
+                self.output_bytes.fetch_add(text.len(), Ordering::SeqCst);
+            }
+            Event::Resync { snapshot } => {
+                let start = snapshot.lines.len().saturating_sub(20);
+                *self.last_resync_line.lock().unwrap() = snapshot.lines[start..].join(
+                    "
+",
+                );
+            }
+            _ => {}
+        }
         let kind = match event {
             Event::Resync { .. } => "resync",
             Event::State { .. } => "state",
@@ -223,6 +245,41 @@ async fn proc_011_ak3_ereignisse_mit_vollstaendigem_stand() {
     sink.wait_for(&["getrennt"]).await;
     sink.wait_for(&["verbunden", "resync"]).await;
     assert_ne!(env.daemon_pid().await, first, "neuer Dienst");
+    task.abort();
+}
+
+/// RES-001/AK2, AK3: Die Hülle reicht eine Ausgabeflut nicht vollständig an die
+/// Web-Ansicht weiter, sondern gebündelt und auf das Ende gekappt; danach folgt der
+/// vollständige Stand, sodass der Verlauf lückenlos ist. Das Volumen in der Oberfläche
+/// hängt damit nicht von der Ausgabemenge der Engine ab.
+#[tokio::test]
+async fn res_001_ak2_ak3_flut_gebuendelt_und_gekappt() {
+    let env = Env::new("flood");
+    let sink = Arc::new(Collect::default());
+    let task = tokio::spawn({
+        let bridge = env.bridge.clone();
+        let sink = sink.clone();
+        async move { bridge.run_events(sink.as_ref()).await }
+    });
+    sink.wait_for(&["verbunden", "resync"]).await;
+    // 200 000 Zeilen ≈ 12 MB Ausgabe
+    env.start_mock_server_with(&["--simulate-log-flood", "200000"])
+        .await;
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while !sink.last_resync_line.lock().unwrap().contains("FLOOD_DONE") {
+        assert!(
+            Instant::now() < deadline,
+            "nach der Flut fehlt der vollständige Stand; weitergegeben: {} Bytes",
+            sink.output_bytes.load(Ordering::SeqCst)
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let passed = sink.output_bytes.load(Ordering::SeqCst);
+    assert!(
+        passed < 2 * 1024 * 1024,
+        "{passed} Bytes Ausgabe an die Oberfläche weitergereicht"
+    );
+    env.bridge.rpc("stop", Value::Null).await.unwrap();
     task.abort();
 }
 

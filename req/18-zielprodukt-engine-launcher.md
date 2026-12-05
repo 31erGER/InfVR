@@ -100,7 +100,7 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
 | FR-06 (Absturz der Oberfläche) | Engine wird beendet | Server läuft weiter und ist wieder verbindbar; beendet wird nur beim Ausfall des Dienstes | PROC-008, PROC-011 |
 | — (fehlt) | Schließen bei laufendem Server | Warnung, Server darf weiterlaufen, Wiederverbinden mit derselben Instanz | PROC-013, PROC-011 |
 | §3.4 | ein Server, implizit | ausdrücklich höchstens ein Server im MVP | PROC-003 |
-| NFR-01 | 150 MB für die App | 150 MB für Oberfläche und Dienst zusammen; eigener Grenzwert für den Dienst allein | RES-001 |
+| NFR-01 | 150 MB für die App | Die Grenze gilt dem Ausgabeverlauf, nicht der Anwendung: Die Ausgabe der Engine vergrößert den Speicherbedarf nur bis zu einer festen Schranke; für den Grundbedarf von Oberfläche und Dienst gibt es keinen festen Wert (Klarstellung vom 05.12.2026) | RES-001 |
 | §6.1 Nr. 4 | Hardware-Tests gegen echte Engines | zusätzlich: Tests gegen echtes vLLM in einem Container ohne GPU | DEV-005 |
 | §7 | Phasenplan | Dienst in Phase 1; Voraussetzungsprüfung in Phase 2; Engine-Bezug in Phase 3 | PROC-012, ENG-015, ENG-014 |
 
@@ -706,14 +706,14 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
 
 ### RES-001 — Begrenzter Speicherbedarf
 - **Priorität:** MUSS  ·  **Phase:** 2  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
-- **Anforderung:** Das System MUSS seinen eigenen Arbeitsspeicherbedarf unabhängig von Laufzeit und Ausgabemenge der Engine begrenzen.
+- **Anforderung:** Das System MUSS den Speicherbedarf des Ausgabeverlaufs unabhängig von Laufzeit und Ausgabemenge der Engine begrenzen, damit lange Sitzungen den Arbeitsspeicher nicht füllen.
 - **Akzeptanzkriterien:**
   - AK1: Der im Speicher gehaltene Ausgabeverlauf ist ein Ringspeicher mit standardmäßig 5 000 Zeilen; ältere Zeilen werden verworfen. Die Zeilenzahl ist einstellbar (RES-006).
-  - AK2: Im Betrieb liegt der Speicherbedarf von Oberfläche und Hintergrunddienst zusammen (RSS) unter 150 MB.
-  - AK3: GEGEBEN eine Engine, die über Stunden fortlaufend ausgibt, DANN wächst der Speicherbedarf nicht über AK2 hinaus.
-  - AK4: SOLANGE die Oberfläche geschlossen ist, hängt der Speicherbedarf des Hintergrunddienstes über seinen Grundbedarf hinaus nur von der eingestellten Zeilenzahl ab; bei der Standardeinstellung liegt er deutlich unter AK2.
+  - AK2: Bei der Standardeinstellung wächst der Speicherbedarf von Oberfläche und Hintergrunddienst zusammen (PSS) durch die Ausgabe der Engine um höchstens 80 MB über den Grundbedarf, gleich wie viel die Engine ausgibt. Für den Grundbedarf selbst (Fenster, Web-Ansicht, Dienst) gilt kein fester Grenzwert.
+  - AK3: GEGEBEN eine Engine, die über Stunden fortlaufend ausgibt, DANN wächst der Speicherbedarf nach dem Füllen des Ringspeichers nicht weiter.
+  - AK4: SOLANGE die Oberfläche geschlossen ist, hängt der Speicherbedarf des Hintergrunddienstes über seinen Grundbedarf hinaus nur von der eingestellten Zeilenzahl ab.
   - AK5: AK2 gilt für die Standardeinstellungen; erhöht der Benutzer die Grenzen, zeigt die Oberfläche den dadurch zu erwartenden Speicherbedarf (RES-006).
-- **Details:** Die Grenze wird dem Benutzer nicht als Megabyte-Wert, sondern als Zeilenzahl angeboten. Die Standardwerte entsprechen etwa 5 MB für den Ringspeicher (Spec NFR-01).
+- **Details:** Die Grenze wird dem Benutzer nicht als Megabyte-Wert, sondern als Zeilenzahl angeboten. Die Standardwerte entsprechen etwa 5 MB für den Ringspeicher im Dienst (Spec NFR-01). Klarstellung des Auftraggebers am 05.12.2026: Die Begrenzung betrifft den Ausgabeverlauf wie bei LM Studio, nicht den Umfang der Anwendung; diese darf schwerer sein. Die frühere Fassung von AK2 (Oberfläche und Dienst zusammen unter 150 MB RSS) entfällt; gemessen lag der Grundbedarf mit WebKitGTK bei etwa 200 MB PSS. Die Schranke von 80 MB ist abgeleitet und gemessen (Xvfb, 05.12.2026): Ausgabefluten von je 200 000 Zeilen vergrößern den Bedarf um 40 bis 65 MB (Dienst etwa 10 MB, Web-Ansicht 30 bis 55 MB einschließlich Schwankung der Speicherbereinigung). Voraussetzung ist, dass die Anwendungshülle eine Flut gebündelt und auf das Ende gekappt an die Web-Ansicht gibt und danach den vollständigen Stand nachreicht; ungebündelt wuchs die Web-Ansicht mit jeder Flut weiter. PSS statt RSS, weil die RSS-Summe mehrerer Prozesse gemeinsam genutzte Bibliotheken mehrfach zählt.
 - **Quelle:** CLAUDE.md · Spec NFR-01 · Präzisierung (i), (l)
 
 ### RES-002 — Nicht blockierende Oberfläche

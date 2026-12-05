@@ -170,7 +170,13 @@ async fn proc_007_ak1_eng_001_ak2_pruefphase_und_kindprozess() {
         .await
         .unwrap();
     let mut kinds = Vec::new();
-    while let Some(e) = c.next_event(Duration::from_millis(500)).await {
+    // Gesamtfrist statt Pause je Ereignis: Parallel laufende Fluttests verzögern einzelne
+    // Ereignisse unter Last um mehr als eine halbe Sekunde.
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while Instant::now() < deadline {
+        let Some(e) = c.next_event(Duration::from_millis(500)).await else {
+            continue;
+        };
         if let Event::State { state } = e {
             kinds.push(state.kind());
             if state.kind() == StateKind::Ready {

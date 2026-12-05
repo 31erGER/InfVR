@@ -46,6 +46,68 @@ const RETRY: Duration = Duration::from_millis(500);
 /// Obergrenze vorgehaltener freier Verbindungen.
 const POOL_MAX: usize = 4;
 
+/// Takt, in dem gesammelte Ausgabe an die Oberfläche geht (RES-001, RES-002).
+const OUTPUT_EVERY: Duration = Duration::from_millis(100);
+/// Höchstens so viel Ausgabe je Takt; bei mehr bleibt nur das Ende (RES-001).
+const OUTPUT_MAX: usize = 32 * 1024;
+
+/// Sammelt Ausgabe zwischen zwei Takten. Die Web-Ansicht zeigt ohnehin nur den
+/// Ringspeicher; eine Flut wird deshalb auf ihr Ende gekappt, damit das Volumen in der
+/// Oberfläche nicht von der Ausgabemenge der Engine abhängt. Danach holt die Brücke den
+/// vollständigen Stand, sodass der Verlauf wieder lückenlos ist.
+#[derive(Default)]
+struct OutputBuffer {
+    text: String,
+    /// seit dem letzten vollständigen Stand gekappt
+    truncated: bool,
+    /// im laufenden Takt gekappt (die Flut hält an)
+    truncated_now: bool,
+}
+
+impl OutputBuffer {
+    fn push(&mut self, chunk: &str) {
+        self.text.push_str(chunk);
+        if self.text.len() > 2 * OUTPUT_MAX {
+            // Ab einer Zeilengrenze im letzten Abschnitt behalten (UTF-8-sicher).
+            let mut cut = self.text.len() - OUTPUT_MAX;
+            while !self.text.is_char_boundary(cut) {
+                cut += 1;
+            }
+            let start = self
+                .text
+                .get(cut..)
+                .and_then(|tail| tail.find('\n'))
+                .map_or(cut, |i| cut + i + 1);
+            self.text.drain(..start);
+            self.truncated = true;
+            self.truncated_now = true;
+        }
+    }
+
+    /// Gibt Gesammeltes weiter; `true`, wenn es etwas gab.
+    fn flush(&mut self, sink: &dyn EventSink) -> bool {
+        if self.text.is_empty() {
+            return false;
+        }
+        sink.event(&Event::Output {
+            text: std::mem::take(&mut self.text),
+        });
+        true
+    }
+
+    /// Taktende: Wurde gekappt, aber in diesem Takt nicht mehr, ist die Flut vorbei. Dann
+    /// wird das Gesammelte verworfen (der vollständige Stand enthält es) und `true` gemeldet.
+    fn calmed_after_flood(&mut self) -> bool {
+        let calmed = self.truncated && !self.truncated_now;
+        self.truncated_now = false;
+        if calmed {
+            self.truncated = false;
+            self.text.clear();
+        }
+        calmed
+    }
+}
+
 pub struct Bridge {
     paths: Paths,
     daemon: PathBuf,
@@ -199,16 +261,31 @@ impl Bridge {
             sink.event(&Event::Resync {
                 snapshot: Box::new(snapshot),
             });
+            let mut output = OutputBuffer::default();
+            let mut tick = tokio::time::interval(OUTPUT_EVERY);
+            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             loop {
                 tokio::select! {
                     received = client.recv_event() => match received {
-                        Ok(event) => sink.event(&event),
+                        Ok(Event::Output { text }) => output.push(&text),
+                        Ok(event) => {
+                            // Reihenfolge wahren: erst die gesammelte Ausgabe
+                            output.flush(sink);
+                            sink.event(&event);
+                        }
                         Err(_) => {
                             connected = false;
                             sink.connection(false);
                             break;
                         }
                     },
+                    _ = tick.tick() => {
+                        if output.calmed_after_flood() {
+                            // Neu anmelden: vollständiger Stand statt der gekappten Lücke.
+                            break;
+                        }
+                        output.flush(sink);
+                    }
                     // Neu anmelden: `attach` liefert Stand und Folgeereignisse lückenlos.
                     () = self.resync.notified() => break,
                 }

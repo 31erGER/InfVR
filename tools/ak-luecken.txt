@@ -7,8 +7,5 @@ DEV-003/AK2   Vorgehen (erst roter, dann grüner Test) ist nicht automatisiert p
 ENG-012/AK4   Verweis auf eine Umgebungsvariable statt Klartext in der Konfigurationsdatei ist engine-spezifisch (Radiance: api-key-env) und kommt mit dem Radiance-Adapter.
 FLAG-010/AK5  Bearbeiten des Texts der Konfigurationsdatei: kommt mit dem Radiance-Adapter, dessen Konfigurationsform an einer echten Installation zu erheben ist.
 
-# Phase 2 – Grenzwert offen
-RES-001/AK2   Gemessen (tools/package.ps1, Xvfb mit Software-Rendering, 05.12.2026): Oberfläche mit WebKit-Prozessen und Dienst zusammen etwa 210 MB PSS (RSS-Summe 350 MB, doppelt gezählte gemeinsame Bibliotheken); der Dienst allein 3 MB. 150 MB sind mit der System-Web-Ansicht (WebKitGTK) nicht erreichbar; schon ohne DMA-BUF-Renderer und mit sparsamstem Cache-Modell. Entscheidung über Grenzwert und Messgröße steht aus; der Paketbau sichert den Stand gegen Verschlechterung (unter 250 MB).
-
 # Phase 3
 CMD-006/AK2   Form und Argumente der Dienstdatei sind geprüft (crates/core/tests/export.rs); der Start als Benutzerdienst braucht systemd und wird auf dem Zielsystem nachgewiesen (DEV-004).

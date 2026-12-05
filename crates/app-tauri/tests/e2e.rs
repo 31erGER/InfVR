@@ -305,7 +305,7 @@ fn free_port() -> u16 {
         .port()
 }
 
-async fn start_mock_server(c: &mut Client) -> u32 {
+async fn register_mock(c: &mut Client) -> Uuid {
     let reg: Value = c
         .call(
             "engines.register",
@@ -313,15 +313,25 @@ async fn start_mock_server(c: &mut Client) -> u32 {
         )
         .await
         .unwrap();
-    let engine: Uuid = serde_json::from_value(reg["installation"]["id"].clone()).unwrap();
+    serde_json::from_value(reg["installation"]["id"].clone()).unwrap()
+}
+
+/// Startet die simulierte Engine mit zusätzlichen Argumenten und wartet auf „bereit“.
+async fn start_mock(c: &mut Client, engine: Uuid, extra: &[&str]) -> u32 {
     let mut p = ServerPreset::new(Uuid::new_v4(), "E2E", engine);
     p.settings.model_ref = Some("org/model".into());
     p.settings.set(ParamPath::top("--port"), json!(free_port()));
+    p.settings.raw_extra = extra.iter().map(|s| s.to_string()).collect();
     let _: Value = c
         .call("server.start", json!({ "preset": p }))
         .await
         .unwrap();
     wait_ready(c).await
+}
+
+async fn start_mock_server(c: &mut Client) -> u32 {
+    let engine = register_mock(c).await;
+    start_mock(c, engine, &[]).await
 }
 
 async fn wait_ready(c: &mut Client) -> u32 {
@@ -448,13 +458,6 @@ fn dist_001_ak1_ak2_paketinhalt() {
     assert!(appimage.join("usr/bin/vllm-deck-daemon").is_file());
 }
 
-/// Gemessener Stand unter Xvfb mit Software-Rendering: etwa 210 MB PSS für Oberfläche und
-/// Dienst zusammen. Der Grenzwert der Anforderung (150 MB) ist mit WebKitGTK nicht
-/// erreichbar und als Lücke begründet (tools/ak-luecken.txt); diese Schranken verhindern
-/// eine Verschlechterung.
-const UI_PSS_GUARD_MB: u64 = 250;
-const DAEMON_PSS_GUARD_MB: u64 = 40;
-
 fn pss_mb(pids: &[u32]) -> u64 {
     pids.iter()
         .map(|p| status_kb(*p, "smaps_rollup", "Pss:"))
@@ -463,7 +466,8 @@ fn pss_mb(pids: &[u32]) -> u64 {
 }
 
 /// DIST-005/AK3: Weder Oberfläche (samt WebKit-Prozessen) noch Dienst lauschen auf einem
-/// TCP-Port. Außerdem Messung des Speicherbedarfs (RES-001, Grenzwert offen).
+/// TCP-Port. Außerdem wird der Grundbedarf an Speicher ausgegeben (ohne festen Grenzwert,
+/// RES-001).
 #[tokio::test]
 #[ignore = "nur im Paketbau (tools/package.ps1)"]
 async fn dist_005_ak3_ports_und_speichermessung() {
@@ -503,13 +507,94 @@ async fn dist_005_ak3_ports_und_speichermessung() {
         "MESSUNG Speicher: Oberfläche {ui_mb} MB + Dienst {service_mb} MB PSS (RSS-Summe {rss_mb} MB) – {}",
         parts.join(", ")
     );
+}
+
+/// Schranke für das Wachstum durch Ausgabe bei Standardeinstellung (RES-001/AK2).
+const OUTPUT_GROWTH_MB: u64 = 80;
+/// Bei vollem Ringspeicher schwankt der Bedarf nur noch mit der Speicherbereinigung von
+/// JavaScript (gemessen bis 26 MB zwischen zwei Fluten); ohne Bündelung in der Brücke
+/// wuchs er dagegen mit jeder Flut weiter (+63 MB nach vier, +153 MB nach sechs Fluten).
+const STEADY_TOLERANCE_MB: u64 = 30;
+
+/// Flutet die Ausgabe und wartet, bis Dienst und Oberfläche sie verarbeitet haben.
+async fn flood(c: &mut Client, engine: Uuid, lines: u64) {
+    let _ = c.stop().await;
+    start_mock(c, engine, &["--simulate-log-flood", &lines.to_string()]).await;
+    let deadline = Instant::now() + Duration::from_secs(120);
+    while !c
+        .status()
+        .await
+        .unwrap()
+        .lines
+        .iter()
+        .any(|l| l.contains("FLOOD_DONE"))
+    {
+        assert!(Instant::now() < deadline, "Flut endet nicht");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    // Die Oberfläche zeichnet nach; danach ist der Stand eingeschwungen.
+    tokio::time::sleep(Duration::from_secs(5)).await;
+}
+
+/// RES-001/AK2: Die Ausgabe der Engine vergrößert den Speicherbedarf von Oberfläche (samt
+/// Web-Ansicht) und Dienst bei Standardeinstellung nur bis zu einer festen Schranke.
+/// RES-001/AK3: Ist der Ringspeicher voll, wächst der Bedarf mit weiterer Ausgabe nicht.
+#[tokio::test]
+#[ignore = "nur im Paketbau (tools/package.ps1)"]
+async fn res_001_ak2_ak3_ausgabe_begrenzt() {
+    let session = Session::new("flood");
+    let app = session.start(&deb_root().join("usr/bin/vllm-deck"));
+    app.window();
+    let mut c = session.client().await;
+    let daemon = c.welcome.daemon_pid;
+    let engine = register_mock(&mut c).await;
+    start_mock(&mut c, engine, &[]).await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+
+    // Oberfläche mit Web-Prozessen und der Dienst selbst, ohne die Engine.
+    let measure = |label: &str| {
+        let service = tree(daemon);
+        let mut pids: Vec<u32> = tree(app.pid())
+            .into_iter()
+            .filter(|p| !service.contains(p))
+            .collect();
+        pids.push(daemon);
+        let mb = pss_mb(&pids);
+        let parts: Vec<String> = pids
+            .iter()
+            .map(|p| {
+                format!(
+                    "{} {}",
+                    name(*p),
+                    status_kb(*p, "smaps_rollup", "Pss:") / 1024
+                )
+            })
+            .collect();
+        println!(
+            "MESSUNG Ausgabeverlauf {label}: {mb} MB PSS (Oberfläche und Dienst: {})",
+            parts.join(", ")
+        );
+        mb
+    };
+    let base = measure("Grundbedarf");
+    flood(&mut c, engine, 200_000).await;
+    let first = measure("nach Flut 1 (200 000 Zeilen)");
+    let mut later = Vec::new();
+    for i in 2..=4 {
+        flood(&mut c, engine, 200_000).await;
+        later.push(measure(&format!("nach Flut {i}")));
+    }
+    c.stop().await.unwrap();
+    let peak = later.iter().copied().max().unwrap_or(first);
+
     assert!(
-        ui_mb + service_mb < UI_PSS_GUARD_MB,
-        "Verschlechterung: {parts:?}"
+        first.saturating_sub(base) <= OUTPUT_GROWTH_MB,
+        "Wachstum durch Ausgabe {} MB > {OUTPUT_GROWTH_MB} MB",
+        first.saturating_sub(base)
     );
     assert!(
-        service_mb < DAEMON_PSS_GUARD_MB,
-        "Dienst allein: {service_mb} MB"
+        peak.saturating_sub(first) <= STEADY_TOLERANCE_MB,
+        "Speicher wächst bei vollem Ringspeicher weiter: {first} → {later:?} MB"
     );
 }
 

@@ -49,7 +49,7 @@ Der Server soll das Schließen der Oberfläche überleben, und die wieder geöff
 - **Schutz vor unverwalteten Prozessen:** Die Engine hängt am Dienst. Fällt der Dienst aus, wird die Prozessgruppe der Engine beendet. Fällt nur die Oberfläche aus, läuft der Server weiter. Das ersetzt die Regel aus FR-06, nach der ein Absturz der Oberfläche die Engine beendet.
 - **Versionen:** Dienst und Oberfläche prüfen beim Verbinden ihre Version gegeneinander.
 - **Zweites Öffnen:** holt das bestehende Fenster nach vorn; es entsteht keine zweite Verwaltung desselben Servers.
-- **Speicher und Grenzen:** 150 MB gelten für Dienst und Oberfläche zusammen bei Standardeinstellungen. Die Grenzen für Terminalverlauf und Sitzungsprotokolle sind im Einstellungsbereich bearbeitbar und werden in greifbaren Größen angegeben (Zeilenzahl statt Bytes); die Oberfläche zeigt den daraus zu erwartenden Bedarf. Der Speicherbedarf des Dienstes allein folgt aus der eingestellten Zeilenzahl.
+- **Speicher und Grenzen:** Die Begrenzung gilt dem Ausgabeverlauf, nicht dem Umfang der Anwendung: Die Ausgabe der Engine vergrößert den Speicherbedarf von Dienst und Oberfläche nur bis zu einer festen Schranke (req/18, RES-001; Klarstellung vom 05.12.2026, ersetzt die frühere Angabe von 150 MB für Dienst und Oberfläche zusammen). Die Grenzen für Terminalverlauf und Sitzungsprotokolle sind im Einstellungsbereich bearbeitbar und werden in greifbaren Größen angegeben (Zeilenzahl statt Bytes); die Oberfläche zeigt den daraus zu erwartenden Bedarf. Der Speicherbedarf des Dienstes allein folgt aus der eingestellten Zeilenzahl.
 
 ## Ä4 — Datenmodell
 

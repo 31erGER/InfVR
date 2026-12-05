@@ -1,5 +1,5 @@
 # Baut .deb und AppImage der Desktop-App und prüft sie Ende zu Ende (DIST-001, DIST-002,
-# DIST-003, DIST-005/AK3, PROC-011/AK6, PROC-013, Speichermessung RES-001). Läuft unter Windows und
+# DIST-003, DIST-005/AK3, PROC-011/AK6, PROC-013, RES-001/AK2, AK3). Läuft unter Windows und
 # Linux, braucht Docker, pwsh und Node (für die Oberfläche).
 #
 # Aufruf:  pwsh tools/package.ps1 [shell]
