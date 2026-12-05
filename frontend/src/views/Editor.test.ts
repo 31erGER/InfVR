@@ -52,6 +52,15 @@ installBackend((method: string, params: { preset: ServerPreset }) => {
         }
         case 'presets.check':
           return [];
+        case 'vram.estimate':
+          return {
+            reason: null,
+            estimate: {
+              weights_bytes: 40e9, kv_cache_bytes: 8e9, overhead_bytes: 1.5e9, total_bytes: 49.5e9,
+              kv_bytes_per_token: 131072, max_model_len: 65536, weights_source: 'config',
+              budget_bytes: 32e9, kv_capacity_tokens: 0, rating: 'too_large', notes: [],
+            },
+          };
         default:
           return null;
       }
@@ -142,5 +151,14 @@ describe('Phase 3 im Editor', () => {
     await fireEvent.input(input, { target: { value: option.value } });
     expect(input.value).toBe('Qwen/Qwen3-8B');
     expect(screen.getByText('ungespeichert')).toBeTruthy();
+  });
+});
+
+describe('VRAM-Schätzung im Editor', () => {
+  it('RES-004/AK6: die Warnung „voraussichtlich zu groß“ verhindert den Start nicht', async () => {
+    render(Editor);
+    await waitFor(() => expect(screen.getByTestId('vram-rating').textContent).toBe('voraussichtlich zu groß'));
+    const start = screen.getByRole('button', { name: 'Starten' }) as HTMLButtonElement;
+    expect(start.disabled).toBe(false);
   });
 });

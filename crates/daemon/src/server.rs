@@ -35,6 +35,8 @@ pub struct DaemonOptions {
     pub guard: Option<GuardSpec>,
     /// Ablage geheimer Werte: `keyring` (Standard), `memory` (Entwicklung), `unavailable`
     pub secret_store: String,
+    /// Quelle der GPU-Telemetrie: `system`, `simulated` oder `none` (RES-003)
+    pub telemetry: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,6 +109,9 @@ pub async fn run(opts: DaemonOptions) -> io::Result<RunOutcome> {
         supervisor.clone(),
         secrets,
     );
+    if let Some(source) = deck_adapters::telemetry::source_by_name(&opts.telemetry) {
+        app.set_telemetry_source(source);
+    }
     let clients = Arc::new(AtomicUsize::new(0));
     let last_change = Arc::new(std::sync::Mutex::new(Instant::now()));
     let mut sigterm = signal(SignalKind::terminate())?;

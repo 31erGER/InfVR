@@ -16,7 +16,10 @@ use deck_core::cmdline::ModelArg;
 use deck_core::engine::{AdapterProfile, Delivery, EngineInstallation};
 use deck_core::help_parser::parse_argparse_help;
 use deck_core::schema::{ParamSchema, SchemaSource};
-use deck_core::settings::ParamPath;
+use deck_core::secrets::secret_ref;
+use deck_core::settings::{LaunchSettings, ParamPath};
+use deck_core::vram::{MaxModelLen, VramInputs, parse_max_model_len};
+use serde_json::Value;
 
 use super::{DetectError, Detection, EngineAdapter, SchemaReadError};
 use crate::run::{Fingerprint, RunError, run_capture};
@@ -226,4 +229,79 @@ impl EngineAdapter for VllmAdapter {
     fn default_recipe(&self) -> Option<&'static str> {
         Some(RECIPE)
     }
+
+    fn vram_inputs(
+        &self,
+        schema: &ParamSchema,
+        settings: &LaunchSettings,
+    ) -> Result<VramInputs, String> {
+        vram_inputs(schema, settings)
+    }
+}
+
+/// Flags, ohne die keine Schätzung möglich ist (RES-004/AK5).
+const VRAM_REQUIRED: [&str; 4] = [
+    "--max-model-len",
+    "--dtype",
+    "--kv-cache-dtype",
+    "--gpu-memory-utilization",
+];
+
+/// Bedeutung der vLLM-Flags für die VRAM-Schätzung (RES-004/AK2). Ungesetzte Flags nehmen
+/// den Standard laut Schema. Nachgelesen in vLLM 0.34.0: `--gpu-memory-utilization` ist
+/// ohne Angabe 1.0 mit dem „extensible KV cache“ (Standard auf CUDA und ROCm), sonst 0.92.
+fn vram_inputs(schema: &ParamSchema, settings: &LaunchSettings) -> Result<VramInputs, String> {
+    let missing: Vec<&str> = VRAM_REQUIRED
+        .iter()
+        .copied()
+        .filter(|name| schema.find("", name).is_none())
+        .collect();
+    if !missing.is_empty() {
+        return Err(format!(
+            "Im Schema der Engine fehlen {}",
+            missing.join(", ")
+        ));
+    }
+    let value = |name: &str| -> Option<Value> {
+        settings
+            .get(&ParamPath::top(name))
+            .filter(|v| secret_ref(v).is_none())
+            .cloned()
+            .or_else(|| schema.find("", name).and_then(|p| p.default.clone()))
+            .filter(|v| !v.is_null())
+    };
+    let text = |name: &str| {
+        value(name).map(|v| match v {
+            Value::String(s) => s,
+            other => other.to_string(),
+        })
+    };
+    let number = |name: &str| {
+        value(name).and_then(|v| v.as_f64().or_else(|| v.as_str()?.trim().parse().ok()))
+    };
+    let flag = |name: &str| {
+        value(name).and_then(|v| v.as_bool().or_else(|| v.as_str().map(|s| s == "true")))
+    };
+    let count = |name: &str| number(name).map_or(1, |v| v.max(1.0) as u32);
+    let extensible = flag("--enable-extensible-kv-cache").unwrap_or(true);
+    Ok(VramInputs {
+        max_model_len: value("--max-model-len").and_then(|v| parse_max_model_len(&v)),
+        dtype: text("--dtype").unwrap_or_else(|| "auto".into()),
+        kv_cache_dtype: text("--kv-cache-dtype").unwrap_or_else(|| "auto".into()),
+        quantization: text("--quantization"),
+        gpu_memory_utilization: number("--gpu-memory-utilization").unwrap_or(if extensible {
+            1.0
+        } else {
+            0.92
+        }),
+        tensor_parallel_size: count("--tensor-parallel-size"),
+        pipeline_parallel_size: count("--pipeline-parallel-size"),
+        enforce_eager: flag("--enforce-eager").unwrap_or(false),
+        kv_cache_memory_bytes: value("--kv-cache-memory-bytes").and_then(|v| {
+            match parse_max_model_len(&v) {
+                Some(MaxModelLen::Tokens(bytes)) => Some(bytes),
+                _ => None,
+            }
+        }),
+    })
 }

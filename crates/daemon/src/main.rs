@@ -3,6 +3,7 @@
 //!   vllm-deck-daemon [serve] [--runtime-dir D] [--state-dir D] [--idle-timeout-ms N]
 //!                            [--ring-lines N] [--config-dir D] [--cache-dir D]
 //!                            [--secret-store keyring|memory|unavailable]
+//!                            [--telemetry system|simulated|none]
 //!   vllm-deck-daemon guard --pgid N --grace-ms N     (intern: Wächterprozess, PROC-008)
 
 use std::path::PathBuf;
@@ -67,6 +68,7 @@ fn main() -> ExitCode {
             .unwrap_or(DEFAULT_RING_LINES),
         guard,
         secret_store: value("--secret-store").unwrap_or_else(|| "keyring".into()),
+        telemetry: value("--telemetry").unwrap_or_else(|| "system".into()),
     };
 
     let runtime = match tokio::runtime::Builder::new_multi_thread()

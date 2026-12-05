@@ -116,3 +116,51 @@ pub fn list_models(
         })
         .collect()
 }
+
+/// Ordner eines Modells für die VRAM-Schätzung (RES-004): ein lokaler Ordner oder der
+/// aktuelle Snapshot im Hugging-Face-Cache.
+pub fn model_dir(model_ref: &str, hub: Option<&Path>) -> Option<PathBuf> {
+    let local = Path::new(model_ref);
+    if local.is_dir() {
+        return Some(local.to_path_buf());
+    }
+    let repo = hub?.join(format!("models--{}", model_ref.replace('/', "--")));
+    current_snapshot(&repo)
+}
+
+/// Inhalt der `config.json` im Modellordner.
+pub fn read_model_config(dir: &Path) -> Option<serde_json::Value> {
+    let text = std::fs::read_to_string(dir.join("config.json")).ok()?;
+    serde_json::from_str(&text).ok()
+}
+
+/// Größe der Gewichte: `total_size` aus dem Safetensors-Index, sonst die Summe der
+/// Gewichtsdateien (Safetensors vor PyTorch-Dateien); `None`, wenn keine vorhanden sind.
+pub fn checkpoint_bytes(dir: &Path) -> Option<u64> {
+    let index = std::fs::read_to_string(dir.join("model.safetensors.index.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .and_then(|v| v.get("metadata")?.get("total_size")?.as_u64());
+    if index.is_some() {
+        return index;
+    }
+    let files: Vec<(String, u64)> = std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            // `metadata` folgt den Verweisen des Caches auf die Blobs.
+            let size = std::fs::metadata(e.path()).ok()?.len();
+            Some((name, size))
+        })
+        .collect();
+    let sum = |ext: &str| -> Option<u64> {
+        let total: u64 = files
+            .iter()
+            .filter(|(n, _)| n.ends_with(ext) && !n.starts_with("consolidated"))
+            .map(|(_, s)| s)
+            .sum();
+        (total > 0).then_some(total)
+    };
+    sum(".safetensors").or_else(|| sum(".bin"))
+}

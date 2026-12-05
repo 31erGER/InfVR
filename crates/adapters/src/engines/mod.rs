@@ -10,6 +10,8 @@ use std::path::Path;
 
 use deck_core::engine::{AdapterProfile, EngineInstallation};
 use deck_core::schema::ParamSchema;
+use deck_core::settings::LaunchSettings;
+use deck_core::vram::VramInputs;
 
 pub use mock::{MockAdapter, MockConfigAdapter};
 pub use vllm::{VllmAdapter, interpreter_of};
@@ -66,6 +68,19 @@ pub trait EngineAdapter: Send + Sync {
     /// Mitgeliefertes Rezept (Voraussetzungen, später Bezug) als Vorlage (ENG-015/AK5).
     fn default_recipe(&self) -> Option<&'static str> {
         None
+    }
+    /// Eingaben der VRAM-Schätzung aus den Einstellungen (RES-004). Engine-gebunden, weil
+    /// die Bedeutung der Flags bekannt sein muss; ohne Berechnung oder bei fehlenden Flags
+    /// eine Begründung (AK5).
+    fn vram_inputs(
+        &self,
+        _schema: &ParamSchema,
+        _settings: &LaunchSettings,
+    ) -> Result<VramInputs, String> {
+        Err(format!(
+            "Für {} gibt es keine Berechnung des GPU-Speicherbedarfs",
+            self.profile().title
+        ))
     }
 }
 

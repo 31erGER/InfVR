@@ -62,6 +62,11 @@ fn main() -> ExitCode {
         .and_then(|s| deck_adapters::secrets::store_by_name(&s))
         .unwrap_or_else(|| Box::new(deck_adapters::secrets::KeyringStore));
     let app = App::with_secrets(dirs, paths, supervisor.clone(), secrets);
+    if let Some(source) =
+        value("--telemetry").and_then(|t| deck_adapters::telemetry::source_by_name(&t))
+    {
+        app.set_telemetry_source(source);
+    }
     let router = deck_dev_server::router(app, value("--static").map(PathBuf::from));
 
     let runtime = match tokio::runtime::Builder::new_multi_thread()

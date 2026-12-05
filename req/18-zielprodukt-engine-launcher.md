@@ -738,7 +738,7 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
   - AK5: FALLS ein Wert nicht ermittelbar ist, DANN wird er als „nicht verfügbar" angezeigt und nicht als Null.
   - AK6: Die Logik ist gegen eine simulierte Telemetriequelle ohne GPU testbar.
   - AK7: SOLANGE keine Oberfläche verbunden ist, werden keine Telemetriewerte abgefragt.
-- **Details:** Quellen laut Spec: `amdsmi` bzw. `sysfs` für AMD, NVML für NVIDIA. Bezug zur Referenz: HW-001, HW-002.
+- **Details:** Quellen laut Spec: `amdsmi` bzw. `sysfs` für AMD, NVML für NVIDIA. Bezug zur Referenz: HW-001, HW-002. Umsetzung (05.12.2026, abgeleitet): AMD über sysfs (`mem_info_vram_used`/`_total` in Bytes, `gpu_busy_percent`, hwmon `temp*_input` in Milligrad, `power1_average` bzw. `power1_input` in Mikrowatt; geprüft an der Kernel-Dokumentation; ungeprüft sind die Kanalbeschriftungen wie „junction“). NVIDIA über `nvidia-smi --query-gpu`, das selbst auf NVML aufsetzt, statt einer direkten NVML-Anbindung: kein Bibliothekscode im Programm und testbar über die Textausgabe. Feldnamen und Einheiten von `nvidia-smi` stehen nicht in der offiziellen Dokumentation und sind bis zur Abnahme auf echter Hardware (DEV-004) ungeprüft. Die Oberfläche fragt den Dienst, solange die Anzeige sichtbar ist; der Dienst fragt die Quellen höchstens einmal je Sekunde und nie von sich aus.
 - **Quelle:** Spec FR-08
 
 ### RES-004 — Abschätzung des GPU-Speicherbedarfs vor dem Start

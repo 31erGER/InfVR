@@ -12,6 +12,7 @@ use deck_adapters::preset_store::PresetStore;
 use deck_adapters::registry::InstallationStore;
 use deck_adapters::schema_cache::SchemaCache;
 use deck_adapters::secrets::{KeyringStore, SecretStore};
+use deck_adapters::telemetry::{SystemSource, TelemetrySource};
 use deck_core::app_settings::{AppSettings, Setting};
 use deck_core::cmdline::{CliLayout, parse_cli};
 use deck_core::engine::{Delivery, EngineInstallation, LaunchPlan, plan_launch};
@@ -26,6 +27,8 @@ use deck_core::secrets::{
 };
 use deck_core::settings::{LaunchSettings, ParamPath};
 use deck_core::state::ServerState;
+use deck_core::telemetry::{Telemetry, Throttle};
+use deck_core::vram::{GpuBudget, ModelArch, estimate};
 use serde::Deserialize;
 use serde_json::Value;
 use uuid::Uuid;
@@ -34,7 +37,7 @@ use crate::paths::Paths;
 use crate::protocol::{
     ConfigFileSpec, ErrorKind, LaunchRequest, Precheck, PresetGroup, PresetList, Preview,
     RegisterResponse, RemoteError, SchemaResponse, SecretInfo, SecretList, SessionLogSpec,
-    SettingsResponse, StartResponse,
+    SettingsResponse, StartResponse, VramResponse,
 };
 use crate::supervisor::Supervisor;
 
@@ -51,7 +54,21 @@ struct AppInner {
     last_preset: Mutex<Option<ServerPreset>>,
     /// Ablage geheimer Werte (MDL-002); Werte stehen nie in Dateien des Produkts.
     secrets: Box<dyn SecretStore>,
+    /// GPU-Telemetrie, nur auf Anfrage der Oberfläche (RES-003/AK7)
+    telemetry: Mutex<TelemetryState>,
+    started: std::time::Instant,
 }
+
+/// Quelle und letzter Stand der Telemetrie.
+struct TelemetryState {
+    source: Box<dyn TelemetrySource>,
+    throttle: Throttle,
+    samples: u64,
+    last: Option<Telemetry>,
+}
+
+/// Höchstens eine Abfrage der Quellen je Sekunde (RES-003/AK3).
+const TELEMETRY_INTERVAL_MS: u64 = 1000;
 
 /// Wie Verweise auf geheime Werte aufgelöst werden.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -159,7 +176,133 @@ impl App {
                 settings: Mutex::new(settings),
                 last_preset: Mutex::new(None),
                 secrets,
+                telemetry: Mutex::new(TelemetryState {
+                    source: Box::new(SystemSource::detect()),
+                    throttle: Throttle::new(TELEMETRY_INTERVAL_MS),
+                    samples: 0,
+                    last: None,
+                }),
+                started: std::time::Instant::now(),
             }),
+        }
+    }
+
+    /// Ersetzt die Quelle der Telemetrie (z. B. simuliert, RES-003/AK6).
+    pub fn set_telemetry_source(&self, source: Box<dyn TelemetrySource>) {
+        if let Ok(mut t) = self.inner.telemetry.lock() {
+            t.source = source;
+            t.last = None;
+        }
+    }
+
+    /// Aktuelle Werte; die Quellen werden höchstens einmal je Sekunde gefragt (RES-003/AK3)
+    /// und nur, wenn jemand fragt (AK7).
+    fn telemetry(&self) -> Telemetry {
+        let now = u64::try_from(self.inner.started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        let Ok(mut t) = self.inner.telemetry.lock() else {
+            return Telemetry {
+                gpus: Vec::new(),
+                samples: 0,
+                notes: vec!["Telemetrie nicht verfügbar".into()],
+            };
+        };
+        if t.throttle.due(now) || t.last.is_none() {
+            let (gpus, notes) = t.source.sample();
+            t.samples += 1;
+            t.last = Some(Telemetry {
+                gpus,
+                samples: t.samples,
+                notes,
+            });
+        }
+        t.last.clone().unwrap_or(Telemetry {
+            gpus: Vec::new(),
+            samples: t.samples,
+            notes: Vec::new(),
+        })
+    }
+
+    /// Schätzung des GPU-Speicherbedarfs eines Presets (RES-004); ohne Grundlage eine
+    /// Begründung statt eines Fehlers, damit der Start möglich bleibt (AK5, AK6).
+    fn vram_estimate(&self, preset: &ServerPreset) -> VramResponse {
+        let none = |reason: String| VramResponse {
+            estimate: None,
+            reason: Some(reason),
+        };
+        let (inst, adapter) = match self.install(preset.engine_id) {
+            Ok(pair) => pair,
+            Err(e) => return none(e.message),
+        };
+        let schema = match self.schema_of(&inst, adapter.as_ref()) {
+            Ok(s) => s,
+            Err(e) => return none(e.message),
+        };
+        let inputs = match adapter.vram_inputs(&schema, &preset.settings) {
+            Ok(i) => i,
+            Err(reason) => return none(reason),
+        };
+        let model = preset
+            .settings
+            .model_ref
+            .clone()
+            .or_else(|| {
+                preset
+                    .settings
+                    .get(&ParamPath::top("--model"))
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+            })
+            .filter(|m| !m.trim().is_empty());
+        let Some(model) = model else {
+            return none("Kein Modell angegeben".into());
+        };
+        let hub = deck_adapters::models::hf_hub_cache_dir(&|k| std::env::var(k).ok());
+        let Some(dir) = deck_adapters::models::model_dir(&model, hub.as_deref()) else {
+            return none(format!(
+                "Konfiguration von {model} nicht gefunden (lokaler Ordner oder Hugging-Face-Cache)"
+            ));
+        };
+        let Some(config) = deck_adapters::models::read_model_config(&dir) else {
+            return none(format!(
+                "config.json in {} fehlt oder ist unlesbar",
+                dir.display()
+            ));
+        };
+        let arch = match ModelArch::from_config(&config) {
+            Ok(a) => a,
+            Err(reason) => return none(reason),
+        };
+        let checkpoint = deck_adapters::models::checkpoint_bytes(&dir);
+        // GPU aus der Telemetrie: kleinste unter den genutzten; belegter Speicher zählt nur,
+        // solange kein eigener Server läuft (sonst wäre es dessen eigener Bedarf).
+        let count =
+            (inputs.tensor_parallel_size.max(1) * inputs.pipeline_parallel_size.max(1)) as usize;
+        let tele = self.telemetry();
+        let used_gpus: Vec<_> = tele
+            .gpus
+            .iter()
+            .filter(|g| g.vram_total_bytes.is_some())
+            .take(count)
+            .collect();
+        let idle = matches!(
+            self.inner.supervisor.state(),
+            ServerState::Idle | ServerState::Crashed { .. }
+        );
+        let gpu = used_gpus
+            .iter()
+            .filter_map(|g| g.vram_total_bytes)
+            .min()
+            .map(|total_bytes| GpuBudget {
+                total_bytes,
+                used_bytes: if idle {
+                    used_gpus.iter().filter_map(|g| g.vram_used_bytes).max()
+                } else {
+                    None
+                },
+            });
+        VramResponse {
+            estimate: Some(estimate(&arch, checkpoint, &inputs, gpu)),
+            reason: None,
         }
     }
 
@@ -552,6 +695,15 @@ impl App {
                 .await
                 .map_err(|e| err(ErrorKind::Io, e.to_string()))?;
                 to_value(result)
+            }
+            "telemetry.read" => {
+                let app = self.clone();
+                blocking(move || to_value(app.telemetry())).await
+            }
+            "vram.estimate" => {
+                let PresetParam { preset } = params(p)?;
+                let app = self.clone();
+                blocking(move || to_value(app.vram_estimate(&preset))).await
             }
             "models.list" => {
                 // MDL-001: allein aus dem Dateisystem, ohne Netzverbindung (AK3).

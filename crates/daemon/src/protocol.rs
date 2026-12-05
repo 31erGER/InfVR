@@ -272,6 +272,16 @@ pub struct SecretInfo {
     pub stored: bool,
 }
 
+/// Antwort auf `vram.estimate` (RES-004): Schätzung oder Begründung, warum keine
+/// möglich ist (AK5).
+#[derive(ts_rs::TS)]
+#[ts(export)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct VramResponse {
+    pub estimate: Option<deck_core::vram::Estimate>,
+    pub reason: Option<String>,
+}
+
 /// Antwort auf `secrets.list`.
 #[derive(ts_rs::TS)]
 #[ts(export)]

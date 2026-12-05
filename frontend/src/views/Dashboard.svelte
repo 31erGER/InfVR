@@ -2,6 +2,7 @@
   // Laufender Server (D1): Zustand, Adresse, Befehl, Steuerung, Terminal.
   import { isRunning, stateLabel, store } from '../lib/store.svelte';
   import { transport } from '../lib/transport';
+  import Gpus from './Gpus.svelte';
   import Smoke from './Smoke.svelte';
   import Terminal from './Terminal.svelte';
 
@@ -64,6 +65,7 @@
       <p class="changed">{n}</p>
     {/each}
   </div>
+  <Gpus />
   <Smoke />
   <Terminal />
 </section>
@@ -71,7 +73,7 @@
 <style>
   .dashboard {
     display: grid;
-    grid-template-rows: auto auto 1fr;
+    grid-template-rows: auto auto auto 1fr;
     gap: 12px;
     height: 100%;
     min-height: 0;

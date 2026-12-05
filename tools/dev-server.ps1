@@ -13,4 +13,4 @@ docker build --quiet -t $image -f (Join-Path $root 'container/stage1.Dockerfile'
 docker run --rm --init --name vllm-deck-dev -p 127.0.0.1:8787:8787 `
     -v "${root}:/work/src" -v 'vllm-deck-target:/work/target' -v 'vllm-deck-cargo:/cargo-home' `
     -v 'vllm-deck-devdata:/home/deck/.local' `
-    $image bash -c 'cargo build -q --workspace --bins && exec /work/target/debug/vllm-deck-dev --listen 0.0.0.0:8787 --config-dir /home/deck/.local/config --cache-dir /home/deck/.local/cache --runtime-dir /home/deck/.local/run --state-dir /home/deck/.local/state --secret-store memory'
+    $image bash -c 'cargo build -q --workspace --bins && exec /work/target/debug/vllm-deck-dev --listen 0.0.0.0:8787 --config-dir /home/deck/.local/config --cache-dir /home/deck/.local/cache --runtime-dir /home/deck/.local/run --state-dir /home/deck/.local/state --secret-store memory --telemetry simulated'

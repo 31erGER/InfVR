@@ -23,6 +23,7 @@
     StartResponse,
   } from '../lib/types';
   import ParamRow from './ParamRow.svelte';
+  import VramPanel from './VramPanel.svelte';
 
   const EXPERT_KEY = 'vllm-deck.expert';
 
@@ -442,6 +443,7 @@
             <pre class="mono">{preview.config_file}</pre>
           {/if}
         </div>
+        <VramPanel preset={draft} />
         <div class="card">
           <h3>Freitext-Argumente</h3>
           <textarea
