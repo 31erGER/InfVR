@@ -3,6 +3,7 @@ import { TerminalModel } from './terminal';
 import { transport } from './transport';
 import type {
   EngineInstallation,
+  JobView,
   PresetGroup,
   PresetList,
   RunInfo,
@@ -25,6 +26,10 @@ class AppStore {
   presetErrors = $state<string[]>([]);
   engines = $state<EngineInstallation[]>([]);
   selectedPresetId = $state<string | null>(null);
+  /** Bezug oder Aktualisierung einer Engine mit eigener Ausgabe (ENG-014/AK3) */
+  job = $state<JobView | null>(null);
+  jobTerminal = new TerminalModel(2000);
+  jobVersion = $state(0);
   error = $state<string | null>(null);
 
   start() {
@@ -47,6 +52,23 @@ class AppStore {
         for (const line of e.snapshot.lines) this.terminal.write(line + '\n');
         this.terminal.write(e.snapshot.partial);
         this.terminalVersion++;
+        this.job = e.snapshot.job;
+        this.jobTerminal.clear();
+        if (e.snapshot.job_lines.length) this.jobTerminal.write(e.snapshot.job_lines.join('\n'));
+        this.jobVersion++;
+        break;
+      case 'job': {
+        // Ein neuer Auftrag beginnt mit leerer Ausgabe.
+        if (!e.job || e.job.id !== this.job?.id) this.jobTerminal.clear();
+        const finished = this.job?.state.state === 'running' && e.job?.state.state === 'succeeded';
+        this.job = e.job;
+        this.jobVersion++;
+        if (finished) void this.refreshEngines();
+        break;
+      }
+      case 'job_output':
+        this.jobTerminal.write(e.text);
+        this.jobVersion++;
         break;
       case 'state':
         if (e.state.state === 'inspecting') {

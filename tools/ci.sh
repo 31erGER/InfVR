@@ -36,6 +36,16 @@ if grep -Eiq '^name = "(vllm|radiance|torch|llama[-_]cpp)[^"]*"' Cargo.lock \
     fail "Engine-Paket unter den Abhängigkeiten (ENG-001/AK1)" 5
 fi
 
+# ENG-014/AK8: Netzverbindungen veranlasst das Produkt nur beim Bezug, und zwar über die
+# Programme des Rezepts (z. B. uv), nicht über eigenen Code. Eigene Verbindungen gibt es nur
+# zum lokalen Server (Bereitschaft, Smoke-Test), im Entwicklungsserver und in der
+# simulierten Engine; jede weitere Fundstelle ist zu prüfen und hier zu begründen.
+allowed='crates/adapters/src/(health|smoke)\.rs|crates/dev-server/src/|crates/mock-engine/src/'
+if grep -rlE 'TcpStream|TcpListener|UdpSocket|ToSocketAddrs|reqwest|ureq|hyper::' crates/*/src \
+    | grep -vE "^($allowed)" >"$log"; then
+    fail "Netzwerkzugriff außerhalb der erlaubten Stellen (ENG-014/AK8)" 10
+fi
+
 # DIST-004/AK1: Kernlogik, Adapter, Entwicklungsserver und Anwendungshülle sind
 # Rust-Pakete eines gemeinsamen Arbeitsbereichs.
 members=$(cargo metadata --no-deps --format-version 1 2>"$log" | grep -o '"name":"deck-[a-z-]*"' | sort -u)

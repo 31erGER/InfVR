@@ -1,6 +1,14 @@
 # Rezept für vLLM – mitgelieferte Vorlage (ENG-014/AK6, ENG-015/AK5).
-# Python-Bereich aus den Paketmetadaten von vLLM 0.34.0 (Requires-Python: <3.15,>=3.11).
-# Bezugsschritte folgen mit ENG-014 (Phase 3).
+# Über die Oberfläche anpassbar (ENG-017); die angepasste Fassung liegt dann unter
+# ~/.config/vllm-deck/recipes/vllm.toml.
+#
+# Quellen, nachgelesen am 05.12.2026:
+# - Python-Bereich aus den Paketmetadaten von vLLM 0.34.0 (Requires-Python: <3.15,>=3.11).
+# - Bezugsbefehle aus der Installationsanleitung (docs.vllm.ai, „latest“):
+#   https://docs.vllm.ai/en/latest/getting_started/installation/gpu.html
+#   Empfohlen wird uv mit `uv venv --python … --seed --managed-python`; uv holt die
+#   Python-Version selbst. Sie landet hier im Installationsverzeichnis
+#   (UV_PYTHON_INSTALL_DIR), damit das Entfernen vollständig ist (ENG-014/AK5).
 format = 1
 engine = "vllm"
 title = "vLLM"
@@ -11,6 +19,7 @@ title = "Python"
 check = ["python3", "--version"]
 minimum = "3.11"
 below = "3.15"
+needed_for = ["register"]
 
 [prerequisites.hints]
 ubuntu = "sudo apt install python3 python3-venv"
@@ -18,3 +27,70 @@ debian = "sudo apt install python3 python3-venv"
 fedora = "sudo dnf install python3"
 arch = "sudo pacman -S python"
 default = "Python 3.11 bis 3.14 installieren: https://www.python.org/downloads/"
+
+[[prerequisites]]
+id = "uv"
+title = "uv (Python-Paketverwaltung)"
+check = ["uv", "--version"]
+needed_for = ["install"]
+
+[prerequisites.hints]
+default = "uv für den eigenen Benutzer installieren (ohne Administratorrechte): curl -LsSf https://astral.sh/uv/install.sh | sh"
+
+[[variants]]
+id = "cuda"
+title = "NVIDIA (CUDA)"
+description = "Vorgebaute Pakete für CUDA 13; braucht einen NVIDIA-Treiber ab R580. Laut Anleitung ist nach jedem Bezug `vllm download-kernels` nötig, sonst werden Kernel beim Start übersetzt."
+program = "{dir}/venv/bin/vllm"
+
+[variants.env]
+UV_PYTHON_INSTALL_DIR = "{dir}/python"
+
+[[variants.steps]]
+title = "Python-Umgebung anlegen"
+run = ["uv", "venv", "--python", "3.12", "--seed", "--managed-python", "{dir}/venv"]
+
+[[variants.steps]]
+title = "vLLM installieren"
+run = ["uv", "pip", "install", "--python", "{dir}/venv/bin/python", "vllm", "--torch-backend=auto"]
+
+[[variants.steps]]
+title = "Vorübersetzte Kernel laden"
+run = ["{dir}/venv/bin/vllm", "download-kernels"]
+
+[[variants]]
+id = "rocm"
+title = "AMD (ROCm)"
+description = "Vorgebaute Pakete für ROCm (glibc ab 2.35); sie bringen das ROCm-SDK selbst mit. Ungeprüft: Die Anleitung nennt im Text Python 3.14, in ihrer Tabelle 3.12 für ältere ROCm-Stände; hier steht 3.14."
+program = "{dir}/venv/bin/vllm"
+
+[variants.env]
+UV_PYTHON_INSTALL_DIR = "{dir}/python"
+
+[[variants.steps]]
+title = "Python-Umgebung anlegen"
+run = ["uv", "venv", "--python", "3.14", "--seed", "--managed-python", "{dir}/venv"]
+
+[[variants.steps]]
+title = "vLLM für ROCm installieren"
+run = ["uv", "pip", "install", "--python", "{dir}/venv/bin/python", "vllm", "--extra-index-url", "https://wheels.vllm.ai/rocm/", "--upgrade"]
+
+[[variants]]
+id = "cpu"
+title = "Nur CPU (zum Ausprobieren)"
+description = "Ohne GPU, langsam. Im Projekt-Container für vLLM 0.34.0 geprüft (Registrieren und Schema-Ermittlung); die Anleitung nennt für CPU sonst Pakete direkt aus den GitHub-Releases."
+program = "{dir}/venv/bin/vllm"
+
+[variants.env]
+UV_PYTHON_INSTALL_DIR = "{dir}/python"
+
+[variants.default_env]
+VLLM_TARGET_DEVICE = "cpu"
+
+[[variants.steps]]
+title = "Python-Umgebung anlegen"
+run = ["uv", "venv", "--python", "3.12", "--seed", "--managed-python", "{dir}/venv"]
+
+[[variants.steps]]
+title = "vLLM mit CPU-PyTorch installieren"
+run = ["uv", "pip", "install", "--python", "{dir}/venv/bin/python", "vllm", "--torch-backend=cpu"]

@@ -22,8 +22,13 @@ use crate::settings::{LaunchSettings, ParamPath};
 pub enum InstallOrigin {
     /// vom Benutzer selbst installiert und registriert (ENG-006)
     External,
-    /// über das Produkt bezogen, liegt in eigenem Verzeichnis (ENG-014)
-    Managed { dir: String },
+    /// über das Produkt bezogen, liegt in eigenem Verzeichnis (ENG-014); `variant` ist die
+    /// Variante des Rezepts, nach der aktualisiert wird (ENG-008)
+    Managed {
+        dir: String,
+        #[serde(default)]
+        variant: String,
+    },
 }
 
 /// Eine registrierte Engine-Installation (ENG-005, ENG-006).

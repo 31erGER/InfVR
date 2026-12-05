@@ -39,8 +39,9 @@ export class TerminalModel {
     this.overwrite = false;
   }
 
+  /** Immer ein neues Array, damit die Ansicht jede Änderung bemerkt. */
   lines(): Line[] {
-    return this.current.length ? [...this.done, this.current] : this.done;
+    return this.current.length ? [...this.done, this.current] : this.done.slice();
   }
 
   /** Zeilennummern mit Treffer (TERM-003/AK2), ohne Groß-/Kleinschreibung. */

@@ -1,0 +1,254 @@
+// @vitest-environment jsdom
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { EngineInstallation, JobView, RecipeDoc } from '../lib/types';
+import { installBackend, RpcFailure } from '../test/backend';
+
+const recipe: RecipeDoc = {
+  kind: 'vllm',
+  title: 'vLLM',
+  text: 'format = 1\nengine = "vllm"\n',
+  customized: false,
+  has_template: true,
+  error: null,
+  recipe: {
+    format: 1,
+    engine: 'vllm',
+    title: 'vLLM',
+    prerequisites: [
+      { id: 'uv', title: 'uv', check: ['uv', '--version'], hints: { default: 'curl … | sh' }, needed_for: ['install'] },
+    ],
+    variants: [
+      {
+        id: 'rocm',
+        title: 'AMD (ROCm)',
+        description: 'Für AMD-GPUs',
+        program: '{dir}/venv/bin/vllm',
+        env: {},
+        default_env: {},
+        steps: [{ title: 'Umgebung anlegen', run: ['uv', 'venv', '{dir}/venv'] }],
+        update_steps: [],
+      },
+      {
+        id: 'cpu',
+        title: 'Nur CPU',
+        description: '',
+        program: '{dir}/venv/bin/vllm',
+        env: {},
+        default_env: {},
+        steps: [{ title: 'Umgebung anlegen', run: ['uv', 'venv', '{dir}/venv'] }],
+        update_steps: [],
+      },
+    ],
+  },
+};
+
+let uvPresent = true;
+const backend = installBackend((method, params: { text?: string; variant?: string }) => {
+  switch (method) {
+    case 'presets.list':
+      return { groups: [], errors: [] };
+    case 'engines.list':
+      return engines;
+    case 'models.list':
+      return [];
+    case 'recipes.list':
+      return [recipe];
+    case 'recipes.get':
+      return recipe;
+    case 'recipes.save':
+      if (params.text?.includes('kaputt')) {
+        throw new RpcFailure({ kind: 'bad_request', message: 'Rezept ist ungültig: Variante "rocm": keine Schritte' });
+      }
+      return { ...recipe, text: params.text ?? '', customized: true };
+    case 'recipes.reset':
+      return recipe;
+    case 'recipes.duplicate_variant':
+      return { ...recipe, customized: true };
+    case 'engines.install.preview':
+      return {
+        customized: true,
+        prerequisites: [
+          {
+            id: 'uv',
+            title: 'uv',
+            status: uvPresent ? 'present' : 'missing',
+            found: uvPresent ? '0.9.0' : null,
+            required: null,
+            hint: uvPresent ? null : 'curl -LsSf https://astral.sh/uv/install.sh | sh',
+          },
+        ],
+        plan: {
+          engine: 'vllm',
+          variant: params.variant,
+          variant_title: 'AMD (ROCm)',
+          dir: '/daten/engines/vllm-rocm-…',
+          program: '/daten/engines/vllm-rocm-…/venv/bin/vllm',
+          default_env: {},
+          steps: [
+            {
+              title: 'Umgebung anlegen',
+              program: 'uv',
+              args: [],
+              env: {},
+              line: 'uv venv --python 3.14 /daten/engines/vllm-rocm-…/venv',
+            },
+          ],
+        },
+      };
+    default:
+      return null;
+  }
+});
+
+const engines: EngineInstallation[] = [
+  {
+    id: 'm1',
+    name: 'vLLM (AMD (ROCm))',
+    kind: 'vllm',
+    program: '/daten/engines/vllm-rocm-1/venv/bin/vllm',
+    detected_version: '0.34.0',
+    fingerprint: 'f',
+    default_env: {},
+    origin: { kind: 'managed', dir: '/daten/engines/vllm-rocm-1', variant: 'rocm' },
+  },
+  {
+    id: 'e1',
+    name: 'Selbst installiert',
+    kind: 'vllm',
+    program: '/opt/vllm/bin/vllm',
+    detected_version: '0.34.0',
+    fingerprint: 'f',
+    default_env: {},
+    origin: { kind: 'external' },
+  },
+];
+
+// Die Terminalansicht misst ihre Höhe; jsdom kennt ResizeObserver nicht.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+
+const { store } = await import('../lib/store.svelte');
+const { default: Engines } = await import('./Engines.svelte');
+
+const job = (state: JobView['state']): JobView => ({
+  id: 'j1',
+  kind: 'install',
+  engine: 'vllm',
+  variant: 'rocm',
+  title: 'vLLM – AMD (ROCm)',
+  state,
+});
+
+beforeEach(() => {
+  backend.reset();
+  uvPresent = true;
+  store.engines = engines;
+  store.job = null;
+});
+
+const called = (method: string) => backend.calls.filter((c) => c.method === method);
+
+describe('Engines beziehen', () => {
+  it('ENG-014/AK1: beziehbare Engines mit Varianten und die registrierten Installationen', async () => {
+    render(Engines);
+    const offer = await waitFor(() => screen.getByTestId('offer-vllm'));
+    expect(offer.textContent).toContain('AMD (ROCm)');
+    expect(offer.textContent).toContain('Nur CPU');
+    expect(screen.getByDisplayValue('vLLM (AMD (ROCm))')).toBeTruthy();
+    expect(screen.getByDisplayValue('Selbst installiert')).toBeTruthy();
+  });
+
+  it('ENG-017/AK5, ENG-014/AK2: Vorschau zeigt die Schritte wie ausgeführt; fehlt eine Voraussetzung, startet nichts', async () => {
+    uvPresent = false;
+    render(Engines);
+    const offer = await waitFor(() => screen.getByTestId('offer-vllm'));
+    await fireEvent.click(within(offer).getAllByRole('button', { name: 'Beziehen …' })[0]);
+    const dialog = await waitFor(() => screen.getByRole('dialog'));
+    await waitFor(() => expect(dialog.textContent).toContain('uv venv --python 3.14 /daten/engines/vllm-rocm-…/venv'));
+    expect(dialog.textContent).toContain('vom Benutzer angepasst');
+    expect(dialog.textContent).toContain('fehlt');
+    expect(dialog.textContent).toContain('astral.sh/uv/install.sh');
+    expect((within(dialog).getByRole('button', { name: 'Bezug starten' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('ENG-014/AK3: Ausgabe des Bezugs wie im Terminal, Abbruch möglich', async () => {
+    store.start();
+    render(Engines);
+    await waitFor(() => expect(store.connected).toBe(true));
+    await backend.emit({ kind: 'job', job: job({ state: 'running', step: 1, step_count: 2, step_title: 'Umgebung anlegen' }) });
+    await backend.emit({ kind: 'job_output', text: '\x1b[36mResolved 42 packages\x1b[0m\r\n' });
+    const panel = await waitFor(() => screen.getByTestId('job'));
+    await waitFor(() => expect(panel.textContent).toContain('Resolved 42 packages'));
+    expect(panel.textContent).toContain('Schritt 1 von 2: Umgebung anlegen');
+    await fireEvent.click(within(panel).getByRole('button', { name: 'Abbrechen' }));
+    await waitFor(() => expect(called('jobs.cancel').length).toBe(1));
+    await backend.emit({ kind: 'job', job: job({ state: 'cancelled' }) });
+    await waitFor(() => expect(panel.textContent).toContain('keine halbe Installation'));
+  });
+
+  it('ENG-014/AK7: ein gescheiterter Schritt wird benannt, Registrieren bleibt möglich', async () => {
+    store.start();
+    render(Engines);
+    await waitFor(() => expect(store.connected).toBe(true));
+    await backend.emit({ kind: 'job', job: job({ state: 'failed', message: 'Schritt 2 „vLLM installieren“ endete mit Exit-Code 1' }) });
+    const panel = await waitFor(() => screen.getByTestId('job'));
+    expect(panel.textContent).toContain('Exit-Code 1');
+    expect(panel.textContent).toContain('über ihren Pfad registrieren');
+    expect(screen.getByRole('button', { name: 'Registrieren' })).toBeTruthy();
+  });
+
+  it('ENG-008/AK1: Aktualisieren nur für über die App bezogene Installationen', async () => {
+    render(Engines);
+    const buttons = await waitFor(() => screen.getAllByRole('button', { name: 'Aktualisieren' }));
+    expect(buttons.length).toBe(1);
+    await fireEvent.click(buttons[0]);
+    await waitFor(() => expect(called('engines.upgrade')[0]?.params).toEqual({ id: 'm1' }));
+  });
+});
+
+describe('Rezepte bearbeiten', () => {
+  async function openEditor() {
+    render(Engines);
+    const offer = await waitFor(() => screen.getByTestId('offer-vllm'));
+    await fireEvent.click(within(offer).getByRole('button', { name: 'Rezept bearbeiten' }));
+    return waitFor(() => screen.getByTestId('recipe-vllm'));
+  }
+
+  it('ENG-017/AK1: Varianten, Voraussetzungen mit Hinweisen und Schritte sichtbar', async () => {
+    const editor = await openEditor();
+    expect(editor.textContent).toContain('AMD (ROCm)');
+    expect(editor.textContent).toContain('uv venv {dir}/venv');
+    expect(editor.textContent).toContain('Hinweis: curl … | sh');
+    expect(editor.textContent).toContain('für Bezug');
+  });
+
+  it('ENG-017/AK4: ein ungültiges Rezept wird nicht gespeichert, die Stelle steht in der Meldung', async () => {
+    const editor = await openEditor();
+    const area = within(editor).getByRole('textbox');
+    await fireEvent.input(area, { target: { value: 'kaputt' } });
+    await fireEvent.click(within(editor).getByRole('button', { name: 'Speichern' }));
+    await waitFor(() => expect(screen.getByTestId('recipe-error').textContent).toContain('Variante "rocm": keine Schritte'));
+    expect((area as HTMLTextAreaElement).value).toBe('kaputt');
+  });
+
+  it('ENG-017/AK2, AK3: speichern, Variante duplizieren und auf die Vorlage zurücksetzen', async () => {
+    const editor = await openEditor();
+    const area = within(editor).getByRole('textbox');
+    await fireEvent.input(area, { target: { value: 'format = 1\n# geändert' } });
+    await fireEvent.click(within(editor).getByRole('button', { name: 'Speichern' }));
+    await waitFor(() => expect(called('recipes.save').length).toBe(1));
+    await waitFor(() => expect(editor.textContent).toContain('vom Benutzer angepasst'));
+
+    window.prompt = vi.fn(() => 'rocm-nightly');
+    await fireEvent.click(within(editor).getAllByRole('button', { name: 'Duplizieren' })[0]);
+    await waitFor(() => expect(called('recipes.duplicate_variant')[0]?.params).toEqual({ kind: 'vllm', variant: 'rocm', id: 'rocm-nightly' }));
+
+    window.confirm = vi.fn(() => true);
+    await fireEvent.click(await waitFor(() => within(editor).getByRole('button', { name: 'Auf Vorlage zurücksetzen' })));
+    await waitFor(() => expect(called('recipes.reset').length).toBe(1));
+  });
+});

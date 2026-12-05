@@ -6,6 +6,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use deck_core::prereq::{CheckOutcome, PrereqResult, Recipe, evaluate};
+use deck_core::recipe::Purpose;
 
 use crate::run::{RunError, run_capture};
 
@@ -49,6 +50,15 @@ pub fn run_check(check: &[String]) -> CheckOutcome {
 }
 
 /// Prüft alle Voraussetzungen eines Rezepts auf diesem Rechner.
+/// Prüft nur die Voraussetzungen für einen Zweck (ENG-014/AK2: vor dem Bezug).
+pub fn check_recipe_for(recipe: &Recipe, purpose: Purpose) -> Vec<PrereqResult> {
+    let distros = distros();
+    recipe
+        .prerequisites_for(purpose)
+        .map(|p| evaluate(p, &run_check(&p.check), &distros))
+        .collect()
+}
+
 pub fn check_recipe(recipe: &Recipe) -> Vec<PrereqResult> {
     let distros = distros();
     recipe

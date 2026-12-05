@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::{broadcast, oneshot};
 
 use crate::protocol::{
-    ConfigFileSpec, ErrorKind, Event, LaunchRequest, Precheck, RemoteError, RunInfo,
+    ConfigFileSpec, ErrorKind, Event, JobView, LaunchRequest, Precheck, RemoteError, RunInfo,
     SessionLogSpec, Snapshot, StopResult,
 };
 
@@ -71,7 +71,14 @@ struct Inner {
     out_pending: String,
     last_progress: Option<DownloadProgress>,
     masker: Option<Masker>,
+    /// Bezug oder Aktualisierung einer Engine (ENG-014, ENG-008)
+    job: Option<JobView>,
+    job_ring: LineRing,
+    job_tail: Vec<u8>,
 }
+
+/// Zeilen der Ausgabe eines Auftrags im Speicher
+const JOB_RING_LINES: usize = 2000;
 
 struct Shared {
     inner: Mutex<Inner>,
@@ -145,6 +152,18 @@ impl Inner {
             partial: String::from_utf8_lossy(&snap.partial).into_owned(),
             dropped: snap.dropped,
             ring_capacity: self.ring.capacity(),
+            job: self.job.clone(),
+            job_lines: {
+                let job = self.job_ring.snapshot();
+                job.lines
+                    .iter()
+                    .map(|l| String::from_utf8_lossy(&l.bytes).into_owned())
+                    .chain(
+                        (!job.partial.is_empty())
+                            .then(|| String::from_utf8_lossy(&job.partial).into_owned()),
+                    )
+                    .collect()
+            },
         }
     }
 }
@@ -163,6 +182,9 @@ impl Supervisor {
             out_pending: String::new(),
             last_progress: None,
             masker: None,
+            job: None,
+            job_ring: LineRing::new(JOB_RING_LINES, MAX_LINE_BYTES),
+            job_tail: Vec::new(),
         };
         if let Some(report) = config.crash_report.as_ref().and_then(load_crash_report) {
             inner.state = report.state;
@@ -216,6 +238,58 @@ impl Supervisor {
 
     pub fn snapshot(&self) -> Snapshot {
         self.lock().snapshot()
+    }
+
+    /// Beginnt einen Auftrag; läuft schon einer, wird abgelehnt (höchstens einer zugleich).
+    pub fn job_begin(&self, view: JobView) -> Result<(), RemoteError> {
+        let mut inner = self.lock();
+        if inner.job.as_ref().is_some_and(JobView::running) {
+            return Err(RemoteError::new(
+                ErrorKind::NotAllowed,
+                "Es läuft bereits ein Bezug oder eine Aktualisierung",
+            ));
+        }
+        inner.job_ring = LineRing::new(JOB_RING_LINES, MAX_LINE_BYTES);
+        inner.job_tail.clear();
+        inner.job = Some(view.clone());
+        let _ = self.shared.events.send(Event::Job { job: Some(view) });
+        Ok(())
+    }
+
+    /// Neuer Stand des Auftrags.
+    pub fn job_update(&self, view: JobView) {
+        let mut inner = self.lock();
+        inner.job = Some(view.clone());
+        let _ = self.shared.events.send(Event::Job { job: Some(view) });
+    }
+
+    /// Ausgabe des laufenden Schritts.
+    pub fn job_output(&self, chunk: &[u8]) {
+        let mut inner = self.lock();
+        inner.job_ring.push(chunk);
+        let text = decode_stream(&mut inner.job_tail, chunk);
+        if !text.is_empty() {
+            let _ = self.shared.events.send(Event::JobOutput { text });
+        }
+    }
+
+    pub fn job(&self) -> Option<JobView> {
+        self.lock().job.clone()
+    }
+
+    /// Verwirft einen beendeten Auftrag aus der Anzeige.
+    pub fn job_dismiss(&self) -> Result<(), RemoteError> {
+        let mut inner = self.lock();
+        if inner.job.as_ref().is_some_and(JobView::running) {
+            return Err(RemoteError::new(
+                ErrorKind::NotAllowed,
+                "Ein laufender Auftrag lässt sich nur abbrechen",
+            ));
+        }
+        inner.job = None;
+        inner.job_ring = LineRing::new(JOB_RING_LINES, MAX_LINE_BYTES);
+        let _ = self.shared.events.send(Event::Job { job: None });
+        Ok(())
     }
 
     /// Momentaufnahme und Abonnement ohne Lücke dazwischen (PROC-011/AK3).

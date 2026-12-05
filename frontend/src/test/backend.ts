@@ -39,6 +39,8 @@ export const idleSnapshot: Snapshot = {
   partial: '',
   dropped: 0,
   ring_capacity: 5000,
+  job: null,
+  job_lines: [],
 };
 
 function settle<T>(fn: () => T): Promise<{ ok: true; value: T } | { ok: false; error: RemoteError }> {

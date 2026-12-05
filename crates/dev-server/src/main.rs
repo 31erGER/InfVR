@@ -1,7 +1,7 @@
 //! `vllm-deck-dev` – Entwicklungsserver.
 //!
 //!   vllm-deck-dev [--listen 127.0.0.1:8787] [--static frontend/dist]
-//!                 [--config-dir D] [--cache-dir D] [--runtime-dir D] [--state-dir D]
+//!                 [--config-dir D] [--cache-dir D] [--data-dir D] [--runtime-dir D] [--state-dir D]
 //!
 //! Ohne `--listen` nur Loopback (DEV-001/AK2). Im Container wird ausdrücklich `0.0.0.0`
 //! angegeben und der Port nur an die Loopback-Adresse des Wirts veröffentlicht.
@@ -37,6 +37,9 @@ fn main() -> ExitCode {
     }
     if let Some(d) = value("--cache-dir") {
         dirs.cache = d.into();
+    }
+    if let Some(d) = value("--data-dir") {
+        dirs.data = d.into();
     }
     if let Some(d) = value("--runtime-dir") {
         paths.runtime_dir = d.into();

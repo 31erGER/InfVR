@@ -197,7 +197,7 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
   - AK3: WENN die Aktualisierung abgeschlossen ist, DANN greift ENG-007 und zeigt die Änderungen am Schema.
   - AK4: FALLS die Aktualisierung scheitert, DANN bleibt die bisherige Installation nutzbar.
   - AK5: Es gibt keine selbsttätige Aktualisierung und keine selbsttätige Prüfung auf neue Versionen.
-- **Details:** War zwischenzeitlich verworfen (Spec §1.3 „Kein Python-Environment-Installer"); mit Präzisierung (e) wieder aufgenommen. Außerhalb des Produkts installierte Engines aktualisiert der Benutzer selbst; das Produkt erkennt die Änderung (ENG-007).
+- **Details:** War zwischenzeitlich verworfen (Spec §1.3 „Kein Python-Environment-Installer"); mit Präzisierung (e) wieder aufgenommen. Umsetzung (05.12.2026, abgeleitet): Eine Aktualisierung bezieht die Engine neu in ein eigenes Verzeichnis (eigene Aktualisierungsschritte des Rezepts oder dieselben wie beim Bezug) und stellt erst nach Erfolg die bestehende Installation darauf um; Kennung, Name und Presets bleiben, das alte Verzeichnis wird danach entfernt. Ein Upgrade an Ort und Stelle könnte eine Python-Umgebung bei einem Fehler unbrauchbar hinterlassen und verletzte AK4. Außerhalb des Produkts installierte Engines aktualisiert der Benutzer selbst; das Produkt erkennt die Änderung (ENG-007).
 - **Abhängigkeiten:** ENG-014, ENG-007
 - **Quelle:** CLAUDE.md · Präzisierung (e)
 
@@ -268,7 +268,7 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
   - AK6: Die Schritte des Bezugs stehen je Engine in einer lokalen Rezeptdatei, die als Vorlage mitgeliefert wird, der Installationsanleitung der Engine folgt und über die Oberfläche verwaltet wird (ENG-017); das Produkt enthält die Engine nicht.
   - AK7: FALLS ein Rezept scheitert, DANN zeigt das Produkt die Ausgabe des fehlgeschlagenen Schritts; das manuelle Registrieren einer selbst installierten Engine (ENG-006) bleibt immer möglich.
   - AK8: Der Bezug ist die einzige Funktion neben ENG-008, bei der das Produkt Verbindungen ins Netz veranlasst (DIST-005).
-- **Details:** Vorbild in der Referenz: RT-001, RT-010. vLLM: isolierte Python-Umgebung je Installation, Variante nach Backend. Radiance: siehe ENG-016. Rezepte sind Engine-Wissen, das veralten kann; AK6 und AK7 begrenzen den Schaden. Hebt das Nicht-Ziel „Kein Python-Environment-Installer" der Spec (§1.3) auf.
+- **Details:** Vorbild in der Referenz: RT-001, RT-010. vLLM: isolierte Python-Umgebung je Installation, Variante nach Backend. Radiance: siehe ENG-016. Rezepte sind Engine-Wissen, das veralten kann; AK6 und AK7 begrenzen den Schaden. Hebt das Nicht-Ziel „Kein Python-Environment-Installer" der Spec (§1.3) auf. Umsetzung (05.12.2026, abgeleitet): Schritte sind Befehle ohne Shell mit dem einzigen Platzhalter `{dir}` und laufen nacheinander im Pseudo-Terminal des Dienstes; höchstens ein Auftrag zugleich, er überlebt das Schließen der Oberfläche. Die vLLM-Vorlage folgt der Installationsanleitung (uv, `--managed-python`; Varianten CUDA, ROCm, CPU); die von uv geholte Python-Version liegt im Verzeichnis der Installation, damit das Entfernen vollständig ist. Netzzugriffe gehen von den Programmen des Rezepts aus; eigener Code des Produkts verbindet sich nur mit dem lokalen Server (für AK8 in `tools/ci.sh` geprüft). Ein echter Bezug ist mit `pwsh tools/test-vllm.ps1 bezug` nachgewiesen.
 - **Abhängigkeiten:** ENG-006, ENG-015
 - **Quelle:** Präzisierung (e)
 

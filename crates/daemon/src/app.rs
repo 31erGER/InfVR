@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use deck_adapters::engines::{self, EngineAdapter};
 use deck_adapters::files::{DataDirs, write_atomic};
 use deck_adapters::overlay_file::group_with_file;
-use deck_adapters::prereq_check::check_recipe;
+use deck_adapters::prereq_check::{check_recipe, check_recipe_for};
 use deck_adapters::preset_store::PresetStore;
 use deck_adapters::registry::InstallationStore;
 use deck_adapters::schema_cache::SchemaCache;
@@ -15,12 +15,13 @@ use deck_adapters::secrets::{KeyringStore, SecretStore};
 use deck_adapters::telemetry::{SystemSource, TelemetrySource};
 use deck_core::app_settings::{AppSettings, Setting};
 use deck_core::cmdline::{CliLayout, parse_cli};
-use deck_core::engine::{Delivery, EngineInstallation, LaunchPlan, plan_launch};
+use deck_core::engine::{Delivery, EngineInstallation, InstallOrigin, LaunchPlan, plan_launch};
 use deck_core::export::{ExportKind, export_engine_config, export_shell, export_systemd};
 use deck_core::migration::{Resolution, check_settings, resolve};
 use deck_core::overlay::group;
 use deck_core::prereq::Recipe;
 use deck_core::preset::{ServerPreset, group_by_model};
+use deck_core::recipe::{InstallPlan, Purpose, plan as plan_recipe};
 use deck_core::schema::ParamSchema;
 use deck_core::secrets::{
     mask_placeholder, referenced_secrets, resolve_secrets, valid_secret_name,
@@ -33,13 +34,15 @@ use serde::Deserialize;
 use serde_json::Value;
 use uuid::Uuid;
 
+use crate::installer::{StepsOutcome, run_steps};
 use crate::paths::Paths;
 use crate::protocol::{
-    ConfigFileSpec, ErrorKind, LaunchRequest, Precheck, PresetGroup, PresetList, Preview,
-    RegisterResponse, RemoteError, SchemaResponse, SecretInfo, SecretList, SessionLogSpec,
-    SettingsResponse, StartResponse, VramResponse,
+    ConfigFileSpec, ErrorKind, InstallPreview, JobKind, JobState, JobView, LaunchRequest, Precheck,
+    PresetGroup, PresetList, Preview, RecipeDoc, RegisterResponse, RemoteError, SchemaResponse,
+    SecretInfo, SecretList, SessionLogSpec, SettingsResponse, StartResponse, VramResponse,
 };
 use crate::supervisor::Supervisor;
+use tokio::sync::watch;
 
 #[derive(Clone)]
 pub struct App {
@@ -57,6 +60,8 @@ struct AppInner {
     /// GPU-Telemetrie, nur auf Anfrage der Oberfläche (RES-003/AK7)
     telemetry: Mutex<TelemetryState>,
     started: std::time::Instant,
+    /// Abbruch des laufenden Bezugs (ENG-014/AK3)
+    job_cancel: Mutex<Option<watch::Sender<bool>>>,
 }
 
 /// Quelle und letzter Stand der Telemetrie.
@@ -183,6 +188,7 @@ impl App {
                     last: None,
                 }),
                 started: std::time::Instant::now(),
+                job_cancel: Mutex::new(None),
             }),
         }
     }
@@ -303,6 +309,280 @@ impl App {
         VramResponse {
             estimate: Some(estimate(&arch, checkpoint, &inputs, gpu)),
             reason: None,
+        }
+    }
+
+    fn recipe_path(&self, kind: &str) -> PathBuf {
+        self.inner
+            .dirs
+            .config
+            .join("recipes")
+            .join(format!("{kind}.toml"))
+    }
+
+    /// Rezept zur Anzeige und Bearbeitung; die Datei wird bei jedem Aufruf neu gelesen,
+    /// damit Änderungen außerhalb der Oberfläche gelten (ENG-017/AK6).
+    fn recipe_doc(&self, kind: &str) -> Result<RecipeDoc, RemoteError> {
+        let adapter =
+            engines::by_kind(kind).ok_or_else(|| bad(format!("kein Adapter {kind:?}")))?;
+        let template = adapter.default_recipe();
+        let (text, customized) = match std::fs::read_to_string(self.recipe_path(kind)) {
+            Ok(t) => (t, true),
+            Err(_) => (template.unwrap_or_default().to_string(), false),
+        };
+        let (recipe, error) = if text.trim().is_empty() {
+            (None, None)
+        } else {
+            match Recipe::from_toml(&text) {
+                Ok(r) => (Some(r), None),
+                Err(e) => (None, Some(e.to_string())),
+            }
+        };
+        Ok(RecipeDoc {
+            kind: kind.to_string(),
+            title: adapter.profile().title,
+            text,
+            customized,
+            has_template: template.is_some(),
+            recipe,
+            error,
+        })
+    }
+
+    /// Speichert ein Rezept nur, wenn es gültig ist (ENG-017/AK2, AK4).
+    fn save_recipe(&self, kind: &str, text: &str) -> Result<RecipeDoc, RemoteError> {
+        engines::by_kind(kind).ok_or_else(|| bad(format!("kein Adapter {kind:?}")))?;
+        let recipe = Recipe::from_toml(text).map_err(|e| bad(e.to_string()))?;
+        if recipe.engine != kind {
+            return Err(bad(format!(
+                "Rezept ist ungültig: engine = {:?}, erwartet {kind:?}",
+                recipe.engine
+            )));
+        }
+        write_atomic(&self.recipe_path(kind), text.as_bytes()).map_err(io)?;
+        self.recipe_doc(kind)
+    }
+
+    /// Startet den Bezug einer Variante (ENG-014).
+    fn start_install(&self, kind: &str, variant: &str) -> Result<JobView, RemoteError> {
+        let adapter =
+            engines::by_kind(kind).ok_or_else(|| bad(format!("kein Adapter {kind:?}")))?;
+        let recipe = self.recipe(adapter.as_ref()).ok_or_else(|| {
+            bad(format!(
+                "Für {} gibt es kein Rezept",
+                adapter.profile().title
+            ))
+        })?;
+        self.start_job(adapter.as_ref(), &recipe, variant, JobKind::Install, None)
+    }
+
+    /// Startet die Aktualisierung einer bezogenen Installation (ENG-008).
+    fn start_upgrade(&self, id: Uuid) -> Result<JobView, RemoteError> {
+        let (inst, adapter) = self.install(id)?;
+        let InstallOrigin::Managed { variant, .. } = &inst.origin else {
+            return Err(err(
+                ErrorKind::NotAllowed,
+                "Selbst installierte Engines aktualisiert der Benutzer selbst; das Produkt erkennt die Änderung",
+            ));
+        };
+        // AK2: nicht, solange ein Server dieser Installation läuft
+        let running = !matches!(
+            self.inner.supervisor.state(),
+            ServerState::Idle | ServerState::Crashed { .. }
+        );
+        let same_engine = self
+            .inner
+            .last_preset
+            .lock()
+            .map(|p| p.as_ref().is_some_and(|p| p.engine_id == id))
+            .unwrap_or(false);
+        if running && same_engine {
+            return Err(err(
+                ErrorKind::NotAllowed,
+                "Ein Server dieser Installation läuft; vor der Aktualisierung beenden",
+            ));
+        }
+        let recipe = self.recipe(adapter.as_ref()).ok_or_else(|| {
+            bad(format!(
+                "Für {} gibt es kein Rezept",
+                adapter.profile().title
+            ))
+        })?;
+        let variant = variant.clone();
+        self.start_job(
+            adapter.as_ref(),
+            &recipe,
+            &variant,
+            JobKind::Update,
+            Some(id),
+        )
+    }
+
+    fn start_job(
+        &self,
+        adapter: &dyn EngineAdapter,
+        recipe: &Recipe,
+        variant: &str,
+        kind: JobKind,
+        upgrade_of: Option<Uuid>,
+    ) -> Result<JobView, RemoteError> {
+        // ENG-014/AK2: zuerst die Voraussetzungen; fehlt etwas, startet nichts.
+        let missing: Vec<String> = check_recipe_for(recipe, Purpose::Install)
+            .into_iter()
+            .filter(|r| r.status.blocks())
+            .map(|r| r.title)
+            .collect();
+        if !missing.is_empty() {
+            return Err(err(
+                ErrorKind::NotAllowed,
+                format!(
+                    "Voraussetzungen fehlen oder sind veraltet: {}",
+                    missing.join(", ")
+                ),
+            ));
+        }
+        let profile = adapter.profile();
+        let job_id = Uuid::new_v4();
+        let short: String = job_id.simple().to_string().chars().take(8).collect();
+        let dir = self
+            .inner
+            .dirs
+            .engines()
+            .join(format!("{}-{variant}-{short}", profile.kind));
+        let plan = plan_recipe(
+            recipe,
+            variant,
+            &dir.display().to_string(),
+            kind == JobKind::Update,
+        )
+        .map_err(bad)?;
+        let view = JobView {
+            id: job_id.to_string(),
+            kind,
+            engine: profile.kind.clone(),
+            variant: variant.to_string(),
+            title: format!("{} – {}", recipe.title, plan.variant_title),
+            state: JobState::Running {
+                step: 0,
+                step_count: u32::try_from(plan.steps.len()).unwrap_or(u32::MAX),
+                step_title: "Vorbereitung".into(),
+            },
+        };
+        self.inner.supervisor.job_begin(view.clone())?;
+        if let Err(e) = std::fs::create_dir_all(&dir) {
+            let mut failed = view.clone();
+            failed.state = JobState::Failed {
+                message: format!("Verzeichnis {} nicht anlegbar: {e}", dir.display()),
+            };
+            self.inner.supervisor.job_update(failed);
+            return Err(io(e));
+        }
+        let (tx, rx) = watch::channel(false);
+        if let Ok(mut c) = self.inner.job_cancel.lock() {
+            *c = Some(tx);
+        }
+        let app = self.clone();
+        tokio::spawn(app.job_task(view.clone(), plan, dir, rx, upgrade_of));
+        Ok(view)
+    }
+
+    async fn job_task(
+        self,
+        mut view: JobView,
+        plan: InstallPlan,
+        dir: PathBuf,
+        mut cancel: watch::Receiver<bool>,
+        upgrade_of: Option<Uuid>,
+    ) {
+        let sup = self.inner.supervisor.clone();
+        let outcome = run_steps(&sup, &mut view, &plan, &mut cancel).await;
+        let state = match outcome {
+            StepsOutcome::Done => {
+                let app = self.clone();
+                let (p, d) = (plan.clone(), dir.clone());
+                match tokio::task::spawn_blocking(move || app.finish_job(&p, &d, upgrade_of)).await
+                {
+                    Ok(Ok(id)) => JobState::Succeeded {
+                        installation_id: id.to_string(),
+                    },
+                    Ok(Err(e)) => JobState::Failed {
+                        message: format!("Prüfen und Registrieren gescheitert: {}", e.message),
+                    },
+                    Err(e) => JobState::Failed {
+                        message: e.to_string(),
+                    },
+                }
+            }
+            StepsOutcome::Failed(message) => JobState::Failed { message },
+            StepsOutcome::Cancelled => JobState::Cancelled,
+        };
+        // ENG-014/AK3, ENG-008/AK4: Abbruch und Fehler hinterlassen nichts Nutzbares; die
+        // bisherige Installation bleibt unberührt.
+        if !matches!(state, JobState::Succeeded { .. }) {
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+        view.state = state;
+        sup.job_update(view);
+        if let Ok(mut c) = self.inner.job_cancel.lock() {
+            *c = None;
+        }
+    }
+
+    /// Prüft und registriert das Ergebnis (ENG-014/AK4) bzw. stellt die bestehende
+    /// Installation auf das neue Verzeichnis um (ENG-008).
+    fn finish_job(
+        &self,
+        plan: &InstallPlan,
+        dir: &Path,
+        upgrade_of: Option<Uuid>,
+    ) -> Result<Uuid, RemoteError> {
+        let adapter = engines::by_kind(&plan.engine)
+            .ok_or_else(|| bad(format!("kein Adapter {:?}", plan.engine)))?;
+        let origin = InstallOrigin::Managed {
+            dir: dir.display().to_string(),
+            variant: plan.variant.clone(),
+        };
+        let store = self.installations();
+        match upgrade_of {
+            None => {
+                let name = format!("{} ({})", adapter.profile().title, plan.variant_title);
+                let mut inst = store
+                    .register(adapter.as_ref(), Path::new(&plan.program), &name)
+                    .map_err(|e| bad(e.to_string()))?;
+                inst.origin = origin;
+                inst.default_env.extend(plan.default_env.clone());
+                store.update(&inst).map_err(io)?;
+                Ok(inst.id)
+            }
+            Some(id) => {
+                let old = store
+                    .get(id)
+                    .map_err(io)?
+                    .ok_or_else(|| bad(format!("Installation {id} ist nicht mehr registriert")))?;
+                let detection = adapter
+                    .detect(Path::new(&plan.program))
+                    .map_err(|e| bad(e.to_string()))?;
+                let mut inst = old.clone();
+                inst.program = plan.program.clone();
+                inst.detected_version = detection.version;
+                inst.origin = origin;
+                inst.fingerprint = adapter.fingerprint(&inst);
+                store.update(&inst).map_err(io)?;
+                self.remove_managed_dir(&old.origin);
+                Ok(id)
+            }
+        }
+    }
+
+    /// Entfernt das Verzeichnis einer bezogenen Installation – nur innerhalb des
+    /// verwalteten Orts, nie anderswo (ENG-014/AK5).
+    fn remove_managed_dir(&self, origin: &InstallOrigin) {
+        if let InstallOrigin::Managed { dir, .. } = origin {
+            let dir = Path::new(dir);
+            let root = self.inner.dirs.engines();
+            if dir.starts_with(&root) && dir != root {
+                let _ = std::fs::remove_dir_all(dir);
+            }
         }
     }
 
@@ -592,10 +872,149 @@ impl App {
                 let IdParam { id } = params(p)?;
                 let app = self.clone();
                 blocking(move || {
-                    app.installations()
-                        .remove(id)
-                        .map_err(io)
-                        .and_then(to_value)
+                    let store = app.installations();
+                    let origin = store.get(id).map_err(io)?.map(|i| i.origin);
+                    let removed = store.remove(id).map_err(io)?;
+                    // ENG-014/AK5: bezogene Installationen vollständig entfernen
+                    if removed && let Some(origin) = origin {
+                        app.remove_managed_dir(&origin);
+                    }
+                    to_value(removed)
+                })
+                .await
+            }
+            "engines.install" => {
+                #[derive(Deserialize)]
+                struct P {
+                    kind: String,
+                    variant: String,
+                }
+                let P { kind, variant } = params(p)?;
+                let app = self.clone();
+                // Voraussetzungsprüfung führt Programme aus: außerhalb der Ereignisschleife
+                let view = blocking(move || app.start_install(&kind, &variant)).await?;
+                to_value(view)
+            }
+            "engines.install.preview" => {
+                #[derive(Deserialize)]
+                struct P {
+                    kind: String,
+                    variant: String,
+                }
+                let P { kind, variant } = params(p)?;
+                let app = self.clone();
+                blocking(move || {
+                    let adapter = engines::by_kind(&kind)
+                        .ok_or_else(|| bad(format!("kein Adapter {kind:?}")))?;
+                    let doc = app.recipe_doc(&kind)?;
+                    let recipe = doc
+                        .recipe
+                        .ok_or_else(|| bad(doc.error.unwrap_or_else(|| "kein Rezept".into())))?;
+                    let dir = app
+                        .inner
+                        .dirs
+                        .engines()
+                        .join(format!("{}-{variant}-…", adapter.profile().kind));
+                    let plan = plan_recipe(&recipe, &variant, &dir.display().to_string(), false)
+                        .map_err(bad)?;
+                    to_value(InstallPreview {
+                        plan,
+                        customized: doc.customized,
+                        prerequisites: check_recipe_for(&recipe, Purpose::Install),
+                    })
+                })
+                .await
+            }
+            "engines.upgrade" => {
+                let IdParam { id } = params(p)?;
+                let app = self.clone();
+                let view = blocking(move || app.start_upgrade(id)).await?;
+                to_value(view)
+            }
+            "jobs.cancel" => {
+                let sent = self
+                    .inner
+                    .job_cancel
+                    .lock()
+                    .ok()
+                    .and_then(|c| c.as_ref().map(|tx| tx.send(true).is_ok()))
+                    .unwrap_or(false);
+                if !sent {
+                    return Err(err(ErrorKind::NotAllowed, "Es läuft kein Auftrag"));
+                }
+                to_value(true)
+            }
+            "jobs.dismiss" => {
+                self.inner.supervisor.job_dismiss()?;
+                to_value(true)
+            }
+            "recipes.list" => {
+                let app = self.clone();
+                blocking(move || {
+                    let docs: Vec<RecipeDoc> = engines::all()
+                        .iter()
+                        .filter_map(|a| app.recipe_doc(&a.profile().kind).ok())
+                        .filter(|d| d.has_template || d.customized)
+                        .collect();
+                    to_value(docs)
+                })
+                .await
+            }
+            "recipes.get" => {
+                let KindParam { kind } = params(p)?;
+                let app = self.clone();
+                blocking(move || app.recipe_doc(&kind).and_then(to_value)).await
+            }
+            "recipes.save" => {
+                #[derive(Deserialize)]
+                struct P {
+                    kind: String,
+                    text: String,
+                }
+                let P { kind, text } = params(p)?;
+                let app = self.clone();
+                blocking(move || app.save_recipe(&kind, &text).and_then(to_value)).await
+            }
+            "recipes.reset" => {
+                // ENG-017/AK3: zurück auf die mitgelieferte Vorlage
+                let KindParam { kind } = params(p)?;
+                let app = self.clone();
+                blocking(move || {
+                    match std::fs::remove_file(app.recipe_path(&kind)) {
+                        Ok(()) => {}
+                        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                        Err(e) => return Err(io(e)),
+                    }
+                    app.recipe_doc(&kind).and_then(to_value)
+                })
+                .await
+            }
+            "recipes.duplicate_variant" => {
+                // ENG-017/AK3: Variante duplizieren, um sie anzupassen
+                #[derive(Deserialize)]
+                struct P {
+                    kind: String,
+                    variant: String,
+                    id: String,
+                }
+                let P { kind, variant, id } = params(p)?;
+                let app = self.clone();
+                blocking(move || {
+                    let doc = app.recipe_doc(&kind)?;
+                    let mut recipe = doc
+                        .recipe
+                        .ok_or_else(|| bad(doc.error.unwrap_or_else(|| "kein Rezept".into())))?;
+                    let mut copy = recipe
+                        .variants
+                        .iter()
+                        .find(|v| v.id == variant)
+                        .cloned()
+                        .ok_or_else(|| bad(format!("Variante {variant:?} gibt es nicht")))?;
+                    copy.id = id;
+                    copy.title = format!("{} (Kopie)", copy.title);
+                    recipe.variants.push(copy);
+                    let text = toml::to_string(&recipe).map_err(io)?;
+                    app.save_recipe(&kind, &text).and_then(to_value)
                 })
                 .await
             }

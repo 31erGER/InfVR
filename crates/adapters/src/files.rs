@@ -38,16 +38,25 @@ fn env_dir(own: &str, xdg: &str, home_rel: &str) -> PathBuf {
 pub struct DataDirs {
     pub config: PathBuf,
     pub cache: PathBuf,
+    /// über das Produkt bezogene Engines (ENG-014/AK5)
+    pub data: PathBuf,
 }
 
 impl DataDirs {
     /// `VLLM_DECK_CONFIG_DIR` bzw. `$XDG_CONFIG_HOME/vllm-deck` bzw. `~/.config/vllm-deck`;
-    /// `VLLM_DECK_CACHE_DIR` bzw. `$XDG_CACHE_HOME/vllm-deck` bzw. `~/.cache/vllm-deck`.
+    /// `VLLM_DECK_CACHE_DIR` bzw. `$XDG_CACHE_HOME/vllm-deck` bzw. `~/.cache/vllm-deck`;
+    /// `VLLM_DECK_DATA_DIR` bzw. `$XDG_DATA_HOME/vllm-deck` bzw. `~/.local/share/vllm-deck`.
     pub fn from_env() -> Self {
         DataDirs {
             config: env_dir("VLLM_DECK_CONFIG_DIR", "XDG_CONFIG_HOME", ".config"),
             cache: env_dir("VLLM_DECK_CACHE_DIR", "XDG_CACHE_HOME", ".cache"),
+            data: env_dir("VLLM_DECK_DATA_DIR", "XDG_DATA_HOME", ".local/share"),
         }
+    }
+
+    /// Wurzel der bezogenen Engines; je Installation ein Unterverzeichnis.
+    pub fn engines(&self) -> PathBuf {
+        self.data.join("engines")
     }
 
     pub fn installations(&self) -> PathBuf {

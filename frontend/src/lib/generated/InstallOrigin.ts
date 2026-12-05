@@ -3,4 +3,4 @@
 /**
  * Herkunft einer Installation.
  */
-export type InstallOrigin = { "kind": "external" } | { "kind": "managed", dir: string, };
+export type InstallOrigin = { "kind": "external" } | { "kind": "managed", dir: string, variant: string, };

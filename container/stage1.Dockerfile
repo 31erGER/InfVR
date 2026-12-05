@@ -16,8 +16,8 @@ RUN apt-get update \
 
 # Testläufe als gewöhnlicher Benutzer: Der Dienst darf keine Rechte brauchen.
 RUN useradd --create-home --uid 1000 deck \
- && mkdir -p /cargo-home /work/target /home/deck/.local \
- && chown -R deck:deck /cargo-home /work /home/deck/.local
+ && mkdir -p /cargo-home /work/target /home/deck/.local /home/deck/.cache/uv \
+ && chown -R deck:deck /cargo-home /work /home/deck/.local /home/deck/.cache
 ENV CARGO_HOME=/cargo-home \
     CARGO_TARGET_DIR=/work/target \
     CARGO_TERM_COLOR=never

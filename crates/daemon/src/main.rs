@@ -1,7 +1,7 @@
 //! `vllm-deck-daemon` – Hintergrunddienst.
 //!
 //!   vllm-deck-daemon [serve] [--runtime-dir D] [--state-dir D] [--idle-timeout-ms N]
-//!                            [--ring-lines N] [--config-dir D] [--cache-dir D]
+//!                            [--ring-lines N] [--config-dir D] [--cache-dir D] [--data-dir D]
 //!                            [--secret-store keyring|memory|unavailable]
 //!                            [--telemetry system|simulated|none]
 //!   vllm-deck-daemon guard --pgid N --grace-ms N     (intern: Wächterprozess, PROC-008)
@@ -58,6 +58,9 @@ fn main() -> ExitCode {
     }
     if let Some(dir) = value("--cache-dir") {
         dirs.cache = PathBuf::from(dir);
+    }
+    if let Some(dir) = value("--data-dir") {
+        dirs.data = PathBuf::from(dir);
     }
     let opts = DaemonOptions {
         paths,

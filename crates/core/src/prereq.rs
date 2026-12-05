@@ -9,10 +9,13 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::recipe::{Purpose, Variant, validate_variants};
+
 pub const RECIPE_FORMAT: u64 = 1;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(deny_unknown_fields)]
+#[ts(export)]
 pub struct Prerequisite {
     pub id: String,
     pub title: String,
@@ -27,17 +30,23 @@ pub struct Prerequisite {
     /// Installationshinweis je Distribution (`ID` aus os-release) und `default`
     #[serde(default)]
     pub hints: BTreeMap<String, String>,
+    /// wofür die Voraussetzung gilt; leer heißt für Registrieren und Bezug
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub needed_for: Vec<Purpose>,
 }
 
-/// Rezept einer Engine; in Phase 2 nur mit Voraussetzungen, Bezugsschritte folgen (ENG-014).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Rezept einer Engine: Voraussetzungen (ENG-015) und beziehbare Varianten (ENG-014).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(deny_unknown_fields)]
+#[ts(export)]
 pub struct Recipe {
     pub format: u64,
     pub engine: String,
     pub title: String,
     #[serde(default)]
     pub prerequisites: Vec<Prerequisite>,
+    #[serde(default)]
+    pub variants: Vec<Variant>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -48,6 +57,8 @@ pub enum RecipeError {
     UnsupportedFormat { found: u64, expected: u64 },
     #[error("Voraussetzung {0:?} hat keinen Prüfbefehl")]
     EmptyCheck(String),
+    #[error("Rezept ist ungültig: {0}")]
+    Invalid(String),
 }
 
 impl Recipe {
@@ -62,7 +73,15 @@ impl Recipe {
         if let Some(p) = recipe.prerequisites.iter().find(|p| p.check.is_empty()) {
             return Err(RecipeError::EmptyCheck(p.id.clone()));
         }
+        validate_variants(&recipe.variants).map_err(RecipeError::Invalid)?;
         Ok(recipe)
+    }
+
+    /// Voraussetzungen für einen Zweck (ENG-014/AK2, ENG-015/AK1).
+    pub fn prerequisites_for(&self, purpose: Purpose) -> impl Iterator<Item = &Prerequisite> {
+        self.prerequisites
+            .iter()
+            .filter(move |p| p.needed_for.is_empty() || p.needed_for.contains(&purpose))
     }
 }
 

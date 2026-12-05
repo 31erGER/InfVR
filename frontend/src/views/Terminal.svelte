@@ -2,7 +2,19 @@
   // Terminalausgabe (TERM-001 bis TERM-003): Farben und Wagenrücklauf wie im Terminal,
   // nur der sichtbare Ausschnitt wird gezeichnet, Zurückscrollen hält die Position.
   import { store } from '../lib/store.svelte';
-  import { followsEnd, visibleRange, type Line } from '../lib/terminal';
+  import { followsEnd, visibleRange, type Line, type TerminalModel } from '../lib/terminal';
+
+  interface Props {
+    /** Ausgabe; ohne Angabe die des Servers */
+    model?: TerminalModel;
+    version?: number;
+    title?: string;
+    dropped?: number;
+  }
+  let { model, version, title = 'Terminal', dropped }: Props = $props();
+  let source = $derived(model ?? store.terminal);
+  let tick = $derived(version ?? store.terminalVersion);
+  let droppedLines = $derived(dropped ?? (model ? 0 : store.dropped));
 
   const ROW = 18;
   let viewport: HTMLDivElement | undefined = $state();
@@ -12,12 +24,12 @@
   let query = $state('');
 
   let lines = $derived.by((): Line[] => {
-    void store.terminalVersion;
-    return store.terminal.lines();
+    void tick;
+    return source.lines();
   });
   let hits = $derived.by(() => {
-    void store.terminalVersion;
-    return new Set(store.terminal.search(query));
+    void tick;
+    return new Set(source.search(query));
   });
   let range = $derived(visibleRange(scrollTop, height, ROW, lines.length, 5));
   let first = $derived(range[0]);
@@ -46,9 +58,9 @@
 
 <div class="terminal card">
   <div class="row bar">
-    <strong>Terminal</strong>
-    {#if store.dropped > 0}
-      <span class="muted">{store.dropped} ältere Zeilen verworfen</span>
+    <strong>{title}</strong>
+    {#if droppedLines > 0}
+      <span class="muted">{droppedLines} ältere Zeilen verworfen</span>
     {/if}
     <span class="grow"></span>
     <input placeholder="Im Verlauf suchen" bind:value={query} />

@@ -9,6 +9,8 @@ pub mod app;
 #[cfg(unix)]
 pub mod client;
 #[cfg(unix)]
+pub mod installer;
+#[cfg(unix)]
 pub mod paths;
 pub mod protocol;
 #[cfg(unix)]

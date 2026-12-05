@@ -19,6 +19,7 @@ pub mod output;
 pub mod overlay;
 pub mod prereq;
 pub mod preset;
+pub mod recipe;
 pub mod schema;
 pub mod schema_diff;
 pub mod secrets;

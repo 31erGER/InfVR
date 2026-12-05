@@ -192,6 +192,8 @@ impl EventSink for Collect {
             Event::State { .. } => "state",
             Event::Output { .. } => "output",
             Event::Notice { .. } => "notice",
+            Event::Job { .. } => "job",
+            Event::JobOutput { .. } => "job_output",
         };
         self.seen.lock().unwrap().push(kind.into());
     }

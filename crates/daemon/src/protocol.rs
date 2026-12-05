@@ -91,6 +91,62 @@ pub enum Event {
     Notice {
         message: String,
     },
+    /// Stand eines Bezugs oder einer Aktualisierung (ENG-014, ENG-008); `None` nach dem
+    /// Verwerfen eines beendeten Auftrags
+    Job {
+        job: Option<JobView>,
+    },
+    /// Ausgabe des laufenden Schritts (ENG-014/AK3)
+    JobOutput {
+        text: String,
+    },
+}
+
+/// Art eines Auftrags.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum JobKind {
+    Install,
+    Update,
+}
+
+/// Zustand eines Auftrags.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(tag = "state", rename_all = "snake_case")]
+#[ts(export)]
+pub enum JobState {
+    Running {
+        step: u32,
+        step_count: u32,
+        step_title: String,
+    },
+    Succeeded {
+        installation_id: String,
+    },
+    /// gescheitert; `message` nennt den Schritt (ENG-014/AK7)
+    Failed {
+        message: String,
+    },
+    Cancelled,
+}
+
+/// Ein Bezug oder eine Aktualisierung, wie die Oberfläche sie zeigt.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct JobView {
+    pub id: String,
+    pub kind: JobKind,
+    pub engine: String,
+    pub variant: String,
+    pub title: String,
+    pub state: JobState,
+}
+
+impl JobView {
+    pub fn running(&self) -> bool {
+        matches!(self.state, JobState::Running { .. })
+    }
 }
 
 /// Begrüßung durch die Oberfläche.
@@ -191,6 +247,9 @@ pub struct Snapshot {
     pub partial: String,
     pub dropped: u64,
     pub ring_capacity: usize,
+    /// laufender oder zuletzt beendeter Auftrag mit seiner Ausgabe (ENG-014/AK3)
+    pub job: Option<JobView>,
+    pub job_lines: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
@@ -280,6 +339,34 @@ pub struct SecretInfo {
 pub struct VramResponse {
     pub estimate: Option<deck_core::vram::VramEstimate>,
     pub reason: Option<String>,
+}
+
+/// Ein Rezept, wie die Oberfläche es verwaltet (ENG-017).
+#[derive(ts_rs::TS)]
+#[ts(export)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RecipeDoc {
+    pub kind: String,
+    pub title: String,
+    /// Inhalt der lokalen Datei, sonst der Vorlage
+    pub text: String,
+    /// vom Benutzer angepasst (ENG-017/AK5)
+    pub customized: bool,
+    pub has_template: bool,
+    pub recipe: Option<deck_core::prereq::Recipe>,
+    /// Fehler einer außerhalb der Oberfläche ungültig gemachten Datei
+    pub error: Option<String>,
+}
+
+/// Vorschau eines Bezugs: Schritte wie ausgeführt und Prüfung der Voraussetzungen
+/// (ENG-017/AK5, ENG-014/AK2).
+#[derive(ts_rs::TS)]
+#[ts(export)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct InstallPreview {
+    pub plan: deck_core::recipe::InstallPlan,
+    pub customized: bool,
+    pub prerequisites: Vec<deck_core::prereq::PrereqResult>,
 }
 
 /// Antwort auf `secrets.list`.

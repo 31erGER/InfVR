@@ -20,6 +20,7 @@ fn app(name: &str) -> deck_daemon::app::App {
     let dirs = deck_adapters::files::DataDirs {
         config: root.join("config"),
         cache: root.join("cache"),
+        data: root.join("data"),
     };
     let paths = deck_daemon::paths::Paths {
         runtime_dir: root.join("run"),
