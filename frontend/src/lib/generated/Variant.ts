@@ -6,6 +6,10 @@ import type { Step } from "./Step";
  */
 export type Variant = { id: string, title: string, description: string, 
 /**
+ * woher geladen wird; die Oberfläche nennt es vor dem Bezug (DIST-005/AK5)
+ */
+source: string, 
+/**
  * zu registrierendes Programm, innerhalb von `{dir}`
  */
 program: string, 

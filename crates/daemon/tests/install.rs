@@ -108,6 +108,7 @@ needed_for = ["install"]
 [[variants]]
 id = "ok"
 title = "Funktioniert"
+source = "lokal (Test)"
 program = "{{dir}}/bin/mock-engine"
 
 [[variants.steps]]
@@ -133,6 +134,7 @@ run = ["sh", "-c", "printf '#!/bin/sh\nMOCK_SECTIONS=1 exec {mock} \"$@\"\n' > {
 [[variants]]
 id = "kaputt"
 title = "Scheitert"
+source = "lokal (Test)"
 program = "{{dir}}/x"
 
 [[variants.steps]]
@@ -142,6 +144,7 @@ run = ["sh", "-c", "echo kaputt gegangen; exit 3"]
 [[variants]]
 id = "langsam"
 title = "Dauert"
+source = "lokal (Test)"
 program = "{{dir}}/x"
 
 [[variants.steps]]

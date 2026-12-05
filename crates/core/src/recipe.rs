@@ -42,6 +42,9 @@ pub struct Variant {
     pub title: String,
     #[serde(default)]
     pub description: String,
+    /// woher geladen wird; die Oberfläche nennt es vor dem Bezug (DIST-005/AK5)
+    #[serde(default)]
+    pub source: String,
     /// zu registrierendes Programm, innerhalb von `{dir}`
     pub program: String,
     /// Umgebung für alle Schritte
@@ -77,6 +80,8 @@ pub struct InstallPlan {
     pub engine: String,
     pub variant: String,
     pub variant_title: String,
+    /// Quelle des Bezugs (DIST-005/AK5)
+    pub source: String,
     pub dir: String,
     pub program: String,
     pub default_env: BTreeMap<String, String>,
@@ -133,6 +138,11 @@ pub fn validate_variants(variants: &[Variant]) -> Result<(), String> {
         }
         if !seen.insert(v.id.clone()) {
             return Err(format!("{at}: Kennung doppelt vergeben"));
+        }
+        if v.source.trim().is_empty() {
+            return Err(format!(
+                "{at}: Quelle fehlt (source) – die Oberfläche nennt sie vor dem Bezug"
+            ));
         }
         if !v.program.starts_with(DIR) {
             return Err(format!(
@@ -202,6 +212,7 @@ pub fn plan(
         engine: recipe.engine.clone(),
         variant: v.id.clone(),
         variant_title: v.title.clone(),
+        source: v.source.clone(),
         dir: dir.to_string(),
         program: fill(&v.program, dir),
         default_env: v

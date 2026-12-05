@@ -107,16 +107,31 @@ impl Session {
     }
 
     fn start(&self, program: &Path) -> App {
-        let stderr = self
-            .root
-            .join(format!("app-{}.log", Instant::now().elapsed().as_nanos()));
-        let child = self
-            .command(program)
+        self.start_cmd(self.command(program))
+    }
+
+    /// Startet einen vorbereiteten Befehl (z. B. unter strace) und wartet, bis die
+    /// Oberfläche geladen ist; die Dauer bis dahin steht in `App::startup`.
+    fn start_cmd(&self, mut cmd: Command) -> App {
+        let stderr = self.root.join(format!(
+            "app-{}.log",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let started = Instant::now();
+        let child = cmd
             .stderr(std::fs::File::create(&stderr).unwrap())
             .spawn()
             .unwrap();
-        let app = App { child, stderr };
+        let mut app = App {
+            child,
+            stderr,
+            startup: Duration::ZERO,
+        };
         app.wait_log("Oberfläche geladen");
+        app.startup = started.elapsed();
         app
     }
 
@@ -137,6 +152,8 @@ impl Drop for Session {
 struct App {
     child: Child,
     stderr: PathBuf,
+    /// vom Start bis zur geladenen Oberfläche
+    startup: Duration,
 }
 
 impl App {
@@ -571,7 +588,7 @@ async fn res_001_ak2_ak3_ausgabe_begrenzt() {
             })
             .collect();
         println!(
-            "MESSUNG Ausgabeverlauf {label}: {mb} MB PSS (Oberfläche und Dienst: {})",
+            "VERLAUF Ausgabeverlauf {label}: {mb} MB PSS (Oberfläche und Dienst: {})",
             parts.join(", ")
         );
         mb
@@ -586,6 +603,12 @@ async fn res_001_ak2_ak3_ausgabe_begrenzt() {
     }
     c.stop().await.unwrap();
     let peak = later.iter().copied().max().unwrap_or(first);
+    // DIST-006/AK1: Messwert für den Bericht
+    println!(
+        "MESSUNG RES-001/AK2 Wachstum durch Ausgabe: +{} MB nach 200 000 Zeilen, danach Spitze +{} MB über drei weitere Fluten (Grenze {OUTPUT_GROWTH_MB} MB, Schwankung {STEADY_TOLERANCE_MB} MB; Grundbedarf {base} MB PSS)",
+        first.saturating_sub(base),
+        peak.saturating_sub(first)
+    );
 
     assert!(
         first.saturating_sub(base) <= OUTPUT_GROWTH_MB,
@@ -725,4 +748,127 @@ async fn dist_002_ak2_appimage() {
         app.wait_exit(Duration::from_secs(10)).is_some(),
         "Oberfläche endet"
     );
+}
+
+/// Grenzwert für die Zeit vom Programmstart bis zur bedienbaren Oberfläche (DIST-006/AK3),
+/// gemessen beim Kaltstart einschließlich Start des Dienstes, unter Xvfb ohne GPU.
+const STARTUP_LIMIT: Duration = Duration::from_secs(3);
+
+/// DIST-006/AK3: Kaltstart bis zur bedienbaren Oberfläche (Dienst läuft noch nicht).
+#[tokio::test]
+#[ignore = "nur im Paketbau (tools/package.ps1)"]
+async fn dist_006_ak3_startzeit() {
+    let session = Session::new("startup");
+    let app = session.start(&deb_root().join("usr/bin/vllm-deck"));
+    println!(
+        "MESSUNG DIST-006/AK3 Start bis zur bedienbaren Oberfläche: {:.2} s (Grenze {} s, Kaltstart mit Dienst)",
+        app.startup.as_secs_f64(),
+        STARTUP_LIMIT.as_secs()
+    );
+    assert!(app.startup < STARTUP_LIMIT, "{:?}", app.startup);
+}
+
+/// Adresse aus einer strace-Zeile mit IPv4- oder IPv6-Ziel.
+fn inet_target(line: &str) -> Option<String> {
+    let after = |marker: &str| {
+        line.find(marker).and_then(|i| {
+            let rest = line.get(i + marker.len()..)?;
+            rest.split('"').next().map(str::to_string)
+        })
+    };
+    if line.contains("sa_family=AF_INET6") {
+        after("inet_pton(AF_INET6, \"")
+    } else if line.contains("sa_family=AF_INET") {
+        after("inet_addr(\"")
+    } else {
+        None
+    }
+}
+
+fn loopback(addr: &str) -> bool {
+    addr.starts_with("127.")
+        || addr == "::1"
+        || addr.starts_with("::ffff:127.")
+        || addr == "0.0.0.0"
+}
+
+/// DIST-005/AK1, AK2: Eine Sitzung ohne Engine-Bezug – Start, Engine registrieren, Server
+/// starten, Smoke-Test, stoppen, Leerlauf – veranlasst keine Verbindung zu externen Hosts;
+/// auch keine Nutzungsdaten oder Prüfung auf Aktualisierungen. Mitgeschnitten werden alle
+/// Verbindungsversuche von Oberfläche, Web-Ansicht und Dienst (strace über alle Prozesse).
+/// DIST-005/AK4: Der Container hat kein Netz; alle Funktionen der Sitzung arbeiten trotzdem.
+#[tokio::test]
+#[ignore = "nur im Paketbau (tools/package.ps1)"]
+async fn dist_005_ak1_ak2_ak4_keine_verbindungen_nach_aussen() {
+    let interfaces: Vec<String> = std::fs::read_dir("/sys/class/net")
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(interfaces, ["lo"], "Ende-zu-Ende-Prüfung läuft ohne Netz");
+
+    let session = Session::new("offline");
+    let trace = session.root.join("connect.trace");
+    let mut cmd = session.command(Path::new("strace"));
+    cmd.args(["-f", "-qq", "-e", "trace=connect,sendto,sendmsg", "-o"])
+        .arg(&trace)
+        .arg(deb_root().join("usr/bin/vllm-deck"));
+    let mut app = session.start_cmd(cmd);
+    app.window();
+
+    let mut c = session.client().await;
+    let daemon = c.welcome.daemon_pid;
+    start_mock_server(&mut c).await;
+    let smoke: Value = c
+        .call("smoke.run", json!({ "prompt": "Hallo", "max_tokens": 8 }))
+        .await
+        .unwrap();
+    assert!(
+        smoke["text"].as_str().is_some_and(|t| !t.is_empty()),
+        "{smoke}"
+    );
+    let _: Value = c.call("models.list", Value::Null).await.unwrap();
+    c.stop().await.unwrap();
+    drop(c);
+    // Leerlauf: selbsttätige Abrufe würden hier auffallen.
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    app.close_window();
+    // strace endet erst mit allen verfolgten Prozessen; der Dienst überlebt die Oberfläche
+    // absichtlich (PROC-012) und wird hier deshalb ausdrücklich beendet.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Command::new("pgrep")
+        .args(["-x", "vllm-deck"])
+        .status()
+        .is_ok_and(|s| s.success())
+        && Instant::now() < deadline
+    {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let _ = Command::new("kill").arg(daemon.to_string()).status();
+    app.wait_exit(Duration::from_secs(15))
+        .expect("Oberfläche und Dienst enden");
+
+    let text = std::fs::read_to_string(&trace).unwrap();
+    let mut local = 0;
+    let external: Vec<&str> = text
+        .lines()
+        .filter(|l| match inet_target(l) {
+            Some(addr) if loopback(&addr) => {
+                local += 1;
+                false
+            }
+            Some(_) => true,
+            None => false,
+        })
+        .collect();
+    println!(
+        "PAKET DIST-005: {} Socket-Aufrufe mitgeschnitten (connect, sendto, sendmsg; überwiegend lokale Unix-Sockets), {local} zu Loopback, {} nach außen",
+        text.lines().count(),
+        external.len()
+    );
+    assert!(
+        local > 0,
+        "Mitschnitt enthält die lokalen Verbindungen nicht"
+    );
+    assert_eq!(external, Vec::<&str>::new(), "Verbindungen nach außen");
 }

@@ -374,6 +374,12 @@ async fn term_001_ak1_ak2_buendelung_und_reihenfolge() {
     }
     assert!(arrivals.len() > 10, "{} Bündel", arrivals.len());
     let max_gap = arrivals.windows(2).map(|w| w[1] - w[0]).max().unwrap();
+    // DIST-006/AK1: Messwert für den Bericht; gemessen beim Empfänger, daher mit
+    // Toleranz für Planung und Übertragung im Container
+    println!(
+        "MESSUNG TERM-001/AK1 Abstand der Ausgabebündel: {:.0} ms größter Abstand, {events} Bündel für 20 000 Zeilen (Grenze 50 ms Takt, 80 ms beim Empfänger)",
+        max_gap.as_secs_f64() * 1000.0
+    );
     assert!(
         max_gap <= Duration::from_millis(80),
         "größter Abstand {max_gap:?}"

@@ -196,11 +196,13 @@ fn eng_011_ak1_ak3_zwischenspeicher() {
     let before = calls(&log);
     let start = Instant::now();
     let second = cache.get(&MockAdapter, &inst, false).unwrap();
-    assert!(
-        start.elapsed() < Duration::from_millis(50),
-        "{:?}",
-        start.elapsed()
+    let took = start.elapsed();
+    // DIST-006/AK1: Messwert für den Bericht (tools/leistung.ps1)
+    println!(
+        "MESSUNG ENG-011/AK1 Schema aus dem Zwischenspeicher: {:.1} ms (Grenze 50 ms)",
+        took.as_secs_f64() * 1000.0
     );
+    assert!(took < Duration::from_millis(50), "{took:?}");
     assert!(second.from_cache);
     assert_eq!(calls(&log), before, "kein Engine-Prozess");
     assert_eq!(second.schema, first.schema);

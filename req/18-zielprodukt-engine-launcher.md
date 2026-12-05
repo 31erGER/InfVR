@@ -913,7 +913,7 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
   - AK3: GEGEBEN die ausgelieferte Anwendung, DANN lauschen weder Oberfläche noch Hintergrunddienst auf einem TCP-Port.
   - AK4: GEGEBEN ein Rechner ohne Netzverbindung mit installierter Engine und Modellen im lokalen Cache, DANN sind alle Funktionen außer ENG-014 und ENG-008 nutzbar.
   - AK5: Vor einem Bezug oder einer Aktualisierung nennt die Oberfläche die Quelle, von der geladen wird.
-- **Details:** Bezug zur Referenz: NFR-002, NFR-003, APP-025.
+- **Details:** Bezug zur Referenz: NFR-002, NFR-003, APP-025. Nachweis (05.12.2026): Die Ende-zu-Ende-Prüfung der gebauten App läuft in einem Container ohne Netz (AK4); eine Sitzung mit Start, Registrieren, Serverstart, Smoke-Test und Leerlauf wird mit `strace` über alle Prozesse mitgeschnitten, erlaubt sind nur Loopback und lokale Sockets (AK1, AK2). Jede Variante eines Rezepts nennt ihre Quelle (`source`), die vor dem Bezug angezeigt wird (AK5).
 - **Quelle:** CLAUDE.md · Spec NFR-03, FR-01
 
 ### DIST-006 — Leistungsziele
@@ -922,7 +922,8 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
 - **Akzeptanzkriterien:**
   - AK1: Gemessen werden mindestens: Speicherbedarf (RES-001), Suchzeit (FLAG-003), Schema aus dem Zwischenspeicher (ENG-011), Bündelung der Ausgabe (TERM-001).
   - AK2: Ein Überschreiten lässt den Build fehlschlagen.
-  - AK3: Ein Grenzwert für die Zeit vom Programmstart bis zur bedienbaren Oberfläche ist in der Spec noch festzulegen.
+  - AK3: Nach einem Kaltstart (einschließlich Start des Hintergrunddienstes) ist die Oberfläche in höchstens 3 s bedienbar.
+- **Details:** Umsetzung (05.12.2026, abgeleitet): `tools/leistung.ps1` misst Suche, Schema-Zwischenspeicher und Bündelung; `tools/package.ps1` misst zusätzlich Speicher und Startzeit an der gebauten App und schreibt alle Werte nach `dist/leistung.txt`. Jeder Messtest scheitert bei Überschreitung und bricht damit die Kette ab. Der Grenzwert in AK3 ist abgeleitet: gemessen 0,8 s unter Xvfb ohne GPU, mit Reserve für langsamere Rechner; vom Auftraggeber zu bestätigen.
 - **Abhängigkeiten:** RES-001, FLAG-003, ENG-011, TERM-001
 - **Quelle:** CLAUDE.md („performant") · abgeleitet
 

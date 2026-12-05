@@ -36,6 +36,7 @@ check = ["git", "--version"]
 id = "cpu"
 title = "Nur CPU"
 description = "Zum Ausprobieren"
+source = "Paketquelle von uv"
 program = "{dir}/venv/bin/engine"
 
 [variants.env]
@@ -55,6 +56,7 @@ run = ["uv", "pip", "install", "--python", "{dir}/venv/bin/python", "engine pake
 [[variants]]
 id = "gpu"
 title = "GPU"
+source = "Quellcode im Verzeichnis"
 program = "{dir}/bin/engine"
 
 [[variants.steps]]
@@ -95,6 +97,10 @@ fn eng_017_ak5_plan_wie_ausgefuehrt() {
     let r = Recipe::from_toml(RECIPE).unwrap();
     let p = plan(&r, "cpu", "/daten/engines/abc", false).unwrap();
     assert_eq!(p.program, "/daten/engines/abc/venv/bin/engine");
+    assert_eq!(
+        p.source, "Paketquelle von uv",
+        "DIST-005/AK5: Quelle im Plan"
+    );
     assert_eq!(p.default_env["ENGINE_DEVICE"], "cpu");
     assert_eq!(p.steps.len(), 2);
     let s = &p.steps[1];
@@ -154,6 +160,11 @@ fn eng_017_ak4_fehlerstelle_benannt() {
         (
             RECIPE.replace("title = \"Bauen\"", "titel = \"Bauen\""),
             "line",
+        ),
+        // DIST-005/AK5: ohne Quelle kein Bezug
+        (
+            RECIPE.replace("source = \"Quellcode im Verzeichnis\"\n", ""),
+            "Quelle fehlt",
         ),
     ];
     for (text, expected) in cases {

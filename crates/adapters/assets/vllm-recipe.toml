@@ -42,6 +42,7 @@ id = "cuda"
 title = "NVIDIA (CUDA)"
 description = "Vorgebaute Pakete für CUDA 13; braucht einen NVIDIA-Treiber ab R580. Laut Anleitung ist nach jedem Bezug `vllm download-kernels` nötig, sonst werden Kernel beim Start übersetzt."
 program = "{dir}/venv/bin/vllm"
+source = "PyPI (pypi.org) und PyTorch-Index (download.pytorch.org) über uv; Python von uv (github.com/astral-sh/python-build-standalone); Kernel über vllm download-kernels"
 
 [variants.env]
 UV_PYTHON_INSTALL_DIR = "{dir}/python"
@@ -63,6 +64,7 @@ id = "rocm"
 title = "AMD (ROCm)"
 description = "Vorgebaute Pakete für ROCm (glibc ab 2.35); sie bringen das ROCm-SDK selbst mit. Ungeprüft: Die Anleitung nennt im Text Python 3.14, in ihrer Tabelle 3.12 für ältere ROCm-Stände; hier steht 3.14."
 program = "{dir}/venv/bin/vllm"
+source = "Paketindex von vLLM für ROCm (wheels.vllm.ai/rocm) und PyPI (pypi.org) über uv; Python von uv (github.com/astral-sh/python-build-standalone)"
 
 [variants.env]
 UV_PYTHON_INSTALL_DIR = "{dir}/python"
@@ -80,6 +82,7 @@ id = "cpu"
 title = "Nur CPU (zum Ausprobieren)"
 description = "Ohne GPU, langsam. Im Projekt-Container für vLLM 0.34.0 geprüft (Registrieren und Schema-Ermittlung); die Anleitung nennt für CPU sonst Pakete direkt aus den GitHub-Releases."
 program = "{dir}/venv/bin/vllm"
+source = "PyPI (pypi.org) und PyTorch-Index für CPU (download.pytorch.org) über uv; Python von uv (github.com/astral-sh/python-build-standalone)"
 
 [variants.env]
 UV_PYTHON_INSTALL_DIR = "{dir}/python"

@@ -18,7 +18,7 @@ RUN apt-get update \
       ca-certificates curl build-essential pkg-config libssl-dev \
       libwebkit2gtk-4.1-dev libxdo-dev librsvg2-dev \
       xvfb xauth openbox wmctrl xdotool dbus-x11 file dpkg-dev fakeroot \
-      squashfs-tools desktop-file-utils procps \
+      squashfs-tools desktop-file-utils procps strace \
  && rm -rf /var/lib/apt/lists/*
 
 ENV RUSTUP_HOME=/opt/rustup \

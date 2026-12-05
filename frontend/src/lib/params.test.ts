@@ -95,11 +95,16 @@ describe('FLAG-003 Suche und Filter, FLAG-013 gestufte Anzeige', () => {
       groups: [{ id: 'uncategorized', title: 'x', params: many.sections[0].params.map((p) => ({ key: p.name, section: '', name: p.name, priority: null, basic: false, is_new: true })) }],
     };
     filterGroups(big, many, {}, { query: 'flag-3', changedOnly: false, expert: true });
-    const start = performance.now();
-    for (const q of ['f', 'fl', 'fla', 'flag-1', 'flag-19', 'xxx']) {
+    // Jede einzelne Eingabe zählt, nicht der Durchschnitt.
+    const times = ['f', 'fl', 'fla', 'flag-1', 'flag-19', 'xxx'].map((q) => {
+      const start = performance.now();
       filterGroups(big, many, {}, { query: q, changedOnly: false, expert: false });
-    }
-    expect((performance.now() - start) / 6).toBeLessThan(16);
+      return performance.now() - start;
+    });
+    const worst = Math.max(...times);
+    // DIST-006/AK1: Messwert für den Bericht (tools/leistung.ps1)
+    console.log(`MESSUNG FLAG-003/AK2 Suche über 400 Flags: ${worst.toFixed(2)} ms langsamste Eingabe (Grenze 16 ms)`);
+    expect(worst).toBeLessThan(16);
   });
 });
 

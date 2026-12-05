@@ -4,4 +4,8 @@ import type { PlannedStep } from "./PlannedStep";
 /**
  * Ablauf eines Bezugs bzw. einer Aktualisierung.
  */
-export type InstallPlan = { engine: string, variant: string, variant_title: string, dir: string, program: string, default_env: { [key in string]: string }, steps: Array<PlannedStep>, };
+export type InstallPlan = { engine: string, variant: string, variant_title: string, 
+/**
+ * Quelle des Bezugs (DIST-005/AK5)
+ */
+source: string, dir: string, program: string, default_env: { [key in string]: string }, steps: Array<PlannedStep>, };

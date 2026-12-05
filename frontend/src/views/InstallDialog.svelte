@@ -62,8 +62,10 @@
           <li><span>{s.title}</span><code class="mono">{s.line}</code></li>
         {/each}
       </ol>
+      <h3>Quelle</h3>
+      <p class="source" data-testid="install-source">{preview.plan.source}</p>
+      <p class="muted small">Der Bezug lädt aus dem Netz; das ist neben der Aktualisierung die einzige Funktion mit Netzzugriff.</p>
       <p class="muted small">Ziel: <span class="mono">{preview.plan.dir}</span> – lässt sich später vollständig entfernen.</p>
-      <p class="muted small">Der Bezug lädt Pakete aus dem Netz; das ist neben der Aktualisierung die einzige Funktion mit Netzzugriff.</p>
     {/if}
     <div class="row">
       <span class="grow"></span>
@@ -135,6 +137,9 @@
   }
   .small {
     font-size: 12px;
+    margin: 0;
+  }
+  .source {
     margin: 0;
   }
 </style>

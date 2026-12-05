@@ -23,6 +23,7 @@ const recipe: RecipeDoc = {
         id: 'rocm',
         title: 'AMD (ROCm)',
         description: 'Für AMD-GPUs',
+        source: 'wheels.vllm.ai/rocm',
         program: '{dir}/venv/bin/vllm',
         env: {},
         default_env: {},
@@ -33,6 +34,7 @@ const recipe: RecipeDoc = {
         id: 'cpu',
         title: 'Nur CPU',
         description: '',
+        source: 'pypi.org',
         program: '{dir}/venv/bin/vllm',
         env: {},
         default_env: {},
@@ -82,6 +84,7 @@ const backend = installBackend((method, params: { text?: string; variant?: strin
           engine: 'vllm',
           variant: params.variant,
           variant_title: 'AMD (ROCm)',
+          source: 'Paketindex von vLLM für ROCm (wheels.vllm.ai/rocm)',
           dir: '/daten/engines/vllm-rocm-…',
           program: '/daten/engines/vllm-rocm-…/venv/bin/vllm',
           default_env: {},
@@ -170,6 +173,8 @@ describe('Engines beziehen', () => {
     const dialog = await waitFor(() => screen.getByRole('dialog'));
     await waitFor(() => expect(dialog.textContent).toContain('uv venv --python 3.14 /daten/engines/vllm-rocm-…/venv'));
     expect(dialog.textContent).toContain('vom Benutzer angepasst');
+    // DIST-005/AK5: vor dem Bezug steht die Quelle
+    expect(screen.getByTestId('install-source').textContent).toContain('wheels.vllm.ai/rocm');
     expect(dialog.textContent).toContain('fehlt');
     expect(dialog.textContent).toContain('astral.sh/uv/install.sh');
     expect((within(dialog).getByRole('button', { name: 'Bezug starten' }) as HTMLButtonElement).disabled).toBe(true);
