@@ -278,7 +278,7 @@ pub struct SecretInfo {
 #[ts(export)]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VramResponse {
-    pub estimate: Option<deck_core::vram::Estimate>,
+    pub estimate: Option<deck_core::vram::VramEstimate>,
     pub reason: Option<String>,
 }
 

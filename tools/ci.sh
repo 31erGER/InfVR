@@ -49,6 +49,13 @@ cargo build --workspace --bins --quiet >"$log" 2>&1 || fail "Build" 60
 # mit dem eingecheckten Stand vergleichen; die Typprüfung der Oberfläche (tools/test-
 # container.ps1) prüft danach, ob die Oberfläche dazu passt.
 generated=frontend/src/lib/generated
+# Zwei exportierte Typen gleichen Namens überschreiben einander je nach Reihenfolge.
+duplicates=$(grep -rh -A4 '#\[ts(export)\]' crates --include=*.rs \
+    | grep -oE 'pub (struct|enum) [A-Za-z0-9_]+' | awk '{print $3}' | sort | uniq -d)
+if [ -n "$duplicates" ]; then
+    echo "$duplicates" >"$log"
+    fail "Schnittstellentypen mit gleichem Namen (DEV-002/AK3): umbenennen" 10
+fi
 before=$(mktemp -d)
 cp -r "$generated/." "$before/" 2>/dev/null
 rm -rf "$generated"

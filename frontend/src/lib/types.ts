@@ -41,7 +41,7 @@ export type { ExportKind } from './generated/ExportKind';
 export type { SecretInfo } from './generated/SecretInfo';
 export type { SecretList } from './generated/SecretList';
 export type { SmokeResult } from './generated/SmokeResult';
-export type { Estimate } from './generated/Estimate';
+export type { VramEstimate } from './generated/VramEstimate';
 export type { GpuSample } from './generated/GpuSample';
 export type { GpuVendor } from './generated/GpuVendor';
 export type { Rating } from './generated/Rating';

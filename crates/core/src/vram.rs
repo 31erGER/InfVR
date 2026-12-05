@@ -127,7 +127,7 @@ pub enum WeightsSource {
 /// Ergebnis der Schätzung, je GPU (AK1).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export)]
-pub struct Estimate {
+pub struct VramEstimate {
     pub weights_bytes: u64,
     pub kv_cache_bytes: u64,
     pub overhead_bytes: u64,
@@ -375,7 +375,7 @@ pub fn estimate(
     checkpoint_bytes: Option<u64>,
     inputs: &VramInputs,
     gpu: Option<GpuBudget>,
-) -> Estimate {
+) -> VramEstimate {
     let mut notes = arch.notes.clone();
     let tp = f64::from(inputs.tensor_parallel_size.max(1));
     let pp = f64::from(inputs.pipeline_parallel_size.max(1));
@@ -496,7 +496,7 @@ pub fn estimate(
         budget_bytes = Some(budget);
     }
 
-    Estimate {
+    VramEstimate {
         weights_bytes,
         kv_cache_bytes: kv_cache,
         overhead_bytes,
