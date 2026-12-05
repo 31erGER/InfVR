@@ -1,0 +1,45 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "vllm-deck",
+  "mainBinaryName": "vllm-deck",
+  "version": "0.1.0",
+  "identifier": "org.vllm-deck.desktop",
+  "build": {
+    "frontendDist": "../../frontend/dist",
+    "devUrl": "http://127.0.0.1:5173"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [
+      {
+        "label": "main",
+        "title": "vllm-deck",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 900,
+        "minHeight": 600
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["deb", "appimage"],
+    "category": "DeveloperTool",
+    "shortDescription": "Startet, überwacht und beendet lokale Inferenz-Engines",
+    "longDescription": "Desktop-Oberfläche für lokale Inferenz-Engines wie vLLM: alle Parameter sichtbar und setzbar, Presets je Modell, Terminalausgabe. Die Engine selbst ist nicht enthalten.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.png"
+    ],
+    "linux": {
+      "deb": {
+        "section": "devel"
+      }
+    }
+  }
+}

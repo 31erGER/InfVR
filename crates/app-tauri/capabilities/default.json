@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Hauptfenster: Ereignisse empfangen; die Befehle der Hülle sind eigene Befehle der App.",
+  "windows": ["main"],
+  "permissions": ["core:event:default"]
+}

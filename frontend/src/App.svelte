@@ -5,6 +5,7 @@
   import Editor from './views/Editor.svelte';
   import Engines from './views/Engines.svelte';
   import Settings from './views/Settings.svelte';
+  import CloseDialog from './views/CloseDialog.svelte';
 
   type Tab = 'dashboard' | 'editor' | 'engines' | 'settings';
   let tab = $state<Tab>('dashboard');
@@ -53,6 +54,7 @@
     </div>
   </main>
 </div>
+<CloseDialog />
 
 <style>
   .frame {

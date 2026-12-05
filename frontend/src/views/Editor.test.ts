@@ -2,11 +2,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ServerPreset } from '../lib/types';
+import { installBackend } from '../test/backend';
 
-vi.mock('../lib/transport', () => ({
-  transport: {
-    subscribe: () => () => {},
-    invoke: async (method: string, params: { preset: ServerPreset }) => {
+installBackend((method: string, params: { preset: ServerPreset }) => {
       switch (method) {
         case 'engines.schema':
           return {
@@ -57,9 +55,7 @@ vi.mock('../lib/transport', () => ({
         default:
           return null;
       }
-    },
-  },
-}));
+});
 
 const { store } = await import('../lib/store.svelte');
 const { default: Editor } = await import('./Editor.svelte');

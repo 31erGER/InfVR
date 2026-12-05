@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { render, screen } from '@testing-library/svelte';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { installBackend } from '../test/backend';
 
-vi.mock('../lib/transport', () => ({ transport: { subscribe: () => () => {}, invoke: async () => null } }));
+installBackend(() => null);
 
 const { store } = await import('../lib/store.svelte');
 const { default: Smoke } = await import('./Smoke.svelte');

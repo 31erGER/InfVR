@@ -1,6 +1,8 @@
 // Transportschnittstelle (DEV-002/AK1): Die Oberfläche spricht ausschließlich hierüber mit
 // der Anwendungslogik. Je Modus genau eine Umsetzung: HTTP/WebSocket zum
-// Entwicklungsserver (DEV-001); die Desktop-App erhält später eine eigene.
+// Entwicklungsserver (DEV-001) und Tauri-IPC zur Anwendungshülle (DIST-001).
+import { invoke as tauriInvoke } from '@tauri-apps/api/core';
+import { listen as tauriListen, type UnlistenFn } from '@tauri-apps/api/event';
 import type { RemoteError, ServerEvent } from './types';
 
 export type { RemoteError };
@@ -15,6 +17,14 @@ export interface ApiTransport {
   invoke<T = unknown>(method: string, params?: unknown): Promise<T>;
   /** Ereignisse des Dienstes; beim (Wieder-)Verbinden zuerst ein `resync`. */
   subscribe(handler: (event: ServerEvent) => void, onConnection?: (connected: boolean) => void): () => void;
+  /**
+   * Das Fenster soll geschlossen werden, während ein Server läuft (PROC-013/AK1); `label`
+   * nennt den Server. Nur in der Desktop-App; im Browser entspricht das Schließen des Tabs
+   * dem Schließen der Oberfläche ohne Rückfrage.
+   */
+  onCloseRequested(handler: (label: string) => void): () => void;
+  /** Beendet die Oberfläche vollständig; der Server läuft weiter (PROC-013/AK2). */
+  exitApp(): Promise<void>;
 }
 
 export class HttpTransport implements ApiTransport {
@@ -54,6 +64,71 @@ export class HttpTransport implements ApiTransport {
       socket?.close();
     };
   }
+
+  onCloseRequested(): () => void {
+    return () => {};
+  }
+
+  async exitApp(): Promise<void> {
+    window.close();
+  }
 }
 
-export const transport: ApiTransport = new HttpTransport();
+function remoteError(e: unknown): RemoteError {
+  if (e && typeof e === 'object' && 'kind' in e && 'message' in e) return e as RemoteError;
+  return { kind: 'io', message: String(e) };
+}
+
+/** Desktop-App: Befehle und Ereignisse der Hülle (`crates/app-tauri/src/shell.rs`). */
+export class TauriTransport implements ApiTransport {
+  async invoke<T>(method: string, params: unknown = null): Promise<T> {
+    try {
+      return await tauriInvoke<T>('rpc', { method, params });
+    } catch (e) {
+      throw new ApiError(remoteError(e));
+    }
+  }
+
+  private listenAll(entries: Array<[string, (payload: unknown) => void]>, then?: () => void): () => void {
+    let closed = false;
+    const unlisten: UnlistenFn[] = [];
+    void (async () => {
+      for (const [name, fn] of entries) {
+        const u = await tauriListen(name, (e) => fn(e.payload));
+        if (closed) u();
+        else unlisten.push(u);
+      }
+      if (!closed) then?.();
+    })();
+    return () => {
+      closed = true;
+      for (const u of unlisten) u();
+    };
+  }
+
+  subscribe(handler: (event: ServerEvent) => void, onConnection?: (connected: boolean) => void): () => void {
+    // Erst lauschen, dann den vollständigen Stand anfordern: kein Ereignis geht verloren.
+    return this.listenAll(
+      [
+        ['deck-event', (p) => handler(p as ServerEvent)],
+        ['deck-connection', (p) => onConnection?.(p as boolean)],
+      ],
+      () => void tauriInvoke('resync'),
+    );
+  }
+
+  onCloseRequested(handler: (label: string) => void): () => void {
+    return this.listenAll([['deck-close-requested', (p) => handler(String(p))]]);
+  }
+
+  async exitApp(): Promise<void> {
+    await tauriInvoke('exit_app');
+  }
+}
+
+/** Läuft die Oberfläche in der Anwendungshülle? */
+export function inDesktopApp(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
+
+export const transport: ApiTransport = inDesktopApp() ? new TauriTransport() : new HttpTransport();

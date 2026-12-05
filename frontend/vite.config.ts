@@ -16,5 +16,21 @@ export default defineConfig({
       '/api': backend,
     },
   },
-  test: { environment: 'node' },
+  // DEV-002/AK2: Die Abnahmetests der Oberfläche laufen unverändert gegen beide Modi.
+  // Der simulierte Dienst (src/test/backend.ts) hängt sich je Projekt an die echte
+  // Transportschicht: HTTP/WebSocket bzw. Tauri-IPC. Tests nur für die Desktop-App
+  // heißen *.desktop.test.ts.
+  test: {
+    environment: 'node',
+    projects: [
+      {
+        extends: true,
+        test: { name: 'entwicklung', env: { DECK_MODE: 'entwicklung' }, exclude: ['**/node_modules/**', '**/*.desktop.test.ts'] },
+      },
+      {
+        extends: true,
+        test: { name: 'desktop', env: { DECK_MODE: 'desktop' }, include: ['src/views/**/*.test.ts', 'src/lib/transport.test.ts'] },
+      },
+    ],
+  },
 });

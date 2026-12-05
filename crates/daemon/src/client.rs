@@ -157,6 +157,19 @@ impl Client {
         }
     }
 
+    /// Wartet auf das nächste Ereignis; ein Fehler bedeutet, dass die Verbindung endete.
+    /// Abbruchsicher: in `select!` verwendbar, ohne Teile einer Zeile zu verlieren.
+    pub async fn recv_event(&mut self) -> Result<Event, ClientError> {
+        if let Some(e) = self.events.pop_front() {
+            return Ok(e);
+        }
+        loop {
+            if let ServerMsg::Event { event } = self.read_msg().await? {
+                return Ok(event);
+            }
+        }
+    }
+
     pub async fn attach(&mut self) -> Result<Snapshot, ClientError> {
         self.call("attach", Value::Null).await
     }

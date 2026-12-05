@@ -6,6 +6,14 @@ FROM rust:1.100.1-trixie
 
 RUN rustup component add clippy rustfmt
 
+# Entwicklungsdateien der System-Web-Ansicht (WebKitGTK), damit die Anwendungshülle
+# (crates/app-tauri) mitgeprüft wird. Zur Laufzeit braucht die App nur die
+# Bibliotheken der Distribution (DIST-001/AK2, DIST-003/AK1).
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      libwebkit2gtk-4.1-dev libxdo-dev librsvg2-dev pkg-config \
+ && rm -rf /var/lib/apt/lists/*
+
 # Testläufe als gewöhnlicher Benutzer: Der Dienst darf keine Rechte brauchen.
 RUN useradd --create-home --uid 1000 deck \
  && mkdir -p /cargo-home /work/target /home/deck/.local \

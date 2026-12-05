@@ -886,6 +886,7 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
   - AK1: Beide Formate entstehen bei jedem Release ohne Handarbeit.
   - AK2: Beide starten auf einer frischen Installation einer in der Spec benannten Distribution.
   - AK3: Aus beiden Formaten heraus kann die Anwendung Prozesse des Wirtssystems starten und diese erreichen die GPU-Geräte (`/dev/kfd`, `/dev/dri`, `/dev/nvidia*`).
+- **Details:** Ergänzt am 05.12.2026 (abgeleitet, gemessen): Gebaut wird auf der ältesten unterstützten Distribution (Ubuntu 24.04 LTS), weil ein AppImage Bibliotheken der Build-Distribution mit solchen des Systems mischt; auf Debian trixie gebaut, scheitert es unter Ubuntu 24.04 (libgcrypt gegen libgpg-error). „Frische Installation" in AK2 heißt Desktop-Grundausstattung: GTK 3 und die Grafikschicht (Mesa), die AppImages grundsätzlich vom System nehmen; WebKitGTK ist dabei nicht vorinstalliert. Geprüft auf Debian 13 und Ubuntu 24.04 (`tools/package.ps1`).
 - **Quelle:** CLAUDE.md · Spec NFR-04
 
 ### DIST-003 — Kein gebündelter Browser
@@ -893,6 +894,7 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
 - **Anforderung:** Die ausgelieferte Anwendung DARF keine eigene Browser-Laufzeit mitführen und MUSS die Web-Ansicht des Systems verwenden.
 - **Akzeptanzkriterien:**
   - AK1: Das Installationspaket enthält weder Electron noch eine andere gebündelte Chromium- oder Node.js-Laufzeit.
+- **Details:** Ergänzt am 05.12.2026 (abgeleitet): Das .deb nutzt die WebKitGTK-Bibliothek der Distribution (Paketabhängigkeit). Ein AppImage muss ohne installierte Web-Ansicht starten (DIST-002/AK2) und bringt deshalb die WebKitGTK-Bibliotheken der Build-Distribution mit; es ist dieselbe System-Web-Ansicht, keine eigene Browser-Laufzeit im Sinne von AK1.
 - **Quelle:** CLAUDE.md · Spec §2.1, §1.2 Kernziel 3
 
 ### DIST-004 — Implementierungssprache

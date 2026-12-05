@@ -36,6 +36,13 @@ if grep -Eiq '^name = "(vllm|radiance|torch|llama[-_]cpp)[^"]*"' Cargo.lock \
     fail "Engine-Paket unter den Abhängigkeiten (ENG-001/AK1)" 5
 fi
 
+# DIST-004/AK1: Kernlogik, Adapter, Entwicklungsserver und Anwendungshülle sind
+# Rust-Pakete eines gemeinsamen Arbeitsbereichs.
+members=$(cargo metadata --no-deps --format-version 1 2>"$log" | grep -o '"name":"deck-[a-z-]*"' | sort -u)
+for m in deck-core deck-adapters deck-dev-server deck-app; do
+    grep -q "\"$m\"" <<<"$members" || fail "Paket $m fehlt im Arbeitsbereich (DIST-004/AK1)" 5
+done
+
 cargo build --workspace --bins --quiet >"$log" 2>&1 || fail "Build" 60
 
 # DEV-002/AK3: Schnittstellentypen der Oberfläche aus den Rust-Typen. Frisch erzeugen und
