@@ -3,9 +3,10 @@
 //! Wird wie jeder andere Adapter behandelt; er dient Tests und der Entwicklung ohne GPU.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use deck_core::catalog::{FormatMatcher, ModelFormat, hf_folder_format};
 use deck_core::cmdline::ModelArg;
 use deck_core::engine::{AdapterProfile, Delivery, EngineInstallation};
 use deck_core::help_parser::parse_argparse_help;
@@ -23,6 +24,28 @@ pub struct MockAdapter;
 impl EngineAdapter for MockAdapter {
     fn uses_hf_cache(&self) -> bool {
         true
+    }
+
+    /// Hugging-Face-Ordner und ein eigenes Dateiformat, damit Formate der Adapter ohne
+    /// echte Engine prüfbar sind (Spec v1.2 §10).
+    fn model_formats(&self) -> Vec<ModelFormat> {
+        vec![
+            hf_folder_format(),
+            ModelFormat {
+                id: "mock-datei".into(),
+                title: "Mock-Modelldatei".into(),
+                matcher: FormatMatcher::Extension(".mockmodel".into()),
+            },
+        ]
+    }
+
+    /// Ein beigesteuerter Modellort aus `MOCK_MODEL_DIR` (MDL-005).
+    fn model_sources(&self, env: &dyn Fn(&str) -> Option<String>) -> Vec<PathBuf> {
+        env("MOCK_MODEL_DIR")
+            .filter(|d| !d.is_empty())
+            .map(PathBuf::from)
+            .into_iter()
+            .collect()
     }
 
     fn profile(&self) -> AdapterProfile {

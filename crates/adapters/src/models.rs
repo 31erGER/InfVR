@@ -52,7 +52,7 @@ fn dir_size(dir: &Path) -> u64 {
 }
 
 /// Aktueller Snapshot: der in `refs/main` genannte, sonst der zuletzt geänderte.
-fn current_snapshot(repo: &Path) -> Option<PathBuf> {
+pub(crate) fn current_snapshot(repo: &Path) -> Option<PathBuf> {
     let snapshots = repo.join("snapshots");
     if let Ok(rev) = std::fs::read_to_string(repo.join("refs").join("main")) {
         let p = snapshots.join(rev.trim());

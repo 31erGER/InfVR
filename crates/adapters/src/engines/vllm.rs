@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use deck_core::catalog::{ModelFormat, hf_folder_format};
 use deck_core::cmdline::ModelArg;
 use deck_core::engine::{AdapterProfile, Delivery, EngineInstallation};
 use deck_core::help_parser::parse_argparse_help;
@@ -236,6 +237,12 @@ impl EngineAdapter for VllmAdapter {
         settings: &LaunchSettings,
     ) -> Result<VramInputs, String> {
         vram_inputs(schema, settings)
+    }
+
+    // vLLM 0.34.0, `--help`: „Name or path of the Hugging Face model to use.“ Weitere
+    // Formate (etwa GGUF) werden erst gemeldet, wenn sie belegt sind (Spec v1.2 §5).
+    fn model_formats(&self) -> Vec<ModelFormat> {
+        vec![hf_folder_format()]
     }
 }
 

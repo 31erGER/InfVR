@@ -78,7 +78,12 @@ impl DataDirs {
 
 /// Aktuelle Zeit nach RFC 3339 in UTC, sekundengenau.
 pub fn now_rfc3339() -> String {
-    let secs = std::time::SystemTime::now()
+    rfc3339(std::time::SystemTime::now())
+}
+
+/// Zeitpunkt nach RFC 3339 in UTC, sekundengenau.
+pub fn rfc3339(time: std::time::SystemTime) -> String {
+    let secs = time
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
     let days = i64::try_from(secs / 86_400).unwrap_or(0);

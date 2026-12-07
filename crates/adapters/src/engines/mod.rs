@@ -6,8 +6,9 @@
 mod mock;
 mod vllm;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
+use deck_core::catalog::{ModelFormat, ModelLocation};
 use deck_core::engine::{AdapterProfile, EngineInstallation};
 use deck_core::schema::ParamSchema;
 use deck_core::settings::LaunchSettings;
@@ -68,6 +69,19 @@ pub trait EngineAdapter: Send + Sync {
     /// Mitgeliefertes Rezept (Voraussetzungen, später Bezug) als Vorlage (ENG-015/AK5).
     fn default_recipe(&self) -> Option<&'static str> {
         None
+    }
+    /// Modellformate, die die Engine laden kann (MDL-006/AK2, MDL-008/AK1); ein Format
+    /// wird erst gemeldet, wenn es an Dokumentation oder Installation belegt ist.
+    fn model_formats(&self) -> Vec<ModelFormat> {
+        Vec::new()
+    }
+    /// Vom Adapter beigesteuerte Modellorte, z. B. ein eigener Cache der Engine (MDL-005).
+    fn model_sources(&self, _env: &dyn Fn(&str) -> Option<String>) -> Vec<PathBuf> {
+        Vec::new()
+    }
+    /// Was an die Engine als Modell übergeben wird (MDL-005/AK3): Pfad bzw. Bezeichner.
+    fn model_argument(&self, location: &ModelLocation) -> String {
+        location.text().to_string()
     }
     /// Eingaben der VRAM-Schätzung aus den Einstellungen (RES-004). Engine-gebunden, weil
     /// die Bedeutung der Flags bekannt sein muss; ohne Berechnung oder bei fehlenden Flags

@@ -2,6 +2,7 @@
 //! Preset-Ablage, Prozesstreiber mit Pseudo-Terminal, Bereitschaftsprüfung und Schutz vor
 //! verwaisten Prozessen.
 
+pub mod catalog;
 pub mod engines;
 pub mod files;
 #[cfg(unix)]
