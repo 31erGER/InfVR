@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ServerPreset } from '../lib/types';
 import { installBackend } from '../test/backend';
+
+const previews: unknown[] = [];
 
 installBackend((method: string, params: { preset: ServerPreset }) => {
       switch (method) {
@@ -38,12 +40,21 @@ installBackend((method: string, params: { preset: ServerPreset }) => {
               ],
             },
           };
-        case 'models.list':
-          return [
-            { id: 'Qwen/Qwen3-8B', size_bytes: 5e9, location: '', source: 'huggingface', engines: ['mock'] },
-            { id: 'nur/fuer-andere', size_bytes: 1e6, location: '', source: 'huggingface', engines: ['vllm'] },
-          ];
+        case 'catalog.list':
+          return {
+            items: [
+              catalogItem('fuer-andere', 'nur/fuer-andere', false),
+              catalogItem('Qwen3-8B', 'Qwen/Qwen3-8B', true),
+              { ...catalogItem('weg', '/modelle/weg', true), state: 'missing' },
+            ],
+            sources: [],
+            scan: { running: false, visited: 0, found: 0, current: null, skipped: [], finished_at: null, cancelled: false },
+            file_error: null,
+            total_bytes: 0,
+            formats: [],
+          };
         case 'command.preview': {
+          previews.push(params);
           const reveal = (params as unknown as { reveal?: boolean }).reveal;
           const line = reveal
             ? 'engine serve m --api-key sk-echt'
@@ -66,6 +77,21 @@ installBackend((method: string, params: { preset: ServerPreset }) => {
       }
 });
 
+function catalogItem(name: string, ref: string, usable: boolean) {
+  const location = ref.startsWith('/') ? { kind: 'path', path: ref } : { kind: 'hub_id', id: ref };
+  return {
+    name,
+    entry: { id: `id-${name}`, location, origin: { kind: 'manual' }, tags: [], added_at: '' },
+    state: 'present',
+    facts: { formats: ['hf-ordner'], size_bytes: 5e9, architecture: null, max_context: 40960, dtype: null, quantization: null, weight_files: 1, modified: null, fingerprint: '', problems: [] },
+    source: 'Hugging-Face-Cache',
+    engines: [{ engine_id: 'e1', name: 'Mock', kind: 'mock', usable }],
+    preset_count: 0,
+    last_used: null,
+    running: false,
+  };
+}
+
 const { store } = await import('../lib/store.svelte');
 const { default: Editor } = await import('./Editor.svelte');
 
@@ -82,7 +108,7 @@ beforeEach(() => {
   store.engines = [
     { id: 'e1', name: 'Mock', kind: 'mock', program: '/x', detected_version: '1.0.0', fingerprint: 'f', default_env: {}, origin: { kind: 'external' } },
   ];
-  store.presets = [{ model: 'm', presets: [structuredClone(preset)] }];
+  store.presets = [{ model: 'm', entry: null, presets: [structuredClone(preset)] }];
   store.selectedPresetId = 'p1';
   store.state = { state: 'idle' };
   store.run = null;
@@ -140,17 +166,59 @@ describe('Phase 3 im Editor', () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('engine serve m --api-key sk-echt'));
   });
 
-  it('FLAG-007/AK3, MDL-001/AK2: Modelle aus dem lokalen Cache sind direkt wählbar und setzen die Modellangabe', async () => {
-    store.presets = [{ model: 'm', presets: [{ ...structuredClone(preset), settings: { ...preset.settings, model_ref: null } }] }];
-    const { container } = render(Editor);
-    await waitFor(() => expect(container.querySelectorAll('#cached-models option').length).toBe(1));
-    const option = container.querySelector('#cached-models option') as HTMLOptionElement;
-    expect(option.value).toBe('Qwen/Qwen3-8B');
-    expect(option.textContent).toContain('5.0 GB');
-    const input = container.querySelector('input[list="cached-models"]') as HTMLInputElement;
-    await fireEvent.input(input, { target: { value: option.value } });
-    expect(input.value).toBe('Qwen/Qwen3-8B');
+  it('FLAG-007/AK3, MDL-001/AK2, MDL-011/AK1, MDL-008/AK2: Modelle aus dem Katalog, verwendbare vorn; die Wahl setzt Modellangabe und Zuordnung', async () => {
+    store.catalog = null;
+    store.presets = [{ model: 'm', entry: null, presets: [{ ...structuredClone(preset), settings: { ...preset.settings, model_ref: null } }] }];
+    render(Editor);
+    await fireEvent.click(await waitFor(() => screen.getByRole('button', { name: 'Modell wählen' })));
+    const options = await waitFor(() => within(screen.getByRole('listbox', { name: 'Modelle aus dem Katalog' })).getAllByRole('option'));
+    expect(options[0].textContent).toContain('Qwen3-8B');
+    expect(options[0].textContent).toContain('40.960 Tok.');
+    expect(options.find((o) => o.textContent?.includes('fuer-andere'))?.textContent).toContain('nicht verwendbar');
+    await fireEvent.click(options[0]);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Modell wählen' }).textContent).toContain('Qwen3-8B'));
     expect(screen.getByText('ungespeichert')).toBeTruthy();
+    // Die Vorschau erhält Modellangabe und Zuordnung (Bezeichner aus dem Cache, MDL-005/AK3)
+    await waitFor(() => {
+      const last = previews.at(-1) as { preset: ServerPreset };
+      expect(last.preset.settings.model_ref).toBe('Qwen/Qwen3-8B');
+      expect(last.preset.settings.model_entry).toBe('id-Qwen3-8B');
+    });
+  });
+
+  it('MDL-008/AK3: ein nicht verwendbarer Eintrag ist nach einer Warnung wählbar', async () => {
+    render(Editor);
+    await fireEvent.click(await waitFor(() => screen.getByRole('button', { name: 'Modell wählen' })));
+    const other = (await waitFor(() => within(screen.getByRole('listbox', { name: 'Modelle aus dem Katalog' })).getAllByRole('option'))).find((o) => o.textContent?.includes('fuer-andere'))!;
+    window.confirm = vi.fn(() => false);
+    await fireEvent.click(other);
+    expect(window.confirm).toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Modell wählen' }).textContent).not.toContain('fuer-andere');
+    window.confirm = vi.fn(() => true);
+    await fireEvent.click(other);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Modell wählen' }).textContent).toContain('fuer-andere'));
+  });
+
+  it('MDL-011/AK3: freie Eingabe eines Pfads bleibt möglich und hebt die Zuordnung auf', async () => {
+    render(Editor);
+    await fireEvent.click(await waitFor(() => screen.getByRole('button', { name: 'Modell wählen' })));
+    await fireEvent.input(screen.getByLabelText('Modell suchen'), { target: { value: '/eigene/modelle/x' } });
+    await fireEvent.click(within(screen.getByRole('listbox', { name: 'Modelle aus dem Katalog' })).getByRole('option', { name: /Freie Eingabe übernehmen/ }));
+    await waitFor(() => {
+      const last = previews.at(-1) as { preset: ServerPreset };
+      expect(last.preset.settings.model_ref).toBe('/eigene/modelle/x');
+      expect(last.preset.settings.model_entry).toBeUndefined();
+    });
+  });
+
+  it('MDL-013/AK4: fehlt das Modell des Eintrags, warnt der Editor und bietet das Neuzuweisen an', async () => {
+    store.catalog = null;
+    store.presets = [{ model: 'm', entry: 'id-weg', presets: [{ ...structuredClone(preset), settings: { ...preset.settings, model_ref: '/modelle/weg', model_entry: 'id-weg' } }] }];
+    render(Editor);
+    const warning = await waitFor(() => screen.getByTestId('model-missing'));
+    expect(warning.textContent).toContain('nicht gefunden');
+    await fireEvent.click(within(warning).getByRole('button', { name: 'Pfad neu zuweisen' }));
+    expect(store.navigate).toEqual({ tab: 'models', entry: 'id-weg' });
   });
 });
 

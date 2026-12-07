@@ -61,8 +61,8 @@ fn mdl_006_ak1_ak5_hugging_face_ordner() {
     assert!(detect_formats(&broken_config, &[]).is_empty());
 }
 
-/// MDL-006/AK2: Formate der Adapter über Dateiendung oder Kennzeichendatei; die
-/// Kernlogik kennt sie nicht selbst. AK4: mehrere zutreffende Formate werden geführt.
+/// MDL-006/AK2, AK4: Formate der Adapter über Dateiendung oder Kennzeichendatei; die
+/// Kernlogik kennt sie nicht selbst. Mehrere zutreffende Formate werden geführt.
 #[test]
 fn mdl_006_ak2_ak4_formate_der_adapter() {
     let file = listing(&[("qwen.mockmodel", 4)], false);

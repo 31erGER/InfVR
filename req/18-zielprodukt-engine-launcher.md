@@ -820,6 +820,7 @@ Architektur, Datenmodell und Abläufe dazu stehen in [`spec/vllm-deck-v1.2-model
   - AK4: FALLS der Ort bereits im Katalog ist (auch über einen anderen Pfad, der auf denselben Ort führt), DANN entsteht kein zweiter Eintrag und der vorhandene wird gezeigt.
   - AK5: FALLS der Pfad nicht existiert oder nicht lesbar ist, DANN wird nichts aufgenommen und die Ursache genannt.
   - AK6: FALLS am Ort kein bekanntes Modellformat erkannt wird, DANN kann der Benutzer ihn dennoch als Eintrag mit unbekanntem Format aufnehmen.
+- **Details:** Umsetzung (07.12.2026): Der Auswahldialog blättert über den Hintergrunddienst (`fs.browse`), nicht über einen Dateidialog des Systems; so funktioniert er auch im Entwicklungsmodus, in dem der Dienst im Container läuft und die Oberfläche im Browser. Im Container sieht der Dienst nur eingehängte Ordner (`tools/dev-server.ps1 -Modelle`).
 - **Abhängigkeiten:** MDL-006, MDL-015
 - **Quelle:** Präzisierung (o)
 
@@ -905,7 +906,7 @@ Architektur, Datenmodell und Abläufe dazu stehen in [`spec/vllm-deck-v1.2-model
   - AK5: Der Eintrag des laufenden Servers ist gekennzeichnet.
   - AK6: Je Eintrag stehen zur Verfügung: Preset anlegen, zugeordnete Presets öffnen, Pfad kopieren, Ort im Dateimanager zeigen, aus dem Katalog entfernen.
   - AK7: GEGEBEN ein Katalog mit 500 Einträgen, DANN ist das Ergebnis jeder Such- oder Filteränderung in unter 16 ms berechnet.
-- **Details:** Die Grenze in AK7 entspricht FLAG-003.
+- **Details:** Die Grenze in AK7 entspricht FLAG-003. „Ort im Dateimanager zeigen“ (AK6) gibt es nur in der Desktop-App, die neben dem Dienst auf demselben Rechner läuft; im Browser bietet die Oberfläche stattdessen „Pfad kopieren“ an.
 - **Quelle:** Präzisierung (o) (abgeleitet) · Bezug zur Referenz: MOD-001, MOD-004
 
 ### MDL-011 — Modell aus dem Katalog verwenden
@@ -953,7 +954,7 @@ Architektur, Datenmodell und Abläufe dazu stehen in [`spec/vllm-deck-v1.2-model
   - AK4: SOLANGE keine Oberfläche verbunden ist, liest das System nicht ein.
   - AK5: Das Einlesen eines Katalogs mit 500 unveränderten Einträgen ist in einer in der Spec festgelegten Zeit abgeschlossen.
   - AK6: Das Einlesen läuft auch, während ein Server läuft, und beeinflusst ihn nicht.
-- **Details:** Bewusst keine dauerhafte Überwachung des Dateisystems; das spart Ressourcen und vermeidet Last auf langsamen oder entfernten Datenträgern.
+- **Details:** Bewusst keine dauerhafte Überwachung des Dateisystems; das spart Ressourcen und vermeidet Last auf langsamen oder entfernten Datenträgern. Gemessen (07.12.2026, Container ohne GPU): 500 unveränderte Einträge in etwa 150 ms; die Grenze der Spec (2 s) bleibt mit Reserve für langsame Datenträger. Wird während eines Durchlaufs ausdrücklich neu eingelesen (Quelle geändert, „Neu einlesen“), folgt ein weiterer Durchlauf, damit die Änderung nicht verloren geht.
 - **Abhängigkeiten:** RES-002, PROC-012
 - **Quelle:** abgeleitet
 

@@ -36,7 +36,7 @@ if grep -Eiq '^name = "(vllm|radiance|torch|llama[-_]cpp)[^"]*"' Cargo.lock \
     fail "Engine-Paket unter den Abhängigkeiten (ENG-001/AK1)" 5
 fi
 
-# ENG-014/AK8, MDL-015/AK3: Netzverbindungen veranlasst das Produkt nur beim Bezug, und zwar über die
+# ENG-014/AK8, MDL-015/AK3, MDL-007/AK3: Netzverbindungen veranlasst das Produkt nur beim Bezug, und zwar über die
 # Programme des Rezepts (z. B. uv), nicht über eigenen Code. Eigene Verbindungen gibt es nur
 # zum lokalen Server (Bereitschaft, Smoke-Test), im Entwicklungsserver und in der
 # simulierten Engine; jede weitere Fundstelle ist zu prüfen und hier zu begründen.

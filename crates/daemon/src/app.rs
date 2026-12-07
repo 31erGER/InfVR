@@ -583,6 +583,7 @@ impl App {
             scan: catalog.scan_status(),
             file_error: load_error.or_else(|| catalog.file_error()),
             total_bytes,
+            formats: self.catalog_ctx().formats,
         }
     }
 
@@ -1925,15 +1926,6 @@ impl App {
                 let PresetParam { preset } = params(p)?;
                 let app = self.clone();
                 blocking(move || to_value(app.vram_estimate(&preset))).await
-            }
-            "models.list" => {
-                // MDL-001: allein aus dem Dateisystem, ohne Netzverbindung (AK3).
-                blocking(|| {
-                    to_value(deck_adapters::models::list_models(&engines::all(), &|k| {
-                        std::env::var(k).ok()
-                    }))
-                })
-                .await
             }
             "presets.export" => {
                 // CMD-006, CMD-007: ohne geheime Werte, mit Hinweisen.

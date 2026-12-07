@@ -177,6 +177,8 @@ pub struct CatalogList {
     pub file_error: Option<String>,
     /// insgesamt belegter Speicherplatz der Einträge mit bekannter Größe (MDL-010/AK4)
     pub total_bytes: u64,
+    /// bekannte Formate mit Bezeichnung, wie die Adapter sie melden
+    pub formats: Vec<deck_core::catalog::ModelFormat>,
 }
 
 /// Vorschau vor dem Aufnehmen (MDL-003/AK1).

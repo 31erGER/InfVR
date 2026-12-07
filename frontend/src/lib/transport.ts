@@ -25,6 +25,8 @@ export interface ApiTransport {
   onCloseRequested(handler: (label: string) => void): () => void;
   /** Beendet die Oberfläche vollständig; der Server läuft weiter (PROC-013/AK2). */
   exitApp(): Promise<void>;
+  /** Ort im Dateimanager zeigen (MDL-010/AK6); nur in der Desktop-App, im Browser fehlt es. */
+  showInFileManager?: (path: string) => Promise<void>;
 }
 
 export class HttpTransport implements ApiTransport {
@@ -124,6 +126,10 @@ export class TauriTransport implements ApiTransport {
   async exitApp(): Promise<void> {
     await tauriInvoke('exit_app');
   }
+
+  showInFileManager = async (path: string): Promise<void> => {
+    await tauriInvoke('show_in_folder', { path });
+  };
 }
 
 /** Läuft die Oberfläche in der Anwendungshülle? */

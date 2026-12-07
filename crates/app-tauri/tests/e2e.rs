@@ -827,7 +827,7 @@ async fn dist_005_ak1_ak2_ak4_keine_verbindungen_nach_aussen() {
         smoke["text"].as_str().is_some_and(|t| !t.is_empty()),
         "{smoke}"
     );
-    let _: Value = c.call("models.list", Value::Null).await.unwrap();
+    let _: Value = c.call("catalog.list", Value::Null).await.unwrap();
     c.stop().await.unwrap();
     drop(c);
     // Leerlauf: selbsttätige Abrufe würden hier auffallen.

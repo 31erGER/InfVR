@@ -4,7 +4,7 @@
   // Registrieren über das Programm, Voraussetzungen mit Hinweisen (ENG-005, ENG-006, ENG-015).
   import { isRunning, store } from '../lib/store.svelte';
   import { transport } from '../lib/transport';
-  import type { CachedModel, EngineInstallation, PrereqResult, RecipeDoc, RegisterResponse } from '../lib/types';
+  import type { EngineInstallation, PrereqResult, RecipeDoc, RegisterResponse } from '../lib/types';
   import InstallDialog from './InstallDialog.svelte';
   import JobPanel from './JobPanel.svelte';
   import RecipeEditor from './RecipeEditor.svelte';
@@ -28,10 +28,6 @@
   let lastPrereqs = $state<PrereqResult[]>([]);
   let checks = $state<Record<string, PrereqResult[]>>({});
 
-  // Lokale Modelle (MDL-001): aus dem Hugging-Face-Cache, ohne Netzverbindung.
-  let models = $state<CachedModel[]>([]);
-  void transport.invoke<CachedModel[]>('models.list').then((m) => (models = m ?? []));
-  const size = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${(b / 1e6).toFixed(1)} MB`);
 
   async function register() {
     busy = true;
@@ -177,16 +173,8 @@
   {/each}
 
   <div class="card">
-    <h2>Lokale Modelle</h2>
-    {#each models as m (m.id)}
-      <div class="row">
-        <span class="mono grow">{m.id}</span>
-        <span class="muted">{size(m.size_bytes)}</span>
-        <span class="muted">für {m.engines.join(', ')}</span>
-      </div>
-    {:else}
-      <p class="muted">Keine Modelle im Hugging-Face-Cache gefunden.</p>
-    {/each}
+    <h2>Modelle</h2>
+    <p class="muted">Modelle auf dem Datenträger und im Hugging-Face-Cache verwaltet der Reiter <button onclick={() => (store.navigate = { tab: 'models' })}>Modelle</button>.</p>
   </div>
 </section>
 

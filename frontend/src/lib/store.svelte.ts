@@ -2,6 +2,7 @@
 import { TerminalModel } from './terminal';
 import { transport } from './transport';
 import type {
+  CatalogList,
   EngineInstallation,
   JobView,
   PresetGroup,
@@ -30,6 +31,13 @@ class AppStore {
   job = $state<JobView | null>(null);
   jobTerminal = new TerminalModel(2000);
   jobVersion = $state(0);
+  /** Modellkatalog (MDL-010); `null`, bis er einmal geladen ist */
+  catalog = $state<CatalogList | null>(null);
+  /** Wechsel des Reiters, angestoßen aus einer Ansicht (z. B. „Preset anlegen“) */
+  navigate = $state<{ tab: 'dashboard' | 'editor' | 'models' | 'engines' | 'settings'; entry?: string } | null>(null);
+  /** Vorbelegung des nächsten neuen Presets (MDL-011/AK2) */
+  presetSeed: { engine_id: string; model_ref: string; model_entry: string } | null = null;
+  private catalogTimer: ReturnType<typeof setTimeout> | undefined;
   error = $state<string | null>(null);
 
   start() {
@@ -39,6 +47,9 @@ class AppStore {
     );
     void this.refreshPresets();
     void this.refreshEngines();
+    // Die Presetleiste zeigt Anzeigenamen aus dem Katalog (MDL-012/AK1); mit verbundener
+    // Oberfläche darf der Dienst einlesen (MDL-014/AK4).
+    void this.refreshCatalog(false).catch(() => {});
   }
 
   private onEvent(e: ServerEvent) {
@@ -52,9 +63,9 @@ class AppStore {
         for (const line of e.snapshot.lines) this.terminal.write(line + '\n');
         this.terminal.write(e.snapshot.partial);
         this.terminalVersion++;
-        this.job = e.snapshot.job;
+        this.job = e.snapshot.job ?? null; // ein Dienst älteren Stands liefert keinen Auftrag
         this.jobTerminal.clear();
-        if (e.snapshot.job_lines.length) this.jobTerminal.write(e.snapshot.job_lines.join('\n'));
+        if (e.snapshot.job_lines?.length) this.jobTerminal.write(e.snapshot.job_lines.join('\n'));
         this.jobVersion++;
         break;
       case 'job': {
@@ -69,6 +80,17 @@ class AppStore {
       case 'job_output':
         this.jobTerminal.write(e.text);
         this.jobVersion++;
+        break;
+      case 'catalog_progress':
+        if (this.catalog) this.catalog = { ...this.catalog, scan: e.scan };
+        break;
+      case 'catalog_changed':
+        // gebündelt nachladen; die Gruppen der Presetleiste hängen am Katalog
+        clearTimeout(this.catalogTimer);
+        this.catalogTimer = setTimeout(() => {
+          void this.refreshCatalog(false).catch(() => {});
+          void this.refreshPresets().catch(() => {});
+        }, 100);
         break;
       case 'state':
         if (e.state.state === 'inspecting') {
@@ -100,6 +122,18 @@ class AppStore {
 
   async refreshEngines() {
     this.engines = await transport.invoke<EngineInstallation[]>('engines.list');
+  }
+
+  /** Katalog laden; `scan` liest neu ein (MDL-014). */
+  async refreshCatalog(scan: boolean) {
+    this.catalog = await transport.invoke<CatalogList>(scan ? 'catalog.scan' : 'catalog.list');
+  }
+
+  /** Neues Preset mit Modell und Engine aus dem Katalog anlegen (MDL-011/AK2). */
+  newPresetFor(engineId: string, modelRef: string, entryId: string) {
+    this.presetSeed = { engine_id: engineId, model_ref: modelRef, model_entry: entryId };
+    this.selectedPresetId = null;
+    this.navigate = { tab: 'editor' };
   }
 
   allPresets(): ServerPreset[] {

@@ -5,12 +5,23 @@
   import Editor from './views/Editor.svelte';
   import Engines from './views/Engines.svelte';
   import Settings from './views/Settings.svelte';
+  import Models from './views/Models.svelte';
   import CloseDialog from './views/CloseDialog.svelte';
 
-  type Tab = 'dashboard' | 'editor' | 'engines' | 'settings';
+  type Tab = 'dashboard' | 'editor' | 'models' | 'engines' | 'settings';
   let tab = $state<Tab>('dashboard');
 
   store.start();
+
+  // Wechsel, den eine Ansicht anfordert (z. B. „Preset anlegen“ im Katalog)
+  let focusEntry = $state<string | null>(null);
+  $effect(() => {
+    const n = store.navigate;
+    if (!n) return;
+    tab = n.tab;
+    focusEntry = n.entry ?? null;
+    store.navigate = null;
+  });
 
   function open(id: string | null) {
     store.selectedPresetId = id;
@@ -40,7 +51,7 @@
   </aside>
   <main>
     <nav class="row">
-      {#each [['dashboard', 'Dashboard'], ['editor', 'Parameter'], ['engines', 'Engines'], ['settings', 'Einstellungen']] as [id, label]}
+      {#each [['dashboard', 'Dashboard'], ['editor', 'Parameter'], ['models', 'Modelle'], ['engines', 'Engines'], ['settings', 'Einstellungen']] as [id, label]}
         <button class="tab" class:active={tab === id} onclick={() => (tab = id as Tab)}>{label}</button>
       {/each}
       <span class="grow"></span>
@@ -49,6 +60,7 @@
     <div class="content">
       {#if tab === 'dashboard'}<Dashboard />
       {:else if tab === 'editor'}<Editor />
+      {:else if tab === 'models'}<Models focus={focusEntry} />
       {:else if tab === 'engines'}<Engines />
       {:else}<Settings />{/if}
     </div>

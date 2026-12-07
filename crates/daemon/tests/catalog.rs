@@ -191,7 +191,7 @@ async fn save_preset(c: &mut Client, engine: Uuid, name: &str, model: &str) -> S
     serde_json::from_value(saved).unwrap()
 }
 
-/// MDL-003/AK1, AK2, AK4, AK5, AK6: Vorschau des Erkannten, aufnehmen, sofort in der
+/// MDL-003/AK1, AK2, AK3, AK4, AK5, AK6: Vorschau des Erkannten, aufnehmen, sofort in der
 /// Liste; derselbe Ort über eine Verknüpfung ergibt keinen zweiten Eintrag; ein fehlender
 /// Pfad wird nicht aufgenommen; unbekanntes Format lässt sich aufnehmen.
 /// MDL-015/AK1: Am Ort ändert sich nichts. MDL-016/AK1: Die Katalogdatei ist lesbar.
@@ -255,7 +255,7 @@ async fn mdl_003_ak1_bis_ak6_einzeln_aufnehmen() {
     assert_eq!(tree_snapshot(&env.models()), before, "nur lesend");
 }
 
-/// MDL-004/AK1 bis AK5: Ordner als Quelle; neue und verschwundene Modelle nach dem
+/// MDL-004/AK1, AK2, AK3, AK4, AK5: Ordner als Quelle; neue und verschwundene Modelle nach dem
 /// nächsten Einlesen; über zwei Quellen einmal; ausgeblendet bleibt ausgeblendet; beim
 /// Entfernen der Quelle bleiben Einträge mit Presets als einzeln aufgenommene.
 #[tokio::test]
@@ -483,7 +483,7 @@ async fn mdl_014_ak1_ak3_ak4_ak5_einlesen() {
     );
 }
 
-/// MDL-011/AK4, MDL-012/AK1 bis AK5: Zuordnung beim Speichern, Gruppierung mit
+/// MDL-011/AK4, MDL-012/AK1, AK2, AK3, AK4, AK5: Zuordnung beim Speichern, Gruppierung mit
 /// Anzeigenamen, Neuzuweisen wirkt auf alle Presets, Klartext in der Datei, alte Presets,
 /// Hinweis vor dem Entfernen. MDL-009/AK1, AK3: Anzeigename, bleibt beim Neuzuweisen.
 #[tokio::test]
@@ -614,7 +614,7 @@ async fn mdl_012_ak1_bis_ak5_presets() {
     );
 }
 
-/// MDL-013/AK1 bis AK5: nicht gefunden, wieder da, Abweichungen beim Neuzuweisen,
+/// MDL-013/AK1, AK2, AK3, AK4, AK5: nicht gefunden, wieder da, Abweichungen beim Neuzuweisen,
 /// Warnung beim Start, kein selbsttätiges Entfernen.
 #[tokio::test]
 async fn mdl_013_ak1_bis_ak5_nicht_gefunden() {

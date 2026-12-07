@@ -46,6 +46,25 @@ fn resync(bridge: tauri::State<'_, Arc<Bridge>>) {
     bridge.request_resync();
 }
 
+/// Zeigt einen Ort im Dateimanager des Systems (MDL-010/AK6): bei einer Datei ihren Ordner.
+#[tauri::command]
+fn show_in_folder(path: String) -> Result<(), String> {
+    let p = std::path::Path::new(&path);
+    let dir = if p.is_dir() {
+        p
+    } else {
+        p.parent().unwrap_or(p)
+    };
+    std::process::Command::new("xdg-open")
+        .arg(dir)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("Dateimanager nicht startbar: {e}"))
+}
+
 #[tauri::command]
 fn exit_app(app: AppHandle) {
     eprintln!("vllm-deck: Oberfläche wird beendet");
@@ -143,7 +162,12 @@ pub fn run() -> ExitCode {
 
     let result = tauri::Builder::default()
         .manage(bridge)
-        .invoke_handler(tauri::generate_handler![rpc, resync, exit_app])
+        .invoke_handler(tauri::generate_handler![
+            rpc,
+            resync,
+            exit_app,
+            show_in_folder
+        ])
         .setup(move |app| {
             let handle = app.handle().clone();
             primary.serve(move || show_main_window(&handle));

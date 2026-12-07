@@ -9,6 +9,7 @@ vllm-deck startet, überwacht und beendet eine installierte Engine wie [vLLM](ht
 ## Funktionen
 
 - **Alle Parameter der Engine** – zur Laufzeit ermittelt, nie fest einprogrammiert. Nach einem Engine-Update erkennt die App neue, geänderte und entfallene Parameter und zeigt die Unterschiede.
+- **Modellkatalog** – Modelle auf dem Datenträger einzeln aufnehmen oder ganze Modellordner als Quelle hinterlegen; der Hugging-Face-Cache ist eingebaut. Angezeigt wird, was die Dateien hergeben (Format, Größe, Architektur, Kontextlänge, Datentyp, Quantisierung), dazu die Verwendbarkeit je Engine und eine Speicherschätzung. Presets hängen am Katalogeintrag; zieht ein Modell um, genügt es, den Pfad einmal neu zuzuweisen. Der Katalog verweist nur – er kopiert, ändert oder lädt keine Modelldateien.
 - **Presets je Modell** mit Prüfung gegen das aktuelle Schema, Befehlsvorschau in Echtzeit und Rückweg vom Befehl in die Bedienelemente.
 - **Server überlebt die Oberfläche** – ein Hintergrunddienst besitzt den Engine-Prozess. Fenster schließen, später wieder öffnen: dieselbe Instanz mit ihrer Ausgabe. Beim Schließen fragt die App nach, ob der Server weiterlaufen soll.
 - **Terminal wie im Terminal** – Farben, Fortschrittsbalken, Suche; der Verlauf ist begrenzt, damit lange Sitzungen den Arbeitsspeicher nicht füllen.
@@ -86,8 +87,10 @@ pwsh tools/package.ps1
 
 ```sh
 pwsh tools/dev-server.ps1          # Dienst auf 127.0.0.1:8787, mit simulierter GPU
+pwsh tools/dev-server.ps1 -Modelle /daten/modelle   # Modellordner nur lesend unter /modelle/<name> einhängen
 cd frontend && npm install && npm run dev
 # dann http://127.0.0.1:5173 öffnen; die simulierte Engine liegt unter /work/target/debug/mock-engine
+# Der Hugging-Face-Cache des Rechners (~/.cache/huggingface) wird, falls vorhanden, nur lesend eingehängt.
 ```
 
 ### Vorgehen

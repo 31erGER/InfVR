@@ -13,7 +13,6 @@
   import { isRunning, store } from '../lib/store.svelte';
   import { transport } from '../lib/transport';
   import type {
-    CachedModel,
     Deviation,
     Export,
     ExportKind,
@@ -24,6 +23,7 @@
   } from '../lib/types';
   import ParamRow from './ParamRow.svelte';
   import VramPanel from './VramPanel.svelte';
+  import ModelPicker from './ModelPicker.svelte';
 
   const EXPERT_KEY = 'vllm-deck.expert';
 
@@ -71,11 +71,21 @@
   });
 
   function blank(): ServerPreset {
+    // MDL-011/AK2: „Preset anlegen“ im Katalog belegt Modell und Engine vor.
+    const seed = store.presetSeed;
+    store.presetSeed = null;
     return {
       id: crypto.randomUUID(),
       name: 'Neues Preset',
-      engine_id: store.engines[0]?.id ?? '',
-      settings: { model_ref: null, values: {}, env: {}, raw_extra: [], secret_env: {} },
+      engine_id: seed?.engine_id ?? store.engines[0]?.id ?? '',
+      settings: {
+        model_ref: seed?.model_ref ?? null,
+        model_entry: seed?.model_entry,
+        values: {},
+        env: {},
+        raw_extra: [],
+        secret_env: {},
+      },
       schema_version_snapshot: '',
       updated_at: '',
     };
@@ -202,6 +212,7 @@
 
   async function start() {
     if (!draft) return;
+    if (modelMissing && !confirm(`Das Modell „${modelItem!.name}“ wurde nicht gefunden. Trotzdem starten?`)) return;
     const r = await store.attempt(() =>
       transport.invoke<StartResponse>(isRunning(store.state) ? 'server.restart' : 'server.start', {
         preset: $state.snapshot(draft),
@@ -219,16 +230,19 @@
     return [...plain, ...secret].join('\n');
   }
 
-  // Lokale Modelle für die Auswahl (FLAG-007/AK3, MDL-001).
-  let models = $state<CachedModel[]>([]);
-  $effect(() => {
-    void transport
-      .invoke<CachedModel[]>('models.list')
-      .then((m) => (models = m ?? []))
-      .catch(() => (models = []));
-  });
+  // MDL-013/AK4: Ist das Modell des zugeordneten Eintrags nicht auffindbar, wird vor dem
+  // Start gewarnt und das Neuzuweisen angeboten.
+  let modelItem = $derived(
+    draft?.settings.model_entry ? (store.catalog?.items.find((i) => i.entry.id === draft!.settings.model_entry) ?? null) : null,
+  );
+  let modelMissing = $derived(modelItem !== null && modelItem.state !== 'present');
 
-  const size = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${(b / 1e6).toFixed(0)} MB`);
+  function setModel(modelRef: string | null, modelEntry: string | null) {
+    if (!draft) return;
+    draft.settings.model_ref = modelRef;
+    if (modelEntry) draft.settings.model_entry = modelEntry;
+    else delete draft.settings.model_entry;
+  }
 
   // FLAG-011/AK2: Kopieren mit geheimen Werten nur nach ausdrücklicher Bestätigung.
   async function copyWithSecrets() {
@@ -309,18 +323,20 @@
             {#each store.engines as e}<option value={e.id}>{e.name} · {e.kind} {e.detected_version}</option>{/each}
           </select>
         </label>
-        <label class="grow">Modell (Pfad oder Bezeichner)
-          <input class="mono" list="cached-models" value={draft.settings.model_ref ?? ''} oninput={(e) => draft && (draft.settings.model_ref = (e.currentTarget as HTMLInputElement).value.trim() || null)} placeholder="z. B. Qwen/Qwen3-8B oder /pfad/zum/modell" />
-          <datalist id="cached-models">
-            {#each models.filter((m) => m.engines.includes(store.engines.find((e) => e.id === draft?.engine_id)?.kind ?? '')) as m}
-              <option value={m.id}>{m.id} · {size(m.size_bytes)}</option>
-            {/each}
-          </datalist>
-        </label>
+        <div class="grow model-field">
+          <span>Modell (Pfad oder Bezeichner)</span>
+          <ModelPicker engineId={draft.engine_id} modelRef={draft.settings.model_ref ?? null} modelEntry={draft.settings.model_entry} onchange={setModel} />
+        </div>
         <button onclick={() => draft && loadSchema(draft.engine_id, true)} disabled={loadingSchema}>
           {loadingSchema ? 'ermittelt …' : 'Nach neuen Parametern suchen'}
         </button>
       </div>
+      {#if modelMissing}
+        <p class="changed" data-testid="model-missing">
+          Das Modell „{modelItem!.name}“ wurde nicht gefunden ({draft.settings.model_ref}).
+          <button onclick={() => (store.navigate = { tab: 'models', entry: modelItem!.entry.id })}>Pfad neu zuweisen</button>
+        </p>
+      {/if}
       {#each exportNotes as n}<p class="changed">{n}</p>{/each}
       {#if pendingRestart}
         <p class="changed">Geänderte Parameter gelten erst nach einem Neustart.</p>
@@ -479,6 +495,12 @@
   .title {
     font: 600 17px var(--font-head);
     min-width: 280px;
+  }
+  .model-field {
+    display: grid;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--muted);
   }
   .fields label {
     display: grid;
