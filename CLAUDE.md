@@ -12,6 +12,7 @@ Der Mehrwert liegt in der Parameter-Oberfläche: **Alle** Einstellungen der Engi
 |---|---|
 | `req/18-zielprodukt-engine-launcher.md` | **Maßgeblich.** Testbare Requirements mit IDs, Akzeptanzkriterien und Phase. |
 | `spec/vllm-deck-v1.0.md` + `spec/vllm-deck-v1.1-aenderungen.md` | Architektur, Datenmodell, Phasenplan. v1.1 geht v1.0 vor. |
+| `spec/vllm-deck-v1.2-modellkatalog.md` | Modellkatalog (Phase 4): Verweise auf Modelle auf dem Datenträger. Entwurf, noch nicht abgenommen. |
 | `req/19-zielabgleich.md`, `req/00`–`17` | LM-Studio-Referenz und ihre Zuordnung zum Ziel. Nachschlagewerk, kein Auftrag. |
 | `REQUEST_TO_SPEC.md` | Ursprünglicher Wunsch: alle Einstellungen sichtbar. |
 | `design/` | Oberflächenentwürfe (gewählte Richtung: Reihe D). Vorlage für Aufbau und Gestaltung, nicht maßgeblich. |

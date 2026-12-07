@@ -54,8 +54,10 @@ Das Zielprodukt ist bewusst viel schmaler als LM Studio. LM Studio bettet Engine
 
 | Referenz | Klasse | Im Ziel |
 |---|---|---|
-| MOD-001 (Liste lokaler Modelle) | Ersetzt | MDL-001 — nur Auflisten des vorhandenen Cache mit Speicherplatz |
-| MOD-002 bis MOD-005, MOD-010, MOD-011 (Typen, Löschen, Verzeichnis) | Entfällt | |
+| MOD-001 (Liste lokaler Modelle) | Ersetzt | MDL-001, MDL-007, MDL-010 — Katalog mit Angaben aus den Dateien |
+| MOD-004 (Kontextaktionen je Modell) | Ersetzt | MDL-010 AK6 |
+| MOD-010, MOD-011 (Modellverzeichnis und dessen Struktur) | Ersetzt | MDL-003, MDL-004 — statt eines festen Modellverzeichnisses beliebig viele Orte und Quellen; der Katalog verweist nur und gibt keine Struktur vor |
+| MOD-002, MOD-003, MOD-005 (Typen, Fähigkeitskennzeichen, Löschen) | Entfällt | Löschen von Modelldateien ist ausdrücklich ausgeschlossen (MDL-015) |
 | MOD-020, MOD-021 (Voreinstellungen je Modell) | Ersetzt | CMD-001, CMD-002 |
 | MOD-022 bis MOD-024 | Entfällt | |
 
@@ -183,7 +185,7 @@ Radiance verwendet teils dieselben Namen (`max-model-len`, `max-num-seqs`, `kv-c
 Referenzbereiche mit dem engsten Bezug zum Zielbild, die weder in Datei 18 enthalten noch ausdrückliches Nicht-Ziel sind:
 
 1. **Start bei Bedarf und automatisches Beenden nach Leerlauf** (SRV-020, SRV-021): einen Server erst starten, wenn eine Anfrage kommt. Setzt eine vorgeschaltete Komponente voraus und widerspricht derzeit DIST-005 AK3.
-2. **Modelle löschen und Cache-Verzeichnis wählen** (MOD-005, MOD-011) als Ergänzung zu MDL-001.
+2. **Modelldateien löschen** (MOD-005) als Ergänzung zum Modellkatalog; derzeit durch MDL-015 ausgeschlossen.
 3. **Sprache und Farbschema** (APP-010, APP-011).
 
 Modellsuche und Download (DISC) sowie ein vollwertiger Chat (CHAT) bleiben nach Spec §1.3 und DIST-005 ausgeschlossen.

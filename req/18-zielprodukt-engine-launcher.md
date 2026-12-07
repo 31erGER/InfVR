@@ -11,7 +11,7 @@ Präfixe: `ENG` (Engine-Anbindung), `PROC` (Prozesssteuerung), `FLAG` (Parameter
 | **Spec** | [`spec/vllm-deck-v1.0.md`](../spec/vllm-deck-v1.0.md) — Requirements- und Architekturspezifikation, Draft v1.0 | maßgeblich; bei Widerspruch geht sie den übrigen Quellen vor |
 | **CLAUDE.md** | Zielvorstellung im Projektstamm | Ausgangspunkt; von der Spec präzisiert und teils eingeschränkt |
 | **REQUEST** | `REQUEST_TO_SPEC.md` — alle Einstellungen der Engine sollen sichtbar sein; die Oberfläche darf von LM Studio abweichen | ergänzend |
-| **Präzisierung** | Aussagen des Auftraggebers vom 04.12.2026: (a) lose Kopplung heißt auch, nach neuen Parametern zu suchen und sich an Engine-Updates anzupassen; (b) Radiance läuft als kompiliertes Programm bzw. Container; (c) es besteht keine Bindung an eine Radiance-Version, bisher wird LM Studio genutzt; (d) die lokale Ausführung erfolgt unter Linux, andere Betriebssysteme sind vorerst nachrangig und nur für die Open-Source-Gemeinschaft von Belang; (e) die App darf Engines zum Download anbieten, ähnlich wie LM Studio seine Backends; (f) es soll eine Prüfung der Voraussetzungen (z. B. Python) mit Installationshinweisen geben, falls etwas fehlt oder veraltet ist; (g) Radiance soll kompiliert und performant laufen; (h) mehrere Server sind vorerst nicht vorgesehen; (i) das Schließen der App wird mit einer Warnung quittiert, der Server darf weiterlaufen, das Schließen der Oberfläche spart Ressourcen, und beim Wiederöffnen zeigt die Oberfläche dieselbe Instanz; (j) echtes vLLM läuft im Entwicklungsprojekt höchstens im Container, für Tests genügt das; (k) Rezeptdateien als Vorlagen sind gewünscht, sollen aber über die Oberfläche verwaltet werden; (l) Grenzen für Protokolle und Verlauf sollen im Einstellungsbereich bearbeitbar sein, in greifbaren Größen wie einer Zeilenzahl; (m) holt ein zweites Öffnen das bestehende Fenster nach vorn, ist das in Ordnung; (n) das Änderungsdokument v1.1 ist abgenommen | jünger als die Spec und geht ihr vor, wo beide sich widersprechen |
+| **Präzisierung** | Aussagen des Auftraggebers vom 04.12.2026: (a) lose Kopplung heißt auch, nach neuen Parametern zu suchen und sich an Engine-Updates anzupassen; (b) Radiance läuft als kompiliertes Programm bzw. Container; (c) es besteht keine Bindung an eine Radiance-Version, bisher wird LM Studio genutzt; (d) die lokale Ausführung erfolgt unter Linux, andere Betriebssysteme sind vorerst nachrangig und nur für die Open-Source-Gemeinschaft von Belang; (e) die App darf Engines zum Download anbieten, ähnlich wie LM Studio seine Backends; (f) es soll eine Prüfung der Voraussetzungen (z. B. Python) mit Installationshinweisen geben, falls etwas fehlt oder veraltet ist; (g) Radiance soll kompiliert und performant laufen; (h) mehrere Server sind vorerst nicht vorgesehen; (i) das Schließen der App wird mit einer Warnung quittiert, der Server darf weiterlaufen, das Schließen der Oberfläche spart Ressourcen, und beim Wiederöffnen zeigt die Oberfläche dieselbe Instanz; (j) echtes vLLM läuft im Entwicklungsprojekt höchstens im Container, für Tests genügt das; (k) Rezeptdateien als Vorlagen sind gewünscht, sollen aber über die Oberfläche verwaltet werden; (l) Grenzen für Protokolle und Verlauf sollen im Einstellungsbereich bearbeitbar sein, in greifbaren Größen wie einer Zeilenzahl; (m) holt ein zweites Öffnen das bestehende Fenster nach vorn, ist das in Ordnung; (n) das Änderungsdokument v1.1 ist abgenommen. Vom 07.12.2026: (o) die Anwendung soll einen Modellkatalog führen, in dem der Benutzer auf Modelle auf dem Datenträger zeigen kann | jünger als die Spec und geht ihr vor, wo beide sich widersprechen |
 | **abgeleitet** | In keiner Quelle wörtlich gefordert, aber nötig, damit eine Forderung erfüllbar oder prüfbar ist | Vorschlag; vor Umsetzung zu bestätigen |
 
 Die Spec legt Architektur und Technologie fest (Rust, Tauri v2, hexagonaler Aufbau, Datenmodell). Diese Datei wiederholt das nicht, sondern formuliert das **beobachtbare Verhalten** so, dass jedes Akzeptanzkriterium ein Test werden kann. Konkrete Bezeichner (Signale, Pfade, Zeitwerte) stehen dort, wo die Spec sie verbindlich nennt.
@@ -25,7 +25,10 @@ Zusätzlich zu den Attributen aus der README trägt jede Anforderung eine **Phas
 | 1 | Fundament und Kernlogik, Mock-Engine, Prozess-Lebenszyklus | MVP |
 | 2 | Engine-Adapter, Entwicklungsserver, Kern-Oberfläche | MVP |
 | 3 | Telemetrie, VRAM-Prüfung, Modell-Cache, Schlüsselbund, Smoke-Test, Linux-Pakete | MVP |
-| 4 | Weitere Laufzeitumgebungen (Container, SSH, WSL2), macOS und Windows | nach dem MVP |
+| 4 | Modellkatalog: Verweise auf Modelle auf dem Datenträger ([Spec v1.2](../spec/vllm-deck-v1.2-modellkatalog.md)) | Ausbau nach Phase 3 |
+| 5 | Weitere Laufzeitumgebungen (Container, SSH, WSL2), macOS und Windows — in Spec v1.0 §7 als „Phase 4" geführt | nach dem MVP |
+
+Die Phasennummer bestimmt auch, was `tools/check-ak.ps1 -Phase <n>` prüft: alle Requirements mit Phase ≤ n.
 
 ## Zuordnung Spec → Requirements
 
@@ -47,7 +50,8 @@ Zusätzlich zu den Attributen aus der README trägt jede Anforderung eine **Phas
 | NFR-04 | DIST-002 |
 | NFR-05 | RES-005 |
 | §6 Teststrategie | DEV-003, DEV-004 sowie Prüf-AKs in FLAG-010, PROC-003, RES-004, FLAG-009 |
-| §7 Phase 4 | ENG-010, DIST-007 |
+| §7 Phase 4 (hier Phase 5) | ENG-010, DIST-007 |
+| Spec v1.2 Modellkatalog | MDL-003 bis MDL-017 |
 | nicht in Spec v1.0 | ENG-008, ENG-012 bis ENG-017, PROC-006, PROC-007, PROC-011 bis PROC-013, RES-006, CMD-007, DEV-005 (Folgen der Präzisierungen, siehe Spec v1.1); PROC-004, TERM-004 (zurückgestellt) |
 
 ## Abweichungen, Lücken und Risiken
@@ -56,7 +60,7 @@ Punkte, an denen die Spec von anderen Quellen oder von recherchierten Fakten abw
 
 1. **Radiance ist kein Python-Paket** — vom Auftraggeber am 04.12.2026 bestätigt: Radiance läuft als kompiliertes Programm bzw. Container. Die Spec behandelt Radiance dagegen als „vLLM-Derivat" mit Python-Interpreter und `argparse`-Introspektion. Die daraus nötigen Änderungen an der Spec stehen im nächsten Abschnitt. Das README eines Forks von `StillDeadcode/radiance` (Stand 1.6.0, 14.10.2026) beschreibt dagegen einen eigenständigen, kompilierten Server in C++ und HIP: Start `radiance --model <.rad | HF-Repo-ID | Checkpoint-Ordner> --port <n> [flags]`, Installation per Container-Image oder Quellcode-Build, eigenes Containerformat `.rad` mit Konverter. Viele Flags heißen wie bei vLLM (`--max-model-len`, `--max-num-seqs`, `--kv-cache-dtype`), andere sind eigen (`--tp`, `--gpu-headroom-mib`). Folgen, falls das für die eingesetzte Radiance-Version zutrifft:
    - `python_executable` und Python-Introspektion (Spec §3.1, FR-02, FR-03) greifen für Radiance nicht; der Weg über die Hilfeausgabe ist dort der einzige. Laut Anleitung liefert `radiance --help` „das vollständige Schema"; dessen Format ist nicht dokumentiert.
-   - Das Container-Image ist der erstgenannte Installationsweg, der Container-Treiber ist aber erst Phase 4 (ENG-010).
+   - Das Container-Image ist der erstgenannte Installationsweg, der Container-Treiber ist aber erst Phase 5 (ENG-010).
    - Die VRAM-Schätzung aus `config.json` (FR-08) hat für `.rad`-Container keine Grundlage.
    - Die Anleitung nennt die Endpunkte `/health`, `/ping`, `/version` und `/v1/models`; was `/health` vor Abschluss des Ladens antwortet, ist nicht beschrieben.
    - **Seit Radiance 2.0 gibt es keine Flags mehr.** Laut Anleitung im Hauptzweig wird der Server ausschließlich über eine YAML-Datei konfiguriert (`radiance --config radiance.yaml`, Prüfung mit `--check`); frühere Kommandozeilen-Flags werden mit Verweis auf den YAML-Schlüssel abgewiesen. Die Datei ist gegliedert (`server`, `memory`, `scheduler`, `models.<id>`) und beschreibt mehrere Modelle je Server. Das zuvor gelesene README eines Forks mit Stand 1.6.0 zeigte noch Flags. **Entschieden am 04.12.2026:** Da keine Bindung an eine bestehende Radiance-Installation besteht, zielt der Radiance-Adapter auf die aktuelle Form (ab 2.0, Konfigurationsdatei); die Flags der 1.x-Reihe werden nicht unterstützt.
@@ -212,14 +216,14 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
 - **Quelle:** Spec §3.1, §3.3, FR-05
 
 ### ENG-010 — Weitere Laufzeitumgebungen
-- **Priorität:** SOLL  ·  **Phase:** 4  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Priorität:** SOLL  ·  **Phase:** 5  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
 - **Anforderung:** Das System MUSS Engines außer lokal auch in einem Container, über SSH auf einem entfernten Rechner und in einem Linux-Subsystem starten können.
 - **Akzeptanzkriterien:**
   - AK1: GEGEBEN eine Installation mit anderer Laufzeitumgebung, DANN verhalten sich Start, Stopp, Zustand und Terminalausgabe wie bei lokalem Start.
   - AK2: WENN ein Server in einem Container gestoppt wird, DANN ist auch der Container beendet.
   - AK3: Im Container sind die GPU-Geräte der gewählten Plattform verfügbar.
   - AK4: Im MVP ist die Laufzeitumgebung so gekapselt, dass eine weitere ohne Änderung der Kernlogik hinzukommt.
-- **Details:** Bleibt Phase 4. Für das MVP wird Radiance als lokal gebautes Programm betrieben (Quellcode-Build unter Linux laut Anleitung möglich); das Container-Image ist damit keine Voraussetzung (ENG-016). Tests gegen echtes vLLM im Container brauchen diese Anforderung nicht (DEV-005). SSH und Linux-Subsystem dienen Clients unter anderen Betriebssystemen und sind entsprechend nachrangig (DIST-007).
+- **Details:** Bleibt nach dem MVP (Phase 5; in Spec v1.0 als Phase 4 geführt). Für das MVP wird Radiance als lokal gebautes Programm betrieben (Quellcode-Build unter Linux laut Anleitung möglich); das Container-Image ist damit keine Voraussetzung (ENG-016). Tests gegen echtes vLLM im Container brauchen diese Anforderung nicht (DEV-005). SSH und Linux-Subsystem dienen Clients unter anderen Betriebssystemen und sind entsprechend nachrangig (DIST-007).
 - **Quelle:** Spec §7 Phase 4, §2.2 · Präzisierung
 
 ### ENG-011 — Zwischenspeicher für Schemata
@@ -350,7 +354,7 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
 - **Quelle:** Spec §3.4, FR-06, §6.1
 
 ### PROC-004 — Mehrere Server gleichzeitig
-- **Priorität:** KANN  ·  **Phase:** 4  ·  **Engine-Bezug:** neutral  ·  **Status:** zurückgestellt
+- **Priorität:** KANN  ·  **Phase:** 5  ·  **Engine-Bezug:** neutral  ·  **Status:** zurückgestellt
 - **Anforderung:** Das System MUSS mehrere Server gleichzeitig starten und unabhängig voneinander verwalten können.
 - **Akzeptanzkriterien:**
   - AK1: GEGEBEN ein laufender Server, WENN ein zweites Preset mit anderem Port gestartet wird, DANN laufen beide und sind einzeln beendbar.
@@ -685,7 +689,7 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
 - **Quelle:** Spec NFR-02 · abgeleitet
 
 ### TERM-004 — Ausgabe je Server
-- **Priorität:** KANN  ·  **Phase:** 4  ·  **Engine-Bezug:** neutral  ·  **Status:** zurückgestellt
+- **Priorität:** KANN  ·  **Phase:** 5  ·  **Engine-Bezug:** neutral  ·  **Status:** zurückgestellt
 - **Anforderung:** WO mehrere Server laufen, MUSS die Oberfläche die Ausgabe jedes Servers getrennt führen.
 - **Akzeptanzkriterien:**
   - AK1: WENN zwischen Servern gewechselt wird, DANN zeigt die Ansicht nur die Ausgabe des gewählten.
@@ -801,6 +805,192 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
   - AK4: FALLS kein Schlüsselbund verfügbar ist, DANN wird das Token nicht ersatzweise im Klartext gespeichert und der Benutzer darauf hingewiesen.
 - **Details:** AK4 ist abgeleitet.
 - **Quelle:** Spec FR-09
+
+## Modellkatalog
+
+Architektur, Datenmodell und Abläufe dazu stehen in [`spec/vllm-deck-v1.2-modellkatalog.md`](../spec/vllm-deck-v1.2-modellkatalog.md). Grundsatz: Der Katalog **verweist** auf Modelle, er besitzt sie nicht. Er kopiert, verschiebt, ändert, löscht und lädt keine Modelldateien.
+
+### MDL-003 — Modell auf dem Datenträger in den Katalog aufnehmen
+- **Priorität:** MUSS  ·  **Phase:** 4  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Die Oberfläche MUSS das Aufnehmen eines Modells in den Katalog durch Zeigen auf dessen Ordner oder Datei auf dem Datenträger erlauben.
+- **Akzeptanzkriterien:**
+  - AK1: WENN ein Ordner oder eine Datei über den Auswahldialog gewählt oder als Pfad eingegeben wird, DANN zeigt die Oberfläche vor dem Aufnehmen, was erkannt wurde (Format, Name, Größe, soweit ermittelbar).
+  - AK2: WENN das Aufnehmen bestätigt wird, DANN erscheint das Modell im Katalog und ist sofort in der Modellauswahl verwendbar (MDL-011).
+  - AK3: Der Katalog speichert nur den Verweis; am gewählten Ort ist danach keine Datei hinzugekommen, verändert oder entfernt.
+  - AK4: FALLS der Ort bereits im Katalog ist (auch über einen anderen Pfad, der auf denselben Ort führt), DANN entsteht kein zweiter Eintrag und der vorhandene wird gezeigt.
+  - AK5: FALLS der Pfad nicht existiert oder nicht lesbar ist, DANN wird nichts aufgenommen und die Ursache genannt.
+  - AK6: FALLS am Ort kein bekanntes Modellformat erkannt wird, DANN kann der Benutzer ihn dennoch als Eintrag mit unbekanntem Format aufnehmen.
+- **Abhängigkeiten:** MDL-006, MDL-015
+- **Quelle:** Präzisierung (o)
+
+### MDL-004 — Modellordner als Quelle
+- **Priorität:** MUSS  ·  **Phase:** 4  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Die Oberfläche MUSS das Hinterlegen eines Ordners als Quelle erlauben, dessen enthaltene Modelle der Katalog selbsttätig aufführt.
+- **Akzeptanzkriterien:**
+  - AK1: WENN ein Ordner als Quelle hinterlegt wird, DANN erscheinen alle darin erkannten Modelle bis zur eingestellten Suchtiefe als Einträge mit dem Vermerk, aus welcher Quelle sie stammen.
+  - AK2: WENN in der Quelle ein Modell hinzukommt oder verschwindet, DANN zeigt der Katalog das nach dem nächsten Einlesen (MDL-014).
+  - AK3: Mehrere Quellen sind möglich; ein Modell, das über zwei Quellen erreichbar ist, erscheint einmal.
+  - AK4: WENN der Benutzer einen gefundenen Eintrag ausblendet, DANN bleibt er auch nach erneutem Einlesen ausgeblendet und lässt sich wieder einblenden.
+  - AK5: WENN eine Quelle entfernt wird, DANN verschwinden ihre Einträge; Einträge, denen Presets zugeordnet sind, bleiben als einzeln aufgenommene Einträge erhalten.
+  - AK6: FALLS ein Unterordner nicht lesbar ist oder Verknüpfungen im Kreis führen, DANN wird er übersprungen, das Einlesen endet und die übersprungenen Orte werden genannt.
+- **Details:** Suchtiefe einstellbar, Vorgabe 4 Ebenen. Ein als Modell erkannter Ordner wird nicht weiter durchsucht.
+- **Abhängigkeiten:** MDL-006, MDL-014
+- **Quelle:** Präzisierung (o) (abgeleitet) · Bezug zur Referenz: MOD-010, MOD-011
+
+### MDL-005 — Eingebaute Quellen
+- **Priorität:** MUSS  ·  **Phase:** 4  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Der Katalog MUSS den lokalen Hugging-Face-Cache und die von Adaptern beigesteuerten Modellorte als abschaltbare Quellen führen.
+- **Akzeptanzkriterien:**
+  - AK1: GEGEBEN die Standardeinstellung, DANN erscheinen die Modelle aus MDL-001 als Katalogeinträge der Quelle „Hugging-Face-Cache".
+  - AK2: WENN eine eingebaute Quelle abgeschaltet wird, DANN verschwinden ihre Einträge aus dem Katalog; MDL-004 AK5 gilt entsprechend.
+  - AK3: Einträge aus dem Hugging-Face-Cache werden an die Engine als Bezeichner (`org/name`) übergeben, Einträge vom Datenträger als Pfad.
+  - AK4: Eingebaute Quellen lassen sich abschalten, aber nicht entfernen.
+- **Details:** Die Übergabe als Bezeichner entspricht dem bisherigen Verhalten der Modellauswahl.
+- **Abhängigkeiten:** MDL-001
+- **Quelle:** Präzisierung (o) (abgeleitet)
+
+### MDL-006 — Erkennung von Modellen und Formaten
+- **Priorität:** MUSS  ·  **Phase:** 4  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Das System MUSS an einem Ort erkennen, ob dort ein Modell liegt und in welchem Format, ohne Gewichte zu laden.
+- **Akzeptanzkriterien:**
+  - AK1: Ein Ordner mit einer Modellkonfiguration (`config.json`) und mindestens einer Gewichtsdatei wird ohne Zutun eines Adapters als Modell im Format „Hugging-Face-Ordner" erkannt.
+  - AK2: Ein Adapter kann weitere Formate seiner Engine beisteuern (Kennung, Erkennungsmerkmal wie Dateiendung oder Kennzeichendatei); die Kernlogik kennt diese Formate nicht.
+  - AK3: Die Erkennung liest nur Verzeichniseinträge und kleine Beschreibungsdateien; für ein Modell beliebiger Größe liest sie höchstens eine in der Spec festgelegte Datenmenge.
+  - AK4: FALLS ein Ort mehrere Formate erfüllt, DANN werden alle zutreffenden geführt.
+  - AK5: Ein Ordner, der nur Teile eines Modells enthält (Konfiguration ohne Gewichte oder umgekehrt), wird beim Einlesen einer Quelle nicht als Modell geführt.
+- **Details:** Welche Formate vLLM und Radiance laden, ist an Dokumentation oder Installation zu belegen, bevor ein Adapter sie meldet. Bekannt aus der Radiance-Anleitung: eigene Containerdateien (`.rad`).
+- **Quelle:** Präzisierung (o) (abgeleitet)
+
+### MDL-007 — Angaben aus den Modelldateien
+- **Priorität:** MUSS  ·  **Phase:** 4  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Der Katalog MUSS zu jedem Eintrag die aus den lokalen Dateien ablesbaren Angaben anzeigen.
+- **Akzeptanzkriterien:**
+  - AK1: Angezeigt werden, soweit ablesbar: Format, belegter Speicherplatz, Architektur, größte Kontextlänge, Datentyp der Gewichte, ein Hinweis auf Quantisierung, Zahl der Gewichtsdateien und Zeitpunkt der letzten Änderung.
+  - AK2: Eine nicht ablesbare Angabe erscheint als „unbekannt" und wird nicht geschätzt oder erraten.
+  - AK3: Die Angaben stammen ausschließlich aus lokalen Dateien; es wird nichts aus dem Netz ergänzt.
+  - AK4: FALLS eine Beschreibungsdatei fehlt oder beschädigt ist, DANN bleibt der Eintrag bestehen, zeigt einen Hinweis und das Produkt läuft weiter (RES-005).
+  - AK5: Der belegte Speicherplatz wird im Hintergrund ermittelt; die Liste erscheint, bevor alle Größen vorliegen.
+- **Abhängigkeiten:** RES-005
+- **Quelle:** Präzisierung (o) (abgeleitet) · Bezug zur Referenz: MOD-001
+
+### MDL-008 — Verwendbarkeit je Engine
+- **Priorität:** MUSS  ·  **Phase:** 4  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Der Katalog MUSS je Eintrag zeigen, mit welchen registrierten Engines das Modell verwendbar ist.
+- **Akzeptanzkriterien:**
+  - AK1: Die Verwendbarkeit ergibt sich aus dem Format des Eintrags und den Formaten, die der Adapter der Engine meldet.
+  - AK2: WENN die Modellauswahl für eine Engine geöffnet wird, DANN stehen verwendbare Einträge vorn und nicht verwendbare sind als solche gekennzeichnet.
+  - AK3: WENN ein als nicht verwendbar gekennzeichneter Eintrag gewählt wird, DANN warnt die Oberfläche und lässt die Wahl zu.
+  - AK4: Ein Eintrag mit unbekanntem Format gilt für keine Engine als verwendbar und ist dennoch wählbar.
+- **Details:** Die Warnung statt einer Sperre folgt der losen Kopplung: Was ein Adapter über Formate weiß, kann hinter der Engine zurückliegen.
+- **Abhängigkeiten:** MDL-006, ENG-004
+- **Quelle:** Präzisierung (o) (abgeleitet) · MDL-001 AK5
+
+### MDL-009 — Eigene Angaben zum Eintrag
+- **Priorität:** SOLL  ·  **Phase:** 4  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Die Oberfläche MUSS je Katalogeintrag einen Anzeigenamen, Schlagworte und eine Notiz erfassen lassen.
+- **Akzeptanzkriterien:**
+  - AK1: WENN ein Anzeigename gesetzt ist, DANN erscheint er überall statt des aus dem Pfad abgeleiteten Namens; der Pfad bleibt einsehbar.
+  - AK2: Eigene Angaben werden im Katalog gespeichert, nicht bei den Modelldateien.
+  - AK3: Eigene Angaben bleiben erhalten, wenn der Eintrag neu eingelesen oder sein Pfad neu zugewiesen wird.
+- **Quelle:** abgeleitet
+
+### MDL-010 — Katalogansicht
+- **Priorität:** MUSS  ·  **Phase:** 4  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Die Oberfläche MUSS den Katalog in einem eigenen Bereich als durchsuchbare, filterbare und sortierbare Liste zeigen.
+- **Akzeptanzkriterien:**
+  - AK1: Je Eintrag zeigt die Liste Name, Format, belegten Speicherplatz, größte Kontextlänge, verwendbare Engines, Zahl der zugeordneten Presets und den Zustand.
+  - AK2: Die Suche findet Einträge über Name, Pfad, Architektur und Schlagworte.
+  - AK3: Filterbar ist nach Format, Engine, Quelle und Zustand; sortierbar nach Name, Größe, letzter Änderung und letzter Verwendung.
+  - AK4: Die Ansicht nennt die Zahl der Einträge und den insgesamt belegten Speicherplatz.
+  - AK5: Der Eintrag des laufenden Servers ist gekennzeichnet.
+  - AK6: Je Eintrag stehen zur Verfügung: Preset anlegen, zugeordnete Presets öffnen, Pfad kopieren, Ort im Dateimanager zeigen, aus dem Katalog entfernen.
+  - AK7: GEGEBEN ein Katalog mit 500 Einträgen, DANN ist das Ergebnis jeder Such- oder Filteränderung in unter 16 ms berechnet.
+- **Details:** Die Grenze in AK7 entspricht FLAG-003.
+- **Quelle:** Präzisierung (o) (abgeleitet) · Bezug zur Referenz: MOD-001, MOD-004
+
+### MDL-011 — Modell aus dem Katalog verwenden
+- **Priorität:** MUSS  ·  **Phase:** 4  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Die Modellauswahl des Parameter-Editors MUSS die Einträge des Katalogs anbieten und das gewählte Modell so übergeben, wie es der Adapter der Engine vorsieht.
+- **Akzeptanzkriterien:**
+  - AK1: WENN ein Eintrag gewählt wird, DANN zeigt die Befehlsvorschau den Pfad bzw. Bezeichner des Eintrags an der Stelle, an der die Engine das Modell erwartet.
+  - AK2: WENN im Katalog „Preset anlegen" gewählt wird, DANN öffnet sich der Editor mit einem neuen Preset, in dem Modell und passende Engine vorbelegt sind.
+  - AK3: Die freie Eingabe eines Pfads oder Bezeichners bleibt möglich (FLAG-007).
+  - AK4: WENN ein frei eingegebener Pfad einem Katalogeintrag entspricht, DANN wird das Preset diesem Eintrag zugeordnet.
+- **Abhängigkeiten:** FLAG-007, MDL-008
+- **Quelle:** Präzisierung (o)
+
+### MDL-012 — Presets und Katalogeinträge
+- **Priorität:** MUSS  ·  **Phase:** 4  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Das System MUSS ein Preset dem Katalogeintrag seines Modells zuordnen und zugleich für sich allein verwendbar halten.
+- **Akzeptanzkriterien:**
+  - AK1: Die Presetliste ist nach Katalogeintrag gruppiert und zeigt dessen Anzeigenamen; Presets ohne Zuordnung sind wie bisher nach ihrer Modellangabe gruppiert (CMD-002).
+  - AK2: WENN der Pfad eines Eintrags neu zugewiesen wird (MDL-013), DANN starten alle zugeordneten Presets mit dem neuen Pfad, ohne einzeln geändert zu werden.
+  - AK3: Die Preset-Datei enthält neben der Zuordnung die Modellangabe im Klartext; FALLS die Zuordnung auf einem Rechner nicht auflösbar ist, DANN wird die Modellangabe aus der Datei verwendet.
+  - AK4: Vor Einführung des Katalogs gespeicherte Presets laden und starten unverändert.
+  - AK5: WENN ein Eintrag aus dem Katalog entfernt wird, DANN bleiben seine Presets mit ihrer Modellangabe erhalten und der Benutzer wird vorher auf sie hingewiesen.
+- **Abhängigkeiten:** CMD-001, CMD-002, CMD-005
+- **Quelle:** abgeleitet
+
+### MDL-013 — Nicht mehr auffindbare Modelle
+- **Priorität:** MUSS  ·  **Phase:** 4  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** FALLS der Ort eines Katalogeintrags nicht mehr erreichbar ist, MUSS der Katalog den Eintrag behalten, als „nicht gefunden" kennzeichnen und das Neuzuweisen des Pfads anbieten.
+- **Akzeptanzkriterien:**
+  - AK1: WENN der Ort fehlt (verschoben, gelöscht, Datenträger nicht eingehängt), DANN bleibt der Eintrag mit allen eigenen Angaben und Presets bestehen und trägt den Zustand „nicht gefunden".
+  - AK2: WENN der Ort wieder erreichbar ist, DANN trägt der Eintrag nach dem nächsten Einlesen wieder den Zustand „vorhanden", ohne Zutun des Benutzers.
+  - AK3: WENN ein neuer Pfad zugewiesen wird, DANN prüft das System, ob dort ein Modell desselben Formats liegt, und weist auf Abweichungen hin, bevor es übernimmt.
+  - AK4: WENN ein Preset gestartet werden soll, dessen Modell „nicht gefunden" ist, DANN warnt die Oberfläche vor dem Start und bietet das Neuzuweisen an (PROC-007).
+  - AK5: Kein Eintrag wird selbsttätig aus dem Katalog entfernt, außer durch MDL-004 AK2 bei Einträgen einer Quelle ohne eigene Angaben und ohne Presets.
+- **Abhängigkeiten:** PROC-007
+- **Quelle:** abgeleitet
+
+### MDL-014 — Einlesen des Katalogs
+- **Priorität:** MUSS  ·  **Phase:** 4  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Das System MUSS den Katalog beim Öffnen der Katalogansicht und auf Wunsch des Benutzers neu einlesen, ohne die Oberfläche zu blockieren.
+- **Akzeptanzkriterien:**
+  - AK1: WENN die Katalogansicht geöffnet wird, DANN erscheint sofort der zuletzt bekannte Stand und das Einlesen läuft im Hintergrund.
+  - AK2: SOLANGE eingelesen wird, zeigt die Oberfläche den Fortschritt, bleibt bedienbar und bietet den Abbruch an (RES-002).
+  - AK3: Für Einträge, deren Dateien sich seit dem letzten Einlesen nicht geändert haben, werden die Angaben nicht neu ermittelt.
+  - AK4: SOLANGE keine Oberfläche verbunden ist, liest das System nicht ein.
+  - AK5: Das Einlesen eines Katalogs mit 500 unveränderten Einträgen ist in einer in der Spec festgelegten Zeit abgeschlossen.
+  - AK6: Das Einlesen läuft auch, während ein Server läuft, und beeinflusst ihn nicht.
+- **Details:** Bewusst keine dauerhafte Überwachung des Dateisystems; das spart Ressourcen und vermeidet Last auf langsamen oder entfernten Datenträgern.
+- **Abhängigkeiten:** RES-002, PROC-012
+- **Quelle:** abgeleitet
+
+### MDL-015 — Nur lesender Zugriff auf Modelle
+- **Priorität:** MUSS  ·  **Phase:** 4  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Der Katalog DARF Modelldateien und ihre Ordner weder anlegen noch ändern, verschieben, löschen oder aus dem Netz laden.
+- **Akzeptanzkriterien:**
+  - AK1: GEGEBEN ein Verzeichnisbaum mit Modellen, WENN aufgenommen, eingelesen, neu zugewiesen und entfernt wird, DANN sind danach Inhalt, Namen und Änderungszeiten aller Dateien des Baums unverändert.
+  - AK2: „Aus dem Katalog entfernen" entfernt nur den Verweis; die Oberfläche sagt das im Bestätigungsdialog ausdrücklich.
+  - AK3: Der Katalog veranlasst keine Verbindung ins Netz (DIST-005).
+  - AK4: Der Katalog funktioniert mit Orten, an denen der Benutzer nur Leserechte hat.
+- **Abhängigkeiten:** DIST-005
+- **Quelle:** CLAUDE.md (Nicht-Ziele, „lokal und privat") · Präzisierung (o)
+
+### MDL-016 — Ablage des Katalogs
+- **Priorität:** MUSS  ·  **Phase:** 4  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Das System MUSS den Katalog als menschenlesbare lokale Datei im Konfigurationsverzeichnis speichern und abgeleitete Angaben getrennt davon vorhalten.
+- **Akzeptanzkriterien:**
+  - AK1: Die Katalogdatei enthält Quellen, einzeln aufgenommene Einträge, ausgeblendete Einträge und eigene Angaben; ihr Inhalt ist ohne das Produkt verständlich.
+  - AK2: Unverändertes erneutes Speichern ändert die Datei nicht (stabile Reihenfolge).
+  - AK3: WENN die Katalogdatei außerhalb des Produkts geändert wird, DANN übernimmt das Produkt die Änderung beim nächsten Laden.
+  - AK4: FALLS die Katalogdatei beschädigt ist, DANN meldet das Produkt die Stelle des Fehlers, überschreibt die Datei nicht und läuft mit leerem Katalog weiter.
+  - AK5: Aus den Modelldateien abgeleitete Angaben liegen im Zwischenspeicher; WENN dieser gelöscht wird, DANN geht keine Eingabe des Benutzers verloren und die Angaben werden neu ermittelt.
+  - AK6: Der Katalog gehört dem Hintergrunddienst; Oberfläche und Entwicklungsmodus sehen denselben Stand.
+- **Details:** Bezug zur Referenz: APP-024.
+- **Abhängigkeiten:** CMD-005, PROC-012
+- **Quelle:** abgeleitet · CLAUDE.md („lokal und privat")
+
+### MDL-017 — Speicherschätzung aus dem Katalog
+- **Priorität:** SOLL  ·  **Phase:** 4  ·  **Engine-Bezug:** vLLM  ·  **Status:** Entwurf
+- **Anforderung:** WO für einen Katalogeintrag eine Speicherschätzung möglich ist, MUSS die Katalogansicht sie für eine gewählte Engine mit deren Standardwerten zeigen.
+- **Akzeptanzkriterien:**
+  - AK1: WENN ein Eintrag gewählt wird, DANN zeigt die Ansicht die Schätzung nach RES-004 mit ihren Bestandteilen und der dreistufigen Einordnung gegenüber dem verfügbaren GPU-Speicher.
+  - AK2: FALLS keine Schätzung möglich ist, DANN steht dort „keine Schätzung möglich" mit Grund.
+  - AK3: Die Schätzung verwendet für Einträge vom Datenträger den Ordner des Eintrags, ohne dass ein Preset existieren muss.
+- **Abhängigkeiten:** RES-004
+- **Quelle:** abgeleitet · Bezug zur Referenz: DISC-005, LOAD-020
 
 ## Smoke-Test
 
@@ -928,7 +1118,7 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
 - **Quelle:** CLAUDE.md („performant") · abgeleitet
 
 ### DIST-007 — macOS und Windows
-- **Priorität:** SOLL  ·  **Phase:** 4  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Priorität:** SOLL  ·  **Phase:** 5  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
 - **Anforderung:** Das System MUSS als installierbare, native Anwendung auch für macOS und Windows ausgeliefert werden.
 - **Akzeptanzkriterien:**
   - AK1: Je Betriebssystem existiert ein Installationspaket (macOS: `.dmg`, Windows: `.msi`).

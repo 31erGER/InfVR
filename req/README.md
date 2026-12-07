@@ -6,7 +6,7 @@ Er hat zwei Ebenen:
 
 | Ebene | Dateien | Rolle |
 |---|---|---|
-| **Spec** | [`../spec/vllm-deck-v1.0.md`](../spec/vllm-deck-v1.0.md), [`../spec/vllm-deck-v1.1-aenderungen.md`](../spec/vllm-deck-v1.1-aenderungen.md) | Requirements- und Architekturspezifikation des Auftraggebers (Draft v1.0) und die abgenommenen Änderungen dazu (v1.1). Legen Umfang, Architektur, Datenmodell und Phasen fest; v1.1 geht v1.0 vor. |
+| **Spec** | [`../spec/vllm-deck-v1.0.md`](../spec/vllm-deck-v1.0.md), [`../spec/vllm-deck-v1.1-aenderungen.md`](../spec/vllm-deck-v1.1-aenderungen.md) | Requirements- und Architekturspezifikation des Auftraggebers (Draft v1.0) und die abgenommenen Änderungen dazu (v1.1). Legen Umfang, Architektur, Datenmodell und Phasen fest; v1.1 geht v1.0 vor. Dazu [`../spec/vllm-deck-v1.2-modellkatalog.md`](../spec/vllm-deck-v1.2-modellkatalog.md) für den Modellkatalog (Entwurf). |
 | **Zielprodukt** | [18](18-zielprodukt-engine-launcher.md) | **Verbindlich.** Die Spec als einzeln testbare Requirements mit stabilen IDs, Akzeptanzkriterien und Phase; dazu eine Liste der Abweichungen, Lücken und Risiken. |
 | **Abgleich** | [19](19-zielabgleich.md) | Ordnet jeden Referenzbereich dem Ziel zu: ersetzt, Sache der Engine, sinngemäß, entfällt. |
 | **Referenz** | 00–17 | Funktionsumfang von **LM Studio** (Inference Engine, lokaler Server, Desktop-GUI). Nachschlagewerk und Ideenvorrat, kein Auftrag. |
