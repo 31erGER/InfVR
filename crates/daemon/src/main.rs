@@ -4,6 +4,7 @@
 //!                            [--ring-lines N] [--config-dir D] [--cache-dir D] [--data-dir D]
 //!                            [--secret-store keyring|memory|unavailable]
 //!                            [--telemetry system|simulated|none]
+//!                            [--set-env NAME=WERT …]
 //!   vllm-deck-daemon guard --pgid N --grace-ms N     (intern: Wächterprozess, PROC-008)
 
 use std::path::PathBuf;
@@ -24,6 +25,19 @@ fn main() -> ExitCode {
             .cloned()
     };
     let number = |name: &str| value(name).and_then(|v| v.parse::<u64>().ok());
+
+    // `--set-env NAME=WERT` (mehrfach): Umgebung des Dienstes, z. B. HF_HUB_CACHE für
+    // Tests mit eigenem Modell-Cache. Gesetzt, bevor weitere Fäden entstehen.
+    for pair in args
+        .windows(2)
+        .filter(|w| w.first().map(String::as_str) == Some("--set-env"))
+        .filter_map(|w| w.get(1))
+    {
+        if let Some((k, v)) = pair.split_once('=') {
+            // SAFETY: noch einfädig; niemand liest gleichzeitig die Umgebung.
+            unsafe { std::env::set_var(k, v) };
+        }
+    }
 
     if args.first().map(String::as_str) == Some("guard") {
         let (Some(pgid), Some(grace)) = (number("--pgid"), number("--grace-ms")) else {

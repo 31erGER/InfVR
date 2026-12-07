@@ -7,6 +7,8 @@
 #[cfg(unix)]
 pub mod app;
 #[cfg(unix)]
+pub mod catalog;
+#[cfg(unix)]
 pub mod client;
 #[cfg(unix)]
 pub mod installer;

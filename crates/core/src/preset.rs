@@ -44,6 +44,8 @@ struct PresetFile {
     updated_at: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     model_ref: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    model_entry: Option<Uuid>,
     #[serde(default)]
     raw_extra: Vec<String>,
     #[serde(default)]
@@ -75,6 +77,7 @@ impl ServerPreset {
             schema_version_snapshot: self.schema_version_snapshot.clone(),
             updated_at: self.updated_at.clone(),
             model_ref: self.settings.model_ref.clone(),
+            model_entry: self.settings.model_entry,
             raw_extra: self.settings.raw_extra.clone(),
             values: self.settings.values.clone(),
             env: self.settings.env.clone(),
@@ -100,6 +103,7 @@ impl ServerPreset {
             updated_at: file.updated_at,
             settings: LaunchSettings {
                 model_ref: file.model_ref,
+                model_entry: file.model_entry,
                 values: file.values,
                 env: file.env,
                 secret_env: file.secret_env,

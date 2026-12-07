@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use deck_adapters::engines::{self, EngineAdapter};
-use deck_adapters::files::{DataDirs, write_atomic};
+use deck_adapters::files::{DataDirs, now_rfc3339, write_atomic};
 use deck_adapters::overlay_file::group_with_file;
 use deck_adapters::prereq_check::{check_recipe, check_recipe_for};
 use deck_adapters::preset_store::PresetStore;
@@ -14,13 +14,16 @@ use deck_adapters::schema_cache::SchemaCache;
 use deck_adapters::secrets::{KeyringStore, SecretStore};
 use deck_adapters::telemetry::{SystemSource, TelemetrySource};
 use deck_core::app_settings::{AppSettings, Setting};
+use deck_core::catalog::{
+    CatalogEntry, EntryOrigin, EntryState, ModelLocation, SourceKind, usable_with,
+};
 use deck_core::cmdline::{CliLayout, parse_cli};
 use deck_core::engine::{Delivery, EngineInstallation, InstallOrigin, LaunchPlan, plan_launch};
 use deck_core::export::{ExportKind, export_engine_config, export_shell, export_systemd};
 use deck_core::migration::{Resolution, check_settings, resolve};
 use deck_core::overlay::group;
 use deck_core::prereq::Recipe;
-use deck_core::preset::{ServerPreset, group_by_model};
+use deck_core::preset::ServerPreset;
 use deck_core::recipe::{InstallPlan, Purpose, plan as plan_recipe};
 use deck_core::schema::ParamSchema;
 use deck_core::secrets::{
@@ -34,12 +37,15 @@ use serde::Deserialize;
 use serde_json::Value;
 use uuid::Uuid;
 
+use crate::catalog::{Catalog, ScanContext, adapter_source};
 use crate::installer::{StepsOutcome, run_steps};
 use crate::paths::Paths;
 use crate::protocol::{
-    ConfigFileSpec, ErrorKind, InstallPreview, JobKind, JobState, JobView, LaunchRequest, Precheck,
-    PresetGroup, PresetList, Preview, RecipeDoc, RegisterResponse, RemoteError, SchemaResponse,
-    SecretInfo, SecretList, SessionLogSpec, SettingsResponse, StartResponse, VramResponse,
+    CatalogItem, CatalogList, CatalogProbe, CatalogSourceView, ConfigFileSpec, EngineFit,
+    ErrorKind, InstallPreview, JobKind, JobState, JobView, LaunchRequest, Precheck, PresetGroup,
+    PresetList, Preview, ReassignCheck, RecipeDoc, RegisterResponse, RemoteError, RemoveCheck,
+    SchemaResponse, SecretInfo, SecretList, SessionLogSpec, SettingsResponse, StartResponse,
+    VramResponse,
 };
 use crate::supervisor::Supervisor;
 use tokio::sync::watch;
@@ -62,6 +68,10 @@ struct AppInner {
     started: std::time::Instant,
     /// Abbruch des laufenden Bezugs (ENG-014/AK3)
     job_cancel: Mutex<Option<watch::Sender<bool>>>,
+    /// Modellkatalog (MDL-016/AK6: gehört dem Dienst)
+    catalog: Catalog,
+    /// letzte Verwendung je Katalogeintrag (Spec v1.2 §8: nicht in der Katalogdatei)
+    last_used: Mutex<std::collections::BTreeMap<Uuid, String>>,
 }
 
 /// Quelle und letzter Stand der Telemetrie.
@@ -119,6 +129,11 @@ struct IdParam {
 }
 
 #[derive(Deserialize)]
+struct PathParam {
+    path: String,
+}
+
+#[derive(Deserialize)]
 struct RegisterParams {
     program: String,
     name: String,
@@ -173,6 +188,8 @@ impl App {
             .unwrap_or_default();
         // RES-006/AK6: gilt auch für den Dienst ohne Oberfläche.
         supervisor.set_ring_capacity(usize::try_from(settings.ring_lines).unwrap_or(usize::MAX));
+        let (dirs_config, dirs_cache) = (dirs.config.clone(), dirs.cache.clone());
+        let supervisor_for_catalog = supervisor.clone();
         App {
             inner: Arc::new(AppInner {
                 dirs,
@@ -189,6 +206,8 @@ impl App {
                 }),
                 started: std::time::Instant::now(),
                 job_cancel: Mutex::new(None),
+                catalog: Catalog::new(&dirs_config, &dirs_cache, supervisor_for_catalog),
+                last_used: Mutex::new(std::collections::BTreeMap::new()),
             }),
         }
     }
@@ -310,6 +329,638 @@ impl App {
             estimate: Some(estimate(&arch, checkpoint, &inputs, gpu)),
             reason: None,
         }
+    }
+
+    // --- Modellkatalog (MDL-003 bis MDL-017) -------------------------------------------
+
+    fn hub(&self) -> Option<PathBuf> {
+        deck_adapters::models::hf_hub_cache_dir(&|k| std::env::var(k).ok())
+    }
+
+    /// Kontext des Einlesens: Orte, Formate aller Adapter, beigesteuerte Ordner.
+    fn catalog_ctx(&self) -> ScanContext {
+        let env = |k: &str| std::env::var(k).ok();
+        let adapters = engines::all();
+        let mut formats = Vec::new();
+        let mut adapter_sources = Vec::new();
+        for a in &adapters {
+            for f in a.model_formats() {
+                if !formats.contains(&f) {
+                    formats.push(f);
+                }
+            }
+            for path in a.model_sources(&env) {
+                adapter_sources.push(adapter_source(&a.profile().kind, &path));
+            }
+        }
+        let with_presets = self
+            .presets()
+            .list()
+            .presets
+            .iter()
+            .filter_map(|p| self.preset_entry(&p.settings))
+            .collect();
+        ScanContext {
+            hub: self.hub(),
+            formats,
+            adapter_sources,
+            with_presets,
+        }
+    }
+
+    /// Ort zu einer Modellangabe: vorhandener Pfad oder `org/name` im Cache.
+    fn ref_location(model_ref: &str) -> ModelLocation {
+        let looks_like_path = model_ref.starts_with('/')
+            || model_ref.starts_with('.')
+            || model_ref.starts_with('~')
+            || Path::new(model_ref).exists();
+        if looks_like_path {
+            ModelLocation::Path {
+                path: model_ref.to_string(),
+            }
+        } else {
+            ModelLocation::HubId {
+                id: model_ref.to_string(),
+            }
+        }
+    }
+
+    /// Katalogeintrag eines Presets: die Zuordnung, sonst über die Modellangabe
+    /// (MDL-011/AK4, MDL-012).
+    fn preset_entry(&self, settings: &LaunchSettings) -> Option<Uuid> {
+        if let Some(id) = settings.model_entry
+            && self.entry_location(id).is_some()
+        {
+            return Some(id);
+        }
+        let model = settings.model_ref.as_deref()?;
+        let key =
+            deck_adapters::catalog::location_key(&Self::ref_location(model), self.hub().as_deref());
+        self.inner.catalog.item_by_key(&key).map(|i| i.entry.id)
+    }
+
+    /// Ort eines Eintrags aus der Liste oder, vor dem ersten Einlesen, aus der Datei.
+    fn entry_location(&self, id: Uuid) -> Option<(ModelLocation, EntryState)> {
+        if let Some(item) = self.inner.catalog.item(id) {
+            return Some((item.entry.location, item.state));
+        }
+        let (file, _) = self.inner.catalog.load();
+        file.entries
+            .into_iter()
+            .find(|e| e.id == id)
+            .map(|e| (e.location, EntryState::Present))
+    }
+
+    /// Beim Speichern: Zuordnung setzen und die Modellangabe im Klartext mitschreiben
+    /// (MDL-011/AK4, MDL-012/AK3).
+    fn associate(&self, settings: &mut LaunchSettings) {
+        if let Some(model) = settings.model_ref.as_deref() {
+            let key = deck_adapters::catalog::location_key(
+                &Self::ref_location(model),
+                self.hub().as_deref(),
+            );
+            if let Some(item) = self.inner.catalog.item_by_key(&key) {
+                settings.model_entry = Some(item.entry.id);
+                return;
+            }
+        }
+        if let Some((location, _)) = settings.model_entry.and_then(|id| self.entry_location(id)) {
+            settings.model_ref = Some(location.text().to_string());
+        }
+    }
+
+    /// Presets nach Katalogeintrag gruppiert, sonst nach Modellangabe (MDL-012/AK1).
+    fn group_presets(&self, presets: &[ServerPreset]) -> Vec<PresetGroup> {
+        let mut groups: Vec<PresetGroup> = Vec::new();
+        for p in presets {
+            let entry = self.preset_entry(&p.settings);
+            let title = match entry.and_then(|id| self.inner.catalog.item(id)) {
+                Some(item) => item.entry.name(),
+                None => p
+                    .settings
+                    .model_ref
+                    .clone()
+                    .unwrap_or_else(|| deck_core::preset::NO_MODEL.to_string()),
+            };
+            match groups
+                .iter_mut()
+                .find(|g| g.entry == entry && g.model == title)
+            {
+                Some(g) => g.presets.push(p.clone()),
+                None => groups.push(PresetGroup {
+                    model: title,
+                    entry,
+                    presets: vec![p.clone()],
+                }),
+            }
+        }
+        groups.sort_by(|a, b| a.model.cmp(&b.model));
+        for g in &mut groups {
+            g.presets.sort_by(|a, b| a.name.cmp(&b.name));
+        }
+        groups
+    }
+
+    /// Verwendbarkeit mit den registrierten Engines (MDL-008/AK1).
+    fn engine_fits(&self, formats: &[String]) -> Vec<EngineFit> {
+        self.installations()
+            .list()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|inst| {
+                let ids: Vec<String> = engines::by_kind(&inst.kind)
+                    .map(|a| a.model_formats().into_iter().map(|f| f.id).collect())
+                    .unwrap_or_default();
+                EngineFit {
+                    engine_id: inst.id,
+                    name: inst.name,
+                    kind: inst.kind,
+                    usable: usable_with(formats, &ids),
+                }
+            })
+            .collect()
+    }
+
+    /// Liste für die Oberfläche; liest bei veraltetem Stand im Hintergrund neu ein
+    /// (MDL-014/AK1: der letzte Stand erscheint sofort).
+    fn catalog_list(&self, force: bool) -> CatalogList {
+        let catalog = &self.inner.catalog;
+        if force || catalog.stale() {
+            catalog.start_scan(self.catalog_ctx(), force);
+        }
+        let (file, load_error) = catalog.load();
+        let presets = self.presets().list().presets;
+        let running_entry = matches!(
+            self.inner.supervisor.state(),
+            ServerState::Idle | ServerState::Crashed { .. }
+        )
+        .then_some(None)
+        .unwrap_or_else(|| {
+            self.inner
+                .last_preset
+                .lock()
+                .ok()
+                .and_then(|p| p.as_ref().and_then(|p| self.preset_entry(&p.settings)))
+        });
+        let used = self
+            .inner
+            .last_used
+            .lock()
+            .map(|u| u.clone())
+            .unwrap_or_default();
+        let source_title = |e: &CatalogEntry| match &e.origin {
+            EntryOrigin::Manual => "einzeln aufgenommen".to_string(),
+            EntryOrigin::Source { id } => file
+                .sources
+                .iter()
+                .find(|s| s.id == *id)
+                .map(|s| match s.kind {
+                    SourceKind::HfCache => "Hugging-Face-Cache".to_string(),
+                    _ => s.path.clone().unwrap_or_default(),
+                })
+                .unwrap_or_else(|| "Quelle einer Engine".to_string()),
+        };
+        let items: Vec<CatalogItem> = catalog
+            .items()
+            .into_iter()
+            .map(|i| {
+                let preset_count = presets
+                    .iter()
+                    .filter(|p| self.preset_entry(&p.settings) == Some(i.entry.id))
+                    .count();
+                CatalogItem {
+                    name: i.entry.name(),
+                    source: source_title(&i.entry),
+                    engines: self.engine_fits(i.facts.as_ref().map_or(&[][..], |f| &f.formats)),
+                    preset_count: u32::try_from(preset_count).unwrap_or(u32::MAX),
+                    last_used: used.get(&i.entry.id).cloned(),
+                    running: running_entry == Some(i.entry.id),
+                    state: i.state,
+                    facts: i.facts,
+                    entry: i.entry,
+                }
+            })
+            .collect();
+        let found = catalog.found_per_source();
+        let mut sources: Vec<CatalogSourceView> = file
+            .sources
+            .iter()
+            .map(|s| CatalogSourceView {
+                title: match s.kind {
+                    SourceKind::HfCache => "Hugging-Face-Cache".into(),
+                    _ => s.path.clone().unwrap_or_default(),
+                },
+                found: found
+                    .iter()
+                    .find(|(id, _)| *id == s.id)
+                    .map_or(0, |(_, n)| *n),
+                source: s.clone(),
+            })
+            .collect();
+        for (id, engine, path) in self.catalog_ctx().adapter_sources {
+            if !sources.iter().any(|s| s.source.id == id) {
+                sources.push(CatalogSourceView {
+                    title: format!("{} ({engine})", path.display()),
+                    found: found.iter().find(|(i, _)| *i == id).map_or(0, |(_, n)| *n),
+                    source: deck_core::catalog::CatalogSource {
+                        id,
+                        kind: SourceKind::Adapter,
+                        path: Some(path.display().to_string()),
+                        max_depth: None,
+                        engine: Some(engine),
+                        enabled: true,
+                    },
+                });
+            }
+        }
+        let total_bytes = items
+            .iter()
+            .filter_map(|i| i.facts.as_ref().and_then(|f| f.size_bytes))
+            .sum();
+        CatalogList {
+            items,
+            sources,
+            scan: catalog.scan_status(),
+            file_error: load_error.or_else(|| catalog.file_error()),
+            total_bytes,
+        }
+    }
+
+    /// Vorschau des Erkannten (MDL-003/AK1, AK4).
+    fn catalog_probe(&self, path: &str) -> CatalogProbe {
+        let ctx = self.catalog_ctx();
+        let location = ModelLocation::Path {
+            path: path.trim().to_string(),
+        };
+        let key = deck_adapters::catalog::location_key(&location, ctx.hub.as_deref());
+        // Ein Pfad in den Hugging-Face-Cache gehört zum Cache-Eintrag (Spec §4).
+        let location = match key.strip_prefix("hub:") {
+            Some(id) => ModelLocation::HubId { id: id.to_string() },
+            None => location,
+        };
+        let p = deck_adapters::catalog::probe(&location, ctx.hub.as_deref(), &ctx.formats, true);
+        let existing = self
+            .inner
+            .catalog
+            .item_by_key(&key)
+            .map(|i| i.entry.id)
+            .or_else(|| {
+                let (file, _) = self.inner.catalog.load();
+                file.entries
+                    .iter()
+                    .find(|e| {
+                        deck_adapters::catalog::location_key(&e.location, ctx.hub.as_deref()) == key
+                    })
+                    .map(|e| e.id)
+            });
+        CatalogProbe {
+            name: location.derived_name(),
+            engines: self.engine_fits(&p.facts.formats),
+            state: p.state,
+            facts: p.facts,
+            existing,
+            location,
+        }
+    }
+
+    /// Einzeln aufnehmen (MDL-003/AK2, AK4, AK5, AK6).
+    fn catalog_add(&self, path: &str) -> Result<CatalogItem, RemoteError> {
+        let probe = self.catalog_probe(path);
+        match probe.state {
+            EntryState::Missing => return Err(bad(format!("{path}: Pfad existiert nicht"))),
+            EntryState::Unreadable => return Err(bad(format!("{path}: nicht lesbar"))),
+            EntryState::Present => {}
+        }
+        if let Some(id) = probe.existing {
+            return self.catalog_item_view(id);
+        }
+        let ctx = self.catalog_ctx();
+        let key = deck_adapters::catalog::location_key(&probe.location, ctx.hub.as_deref());
+        let entry = CatalogEntry {
+            id: deck_core::catalog::entry_id(&key),
+            location: probe.location.clone(),
+            origin: EntryOrigin::Manual,
+            display_name: None,
+            tags: Vec::new(),
+            note: None,
+            added_at: now_rfc3339(),
+        };
+        self.inner
+            .catalog
+            .modify(|f| {
+                f.entries.push(entry.clone());
+                f.hidden.retain(|h| *h != key);
+                Ok(())
+            })
+            .map_err(bad)?;
+        let item = self.inner.catalog.refresh_item(entry, &ctx);
+        self.catalog_item_view(item.entry.id)
+    }
+
+    fn catalog_item_view(&self, id: Uuid) -> Result<CatalogItem, RemoteError> {
+        self.catalog_list(false)
+            .items
+            .into_iter()
+            .find(|i| i.entry.id == id)
+            .ok_or_else(|| bad(format!("Eintrag {id} ist nicht im Katalog")))
+    }
+
+    /// Ändert einen Eintrag und speichert ihn in der Katalogdatei (MDL-009/AK2).
+    fn catalog_change_entry(
+        &self,
+        id: Uuid,
+        change: impl FnOnce(&mut CatalogEntry),
+    ) -> Result<CatalogItem, RemoteError> {
+        let current = self
+            .inner
+            .catalog
+            .item(id)
+            .map(|i| i.entry)
+            .or_else(|| {
+                self.inner
+                    .catalog
+                    .load()
+                    .0
+                    .entries
+                    .into_iter()
+                    .find(|e| e.id == id)
+            })
+            .ok_or_else(|| bad(format!("Eintrag {id} ist nicht im Katalog")))?;
+        let mut entry = current;
+        change(&mut entry);
+        let stored = entry.clone();
+        self.inner
+            .catalog
+            .modify(|f| {
+                match f.entries.iter_mut().find(|e| e.id == id) {
+                    Some(e) => *e = stored,
+                    None => f.entries.push(stored),
+                }
+                Ok(())
+            })
+            .map_err(bad)?;
+        self.inner.catalog.refresh_item(entry, &self.catalog_ctx());
+        self.catalog_item_view(id)
+    }
+
+    /// Pfad neu zuweisen (MDL-013/AK3): erst prüfen und Abweichungen nennen, mit `confirm`
+    /// übernehmen. Kennung und eigene Angaben bleiben (MDL-009/AK3).
+    fn catalog_reassign(
+        &self,
+        id: Uuid,
+        path: &str,
+        confirm: bool,
+    ) -> Result<ReassignCheck, RemoteError> {
+        let old = self
+            .inner
+            .catalog
+            .item(id)
+            .ok_or_else(|| bad(format!("Eintrag {id} ist nicht im Katalog")))?;
+        let probe = self.catalog_probe(path);
+        let mut differences = Vec::new();
+        if probe.state != EntryState::Present {
+            return Err(bad(format!("{path}: am neuen Ort liegt nichts Lesbares")));
+        }
+        let old_formats = old
+            .facts
+            .as_ref()
+            .map(|f| f.formats.clone())
+            .unwrap_or_default();
+        if probe.facts.formats != old_formats {
+            differences.push(format!(
+                "Format: bisher {}, am neuen Ort {}",
+                if old_formats.is_empty() {
+                    "unbekannt".into()
+                } else {
+                    old_formats.join(", ")
+                },
+                if probe.facts.formats.is_empty() {
+                    "unbekannt".into()
+                } else {
+                    probe.facts.formats.join(", ")
+                }
+            ));
+        }
+        if let (Some(a), Some(b)) = (
+            old.facts.as_ref().and_then(|f| f.architecture.clone()),
+            probe.facts.architecture.clone(),
+        ) && a != b
+        {
+            differences.push(format!("Architektur: bisher {a}, am neuen Ort {b}"));
+        }
+        if let Some(other) = probe.existing.filter(|e| *e != id) {
+            differences.push(format!(
+                "Der neue Ort ist schon als anderer Eintrag im Katalog ({other})"
+            ));
+        }
+        if !confirm {
+            return Ok(ReassignCheck {
+                probe,
+                differences,
+                applied: false,
+            });
+        }
+        let location = probe.location.clone();
+        self.catalog_change_entry(id, |e| {
+            e.location = location;
+            if e.origin != EntryOrigin::Manual {
+                e.origin = EntryOrigin::Manual;
+            }
+        })?;
+        Ok(ReassignCheck {
+            probe,
+            differences,
+            applied: true,
+        })
+    }
+
+    /// Verweis entfernen (MDL-012/AK5, MDL-015/AK2): ohne `confirm` nur die betroffenen
+    /// Presets nennen. Ein Fund aus einer Quelle wird ausgeblendet; Modelldateien bleiben.
+    fn catalog_remove(&self, id: Uuid, confirm: bool) -> Result<RemoveCheck, RemoteError> {
+        let item = self
+            .inner
+            .catalog
+            .item(id)
+            .ok_or_else(|| bad(format!("Eintrag {id} ist nicht im Katalog")))?;
+        let presets: Vec<String> = self
+            .presets()
+            .list()
+            .presets
+            .into_iter()
+            .filter(|p| self.preset_entry(&p.settings) == Some(id))
+            .map(|p| p.name)
+            .collect();
+        if !confirm {
+            return Ok(RemoveCheck {
+                presets,
+                removed: false,
+            });
+        }
+        let key = item.key.clone();
+        let from_source = matches!(item.entry.origin, EntryOrigin::Source { .. });
+        self.inner
+            .catalog
+            .modify(|f| {
+                f.entries.retain(|e| e.id != id);
+                if from_source && !f.hidden.contains(&key) {
+                    f.hidden.push(key.clone());
+                }
+                Ok(())
+            })
+            .map_err(bad)?;
+        self.inner.catalog.drop_items(|i| i.entry.id != id);
+        Ok(RemoveCheck {
+            presets,
+            removed: true,
+        })
+    }
+
+    /// Fund aus- bzw. einblenden (MDL-004/AK4).
+    fn catalog_hide(&self, id: Uuid, hide: bool) -> Result<bool, RemoteError> {
+        if hide {
+            let item = self
+                .inner
+                .catalog
+                .item(id)
+                .ok_or_else(|| bad(format!("Eintrag {id} ist nicht im Katalog")))?;
+            let key = item.key.clone();
+            self.inner
+                .catalog
+                .modify(|f| {
+                    if !f.hidden.contains(&key) {
+                        f.hidden.push(key.clone());
+                    }
+                    Ok(())
+                })
+                .map_err(bad)?;
+            self.inner.catalog.drop_items(|i| i.key != key);
+        } else {
+            self.inner
+                .catalog
+                .modify(|f| {
+                    f.hidden.retain(|k| deck_core::catalog::entry_id(k) != id);
+                    Ok(())
+                })
+                .map_err(bad)?;
+            self.inner.catalog.invalidate();
+        }
+        Ok(true)
+    }
+
+    fn catalog_add_source(
+        &self,
+        path: &str,
+        max_depth: Option<u8>,
+    ) -> Result<CatalogList, RemoteError> {
+        let path = path.trim();
+        if !Path::new(path).is_dir() {
+            return Err(bad(format!("{path}: kein lesbarer Ordner")));
+        }
+        self.inner
+            .catalog
+            .modify(|f| {
+                if f.sources.iter().any(|s| s.path.as_deref() == Some(path)) {
+                    return Err(format!("{path} ist schon als Quelle hinterlegt"));
+                }
+                f.add_folder_source(
+                    Uuid::new_v4(),
+                    path,
+                    max_depth.unwrap_or(deck_core::catalog::DEFAULT_DEPTH),
+                );
+                Ok(())
+            })
+            .map_err(bad)?;
+        Ok(self.catalog_list(true))
+    }
+
+    /// Quelle entfernen (MDL-004/AK5): Einträge mit Presets bleiben als einzeln
+    /// aufgenommene; eingebaute Quellen lassen sich nicht entfernen (MDL-005/AK4).
+    fn catalog_remove_source(&self, id: Uuid) -> Result<CatalogList, RemoteError> {
+        let keep: Vec<CatalogEntry> = self
+            .inner
+            .catalog
+            .items()
+            .into_iter()
+            .filter(|i| i.entry.origin == EntryOrigin::Source { id })
+            .filter(|i| {
+                self.presets()
+                    .list()
+                    .presets
+                    .iter()
+                    .any(|p| self.preset_entry(&p.settings) == Some(i.entry.id))
+            })
+            .map(|i| i.entry)
+            .collect();
+        self.inner
+            .catalog
+            .modify(|f| {
+                let source = f
+                    .sources
+                    .iter()
+                    .find(|s| s.id == id)
+                    .ok_or_else(|| format!("Quelle {id} gibt es nicht"))?;
+                if source.built_in() {
+                    return Err(
+                        "Eingebaute Quellen lassen sich abschalten, aber nicht entfernen".into(),
+                    );
+                }
+                f.sources.retain(|s| s.id != id);
+                f.entries.retain(|e| e.origin != EntryOrigin::Source { id });
+                for mut e in keep {
+                    e.origin = EntryOrigin::Manual;
+                    if e.added_at.is_empty() {
+                        e.added_at = now_rfc3339();
+                    }
+                    f.entries.push(e);
+                }
+                Ok(())
+            })
+            .map_err(bad)?;
+        Ok(self.catalog_list(true))
+    }
+
+    /// Quelle ein- oder ausschalten (MDL-005/AK2, AK4); Quellen der Adapter werden dafür
+    /// in die Datei übernommen.
+    fn catalog_enable_source(&self, id: Uuid, enabled: bool) -> Result<CatalogList, RemoteError> {
+        let adapter = self
+            .catalog_ctx()
+            .adapter_sources
+            .into_iter()
+            .find(|(i, _, _)| *i == id);
+        self.inner
+            .catalog
+            .modify(|f| {
+                if let Some(s) = f.sources.iter_mut().find(|s| s.id == id) {
+                    s.enabled = enabled;
+                    return Ok(());
+                }
+                let (_, engine, path) =
+                    adapter.ok_or_else(|| format!("Quelle {id} gibt es nicht"))?;
+                f.sources.push(deck_core::catalog::CatalogSource {
+                    id,
+                    kind: SourceKind::Adapter,
+                    path: Some(path.display().to_string()),
+                    max_depth: None,
+                    engine: Some(engine),
+                    enabled,
+                });
+                Ok(())
+            })
+            .map_err(bad)?;
+        Ok(self.catalog_list(true))
+    }
+
+    /// Speicherschätzung für einen Eintrag mit den Standardwerten einer Engine (MDL-017).
+    fn catalog_estimate(&self, id: Uuid, engine_id: Uuid) -> VramResponse {
+        let Some((location, _)) = self.entry_location(id) else {
+            return VramResponse {
+                estimate: None,
+                reason: Some(format!("Eintrag {id} ist nicht im Katalog")),
+            };
+        };
+        let mut preset = ServerPreset::new(Uuid::nil(), "Katalog", engine_id);
+        preset.settings.model_ref = Some(location.text().to_string());
+        self.vram_estimate(&preset)
     }
 
     fn recipe_path(&self, kind: &str) -> PathBuf {
@@ -742,7 +1393,11 @@ impl App {
         let profile = adapter.profile();
         let config_path =
             matches!(profile.delivery, Delivery::ConfigFile { .. }).then(|| self.config_path());
-        let (settings, secret_values) = self.resolved(&preset.settings, reveal)?;
+        let (mut settings, secret_values) = self.resolved(&preset.settings, reveal)?;
+        // MDL-012/AK2, AK3: Ort des zugeordneten Eintrags, sonst die Angabe aus der Datei
+        if let Some((location, _)) = settings.model_entry.and_then(|id| self.entry_location(id)) {
+            settings.model_ref = Some(adapter.model_argument(&location));
+        }
         let plan = plan_launch(
             &settings,
             &schema,
@@ -789,7 +1444,23 @@ impl App {
             cmd.args.extend(check_args.iter().cloned());
             cmd
         });
-        let warnings = missing_paths(&preset);
+        let mut warnings = missing_paths(&preset);
+        // MDL-013/AK4: Modell des Eintrags nicht gefunden
+        if let Some(id) = self.preset_entry(&preset.settings)
+            && let Some(item) = self.inner.catalog.item(id)
+            && item.state != EntryState::Present
+        {
+            warnings.push(format!(
+                "Modell „{}“ wurde nicht gefunden: {} – im Katalog den Pfad neu zuweisen",
+                item.entry.name(),
+                item.entry.location.text()
+            ));
+        }
+        if let Some(id) = self.preset_entry(&preset.settings)
+            && let Ok(mut used) = self.inner.last_used.lock()
+        {
+            used.insert(id, now_rfc3339());
+        }
         let settings = self.settings();
         let req = LaunchRequest {
             command: plan.command,
@@ -1036,13 +1707,7 @@ impl App {
                 let app = self.clone();
                 blocking(move || {
                     let listing = app.presets().list();
-                    let groups = group_by_model(&listing.presets)
-                        .into_iter()
-                        .map(|(model, ps)| PresetGroup {
-                            model,
-                            presets: ps.into_iter().cloned().collect(),
-                        })
-                        .collect();
+                    let groups = app.group_presets(&listing.presets);
                     to_value(PresetList {
                         groups,
                         errors: listing.errors,
@@ -1051,7 +1716,8 @@ impl App {
                 .await
             }
             "presets.save" => {
-                let PresetParam { preset } = params(p)?;
+                let PresetParam { mut preset } = params(p)?;
+                self.associate(&mut preset.settings);
                 let app = self.clone();
                 blocking(move || app.presets().save(&preset).map_err(io).and_then(to_value)).await
             }
@@ -1114,6 +1780,142 @@ impl App {
                 .await
                 .map_err(|e| err(ErrorKind::Io, e.to_string()))?;
                 to_value(result)
+            }
+            "catalog.list" => {
+                let app = self.clone();
+                blocking(move || to_value(app.catalog_list(false))).await
+            }
+            "catalog.scan" => {
+                let app = self.clone();
+                blocking(move || to_value(app.catalog_list(true))).await
+            }
+            "catalog.scan.cancel" => to_value(self.inner.catalog.cancel_scan()),
+            "catalog.probe" => {
+                let PathParam { path } = params(p)?;
+                let app = self.clone();
+                blocking(move || to_value(app.catalog_probe(&path))).await
+            }
+            "catalog.add" => {
+                let PathParam { path } = params(p)?;
+                let app = self.clone();
+                blocking(move || app.catalog_add(&path).and_then(to_value)).await
+            }
+            "catalog.update" => {
+                #[derive(Deserialize)]
+                struct P {
+                    id: Uuid,
+                    display_name: Option<String>,
+                    #[serde(default)]
+                    tags: Vec<String>,
+                    note: Option<String>,
+                }
+                let P {
+                    id,
+                    display_name,
+                    tags,
+                    note,
+                } = params(p)?;
+                let app = self.clone();
+                blocking(move || {
+                    let clean = |s: Option<String>| {
+                        s.map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+                    };
+                    let tags: Vec<String> = tags
+                        .into_iter()
+                        .map(|t| t.trim().to_string())
+                        .filter(|t| !t.is_empty())
+                        .collect();
+                    app.catalog_change_entry(id, |e| {
+                        e.display_name = clean(display_name);
+                        e.tags = tags;
+                        e.note = clean(note);
+                    })
+                    .and_then(to_value)
+                })
+                .await
+            }
+            "catalog.reassign" => {
+                #[derive(Deserialize)]
+                struct P {
+                    id: Uuid,
+                    path: String,
+                    #[serde(default)]
+                    confirm: bool,
+                }
+                let P { id, path, confirm } = params(p)?;
+                let app = self.clone();
+                blocking(move || app.catalog_reassign(id, &path, confirm).and_then(to_value)).await
+            }
+            "catalog.remove" => {
+                #[derive(Deserialize)]
+                struct P {
+                    id: Uuid,
+                    #[serde(default)]
+                    confirm: bool,
+                }
+                let P { id, confirm } = params(p)?;
+                let app = self.clone();
+                blocking(move || app.catalog_remove(id, confirm).and_then(to_value)).await
+            }
+            "catalog.hide" | "catalog.unhide" => {
+                let IdParam { id } = params(p)?;
+                let hide = method == "catalog.hide";
+                let app = self.clone();
+                blocking(move || app.catalog_hide(id, hide).and_then(to_value)).await
+            }
+            "catalog.sources.add" => {
+                #[derive(Deserialize)]
+                struct P {
+                    path: String,
+                    max_depth: Option<u8>,
+                }
+                let P { path, max_depth } = params(p)?;
+                let app = self.clone();
+                blocking(move || app.catalog_add_source(&path, max_depth).and_then(to_value)).await
+            }
+            "catalog.sources.remove" => {
+                let IdParam { id } = params(p)?;
+                let app = self.clone();
+                blocking(move || app.catalog_remove_source(id).and_then(to_value)).await
+            }
+            "catalog.sources.enable" => {
+                #[derive(Deserialize)]
+                struct P {
+                    id: Uuid,
+                    enabled: bool,
+                }
+                let P { id, enabled } = params(p)?;
+                let app = self.clone();
+                blocking(move || app.catalog_enable_source(id, enabled).and_then(to_value)).await
+            }
+            "catalog.estimate" => {
+                // MDL-017: Schätzung für einen Eintrag mit den Standardwerten einer Engine
+                #[derive(Deserialize)]
+                struct P {
+                    id: Uuid,
+                    engine_id: Uuid,
+                }
+                let P { id, engine_id } = params(p)?;
+                let app = self.clone();
+                blocking(move || to_value(app.catalog_estimate(id, engine_id))).await
+            }
+            "fs.browse" => {
+                #[derive(Deserialize)]
+                struct P {
+                    path: Option<String>,
+                }
+                let P { path } = params(p)?;
+                let dir = path
+                    .filter(|p| !p.trim().is_empty())
+                    .map(PathBuf::from)
+                    .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
+                    .unwrap_or_else(|| PathBuf::from("/"));
+                blocking(move || {
+                    deck_adapters::catalog::browse(&dir)
+                        .map_err(|e| bad(format!("{}: {e}", dir.display())))
+                        .and_then(to_value)
+                })
+                .await
             }
             "telemetry.read" => {
                 let app = self.clone();

@@ -128,6 +128,11 @@ pub struct LaunchSettings {
     /// Modellangabe, wo der Adapter sie außerhalb des Schemas übergibt (z. B. Positionsargument).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_ref: Option<String>,
+    /// Zugeordneter Eintrag im Modellkatalog (MDL-012); beim Start gilt dessen Ort, sonst
+    /// `model_ref` (Spec v1.2 §4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub model_entry: Option<uuid::Uuid>,
     /// Gesetzte Parameter; alles andere bleibt beim Standard der Engine.
     #[serde(default)]
     #[ts(type = "Record<string, unknown>")]

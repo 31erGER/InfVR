@@ -9,6 +9,11 @@ export type LaunchSettings = {
  */
 model_ref?: string | null, 
 /**
+ * Zugeordneter Eintrag im Modellkatalog (MDL-012); beim Start gilt dessen Ort, sonst
+ * `model_ref` (Spec v1.2 §4).
+ */
+model_entry?: string, 
+/**
  * Gesetzte Parameter; alles andere bleibt beim Standard der Engine.
  */
 values: Record<string, unknown>, env: { [key in string]: string }, 

@@ -157,6 +157,37 @@ fn tree_size(dir: &Path, depth: u8, seen: &mut BTreeSet<PathBuf>) -> u64 {
         .sum()
 }
 
+/// Fingerabdruck aus Namen, Größen und Änderungszeiten (Spec §6); Inhalte werden nicht
+/// gelesen.
+fn hash_listing(list: &[DirEntryInfo]) -> String {
+    let mut hash = FNV_START;
+    for (name, size, modified, _) in list {
+        hash = fnv(name.as_bytes(), hash);
+        hash = fnv(&size.to_le_bytes(), hash);
+        hash = fnv(&modified.map_or(0, secs).to_le_bytes(), hash);
+    }
+    format!("{hash:016x}")
+}
+
+/// Nur der Fingerabdruck eines Orts, ohne Beschreibungsdateien zu lesen: Ist er gleich
+/// dem im Zwischenspeicher, werden die Angaben nicht neu ermittelt (MDL-014/AK3).
+pub fn fingerprint(location: &ModelLocation, hub: Option<&Path>) -> Result<String, EntryState> {
+    let dir = location_dir(location, hub).ok_or(EntryState::Missing)?;
+    let meta = std::fs::metadata(&dir).map_err(|_| EntryState::Missing)?;
+    if meta.is_dir() {
+        entries(&dir)
+            .map(|l| hash_listing(&l))
+            .map_err(|_| EntryState::Unreadable)
+    } else {
+        Ok(hash_listing(&[(
+            String::new(),
+            meta.len(),
+            meta.modified().ok(),
+            false,
+        )]))
+    }
+}
+
 /// Erkennt den Ort und liest seine Angaben (MDL-006, MDL-007). `with_size` ermittelt
 /// zusätzlich den belegten Speicherplatz, was bei großen Ordnern dauert (MDL-007/AK5).
 pub fn probe(
@@ -189,6 +220,11 @@ pub fn probe(
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
         vec![(name, meta.len(), meta.modified().ok(), false)]
+    };
+    let fingerprint_list: Vec<DirEntryInfo> = if meta.is_dir() {
+        listing_entries.clone()
+    } else {
+        vec![(String::new(), meta.len(), meta.modified().ok(), false)]
     };
     let mut listing = DirListing {
         files: listing_entries
@@ -238,13 +274,7 @@ pub fn probe(
         .filter_map(|e| e.2)
         .max()
         .map(rfc3339);
-    let mut hash = FNV_START;
-    for (name, size, modified, _) in &listing_entries {
-        hash = fnv(name.as_bytes(), hash);
-        hash = fnv(&size.to_le_bytes(), hash);
-        hash = fnv(&modified.map_or(0, secs).to_le_bytes(), hash);
-    }
-    facts.fingerprint = format!("{hash:016x}");
+    facts.fingerprint = hash_listing(&fingerprint_list);
     if with_size {
         facts.size_bytes = Some(match location {
             ModelLocation::HubId { id } => hub.map_or(0, |h| {

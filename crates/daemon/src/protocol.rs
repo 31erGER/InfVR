@@ -9,6 +9,7 @@ use deck_core::settings::LaunchSettings;
 use deck_core::state::ServerState;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use uuid::Uuid;
 
 /// Version des Protokolls; muss bei Oberfläche und Dienst übereinstimmen (PROC-012/AK6).
 pub const PROTOCOL: u32 = 1;
@@ -100,6 +101,115 @@ pub enum Event {
     JobOutput {
         text: String,
     },
+    /// Die Liste des Modellkatalogs hat sich geändert (Spec v1.2 §7)
+    CatalogChanged,
+    /// Fortschritt des Einlesens (MDL-014/AK2)
+    CatalogProgress {
+        scan: ScanStatus,
+    },
+}
+
+/// Stand des Einlesens des Katalogs (MDL-014/AK2).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct ScanStatus {
+    pub running: bool,
+    /// besuchte Ordner
+    pub visited: u64,
+    /// gefundene Modelle
+    pub found: u64,
+    pub current: Option<String>,
+    /// übersprungene Orte mit Grund (MDL-004/AK6)
+    pub skipped: Vec<String>,
+    /// Ende des letzten Einlesens nach RFC 3339
+    pub finished_at: Option<String>,
+    /// zuletzt abgebrochen
+    pub cancelled: bool,
+}
+
+/// Verwendbarkeit eines Eintrags mit einer registrierten Engine (MDL-008).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct EngineFit {
+    pub engine_id: Uuid,
+    pub name: String,
+    pub kind: String,
+    pub usable: bool,
+}
+
+/// Ein Eintrag, wie die Oberfläche ihn erhält (Spec v1.2 §4).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct CatalogItem {
+    pub entry: deck_core::catalog::CatalogEntry,
+    /// Anzeigename (MDL-009/AK1)
+    pub name: String,
+    pub state: deck_core::catalog::EntryState,
+    pub facts: Option<deck_core::catalog::ModelFacts>,
+    /// Bezeichnung der Quelle, z. B. „einzeln aufgenommen“ oder der Ordner
+    pub source: String,
+    pub engines: Vec<EngineFit>,
+    pub preset_count: u32,
+    /// letzte Verwendung nach RFC 3339
+    pub last_used: Option<String>,
+    /// Modell des laufenden Servers (MDL-010/AK5)
+    pub running: bool,
+}
+
+/// Eine Quelle, wie die Oberfläche sie zeigt.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct CatalogSourceView {
+    pub source: deck_core::catalog::CatalogSource,
+    pub title: String,
+    /// Zahl der aufgeführten Modelle aus dieser Quelle
+    pub found: u32,
+}
+
+/// Antwort auf `catalog.list` (MDL-010, MDL-014/AK1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct CatalogList {
+    pub items: Vec<CatalogItem>,
+    pub sources: Vec<CatalogSourceView>,
+    pub scan: ScanStatus,
+    /// beschädigte Katalogdatei: Stelle des Fehlers (MDL-016/AK4)
+    pub file_error: Option<String>,
+    /// insgesamt belegter Speicherplatz der Einträge mit bekannter Größe (MDL-010/AK4)
+    pub total_bytes: u64,
+}
+
+/// Vorschau vor dem Aufnehmen (MDL-003/AK1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct CatalogProbe {
+    pub location: deck_core::catalog::ModelLocation,
+    pub name: String,
+    pub state: deck_core::catalog::EntryState,
+    pub facts: deck_core::catalog::ModelFacts,
+    pub engines: Vec<EngineFit>,
+    /// schon im Katalog (MDL-003/AK4)
+    pub existing: Option<Uuid>,
+}
+
+/// Prüfung vor dem Neuzuweisen eines Pfads (MDL-013/AK3).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct ReassignCheck {
+    pub probe: CatalogProbe,
+    /// Abweichungen zum bisherigen Eintrag; leer heißt gleiches Format
+    pub differences: Vec<String>,
+    /// übernommen (nur mit `confirm`)
+    pub applied: bool,
+}
+
+/// Antwort auf `catalog.remove` (MDL-012/AK5, MDL-015/AK2).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct RemoveCheck {
+    /// Namen der zugeordneten Presets; sie bleiben mit ihrer Modellangabe erhalten
+    pub presets: Vec<String>,
+    pub removed: bool,
 }
 
 /// Art eines Auftrags.
@@ -284,7 +394,10 @@ pub struct Preview {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export)]
 pub struct PresetGroup {
+    /// Anzeigename des Katalogeintrags, sonst die Modellangabe (MDL-012/AK1)
     pub model: String,
+    /// zugeordneter Katalogeintrag
+    pub entry: Option<Uuid>,
     pub presets: Vec<deck_core::preset::ServerPreset>,
 }
 

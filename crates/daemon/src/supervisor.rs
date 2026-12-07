@@ -227,6 +227,11 @@ impl Supervisor {
         let _ = self.shared.events.send(Event::Notice { message });
     }
 
+    /// Verschickt ein Ereignis an alle Clients, z. B. vom Modellkatalog.
+    pub fn emit(&self, event: Event) {
+        let _ = self.shared.events.send(event);
+    }
+
     pub fn state(&self) -> ServerState {
         self.lock().state.clone()
     }
