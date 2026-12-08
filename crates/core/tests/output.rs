@@ -8,7 +8,7 @@
     clippy::indexing_slicing
 )]
 
-use deck_core::output::{LineRing, last_error_line, strip_ansi};
+use infvr_core::output::{LineRing, last_error_line, strip_ansi};
 
 fn lines(ring: &LineRing) -> Vec<String> {
     ring.snapshot()
@@ -121,7 +121,7 @@ fn res_005_ak2_kaputte_terminalausgabe() {
 /// PROC-010/AK2: Nicht erkennbarer Fortschritt ergibt nichts (Zustand bleibt „startet").
 #[test]
 fn proc_010_ak1_ak2_download_fortschritt() {
-    use deck_core::output::parse_download_progress;
+    use infvr_core::output::parse_download_progress;
     let line = "\rDownloading model-00001-of-00002.safetensors:  45%|####      | 2.2G/4.9G";
     let p = parse_download_progress(line).unwrap();
     assert_eq!(p.progress_pct, Some(45.0));

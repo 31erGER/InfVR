@@ -4,10 +4,10 @@
 # Aufruf:  pwsh tools/test-container.ps1 [shell | <Befehl ...>]
 #   ohne Argumente   fmt, clippy, build, Tests (tools/ci.sh)
 #   shell            interaktive Shell im Container
-#   <Befehl ...>     beliebiger Befehl im Container, z. B. cargo test -p deck-core
+#   <Befehl ...>     beliebiger Befehl im Container, z. B. cargo test -p infvr-core
 $ErrorActionPreference = 'Stop'
 $root    = Split-Path -Parent $PSScriptRoot
-$image   = 'vllm-deck-test:stage1'
+$image   = 'infvr-test:stage1'
 $command = @($args | Where-Object { $_ -ne '--' })
 $shell   = ($command.Count -eq 1 -and $command[0] -eq 'shell')
 
@@ -19,8 +19,8 @@ if ($LASTEXITCODE -ne 0) { Write-Host 'FEHLER: Container-Image ließ sich nicht 
 $runArgs = @(
     'run', '--rm', '--init',
     '-v', "${root}:/work/src",
-    '-v', 'vllm-deck-target:/work/target',
-    '-v', 'vllm-deck-cargo:/cargo-home'
+    '-v', 'infvr-target:/work/target',
+    '-v', 'infvr-cargo:/cargo-home'
 )
 if ($shell) {
     docker @runArgs -it $image bash

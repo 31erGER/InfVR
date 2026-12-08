@@ -3,7 +3,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use deck_core::engine::{EngineInstallation, InstallOrigin};
+use infvr_core::engine::{EngineInstallation, InstallOrigin};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 

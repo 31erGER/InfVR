@@ -1,4 +1,4 @@
-# 18 — Zielprodukt: Steuerzentrale für vLLM und Radiance (Arbeitstitel `vllm-deck`)
+# 18 — Zielprodukt: Steuerzentrale für vLLM und Radiance (InfVR)
 
 Diese Datei beschreibt das **zu bauende Produkt**. Die Dateien 01–17 beschreiben den Referenzumfang von LM Studio; welche Teile davon für das Ziel gelten, steht in `19-zielabgleich.md`.
 
@@ -8,7 +8,7 @@ Präfixe: `ENG` (Engine-Anbindung), `PROC` (Prozesssteuerung), `FLAG` (Parameter
 
 | Kürzel | Quelle | Rang |
 |---|---|---|
-| **Spec** | [`spec/vllm-deck-v1.0.md`](../spec/vllm-deck-v1.0.md) — Requirements- und Architekturspezifikation, Draft v1.0 | maßgeblich; bei Widerspruch geht sie den übrigen Quellen vor |
+| **Spec** | [`spec/infvr-v1.0.md`](../spec/infvr-v1.0.md) — Requirements- und Architekturspezifikation, Draft v1.0 | maßgeblich; bei Widerspruch geht sie den übrigen Quellen vor |
 | **CLAUDE.md** | Zielvorstellung im Projektstamm | Ausgangspunkt; von der Spec präzisiert und teils eingeschränkt |
 | **REQUEST** | `REQUEST_TO_SPEC.md` — alle Einstellungen der Engine sollen sichtbar sein; die Oberfläche darf von LM Studio abweichen | ergänzend |
 | **Präzisierung** | Aussagen des Auftraggebers vom 04.12.2026: (a) lose Kopplung heißt auch, nach neuen Parametern zu suchen und sich an Engine-Updates anzupassen; (b) Radiance läuft als kompiliertes Programm bzw. Container; (c) es besteht keine Bindung an eine Radiance-Version, bisher wird LM Studio genutzt; (d) die lokale Ausführung erfolgt unter Linux, andere Betriebssysteme sind vorerst nachrangig und nur für die Open-Source-Gemeinschaft von Belang; (e) die App darf Engines zum Download anbieten, ähnlich wie LM Studio seine Backends; (f) es soll eine Prüfung der Voraussetzungen (z. B. Python) mit Installationshinweisen geben, falls etwas fehlt oder veraltet ist; (g) Radiance soll kompiliert und performant laufen; (h) mehrere Server sind vorerst nicht vorgesehen; (i) das Schließen der App wird mit einer Warnung quittiert, der Server darf weiterlaufen, das Schließen der Oberfläche spart Ressourcen, und beim Wiederöffnen zeigt die Oberfläche dieselbe Instanz; (j) echtes vLLM läuft im Entwicklungsprojekt höchstens im Container, für Tests genügt das; (k) Rezeptdateien als Vorlagen sind gewünscht, sollen aber über die Oberfläche verwaltet werden; (l) Grenzen für Protokolle und Verlauf sollen im Einstellungsbereich bearbeitbar sein, in greifbaren Größen wie einer Zeilenzahl; (m) holt ein zweites Öffnen das bestehende Fenster nach vorn, ist das in Ordnung; (n) das Änderungsdokument v1.1 ist abgenommen. Vom 07.12.2026: (o) die Anwendung soll einen Modellkatalog führen, in dem der Benutzer auf Modelle auf dem Datenträger zeigen kann | jünger als die Spec und geht ihr vor, wo beide sich widersprechen |
@@ -25,7 +25,7 @@ Zusätzlich zu den Attributen aus der README trägt jede Anforderung eine **Phas
 | 1 | Fundament und Kernlogik, Mock-Engine, Prozess-Lebenszyklus | MVP |
 | 2 | Engine-Adapter, Entwicklungsserver, Kern-Oberfläche | MVP |
 | 3 | Telemetrie, VRAM-Prüfung, Modell-Cache, Schlüsselbund, Smoke-Test, Linux-Pakete | MVP |
-| 4 | Modellkatalog: Verweise auf Modelle auf dem Datenträger ([Spec v1.2](../spec/vllm-deck-v1.2-modellkatalog.md)) | Ausbau nach Phase 3 |
+| 4 | Modellkatalog: Verweise auf Modelle auf dem Datenträger ([Spec v1.2](../spec/infvr-v1.2-modellkatalog.md)) | Ausbau nach Phase 3 |
 | 5 | Weitere Laufzeitumgebungen (Container, SSH, WSL2), macOS und Windows — in Spec v1.0 §7 als „Phase 4" geführt | nach dem MVP |
 
 Die Phasennummer bestimmt auch, was `tools/check-ak.ps1 -Phase <n>` prüft: alle Requirements mit Phase ≤ n.
@@ -82,7 +82,7 @@ Punkte, an denen die Spec von anderen Quellen oder von recherchierten Fakten abw
 
 ## Erforderliche Änderungen an der Spec
 
-Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen den Anforderungen dieser Datei; es gelten die Präzisierungen. Die Änderungen sind in [`spec/vllm-deck-v1.1-aenderungen.md`](../spec/vllm-deck-v1.1-aenderungen.md) ausformuliert; der Auftraggeber hat das Dokument am 04.12.2026 abgenommen.
+Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen den Anforderungen dieser Datei; es gelten die Präzisierungen. Die Änderungen sind in [`spec/infvr-v1.1-aenderungen.md`](../spec/infvr-v1.1-aenderungen.md) ausformuliert; der Auftraggeber hat das Dokument am 04.12.2026 abgenommen.
 
 | Stelle der Spec | Heutiger Inhalt | Nötige Änderung | Requirement |
 |---|---|---|---|
@@ -636,7 +636,7 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
   - AK2: Unverändertes erneutes Speichern ändert die Datei nicht (stabile Reihenfolge der Schlüssel), sodass die Dateien unter Versionskontrolle sinnvoll vergleichbar sind.
   - AK3: WENN eine Preset-Datei außerhalb des Produkts geändert oder hinzugefügt wird, DANN übernimmt das Produkt sie beim nächsten Laden.
   - AK4: Die Datei enthält keine geheimen Werte.
-- **Details:** Ort laut Spec: `$XDG_CONFIG_HOME/vllm-deck/`, Format TOML oder JSON. Bezug zur Referenz: APP-024, PRE-004.
+- **Details:** Ort laut Spec: `$XDG_CONFIG_HOME/infvr/`, Format TOML oder JSON. Bezug zur Referenz: APP-024, PRE-004.
 - **Quelle:** Spec §2.1 · CLAUDE.md
 
 ### CMD-006 — Export als eigenständig lauffähiges Artefakt
@@ -703,7 +703,7 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
   - AK1: WENN eine Sitzung endet, DANN liegt ihre vollständige Ausgabe als Datei vor, auch wenn der Verlauf im Speicher bereits Zeilen verworfen hat.
   - AK2: Ältere Protokolle werden nach einer einstellbaren Grenze entfernt (RES-006).
   - AK3: Geheime Werte sind maskiert (FLAG-011).
-- **Details:** Ort laut Spec: `$XDG_STATE_HOME/vllm-deck/logs/`. Bezug zur Referenz: SRV-051.
+- **Details:** Ort laut Spec: `$XDG_STATE_HOME/infvr/logs/`. Bezug zur Referenz: SRV-051.
 - **Quelle:** Spec NFR-01
 
 ## Ressourcen, Telemetrie, Fehlertoleranz
@@ -808,7 +808,7 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
 
 ## Modellkatalog
 
-Architektur, Datenmodell und Abläufe dazu stehen in [`spec/vllm-deck-v1.2-modellkatalog.md`](../spec/vllm-deck-v1.2-modellkatalog.md). Grundsatz: Der Katalog **verweist** auf Modelle, er besitzt sie nicht. Er kopiert, verschiebt, ändert, löscht und lädt keine Modelldateien.
+Architektur, Datenmodell und Abläufe dazu stehen in [`spec/infvr-v1.2-modellkatalog.md`](../spec/infvr-v1.2-modellkatalog.md). Grundsatz: Der Katalog **verweist** auf Modelle, er besitzt sie nicht. Er kopiert, verschiebt, ändert, löscht und lädt keine Modelldateien.
 
 ### MDL-003 — Modell auf dem Datenträger in den Katalog aufnehmen
 - **Priorität:** MUSS  ·  **Phase:** 4  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf

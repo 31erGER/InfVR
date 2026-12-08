@@ -32,7 +32,7 @@
 <div class="frame">
   <aside class="presets">
     <div class="row brand">
-      <h1>vllm-deck</h1>
+      <h1>InfVR</h1>
       <span class="conn" class:on={store.connected} title={store.connected ? 'mit dem Dienst verbunden' : 'keine Verbindung zum Dienst'}></span>
     </div>
     <button class="new" onclick={() => open(null)}>+ Neues Preset</button>

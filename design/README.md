@@ -1,6 +1,6 @@
 # Oberflächenentwürfe
 
-Entwürfe für die Oberfläche von `vllm-deck`. Sie sind **Referenz, nicht maßgeblich**: Was die Oberfläche können muss, steht in `req/18-zielprodukt-engine-launcher.md`; die Entwürfe zeigen, wie es aussehen könnte.
+Entwürfe für die Oberfläche von `infvr`. Sie sind **Referenz, nicht maßgeblich**: Was die Oberfläche können muss, steht in `req/18-zielprodukt-engine-launcher.md`; die Entwürfe zeigen, wie es aussehen könnte.
 
 - **Ansehen:** <https://claude.ai/artifact/V4vxpsRohy9dP7fghyzjq3> (privat; für andere erst nach Freigabe über „Teilen" erreichbar)
 - **Quelldateien:** [`leinwand/`](leinwand/) — Stand vom 04.12.2026

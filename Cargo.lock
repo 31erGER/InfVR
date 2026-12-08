@@ -796,84 +796,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "deck-adapters"
-version = "0.1.0"
-dependencies = [
- "deck-core",
- "keyring",
- "libc",
- "nix 0.30.1",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
- "toml 0.9.12+spec-1.1.0",
- "ts-rs",
- "uuid",
-]
-
-[[package]]
-name = "deck-app"
-version = "0.1.0"
-dependencies = [
- "deck-core",
- "deck-daemon",
- "nix 0.30.1",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tokio",
- "uuid",
- "webkit2gtk",
-]
-
-[[package]]
-name = "deck-core"
-version = "0.1.0"
-dependencies = [
- "proptest",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "toml 0.9.12+spec-1.1.0",
- "ts-rs",
- "uuid",
-]
-
-[[package]]
-name = "deck-daemon"
-version = "0.1.0"
-dependencies = [
- "deck-adapters",
- "deck-core",
- "libc",
- "nix 0.30.1",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
- "toml 0.9.12+spec-1.1.0",
- "ts-rs",
- "uuid",
-]
-
-[[package]]
-name = "deck-dev-server"
-version = "0.1.0"
-dependencies = [
- "axum",
- "deck-adapters",
- "deck-daemon",
- "http-body-util",
- "serde",
- "serde_json",
- "tokio",
- "tower",
- "tower-http",
-]
-
-[[package]]
 name = "deranged"
 version = "0.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1938,6 +1860,84 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a588916bfdfd92e71cacef98a63d9b1f0d74d6599980d11894290e7ddefffcf7"
 dependencies = [
  "cfb",
+]
+
+[[package]]
+name = "infvr-adapters"
+version = "0.1.0"
+dependencies = [
+ "infvr-core",
+ "keyring",
+ "libc",
+ "nix 0.30.1",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "toml 0.9.12+spec-1.1.0",
+ "ts-rs",
+ "uuid",
+]
+
+[[package]]
+name = "infvr-app"
+version = "0.1.0"
+dependencies = [
+ "infvr-core",
+ "infvr-daemon",
+ "nix 0.30.1",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tokio",
+ "uuid",
+ "webkit2gtk",
+]
+
+[[package]]
+name = "infvr-core"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "toml 0.9.12+spec-1.1.0",
+ "ts-rs",
+ "uuid",
+]
+
+[[package]]
+name = "infvr-daemon"
+version = "0.1.0"
+dependencies = [
+ "infvr-adapters",
+ "infvr-core",
+ "libc",
+ "nix 0.30.1",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "toml 0.9.12+spec-1.1.0",
+ "ts-rs",
+ "uuid",
+]
+
+[[package]]
+name = "infvr-dev-server"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "http-body-util",
+ "infvr-adapters",
+ "infvr-daemon",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tower",
+ "tower-http",
 ]
 
 [[package]]

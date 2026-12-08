@@ -9,7 +9,7 @@
     clippy::indexing_slicing
 )]
 
-use deck_core::vram::{
+use infvr_core::vram::{
     GpuBudget, MaxModelLen, ModelArch, Rating, VramInputs, WeightsSource, estimate,
     parse_max_model_len,
 };

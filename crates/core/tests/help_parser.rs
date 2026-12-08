@@ -7,8 +7,8 @@
     clippy::indexing_slicing
 )]
 
-use deck_core::help_parser::parse_argparse_help;
-use deck_core::schema::{ParamSchema, SchemaSource, ValueType};
+use infvr_core::help_parser::parse_argparse_help;
+use infvr_core::schema::{ParamSchema, SchemaSource, ValueType};
 use proptest::prelude::*;
 use serde_json::json;
 

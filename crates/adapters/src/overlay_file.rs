@@ -7,8 +7,8 @@
 use std::io;
 use std::path::Path;
 
-use deck_core::overlay::{Grouping, Overlay, OverlayError, group};
-use deck_core::schema::ParamSchema;
+use infvr_core::overlay::{Grouping, Overlay, OverlayError, group};
+use infvr_core::schema::ParamSchema;
 
 #[derive(Debug, thiserror::Error)]
 pub enum OverlayLoadError {

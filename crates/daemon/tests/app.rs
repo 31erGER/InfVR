@@ -14,16 +14,16 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use deck_core::preset::ServerPreset;
-use deck_core::settings::ParamPath;
-use deck_core::state::StateKind;
-use deck_daemon::client::{Client, ClientError};
-use deck_daemon::paths::Paths;
-use deck_daemon::protocol::{ErrorKind, Snapshot};
+use infvr_core::preset::ServerPreset;
+use infvr_core::settings::ParamPath;
+use infvr_core::state::StateKind;
+use infvr_daemon::client::{Client, ClientError};
+use infvr_daemon::paths::Paths;
+use infvr_daemon::protocol::{ErrorKind, Snapshot};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-const DAEMON: &str = env!("CARGO_BIN_EXE_vllm-deck-daemon");
+const DAEMON: &str = env!("CARGO_BIN_EXE_infvr-daemon");
 
 fn mock_engine() -> PathBuf {
     Path::new(DAEMON)
@@ -49,7 +49,7 @@ struct Env {
 
 impl Env {
     fn new(name: &str) -> Env {
-        let root = std::env::temp_dir().join(format!("deck-app-{}-{name}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("infvr-app-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         Env {
             paths: Paths {

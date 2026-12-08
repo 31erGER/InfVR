@@ -1,4 +1,4 @@
-//! Anwendungshülle von vllm-deck (DIST-001, DIST-003).
+//! Anwendungshülle von InfVR (DIST-001, DIST-003).
 //!
 //! Ein Fenster mit der Web-Ansicht des Systems (Tauri v2, WebKitGTK), das dieselbe
 //! Oberfläche zeigt wie der Entwicklungsmodus (DEV-002). Die Hülle besitzt keinen

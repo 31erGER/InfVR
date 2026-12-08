@@ -7,7 +7,7 @@
     clippy::indexing_slicing
 )]
 
-use deck_core::telemetry::{AmdRaw, GpuVendor, Throttle, amd_sample, parse_nvidia_csv};
+use infvr_core::telemetry::{AmdRaw, GpuVendor, Throttle, amd_sample, parse_nvidia_csv};
 
 fn some(s: &str) -> Option<String> {
     Some(s.into())

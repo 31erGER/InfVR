@@ -14,17 +14,17 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use deck_core::preset::ServerPreset;
-use deck_core::secrets::secret_value;
-use deck_core::settings::ParamPath;
-use deck_core::state::StateKind;
-use deck_daemon::client::{Client, ClientError};
-use deck_daemon::paths::Paths;
-use deck_daemon::protocol::ErrorKind;
+use infvr_core::preset::ServerPreset;
+use infvr_core::secrets::secret_value;
+use infvr_core::settings::ParamPath;
+use infvr_core::state::StateKind;
+use infvr_daemon::client::{Client, ClientError};
+use infvr_daemon::paths::Paths;
+use infvr_daemon::protocol::ErrorKind;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-const DAEMON: &str = env!("CARGO_BIN_EXE_vllm-deck-daemon");
+const DAEMON: &str = env!("CARGO_BIN_EXE_infvr-daemon");
 const TOKEN: &str = "hf_echt_7f3a9";
 const KEY: &str = "sk-geheim-41c2";
 
@@ -52,7 +52,7 @@ struct Env {
 
 impl Env {
     fn new(name: &str) -> Env {
-        let root = std::env::temp_dir().join(format!("deck-sec-{}-{name}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("infvr-sec-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         Env {
             paths: Paths {
@@ -140,7 +140,7 @@ fn preset(engine: Uuid, port: u16) -> ServerPreset {
     p
 }
 
-async fn wait_ready(c: &mut Client) -> deck_daemon::protocol::Snapshot {
+async fn wait_ready(c: &mut Client) -> infvr_daemon::protocol::Snapshot {
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         let snap = c.status().await.unwrap();
@@ -269,7 +269,7 @@ async fn fehlender_geheimer_wert_verhindert_den_start() {
     assert!(err.to_string().contains("api_key"), "{err}");
 }
 
-/// CMD-006/AK1, AK3: Das exportierte Skript startet ohne vllm-deck dieselbe Engine mit
+/// CMD-006/AK1, AK3: Das exportierte Skript startet ohne InfVR dieselbe Engine mit
 /// denselben Argumenten und Umgebungsvariablen; geheime Werte stehen nicht darin und
 /// kommen aus der Umgebung.
 #[tokio::test]
@@ -310,7 +310,7 @@ async fn cmd_006_ak1_ak3_exportiertes_skript_laeuft() {
     let mut child = Command::new("sh")
         .arg(&path)
         .env("HF_TOKEN", TOKEN)
-        .env("VLLM_DECK_API_KEY", KEY)
+        .env("INFVR_API_KEY", KEY)
         .spawn()
         .unwrap();
     let deadline = Instant::now() + Duration::from_secs(5);

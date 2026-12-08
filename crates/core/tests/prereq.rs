@@ -9,7 +9,7 @@
 
 use std::cmp::Ordering;
 
-use deck_core::prereq::{
+use infvr_core::prereq::{
     CheckOutcome, PrereqStatus, Recipe, compare_versions, evaluate, extract_version,
 };
 

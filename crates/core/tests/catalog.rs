@@ -8,7 +8,7 @@
     clippy::indexing_slicing
 )]
 
-use deck_core::catalog::{
+use infvr_core::catalog::{
     CatalogEntry, CatalogFile, DirListing, EntryOrigin, FormatMatcher, Found, HF_FOLDER,
     ModelFormat, ModelLocation, SourceKind, detect_formats, entry_id, facts_from_config,
     location_key, merge, usable_with,

@@ -1,7 +1,7 @@
-# Änderungen zur Spezifikation `vllm-deck` — v1.1
+# Änderungen zur Spezifikation InfVR — v1.1
 
 - **Status:** vom Auftraggeber am 04.12.2026 abgenommen, mit zwei Ergänzungen (Rezepte über die Oberfläche verwalten, Grenzen im Einstellungsbereich), die hier eingearbeitet sind
-- **Bezug:** ändert und ergänzt [`vllm-deck-v1.0.md`](vllm-deck-v1.0.md); wo beide sich widersprechen, gilt dieses Dokument
+- **Bezug:** ändert und ergänzt [`infvr-v1.0.md`](infvr-v1.0.md); wo beide sich widersprechen, gilt dieses Dokument
 - **Anlass:** Präzisierungen des Auftraggebers vom 04.12.2026 und Befunde aus der Dokumentation von Radiance
 - **Verhalten im Einzelnen:** [`req/18-zielprodukt-engine-launcher.md`](../req/18-zielprodukt-engine-launcher.md) — dieses Dokument hält die Entscheidungen zu Umfang, Architektur und Datenmodell fest, die Requirements das prüfbare Verhalten
 
@@ -102,7 +102,7 @@ Die Round-Trip-Invariante aus §6.1 gilt je Übergabeform: für die Shell-Zeile 
 - **Rezeptdatei** je Engine: Varianten, Voraussetzungen mit Prüfkommando und Mindestversion, Installationshinweise je Distribution, Schritte für Bezug und Aktualisierung. Mitgelieferte Rezepte sind Vorlagen.
 - **Verwaltung über die Oberfläche:** Rezepte werden dort angezeigt, bearbeitet, dupliziert und auf die Vorlage zurückgesetzt; niemand muss Dateien von Hand ändern. Sie bleiben lesbare lokale Dateien. Vor dem Ausführen zeigt die Oberfläche die Schritte, wie sie laufen werden, und kennzeichnet angepasste Rezepte.
 - **Ablauf:** Voraussetzungen prüfen → Schritte im Pseudo-Terminal ausführen, Ausgabe wie bei einem Server → Installation prüfen und registrieren.
-- **Ort:** je Installation ein eigenes Unterverzeichnis unter `$XDG_DATA_HOME/vllm-deck/engines/`, vollständig entfernbar.
+- **Ort:** je Installation ein eigenes Unterverzeichnis unter `$XDG_DATA_HOME/infvr/engines/`, vollständig entfernbar.
 - **Grenze:** Die App ruft nie die Paketverwaltung des Systems auf und verlangt keine Administratorrechte.
 - **Rückfall:** Scheitert ein Rezept, bleibt das manuelle Registrieren einer selbst installierten Engine.
 

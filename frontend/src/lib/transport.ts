@@ -112,15 +112,15 @@ export class TauriTransport implements ApiTransport {
     // Erst lauschen, dann den vollständigen Stand anfordern: kein Ereignis geht verloren.
     return this.listenAll(
       [
-        ['deck-event', (p) => handler(p as ServerEvent)],
-        ['deck-connection', (p) => onConnection?.(p as boolean)],
+        ['infvr-event', (p) => handler(p as ServerEvent)],
+        ['infvr-connection', (p) => onConnection?.(p as boolean)],
       ],
       () => void tauriInvoke('resync'),
     );
   }
 
   onCloseRequested(handler: (label: string) => void): () => void {
-    return this.listenAll([['deck-close-requested', (p) => handler(String(p))]]);
+    return this.listenAll([['infvr-close-requested', (p) => handler(String(p))]]);
   }
 
   async exitApp(): Promise<void> {

@@ -15,15 +15,15 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use deck_adapters::catalog::tree_snapshot;
-use deck_core::preset::ServerPreset;
-use deck_core::settings::ParamPath;
-use deck_daemon::client::{Client, ClientError};
-use deck_daemon::paths::Paths;
+use infvr_adapters::catalog::tree_snapshot;
+use infvr_core::preset::ServerPreset;
+use infvr_core::settings::ParamPath;
+use infvr_daemon::client::{Client, ClientError};
+use infvr_daemon::paths::Paths;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-const DAEMON: &str = env!("CARGO_BIN_EXE_vllm-deck-daemon");
+const DAEMON: &str = env!("CARGO_BIN_EXE_infvr-daemon");
 
 fn mock_engine() -> PathBuf {
     Path::new(DAEMON)
@@ -55,7 +55,8 @@ struct Env {
 
 impl Env {
     fn new(name: &str) -> Env {
-        let root = std::env::temp_dir().join(format!("deck-katalog-{}-{name}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("infvr-katalog-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("hub")).unwrap();
         std::fs::create_dir_all(root.join("mockmodelle")).unwrap();
@@ -734,7 +735,7 @@ async fn mdl_016_ak3_ak4_ak6_ablage() {
 async fn mdl_014_ak2_mdl_007_ak5_fortschritt_abbruch_groessen() {
     let mut env = Env::new("fortschritt");
     let mut c = env
-        .client_with(&["--set-env".into(), "VLLM_DECK_CATALOG_DELAY_MS=40".into()])
+        .client_with(&["--set-env".into(), "INFVR_CATALOG_DELAY_MS=40".into()])
         .await;
     for i in 0..3 {
         model(&env.models().join(format!("m{i}")));
@@ -751,7 +752,7 @@ async fn mdl_014_ak2_mdl_007_ak5_fortschritt_abbruch_groessen() {
     let deadline = Instant::now() + Duration::from_secs(10);
     let mut progress = 0;
     while progress == 0 {
-        if let Some(deck_daemon::protocol::Event::CatalogProgress { scan }) =
+        if let Some(infvr_daemon::protocol::Event::CatalogProgress { scan }) =
             c.next_event(Duration::from_millis(500)).await
             && scan.running
         {
@@ -831,7 +832,7 @@ async fn mdl_014_ak6_mdl_017_ak2_server_und_schaetzung() {
     let deadline = Instant::now() + Duration::from_secs(10);
     let pid = loop {
         let s = c.status().await.unwrap();
-        if s.state.kind() == deck_core::state::StateKind::Ready {
+        if s.state.kind() == infvr_core::state::StateKind::Ready {
             break s.state.pid().unwrap();
         }
         assert!(Instant::now() < deadline);
@@ -845,7 +846,7 @@ async fn mdl_014_ak6_mdl_017_ak2_server_und_schaetzung() {
     );
     let s = c.status().await.unwrap();
     assert_eq!(s.state.pid(), Some(pid), "Server unberührt");
-    assert_eq!(s.state.kind(), deck_core::state::StateKind::Ready);
+    assert_eq!(s.state.kind(), infvr_core::state::StateKind::Ready);
     c.stop().await.unwrap();
 
     let estimate: Value = c

@@ -8,11 +8,11 @@
     clippy::indexing_slicing
 )]
 
-use deck_core::cmdline::{CliLayout, ModelArg, build_cli};
-use deck_core::migration::{Deviation, DeviationKind, Resolution, check_settings, resolve};
-use deck_core::schema::{ParamDef, ParamSchema, SchemaSource, SectionDef, ValueType};
-use deck_core::schema_diff::diff;
-use deck_core::settings::{LaunchSettings, ParamPath};
+use infvr_core::cmdline::{CliLayout, ModelArg, build_cli};
+use infvr_core::migration::{Deviation, DeviationKind, Resolution, check_settings, resolve};
+use infvr_core::schema::{ParamDef, ParamSchema, SchemaSource, SectionDef, ValueType};
+use infvr_core::schema_diff::diff;
+use infvr_core::settings::{LaunchSettings, ParamPath};
 use serde_json::json;
 
 fn cli_schema(params: Vec<ParamDef>) -> ParamSchema {

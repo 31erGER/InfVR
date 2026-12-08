@@ -25,7 +25,7 @@
   import VramPanel from './VramPanel.svelte';
   import ModelPicker from './ModelPicker.svelte';
 
-  const EXPERT_KEY = 'vllm-deck.expert';
+  const EXPERT_KEY = 'infvr.expert';
 
   let draft = $state<ServerPreset | null>(null);
   let saved = $state<string>('');

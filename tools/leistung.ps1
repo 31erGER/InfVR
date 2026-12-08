@@ -27,10 +27,10 @@ function Add-Measurements([string]$name, [object[]]$output, [int]$code) {
 }
 
 # Container Stufe 1: Zwischenspeicher und Bündelung
-$runArgs = @('run', '--rm', '--init', '-v', "${root}:/work/src", '-v', 'vllm-deck-target:/work/target', '-v', 'vllm-deck-cargo:/cargo-home', 'vllm-deck-test:stage1')
-$out = docker @runArgs cargo test -q -p deck-adapters --test engines eng_011 -- --nocapture 2>&1
+$runArgs = @('run', '--rm', '--init', '-v', "${root}:/work/src", '-v', 'infvr-target:/work/target', '-v', 'infvr-cargo:/cargo-home', 'infvr-test:stage1')
+$out = docker @runArgs cargo test -q -p infvr-adapters --test engines eng_011 -- --nocapture 2>&1
 Add-Measurements 'ENG-011/AK1' $out $LASTEXITCODE
-$out = docker @runArgs bash -c 'cargo build -q --workspace --bins && cargo test -q -p deck-daemon --test phase2 term_001 -- --nocapture' 2>&1
+$out = docker @runArgs bash -c 'cargo build -q --workspace --bins && cargo test -q -p infvr-daemon --test phase2 term_001 -- --nocapture' 2>&1
 Add-Measurements 'TERM-001/AK1' $out $LASTEXITCODE
 
 # Oberfläche: Suche

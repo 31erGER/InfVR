@@ -15,11 +15,11 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 # Testläufe als gewöhnlicher Benutzer: Der Dienst darf keine Rechte brauchen.
-RUN useradd --create-home --uid 1000 deck \
- && mkdir -p /cargo-home /work/target /home/deck/.local /home/deck/.cache/uv \
- && chown -R deck:deck /cargo-home /work /home/deck/.local /home/deck/.cache
+RUN useradd --create-home --uid 1000 infvr \
+ && mkdir -p /cargo-home /work/target /home/infvr/.local /home/infvr/.cache/uv \
+ && chown -R infvr:infvr /cargo-home /work /home/infvr/.local /home/infvr/.cache
 ENV CARGO_HOME=/cargo-home \
     CARGO_TARGET_DIR=/work/target \
     CARGO_TERM_COLOR=never
-USER deck
+USER infvr
 WORKDIR /work/src

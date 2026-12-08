@@ -12,13 +12,13 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use deck_core::preset::ServerPreset;
-use deck_daemon::client::Client;
-use deck_daemon::paths::Paths;
+use infvr_core::preset::ServerPreset;
+use infvr_daemon::client::Client;
+use infvr_daemon::paths::Paths;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-const DAEMON: &str = env!("CARGO_BIN_EXE_vllm-deck-daemon");
+const DAEMON: &str = env!("CARGO_BIN_EXE_infvr-daemon");
 
 fn mock_engine() -> PathBuf {
     Path::new(DAEMON)
@@ -36,7 +36,7 @@ struct Env {
 
 impl Env {
     fn new(name: &str) -> Env {
-        let root = std::env::temp_dir().join(format!("deck-gpu-{}-{name}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("infvr-gpu-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         Env {
             paths: Paths {

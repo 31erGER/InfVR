@@ -4,35 +4,35 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use deck_adapters::engines::{self, EngineAdapter};
-use deck_adapters::files::{DataDirs, now_rfc3339, write_atomic};
-use deck_adapters::overlay_file::group_with_file;
-use deck_adapters::prereq_check::{check_recipe, check_recipe_for};
-use deck_adapters::preset_store::PresetStore;
-use deck_adapters::registry::InstallationStore;
-use deck_adapters::schema_cache::SchemaCache;
-use deck_adapters::secrets::{KeyringStore, SecretStore};
-use deck_adapters::telemetry::{SystemSource, TelemetrySource};
-use deck_core::app_settings::{AppSettings, Setting};
-use deck_core::catalog::{
+use infvr_adapters::engines::{self, EngineAdapter};
+use infvr_adapters::files::{DataDirs, now_rfc3339, write_atomic};
+use infvr_adapters::overlay_file::group_with_file;
+use infvr_adapters::prereq_check::{check_recipe, check_recipe_for};
+use infvr_adapters::preset_store::PresetStore;
+use infvr_adapters::registry::InstallationStore;
+use infvr_adapters::schema_cache::SchemaCache;
+use infvr_adapters::secrets::{KeyringStore, SecretStore};
+use infvr_adapters::telemetry::{SystemSource, TelemetrySource};
+use infvr_core::app_settings::{AppSettings, Setting};
+use infvr_core::catalog::{
     CatalogEntry, EntryOrigin, EntryState, ModelLocation, SourceKind, usable_with,
 };
-use deck_core::cmdline::{CliLayout, parse_cli};
-use deck_core::engine::{Delivery, EngineInstallation, InstallOrigin, LaunchPlan, plan_launch};
-use deck_core::export::{ExportKind, export_engine_config, export_shell, export_systemd};
-use deck_core::migration::{Resolution, check_settings, resolve};
-use deck_core::overlay::group;
-use deck_core::prereq::Recipe;
-use deck_core::preset::ServerPreset;
-use deck_core::recipe::{InstallPlan, Purpose, plan as plan_recipe};
-use deck_core::schema::ParamSchema;
-use deck_core::secrets::{
+use infvr_core::cmdline::{CliLayout, parse_cli};
+use infvr_core::engine::{Delivery, EngineInstallation, InstallOrigin, LaunchPlan, plan_launch};
+use infvr_core::export::{ExportKind, export_engine_config, export_shell, export_systemd};
+use infvr_core::migration::{Resolution, check_settings, resolve};
+use infvr_core::overlay::group;
+use infvr_core::prereq::Recipe;
+use infvr_core::preset::ServerPreset;
+use infvr_core::recipe::{InstallPlan, Purpose, plan as plan_recipe};
+use infvr_core::schema::ParamSchema;
+use infvr_core::secrets::{
     mask_placeholder, referenced_secrets, resolve_secrets, valid_secret_name,
 };
-use deck_core::settings::{LaunchSettings, ParamPath};
-use deck_core::state::ServerState;
-use deck_core::telemetry::{Telemetry, Throttle};
-use deck_core::vram::{GpuBudget, ModelArch, estimate};
+use infvr_core::settings::{LaunchSettings, ParamPath};
+use infvr_core::state::ServerState;
+use infvr_core::telemetry::{Telemetry, Throttle};
+use infvr_core::vram::{GpuBudget, ModelArch, estimate};
 use serde::Deserialize;
 use serde_json::Value;
 use uuid::Uuid;
@@ -281,13 +281,13 @@ impl App {
         let Some(model) = model else {
             return none("Kein Modell angegeben".into());
         };
-        let hub = deck_adapters::models::hf_hub_cache_dir(&|k| std::env::var(k).ok());
-        let Some(dir) = deck_adapters::models::model_dir(&model, hub.as_deref()) else {
+        let hub = infvr_adapters::models::hf_hub_cache_dir(&|k| std::env::var(k).ok());
+        let Some(dir) = infvr_adapters::models::model_dir(&model, hub.as_deref()) else {
             return none(format!(
                 "Konfiguration von {model} nicht gefunden (lokaler Ordner oder Hugging-Face-Cache)"
             ));
         };
-        let Some(config) = deck_adapters::models::read_model_config(&dir) else {
+        let Some(config) = infvr_adapters::models::read_model_config(&dir) else {
             return none(format!(
                 "config.json in {} fehlt oder ist unlesbar",
                 dir.display()
@@ -297,7 +297,7 @@ impl App {
             Ok(a) => a,
             Err(reason) => return none(reason),
         };
-        let checkpoint = deck_adapters::models::checkpoint_bytes(&dir);
+        let checkpoint = infvr_adapters::models::checkpoint_bytes(&dir);
         // GPU aus der Telemetrie: kleinste unter den genutzten; belegter Speicher zählt nur,
         // solange kein eigener Server läuft (sonst wäre es dessen eigener Bedarf).
         let count =
@@ -334,7 +334,7 @@ impl App {
     // --- Modellkatalog (MDL-003 bis MDL-017) -------------------------------------------
 
     fn hub(&self) -> Option<PathBuf> {
-        deck_adapters::models::hf_hub_cache_dir(&|k| std::env::var(k).ok())
+        infvr_adapters::models::hf_hub_cache_dir(&|k| std::env::var(k).ok())
     }
 
     /// Kontext des Einlesens: Orte, Formate aller Adapter, beigesteuerte Ordner.
@@ -394,8 +394,10 @@ impl App {
             return Some(id);
         }
         let model = settings.model_ref.as_deref()?;
-        let key =
-            deck_adapters::catalog::location_key(&Self::ref_location(model), self.hub().as_deref());
+        let key = infvr_adapters::catalog::location_key(
+            &Self::ref_location(model),
+            self.hub().as_deref(),
+        );
         self.inner.catalog.item_by_key(&key).map(|i| i.entry.id)
     }
 
@@ -415,7 +417,7 @@ impl App {
     /// (MDL-011/AK4, MDL-012/AK3).
     fn associate(&self, settings: &mut LaunchSettings) {
         if let Some(model) = settings.model_ref.as_deref() {
-            let key = deck_adapters::catalog::location_key(
+            let key = infvr_adapters::catalog::location_key(
                 &Self::ref_location(model),
                 self.hub().as_deref(),
             );
@@ -440,7 +442,7 @@ impl App {
                     .settings
                     .model_ref
                     .clone()
-                    .unwrap_or_else(|| deck_core::preset::NO_MODEL.to_string()),
+                    .unwrap_or_else(|| infvr_core::preset::NO_MODEL.to_string()),
             };
             match groups
                 .iter_mut()
@@ -562,7 +564,7 @@ impl App {
                 sources.push(CatalogSourceView {
                     title: format!("{} ({engine})", path.display()),
                     found: found.iter().find(|(i, _)| *i == id).map_or(0, |(_, n)| *n),
-                    source: deck_core::catalog::CatalogSource {
+                    source: infvr_core::catalog::CatalogSource {
                         id,
                         kind: SourceKind::Adapter,
                         path: Some(path.display().to_string()),
@@ -593,13 +595,13 @@ impl App {
         let location = ModelLocation::Path {
             path: path.trim().to_string(),
         };
-        let key = deck_adapters::catalog::location_key(&location, ctx.hub.as_deref());
+        let key = infvr_adapters::catalog::location_key(&location, ctx.hub.as_deref());
         // Ein Pfad in den Hugging-Face-Cache gehört zum Cache-Eintrag (Spec §4).
         let location = match key.strip_prefix("hub:") {
             Some(id) => ModelLocation::HubId { id: id.to_string() },
             None => location,
         };
-        let p = deck_adapters::catalog::probe(&location, ctx.hub.as_deref(), &ctx.formats, true);
+        let p = infvr_adapters::catalog::probe(&location, ctx.hub.as_deref(), &ctx.formats, true);
         let existing = self
             .inner
             .catalog
@@ -610,7 +612,8 @@ impl App {
                 file.entries
                     .iter()
                     .find(|e| {
-                        deck_adapters::catalog::location_key(&e.location, ctx.hub.as_deref()) == key
+                        infvr_adapters::catalog::location_key(&e.location, ctx.hub.as_deref())
+                            == key
                     })
                     .map(|e| e.id)
             });
@@ -636,9 +639,9 @@ impl App {
             return self.catalog_item_view(id);
         }
         let ctx = self.catalog_ctx();
-        let key = deck_adapters::catalog::location_key(&probe.location, ctx.hub.as_deref());
+        let key = infvr_adapters::catalog::location_key(&probe.location, ctx.hub.as_deref());
         let entry = CatalogEntry {
-            id: deck_core::catalog::entry_id(&key),
+            id: infvr_core::catalog::entry_id(&key),
             location: probe.location.clone(),
             origin: EntryOrigin::Manual,
             display_name: None,
@@ -839,7 +842,7 @@ impl App {
             self.inner
                 .catalog
                 .modify(|f| {
-                    f.hidden.retain(|k| deck_core::catalog::entry_id(k) != id);
+                    f.hidden.retain(|k| infvr_core::catalog::entry_id(k) != id);
                     Ok(())
                 })
                 .map_err(bad)?;
@@ -866,7 +869,7 @@ impl App {
                 f.add_folder_source(
                     Uuid::new_v4(),
                     path,
-                    max_depth.unwrap_or(deck_core::catalog::DEFAULT_DEPTH),
+                    max_depth.unwrap_or(infvr_core::catalog::DEFAULT_DEPTH),
                 );
                 Ok(())
             })
@@ -937,7 +940,7 @@ impl App {
                 }
                 let (_, engine, path) =
                     adapter.ok_or_else(|| format!("Quelle {id} gibt es nicht"))?;
-                f.sources.push(deck_core::catalog::CatalogSource {
+                f.sources.push(infvr_core::catalog::CatalogSource {
                     id,
                     kind: SourceKind::Adapter,
                     path: Some(path.display().to_string()),
@@ -1772,7 +1775,7 @@ impl App {
                         "Der Smoke-Test braucht einen bereiten Server",
                     ));
                 };
-                let result = deck_adapters::smoke::run_smoke(
+                let result = infvr_adapters::smoke::run_smoke(
                     &endpoint_url,
                     &prompt,
                     max_tokens,
@@ -1912,7 +1915,7 @@ impl App {
                     .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
                     .unwrap_or_else(|| PathBuf::from("/"));
                 blocking(move || {
-                    deck_adapters::catalog::browse(&dir)
+                    infvr_adapters::catalog::browse(&dir)
                         .map_err(|e| bad(format!("{}: {e}", dir.display())))
                         .and_then(to_value)
                 })
@@ -2181,7 +2184,7 @@ impl App {
         } else {
             let overlay = adapter
                 .default_overlay()
-                .and_then(|t| deck_core::overlay::Overlay::from_toml(t).ok());
+                .and_then(|t| infvr_core::overlay::Overlay::from_toml(t).ok());
             group(&outcome.schema, overlay.as_ref())
         };
         to_value(SchemaResponse {

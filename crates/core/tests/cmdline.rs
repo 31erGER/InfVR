@@ -10,12 +10,12 @@
 
 use std::collections::BTreeMap;
 
-use deck_core::cmdline::{
+use infvr_core::cmdline::{
     CliLayout, CommandParseError, ModelArg, SegmentKind, build_cli, parse_cli,
 };
-use deck_core::schema::{ParamDef, ParamSchema, SchemaSource, SectionDef, ValueType};
-use deck_core::settings::{LaunchSettings, ParamPath};
-use deck_core::shell;
+use infvr_core::schema::{ParamDef, ParamSchema, SchemaSource, SectionDef, ValueType};
+use infvr_core::settings::{LaunchSettings, ParamPath};
+use infvr_core::shell;
 use proptest::prelude::*;
 use serde_json::{Value, json};
 

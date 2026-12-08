@@ -10,18 +10,18 @@ $ErrorActionPreference = 'Stop'
 $root    = Split-Path -Parent $PSScriptRoot
 $bezug   = ($args.Count -gt 0 -and $args[0] -eq 'bezug')
 $version = if ($args.Count -gt 0 -and -not $bezug) { $args[0] } else { '' }
-$image   = if ($version) { "vllm-deck-test:stage2-$version" } else { 'vllm-deck-test:stage2' }
+$image   = if ($version) { "infvr-test:stage2-$version" } else { 'infvr-test:stage2' }
 
-docker build --quiet -t vllm-deck-test:stage1 -f (Join-Path $root 'container/stage1.Dockerfile') (Join-Path $root 'container') | Out-Null
+docker build --quiet -t infvr-test:stage1 -f (Join-Path $root 'container/stage1.Dockerfile') (Join-Path $root 'container') | Out-Null
 $buildArgs = @('build', '--quiet', '-t', $image, '-f', (Join-Path $root 'container/stage2.Dockerfile'))
 if ($version) { $buildArgs += @('--build-arg', "VLLM_VERSION=$version") }
 docker @buildArgs (Join-Path $root 'container') | Out-Null
 if ($LASTEXITCODE -ne 0) { Write-Host 'FEHLER: Image für Stufe 2 ließ sich nicht bauen'; exit 1 }
 
 if ($bezug) {
-    $log = docker run --rm --init -v "${root}:/work/src" -v 'vllm-deck-target:/work/target' -v 'vllm-deck-cargo:/cargo-home' `
-        -v 'vllm-deck-uvcache:/home/deck/.cache/uv' `
-        $image cargo test -p deck-daemon --test install_real -- --ignored --nocapture 2>&1
+    $log = docker run --rm --init -v "${root}:/work/src" -v 'infvr-target:/work/target' -v 'infvr-cargo:/cargo-home' `
+        -v 'infvr-uvcache:/home/infvr/.cache/uv' `
+        $image cargo test -p infvr-daemon --test install_real -- --ignored --nocapture 2>&1
     if ($LASTEXITCODE -ne 0) { Write-Host 'FEHLER: Bezug von vLLM'; $log | Select-Object -Last 60; exit 1 }
     $log | Select-String -Pattern 'PAKET' | ForEach-Object { $_.Line -replace '^.*PAKET ', '' }
     Write-Host 'OK: Bezug von vLLM nach Vorlage (CPU), Schema ermittelt, vollständig entfernt'
@@ -29,8 +29,8 @@ if ($bezug) {
 }
 
 $installed = docker run --rm $image /opt/vllm/bin/python -c "import importlib.metadata as m; print(m.version('vllm'))"
-$log = docker run --rm --init -v "${root}:/work/src" -v 'vllm-deck-target:/work/target' -v 'vllm-deck-cargo:/cargo-home' `
-    $image cargo test -p deck-adapters --test vllm_real -- --ignored --test-threads 2 2>&1
+$log = docker run --rm --init -v "${root}:/work/src" -v 'infvr-target:/work/target' -v 'infvr-cargo:/cargo-home' `
+    $image cargo test -p infvr-adapters --test vllm_real -- --ignored --test-threads 2 2>&1
 if ($LASTEXITCODE -ne 0) {
     Write-Host "FEHLER: Tests gegen vLLM $installed"
     $log | Select-Object -Last 60

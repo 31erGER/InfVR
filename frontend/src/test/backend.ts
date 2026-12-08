@@ -3,14 +3,14 @@
 // Er wird auf der Ebene des jeweiligen Modus eingehängt – fetch und WebSocket für den
 // Entwicklungsserver, Tauri-IPC für die Desktop-App –, sodass dieselben Tests unverändert
 // durch die echte Transportschicht beider Modi laufen. Den Modus legt das vitest-Projekt
-// fest (vite.config.ts, Umgebungsvariable DECK_MODE).
+// fest (vite.config.ts, Umgebungsvariable INFVR_MODE).
 import { emit } from '@tauri-apps/api/event';
 import { mockIPC } from '@tauri-apps/api/mocks';
 import { vi } from 'vitest';
 import type { RemoteError, ServerEvent, Snapshot } from '../lib/types';
 
 export type Mode = 'entwicklung' | 'desktop';
-export const mode: Mode = process.env.DECK_MODE === 'desktop' ? 'desktop' : 'entwicklung';
+export const mode: Mode = process.env.INFVR_MODE === 'desktop' ? 'desktop' : 'entwicklung';
 
 export type Handler = (method: string, params: any) => unknown;
 
@@ -80,8 +80,8 @@ export function installBackend(handler: Handler, snapshot: Snapshot = idleSnapsh
           }
           case 'resync':
             setTimeout(() => {
-              void emit('deck-connection', true);
-              void emit('deck-event', { kind: 'resync', snapshot });
+              void emit('infvr-connection', true);
+              void emit('infvr-event', { kind: 'resync', snapshot });
             });
             return null;
           case 'exit_app':
@@ -97,8 +97,8 @@ export function installBackend(handler: Handler, snapshot: Snapshot = idleSnapsh
       calls,
       exited: () => exited,
       reset,
-      emit: (event) => emit('deck-event', event),
-      requestClose: (label) => emit('deck-close-requested', label),
+      emit: (event) => emit('infvr-event', event),
+      requestClose: (label) => emit('infvr-close-requested', label),
     };
   }
 

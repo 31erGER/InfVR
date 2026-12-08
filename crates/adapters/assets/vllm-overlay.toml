@@ -1,5 +1,5 @@
 # Zuordnungsdatei für vLLM (FLAG-012): Kategorie, Reihenfolge, Basis-Parameter.
-# Mitgelieferte Vorlage; eine Kopie unter ~/.config/vllm-deck/overlays/vllm.toml geht vor.
+# Mitgelieferte Vorlage; eine Kopie unter ~/.config/infvr/overlays/vllm.toml geht vor.
 # Alle Namen geprüft an vLLM 0.34.0. Nicht genannte Flags erscheinen unter
 # „Nicht zugeordnet" und sind als neu markiert; die Datei kann nichts verbergen.
 format = 1

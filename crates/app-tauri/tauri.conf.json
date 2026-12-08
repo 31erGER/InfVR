@@ -1,9 +1,9 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "vllm-deck",
-  "mainBinaryName": "vllm-deck",
+  "productName": "infvr",
+  "mainBinaryName": "infvr",
   "version": "0.1.0",
-  "identifier": "org.vllm-deck.desktop",
+  "identifier": "org.infvr.desktop",
   "build": {
     "frontendDist": "../../frontend/dist",
     "devUrl": "http://127.0.0.1:5173"
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "vllm-deck",
+        "title": "InfVR",
         "width": 1280,
         "height": 820,
         "minWidth": 900,

@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::SystemTime;
 
-use deck_core::catalog::{
+use infvr_core::catalog::{
     DirListing, EntryState, FormatMatcher, ModelFacts, ModelFormat, ModelLocation,
     READ_LIMIT_BYTES, detect_formats, facts_from_config,
 };

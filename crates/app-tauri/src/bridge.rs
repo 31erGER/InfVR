@@ -7,10 +7,10 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use deck_core::state::ServerState;
-use deck_daemon::client::{Client, ClientError};
-use deck_daemon::paths::Paths;
-use deck_daemon::protocol::{ErrorKind, Event, RemoteError, Snapshot, Welcome};
+use infvr_core::state::ServerState;
+use infvr_daemon::client::{Client, ClientError};
+use infvr_daemon::paths::Paths;
+use infvr_daemon::protocol::{ErrorKind, Event, RemoteError, Snapshot, Welcome};
 use serde_json::Value;
 use tokio::sync::{Mutex, Notify};
 

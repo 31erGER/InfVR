@@ -13,12 +13,12 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use deck_adapters::engines::{EngineAdapter, MockAdapter};
-use deck_adapters::registry::InstallationStore;
-use deck_adapters::schema_cache::SchemaCache;
-use deck_core::engine::plan_launch;
-use deck_core::schema::SchemaSource;
-use deck_core::settings::{LaunchSettings, ParamPath};
+use infvr_adapters::engines::{EngineAdapter, MockAdapter};
+use infvr_adapters::registry::InstallationStore;
+use infvr_adapters::schema_cache::SchemaCache;
+use infvr_core::engine::plan_launch;
+use infvr_core::schema::SchemaSource;
+use infvr_core::settings::{LaunchSettings, ParamPath};
 use serde_json::json;
 
 fn mock_engine() -> PathBuf {
@@ -31,7 +31,7 @@ fn mock_engine() -> PathBuf {
 }
 
 fn temp(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("deck-eng-{}-{name}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("infvr-eng-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -144,7 +144,7 @@ fn eng_005_ak1_ak3_installation_wechseln() {
 
 /// ENG-003/AK1: Hauptweg ist das strukturierte Auslesen.
 /// ENG-004/AK3: Der Adapter der simulierten Engine kam ohne Änderung der Kernlogik hinzu
-/// (er lebt vollständig in deck-adapters und liefert nur Daten und Ein-/Ausgabe).
+/// (er lebt vollständig in infvr-adapters und liefert nur Daten und Ein-/Ausgabe).
 #[test]
 fn eng_003_ak1_hauptweg() {
     let dir = temp("primary");

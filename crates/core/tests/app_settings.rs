@@ -7,7 +7,7 @@
     clippy::indexing_slicing
 )]
 
-use deck_core::app_settings::{AppSettings, Setting, SettingError};
+use infvr_core::app_settings::{AppSettings, Setting, SettingError};
 
 /// RES-001/AK1: Standard 5 000 Zeilen. RES-006/AK1: alle geforderten Einstellungen.
 #[test]

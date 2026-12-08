@@ -9,16 +9,16 @@
 
 use std::path::PathBuf;
 
-use deck_adapters::preset_store::PresetStore;
-use deck_core::cmdline::{CliLayout, ModelArg, build_cli};
-use deck_core::preset::{ServerPreset, group_by_model};
-use deck_core::schema::{ParamDef, ParamSchema, SchemaSource, SectionDef, ValueType};
-use deck_core::settings::ParamPath;
+use infvr_adapters::preset_store::PresetStore;
+use infvr_core::cmdline::{CliLayout, ModelArg, build_cli};
+use infvr_core::preset::{ServerPreset, group_by_model};
+use infvr_core::schema::{ParamDef, ParamSchema, SchemaSource, SectionDef, ValueType};
+use infvr_core::settings::ParamPath;
 use serde_json::json;
 use uuid::Uuid;
 
 fn temp(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("deck-presets-{}-{name}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("infvr-presets-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     dir
 }

@@ -8,7 +8,7 @@
     clippy::indexing_slicing
 )]
 
-use deck_core::state::{EventKind, ServerEvent, ServerState, StateKind};
+use infvr_core::state::{EventKind, ServerEvent, ServerState, StateKind};
 
 fn sample_states() -> Vec<ServerState> {
     vec![

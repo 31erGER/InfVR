@@ -22,12 +22,12 @@ cargo clippy --workspace --all-targets --quiet -- -D warnings >"$log" 2>&1 \
     || fail "Clippy (RES-005/AK3 und Warnungen)" 80
 
 # DEV-003/AK5: Die Kernlogik hängt weder von Betriebssystem noch von Ein-/Ausgabe ab.
-cargo tree -p deck-core -e normal --prefix none >"$log" 2>&1 || fail "cargo tree" 20
+cargo tree -p infvr-core -e normal --prefix none >"$log" 2>&1 || fail "cargo tree" 20
 if grep -Eq '^(libc|nix|tokio|getrandom|mio|socket2) ' "$log"; then
-    fail "deck-core hängt von Betriebssystem-Paketen ab (DEV-003/AK5)" 40
+    fail "infvr-core hängt von Betriebssystem-Paketen ab (DEV-003/AK5)" 40
 fi
 if grep -REn 'std::(fs|net|process|thread|env)\b|std::io::std(in|out|err)|SystemTime|Instant' crates/core/src >"$log"; then
-    fail "deck-core nutzt Ein-/Ausgabe oder Systemzeit (DEV-003/AK5)" 20
+    fail "infvr-core nutzt Ein-/Ausgabe oder Systemzeit (DEV-003/AK5)" 20
 fi
 
 # ENG-001/AK1: Abhängigkeiten enthalten keine Engine und keine Engine-Bibliothek.
@@ -48,8 +48,8 @@ fi
 
 # DIST-004/AK1: Kernlogik, Adapter, Entwicklungsserver und Anwendungshülle sind
 # Rust-Pakete eines gemeinsamen Arbeitsbereichs.
-members=$(cargo metadata --no-deps --format-version 1 2>"$log" | grep -o '"name":"deck-[a-z-]*"' | sort -u)
-for m in deck-core deck-adapters deck-dev-server deck-app; do
+members=$(cargo metadata --no-deps --format-version 1 2>"$log" | grep -o '"name":"infvr-[a-z-]*"' | sort -u)
+for m in infvr-core infvr-adapters infvr-dev-server infvr-app; do
     grep -q "\"$m\"" <<<"$members" || fail "Paket $m fehlt im Arbeitsbereich (DIST-004/AK1)" 5
 done
 
@@ -75,9 +75,9 @@ if ! diff -r "$before" "$generated" >"$log" 2>&1; then
 fi
 
 # DEV-003/AK4: Tests der Kernlogik und der Adapter ohne GPU, Python und Engine in unter 10 s.
-cargo test -p deck-core -p deck-adapters --no-run --quiet >"$log" 2>&1 || fail "Build der Tests" 60
+cargo test -p infvr-core -p infvr-adapters --no-run --quiet >"$log" 2>&1 || fail "Build der Tests" 60
 t0=$(now)
-cargo test -p deck-core -p deck-adapters --quiet >"$log" 2>&1 || fail "Tests Kernlogik/Adapter" 80
+cargo test -p infvr-core -p infvr-adapters --quiet >"$log" 2>&1 || fail "Tests Kernlogik/Adapter" 80
 t1=$(now)
 core_passed=$(count passed)
 core_secs=$(secs "$t0" "$t1")
@@ -85,7 +85,7 @@ awk -v s="$core_secs" 'BEGIN {exit !(s < 10)}' \
     || fail "Kern- und Adaptertests brauchen ${core_secs} s, erlaubt sind < 10 s (DEV-003/AK4)" 5
 
 t0=$(now)
-cargo test --workspace --exclude deck-core --exclude deck-adapters --quiet >"$log" 2>&1 \
+cargo test --workspace --exclude infvr-core --exclude infvr-adapters --quiet >"$log" 2>&1 \
     || fail "Tests Hintergrunddienst" 80
 t1=$(now)
 rest_passed=$(count passed)

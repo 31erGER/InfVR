@@ -14,9 +14,9 @@ use std::net::TcpListener;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use deck_adapters::health::probe;
-use deck_adapters::process::{ExitInfo, PtyProcess, group_members, spawn_in_pty, terminate_group};
-use deck_core::cmdline::{CommandSpec, Segment, SegmentKind};
+use infvr_adapters::health::probe;
+use infvr_adapters::process::{ExitInfo, PtyProcess, group_members, spawn_in_pty, terminate_group};
+use infvr_core::cmdline::{CommandSpec, Segment, SegmentKind};
 
 fn mock_engine() -> PathBuf {
     if let Ok(p) = std::env::var("MOCK_ENGINE") {
@@ -86,7 +86,7 @@ async fn wait_members(pgid: u32, n: usize) {
 /// PROC-001/AK1, AK2: Argumente und Umgebung kommen einzeln und unverändert an, ohne Shell.
 #[tokio::test]
 async fn proc_001_ak1_ak2_argumente_und_umgebung_exakt() {
-    let dir = std::env::temp_dir().join(format!("deck-dump-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("infvr-dump-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let dump = dir.join("invocation.json");
     let port = free_port().to_string();
@@ -104,7 +104,7 @@ async fn proc_001_ak1_ak2_argumente_und_umgebung_exakt() {
     ];
     let cmd = spec(
         &args,
-        &[("DECK_TEST", "x y $z"), ("HIP_VISIBLE_DEVICES", "0")],
+        &[("INFVR_TEST", "x y $z"), ("HIP_VISIBLE_DEVICES", "0")],
     );
     let mut proc = spawn_in_pty(&cmd).unwrap();
     read_until(&mut proc, "Listening", Duration::from_secs(5)).await;
@@ -113,7 +113,7 @@ async fn proc_001_ak1_ak2_argumente_und_umgebung_exakt() {
         serde_json::from_str(&std::fs::read_to_string(&dump).unwrap()).unwrap();
     let argv: Vec<String> = serde_json::from_value(dumped["argv"].clone()).unwrap();
     assert_eq!(&argv[1..], &cmd.args[..]);
-    assert_eq!(dumped["env"]["DECK_TEST"], "x y $z");
+    assert_eq!(dumped["env"]["INFVR_TEST"], "x y $z");
     assert_eq!(dumped["env"]["HIP_VISIBLE_DEVICES"], "0");
 
     terminate_group(proc.pid, Duration::from_secs(5), || {})

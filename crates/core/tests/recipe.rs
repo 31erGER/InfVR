@@ -7,8 +7,8 @@
     clippy::indexing_slicing
 )]
 
-use deck_core::prereq::Recipe;
-use deck_core::recipe::{Purpose, plan};
+use infvr_core::prereq::Recipe;
+use infvr_core::recipe::{Purpose, plan};
 
 const RECIPE: &str = r#"
 format = 1

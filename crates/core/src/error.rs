@@ -21,7 +21,7 @@ pub enum InputSource {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum DeckError {
+pub enum InfvrError {
     #[error("Befehlszeile: {0}")]
     CommandLine(#[from] CommandParseError),
     #[error("Befehl: {0}")]
@@ -36,15 +36,15 @@ pub enum DeckError {
     Transition(#[from] TransitionError),
 }
 
-impl DeckError {
+impl InfvrError {
     /// Quelle der fehlerhaften Eingabe, falls der Fehler aus einer äußeren Eingabe stammt.
     pub fn input_source(&self) -> Option<InputSource> {
         match self {
-            DeckError::CommandLine(_) => Some(InputSource::CommandLine),
-            DeckError::Schema(_) => Some(InputSource::SchemaResult),
-            DeckError::PresetFile(_) => Some(InputSource::PresetFile),
-            DeckError::Overlay(_) => Some(InputSource::OverlayFile),
-            DeckError::Build(_) | DeckError::Transition(_) => None,
+            InfvrError::CommandLine(_) => Some(InputSource::CommandLine),
+            InfvrError::Schema(_) => Some(InputSource::SchemaResult),
+            InfvrError::PresetFile(_) => Some(InputSource::PresetFile),
+            InfvrError::Overlay(_) => Some(InputSource::OverlayFile),
+            InfvrError::Build(_) | InfvrError::Transition(_) => None,
         }
     }
 }

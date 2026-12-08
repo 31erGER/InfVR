@@ -8,8 +8,8 @@
     clippy::indexing_slicing
 )]
 
-use deck_adapters::prereq_check::{check_recipe, parse_os_release};
-use deck_core::prereq::{PrereqStatus, Recipe};
+use infvr_adapters::prereq_check::{check_recipe, parse_os_release};
+use infvr_core::prereq::{PrereqStatus, Recipe};
 
 #[test]
 fn os_release_mit_id_like() {
@@ -22,7 +22,7 @@ fn os_release_mit_id_like() {
 /// „nicht prüfbar"; ENG-015/AK4: geprüft wird nur, nichts installiert.
 #[test]
 fn eng_015_ak2_ak4_ak6_echte_pruefbefehle() {
-    let dir = std::env::temp_dir().join(format!("deck-prereq-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("infvr-prereq-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let tool = dir.join("tool");
     std::fs::write(&tool, "#!/bin/sh\necho 'tool version 2.4.1'\n").unwrap();

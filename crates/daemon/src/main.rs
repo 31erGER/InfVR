@@ -1,11 +1,11 @@
-//! `vllm-deck-daemon` – Hintergrunddienst.
+//! `infvr-daemon` – Hintergrunddienst.
 //!
-//!   vllm-deck-daemon [serve] [--runtime-dir D] [--state-dir D] [--idle-timeout-ms N]
+//!   infvr-daemon [serve] [--runtime-dir D] [--state-dir D] [--idle-timeout-ms N]
 //!                            [--ring-lines N] [--config-dir D] [--cache-dir D] [--data-dir D]
 //!                            [--secret-store keyring|memory|unavailable]
 //!                            [--telemetry system|simulated|none]
 //!                            [--set-env NAME=WERT …]
-//!   vllm-deck-daemon guard --pgid N --grace-ms N     (intern: Wächterprozess, PROC-008)
+//!   infvr-daemon guard --pgid N --grace-ms N     (intern: Wächterprozess, PROC-008)
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -13,9 +13,9 @@ use std::time::Duration;
 
 #[cfg(unix)]
 fn main() -> ExitCode {
-    use deck_daemon::paths::Paths;
-    use deck_daemon::server::{DaemonOptions, RunOutcome, run};
-    use deck_daemon::supervisor::{DEFAULT_RING_LINES, GuardSpec};
+    use infvr_daemon::paths::Paths;
+    use infvr_daemon::server::{DaemonOptions, RunOutcome, run};
+    use infvr_daemon::supervisor::{DEFAULT_RING_LINES, GuardSpec};
 
     let args: Vec<String> = std::env::args().skip(1).collect();
     let value = |name: &str| {
@@ -47,7 +47,7 @@ fn main() -> ExitCode {
         let Ok(pgid) = u32::try_from(pgid) else {
             return ExitCode::from(2);
         };
-        let code = deck_adapters::guard::run_guard(
+        let code = infvr_adapters::guard::run_guard(
             std::io::stdin().lock(),
             pgid,
             Duration::from_millis(grace),
@@ -66,7 +66,7 @@ fn main() -> ExitCode {
         program,
         args: vec!["guard".into()],
     });
-    let mut dirs = deck_adapters::files::DataDirs::from_env();
+    let mut dirs = infvr_adapters::files::DataDirs::from_env();
     if let Some(dir) = value("--config-dir") {
         dirs.config = PathBuf::from(dir);
     }

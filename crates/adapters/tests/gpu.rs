@@ -12,17 +12,17 @@
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use deck_adapters::engines::by_kind;
-use deck_adapters::models::{checkpoint_bytes, model_dir, read_model_config};
-use deck_adapters::telemetry::{SimulatedSource, SystemSource, TelemetrySource};
-use deck_core::schema::{ParamSchema, SchemaSource};
-use deck_core::settings::{LaunchSettings, ParamPath};
-use deck_core::telemetry::GpuVendor;
-use deck_core::vram::MaxModelLen;
+use infvr_adapters::engines::by_kind;
+use infvr_adapters::models::{checkpoint_bytes, model_dir, read_model_config};
+use infvr_adapters::telemetry::{SimulatedSource, SystemSource, TelemetrySource};
+use infvr_core::schema::{ParamSchema, SchemaSource};
+use infvr_core::settings::{LaunchSettings, ParamPath};
+use infvr_core::telemetry::GpuVendor;
+use infvr_core::vram::MaxModelLen;
 use serde_json::json;
 
 fn temp(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("deck-gpu-{}-{name}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("infvr-gpu-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir

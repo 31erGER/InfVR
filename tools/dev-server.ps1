@@ -1,7 +1,7 @@
 # Startet den Entwicklungsserver (DEV-001) in der Container-Umgebung Stufe 1.
 # Der Port wird nur an die Loopback-Adresse des Rechners veröffentlicht (DEV-001/AK2);
 # im Container muss der Server dafür an 0.0.0.0 lauschen.
-# Daten (Presets, Register, Katalog, Zwischenspeicher) liegen im Volume vllm-deck-devdata.
+# Daten (Presets, Register, Katalog, Zwischenspeicher) liegen im Volume infvr-devdata.
 # Geheime Werte liegen nur im Speicher (der Container hat keinen Schlüsselbund).
 #
 # Aufruf:  pwsh tools/dev-server.ps1 [-Modelle <ordner>[,<ordner> …]] [-HfCache <ordner>]
@@ -19,7 +19,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root  = Split-Path -Parent $PSScriptRoot
-$image = 'vllm-deck-test:stage1'
+$image = 'infvr-test:stage1'
 docker build --quiet -t $image -f (Join-Path $root 'container/stage1.Dockerfile') (Join-Path $root 'container') | Out-Null
 
 $mounts = @()
@@ -35,16 +35,16 @@ if (-not $HfCache) {
 }
 if ($HfCache) {
     $full = (Resolve-Path $HfCache).Path
-    $mounts += @('-v', "${full}:/home/deck/.cache/huggingface:ro")
-    Write-Host "Hugging-Face-Cache $full -> /home/deck/.cache/huggingface (nur lesend)"
+    $mounts += @('-v', "${full}:/home/infvr/.cache/huggingface:ro")
+    Write-Host "Hugging-Face-Cache $full -> /home/infvr/.cache/huggingface (nur lesend)"
 }
 
 # Ein vorheriger Entwicklungsserver (z. B. nach abgebrochener Sitzung) wird ersetzt.
-if (docker ps -q --filter name=^vllm-deck-dev$) {
-    docker stop vllm-deck-dev | Out-Null
+if (docker ps -q --filter name=^infvr-dev$) {
+    docker stop infvr-dev | Out-Null
     Write-Host 'Vorherigen Entwicklungsserver beendet'
 }
-docker run --rm --init --name vllm-deck-dev -p 127.0.0.1:8787:8787 `
-    -v "${root}:/work/src" -v 'vllm-deck-target:/work/target' -v 'vllm-deck-cargo:/cargo-home' `
-    -v 'vllm-deck-devdata:/home/deck/.local' @mounts `
-    $image bash -c 'cargo build -q --workspace --bins && exec /work/target/debug/vllm-deck-dev --listen 0.0.0.0:8787 --config-dir /home/deck/.local/config --cache-dir /home/deck/.local/cache --data-dir /home/deck/.local/data --runtime-dir /home/deck/.local/run --state-dir /home/deck/.local/state --secret-store memory --telemetry simulated'
+docker run --rm --init --name infvr-dev -p 127.0.0.1:8787:8787 `
+    -v "${root}:/work/src" -v 'infvr-target:/work/target' -v 'infvr-cargo:/cargo-home' `
+    -v 'infvr-devdata:/home/infvr/.local' @mounts `
+    $image bash -c 'cargo build -q --workspace --bins && exec /work/target/debug/infvr-dev --listen 0.0.0.0:8787 --config-dir /home/infvr/.local/config --cache-dir /home/infvr/.local/cache --data-dir /home/infvr/.local/data --runtime-dir /home/infvr/.local/run --state-dir /home/infvr/.local/state --secret-store memory --telemetry simulated'

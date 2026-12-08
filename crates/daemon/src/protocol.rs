@@ -4,9 +4,9 @@
 //! Antwort:  `{"type": "response", "id": 1, "result": {"Ok": ...}}` bzw. `{"Err": {...}}`
 //! Ereignis: `{"type": "event", "event": {"kind": "state", ...}}`
 
-use deck_core::cmdline::{CommandSpec, Segment};
-use deck_core::settings::LaunchSettings;
-use deck_core::state::ServerState;
+use infvr_core::cmdline::{CommandSpec, Segment};
+use infvr_core::settings::LaunchSettings;
+use infvr_core::state::ServerState;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
@@ -141,11 +141,11 @@ pub struct EngineFit {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export)]
 pub struct CatalogItem {
-    pub entry: deck_core::catalog::CatalogEntry,
+    pub entry: infvr_core::catalog::CatalogEntry,
     /// Anzeigename (MDL-009/AK1)
     pub name: String,
-    pub state: deck_core::catalog::EntryState,
-    pub facts: Option<deck_core::catalog::ModelFacts>,
+    pub state: infvr_core::catalog::EntryState,
+    pub facts: Option<infvr_core::catalog::ModelFacts>,
     /// Bezeichnung der Quelle, z. B. „einzeln aufgenommen“ oder der Ordner
     pub source: String,
     pub engines: Vec<EngineFit>,
@@ -160,7 +160,7 @@ pub struct CatalogItem {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export)]
 pub struct CatalogSourceView {
-    pub source: deck_core::catalog::CatalogSource,
+    pub source: infvr_core::catalog::CatalogSource,
     pub title: String,
     /// Zahl der aufgeführten Modelle aus dieser Quelle
     pub found: u32,
@@ -178,17 +178,17 @@ pub struct CatalogList {
     /// insgesamt belegter Speicherplatz der Einträge mit bekannter Größe (MDL-010/AK4)
     pub total_bytes: u64,
     /// bekannte Formate mit Bezeichnung, wie die Adapter sie melden
-    pub formats: Vec<deck_core::catalog::ModelFormat>,
+    pub formats: Vec<infvr_core::catalog::ModelFormat>,
 }
 
 /// Vorschau vor dem Aufnehmen (MDL-003/AK1).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export)]
 pub struct CatalogProbe {
-    pub location: deck_core::catalog::ModelLocation,
+    pub location: infvr_core::catalog::ModelLocation,
     pub name: String,
-    pub state: deck_core::catalog::EntryState,
-    pub facts: deck_core::catalog::ModelFacts,
+    pub state: infvr_core::catalog::EntryState,
+    pub facts: infvr_core::catalog::ModelFacts,
     pub engines: Vec<EngineFit>,
     /// schon im Katalog (MDL-003/AK4)
     pub existing: Option<Uuid>,
@@ -376,11 +376,11 @@ pub struct StopResult {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export)]
 pub struct SchemaResponse {
-    pub schema: deck_core::schema::ParamSchema,
+    pub schema: infvr_core::schema::ParamSchema,
     pub from_cache: bool,
     pub version: String,
-    pub changes: Option<deck_adapters::schema_cache::SchemaChange>,
-    pub grouping: deck_core::overlay::Grouping,
+    pub changes: Option<infvr_adapters::schema_cache::SchemaChange>,
+    pub grouping: infvr_core::overlay::Grouping,
 }
 
 /// Antwort auf `command.preview` (FLAG-006).
@@ -400,7 +400,7 @@ pub struct PresetGroup {
     pub model: String,
     /// zugeordneter Katalogeintrag
     pub entry: Option<Uuid>,
-    pub presets: Vec<deck_core::preset::ServerPreset>,
+    pub presets: Vec<infvr_core::preset::ServerPreset>,
 }
 
 /// Antwort auf `presets.list` (CMD-002, CMD-005/AK3).
@@ -415,8 +415,8 @@ pub struct PresetList {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export)]
 pub struct SettingsResponse {
-    pub settings: deck_core::app_settings::AppSettings,
-    pub estimate: deck_core::app_settings::Estimate,
+    pub settings: infvr_core::app_settings::AppSettings,
+    pub estimate: infvr_core::app_settings::Estimate,
     pub describe_ring: String,
 }
 
@@ -433,8 +433,8 @@ pub struct StartResponse {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export)]
 pub struct RegisterResponse {
-    pub installation: deck_core::engine::EngineInstallation,
-    pub prerequisites: Vec<deck_core::prereq::PrereqResult>,
+    pub installation: infvr_core::engine::EngineInstallation,
+    pub prerequisites: Vec<infvr_core::prereq::PrereqResult>,
 }
 
 /// Ein geheimer Wert: nur Name und ob er hinterlegt ist (MDL-002).
@@ -452,7 +452,7 @@ pub struct SecretInfo {
 #[ts(export)]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VramResponse {
-    pub estimate: Option<deck_core::vram::VramEstimate>,
+    pub estimate: Option<infvr_core::vram::VramEstimate>,
     pub reason: Option<String>,
 }
 
@@ -468,7 +468,7 @@ pub struct RecipeDoc {
     /// vom Benutzer angepasst (ENG-017/AK5)
     pub customized: bool,
     pub has_template: bool,
-    pub recipe: Option<deck_core::prereq::Recipe>,
+    pub recipe: Option<infvr_core::prereq::Recipe>,
     /// Fehler einer außerhalb der Oberfläche ungültig gemachten Datei
     pub error: Option<String>,
 }
@@ -479,9 +479,9 @@ pub struct RecipeDoc {
 #[ts(export)]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct InstallPreview {
-    pub plan: deck_core::recipe::InstallPlan,
+    pub plan: infvr_core::recipe::InstallPlan,
     pub customized: bool,
-    pub prerequisites: Vec<deck_core::prereq::PrereqResult>,
+    pub prerequisites: Vec<infvr_core::prereq::PrereqResult>,
 }
 
 /// Antwort auf `secrets.list`.

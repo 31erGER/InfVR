@@ -1,4 +1,4 @@
-//! Kernlogik von vllm-deck.
+//! Kernlogik von InfVR.
 //!
 //! Reine Domänenlogik ohne Abhängigkeit auf Betriebssystem oder Ein-/Ausgabe
 //! (DEV-003/AK5): Schema, Einstellungen, Befehlsbau in beiden Übergabeformen,

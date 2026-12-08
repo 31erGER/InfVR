@@ -1,6 +1,6 @@
 # Rezept für vLLM – mitgelieferte Vorlage (ENG-014/AK6, ENG-015/AK5).
 # Über die Oberfläche anpassbar (ENG-017); die angepasste Fassung liegt dann unter
-# ~/.config/vllm-deck/recipes/vllm.toml.
+# ~/.config/infvr/recipes/vllm.toml.
 #
 # Quellen, nachgelesen am 05.12.2026:
 # - Python-Bereich aus den Paketmetadaten von vLLM 0.34.0 (Requires-Python: <3.15,>=3.11).

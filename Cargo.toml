@@ -17,8 +17,8 @@ license = "MIT OR Apache-2.0"
 publish = false
 
 [workspace.dependencies]
-deck-core = { path = "crates/core" }
-deck-adapters = { path = "crates/adapters" }
+infvr-core = { path = "crates/core" }
+infvr-adapters = { path = "crates/adapters" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"

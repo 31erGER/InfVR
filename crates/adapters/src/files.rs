@@ -28,9 +28,9 @@ fn env_dir(own: &str, xdg: &str, home_rel: &str) -> PathBuf {
             .map(PathBuf::from)
     };
     var(own)
-        .or_else(|| var(xdg).map(|d| d.join("vllm-deck")))
-        .or_else(|| var("HOME").map(|h| h.join(home_rel).join("vllm-deck")))
-        .unwrap_or_else(|| std::env::temp_dir().join("vllm-deck"))
+        .or_else(|| var(xdg).map(|d| d.join("infvr")))
+        .or_else(|| var("HOME").map(|h| h.join(home_rel).join("infvr")))
+        .unwrap_or_else(|| std::env::temp_dir().join("infvr"))
 }
 
 /// Orte für Konfiguration (Presets, Register, Zuordnungsdateien) und Zwischenspeicher.
@@ -43,14 +43,14 @@ pub struct DataDirs {
 }
 
 impl DataDirs {
-    /// `VLLM_DECK_CONFIG_DIR` bzw. `$XDG_CONFIG_HOME/vllm-deck` bzw. `~/.config/vllm-deck`;
-    /// `VLLM_DECK_CACHE_DIR` bzw. `$XDG_CACHE_HOME/vllm-deck` bzw. `~/.cache/vllm-deck`;
-    /// `VLLM_DECK_DATA_DIR` bzw. `$XDG_DATA_HOME/vllm-deck` bzw. `~/.local/share/vllm-deck`.
+    /// `INFVR_CONFIG_DIR` bzw. `$XDG_CONFIG_HOME/infvr` bzw. `~/.config/infvr`;
+    /// `INFVR_CACHE_DIR` bzw. `$XDG_CACHE_HOME/infvr` bzw. `~/.cache/infvr`;
+    /// `INFVR_DATA_DIR` bzw. `$XDG_DATA_HOME/infvr` bzw. `~/.local/share/infvr`.
     pub fn from_env() -> Self {
         DataDirs {
-            config: env_dir("VLLM_DECK_CONFIG_DIR", "XDG_CONFIG_HOME", ".config"),
-            cache: env_dir("VLLM_DECK_CACHE_DIR", "XDG_CACHE_HOME", ".cache"),
-            data: env_dir("VLLM_DECK_DATA_DIR", "XDG_DATA_HOME", ".local/share"),
+            config: env_dir("INFVR_CONFIG_DIR", "XDG_CONFIG_HOME", ".config"),
+            cache: env_dir("INFVR_CACHE_DIR", "XDG_CACHE_HOME", ".cache"),
+            data: env_dir("INFVR_DATA_DIR", "XDG_DATA_HOME", ".local/share"),
         }
     }
 

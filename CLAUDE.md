@@ -1,4 +1,4 @@
-# vLLM Studio (Arbeitstitel `vllm-deck`)
+# InfVR
 
 ## Ziel
 
@@ -11,8 +11,8 @@ Der Mehrwert liegt in der Parameter-Oberfläche: **Alle** Einstellungen der Engi
 | Dokument | Rolle |
 |---|---|
 | `req/18-zielprodukt-engine-launcher.md` | **Maßgeblich.** Testbare Requirements mit IDs, Akzeptanzkriterien und Phase. |
-| `spec/vllm-deck-v1.0.md` + `spec/vllm-deck-v1.1-aenderungen.md` | Architektur, Datenmodell, Phasenplan. v1.1 geht v1.0 vor. |
-| `spec/vllm-deck-v1.2-modellkatalog.md` | Modellkatalog (Phase 4): Verweise auf Modelle auf dem Datenträger. Entwurf, noch nicht abgenommen. |
+| `spec/infvr-v1.0.md` + `spec/infvr-v1.1-aenderungen.md` | Architektur, Datenmodell, Phasenplan. v1.1 geht v1.0 vor. |
+| `spec/infvr-v1.2-modellkatalog.md` | Modellkatalog (Phase 4): Verweise auf Modelle auf dem Datenträger. Entwurf, noch nicht abgenommen. |
 | `req/19-zielabgleich.md`, `req/00`–`17` | LM-Studio-Referenz und ihre Zuordnung zum Ziel. Nachschlagewerk, kein Auftrag. |
 | `REQUEST_TO_SPEC.md` | Ursprünglicher Wunsch: alle Einstellungen sichtbar. |
 | `design/` | Oberflächenentwürfe (gewählte Richtung: Reihe D). Vorlage für Aufbau und Gestaltung, nicht maßgeblich. |
@@ -44,7 +44,7 @@ Kein Chat (Ausnahme: Smoke-Test mit einem einzelnen Prompt), kein RAG, keine Age
 - **Testgetrieben (TDD):** Erst der fehlschlagende Test, dann die Implementierung. Jeder Test trägt die Kennung seines Akzeptanzkriteriums (`<ID>/AK<n>`).
 - **Ohne GPU testbar:** Kernlogik und Adapter laufen gegen eine simulierte Engine. Linux-spezifische Tests und Tests gegen ein echtes vLLM laufen in einem Container; echtes vLLM steht in diesem Projekt nur als Container zur Verfügung.
 - **Phasen** gemäß `req/index.md`, Abschnitt „Zielprodukt nach Phase".
-- **Prüfen:** `pwsh tools/test-container.ps1` baut die Container-Umgebung Stufe 1 und führt Formatierung, Clippy, Build und alle Tests aus, danach die AK-Abdeckung (`tools/check-ak.ps1`; bewusste Lücken mit Begründung in `tools/ak-luecken.txt`). Einzelbefehle: `pwsh tools/test-container.ps1 cargo test -p deck-core`. Rust wird nur im Container gebraucht.
+- **Prüfen:** `pwsh tools/test-container.ps1` baut die Container-Umgebung Stufe 1 und führt Formatierung, Clippy, Build und alle Tests aus, danach die AK-Abdeckung (`tools/check-ak.ps1`; bewusste Lücken mit Begründung in `tools/ak-luecken.txt`). Einzelbefehle: `pwsh tools/test-container.ps1 cargo test -p infvr-core`. Rust wird nur im Container gebraucht.
 - **Desktop-App (.deb, AppImage):** `pwsh tools/package.ps1` baut die Oberfläche, im Container auf Ubuntu-24.04-Basis die Pakete nach `dist/` und prüft die gebaute App Ende zu Ende unter Xvfb (Fenster, Schließen, Zweitstart, Ports, Speicher), danach den Start auf frischem Debian 13 und Ubuntu 24.04. Die Hülle (`crates/app-tauri`) ist ein dünner Client des Dienstes; ihre Logik ohne Fenster ist in Stufe 1 getestet.
 - **Stufe 2 (echtes vLLM ohne GPU):** `pwsh tools/test-vllm.ps1`, gegen die neueste Version `pwsh tools/test-vllm.ps1 latest`, echter Bezug nach der mitgelieferten Vorlage (lädt aus dem Netz) `pwsh tools/test-vllm.ps1 bezug`.
 - **Entwicklungsmodus:** `pwsh tools/dev-server.ps1 [-Modelle <ordner>,…]` (Dienst im Container, Port nur auf 127.0.0.1; Modellordner nur lesend unter `/modelle/<name>`, der Hugging-Face-Cache des Rechners ebenso), danach im Ordner `frontend` `npm run dev` und `http://127.0.0.1:5173` öffnen. Die simulierte Engine ist dort unter `/work/target/debug/mock-engine` registrierbar. Der Auftraggeber betreibt das System während der Entwicklung so (Linux, Docker); neue Funktionen zuerst dafür auslegen.

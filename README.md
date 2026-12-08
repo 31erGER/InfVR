@@ -1,8 +1,8 @@
-# vllm-deck
+# InfVR
 
 **Eine schlanke Desktop-Oberfläche für lokale Inferenz-Engines – alle Parameter sichtbar, ohne sie auswendig zu kennen.**
 
-vllm-deck startet, überwacht und beendet eine installierte Engine wie [vLLM](https://github.com/vllm-project/vllm) und zeigt ihre Terminalausgabe – ähnlich wie LM Studio für llama.cpp, aber ohne die Engine selbst mitzubringen. Der Mehrwert liegt in der Parameter-Oberfläche: Die App liest **alle** Einstellungen zur Laufzeit aus der installierten Engine, gruppiert sie, macht sie durchsuchbar und über Bedienelemente setzbar und speichert sie je Modell als Preset.
+InfVR startet, überwacht und beendet eine installierte Engine wie [vLLM](https://github.com/vllm-project/vllm) und zeigt ihre Terminalausgabe – ähnlich wie LM Studio für llama.cpp, aber ohne die Engine selbst mitzubringen. Der Mehrwert liegt in der Parameter-Oberfläche: Die App liest **alle** Einstellungen zur Laufzeit aus der installierten Engine, gruppiert sie, macht sie durchsuchbar und über Bedienelemente setzbar und speichert sie je Modell als Preset.
 
 > **Stand:** in Entwicklung (Phase 3 von 4). Kernfunktionen sind fertig und getestet – gegen eine simulierte Engine und gegen ein echtes vLLM im Container, aber **noch nicht auf echter GPU-Hardware abgenommen**. Linux zuerst; macOS und Windows folgen später.
 
@@ -71,7 +71,7 @@ Gebraucht werden **Docker** und **PowerShell 7** (`pwsh`); für die Oberfläche 
 pwsh tools/test-container.ps1
 
 # Einzelner Befehl im Container
-pwsh tools/test-container.ps1 cargo test -p deck-core
+pwsh tools/test-container.ps1 cargo test -p infvr-core
 
 # Tests gegen ein echtes vLLM (ohne GPU)
 pwsh tools/test-vllm.ps1

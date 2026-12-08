@@ -13,23 +13,23 @@ pub struct Paths {
 
 impl Paths {
     /// Ermittelt die Orte aus der Umgebung:
-    /// `VLLM_DECK_RUNTIME_DIR` bzw. `$XDG_RUNTIME_DIR/vllm-deck` bzw. `/tmp/vllm-deck-<uid>`,
-    /// `VLLM_DECK_STATE_DIR` bzw. `$XDG_STATE_HOME/vllm-deck` bzw. `~/.local/state/vllm-deck`.
+    /// `INFVR_RUNTIME_DIR` bzw. `$XDG_RUNTIME_DIR/infvr` bzw. `/tmp/infvr-<uid>`,
+    /// `INFVR_STATE_DIR` bzw. `$XDG_STATE_HOME/infvr` bzw. `~/.local/state/infvr`.
     pub fn from_env() -> Paths {
         let var = |name: &str| {
             std::env::var_os(name)
                 .filter(|v| !v.is_empty())
                 .map(PathBuf::from)
         };
-        let runtime_dir = var("VLLM_DECK_RUNTIME_DIR")
-            .or_else(|| var("XDG_RUNTIME_DIR").map(|d| d.join("vllm-deck")))
+        let runtime_dir = var("INFVR_RUNTIME_DIR")
+            .or_else(|| var("XDG_RUNTIME_DIR").map(|d| d.join("infvr")))
             .unwrap_or_else(|| {
                 let uid = nix::unistd::getuid();
-                std::env::temp_dir().join(format!("vllm-deck-{uid}"))
+                std::env::temp_dir().join(format!("infvr-{uid}"))
             });
-        let state_dir = var("VLLM_DECK_STATE_DIR")
-            .or_else(|| var("XDG_STATE_HOME").map(|d| d.join("vllm-deck")))
-            .or_else(|| var("HOME").map(|h| h.join(".local/state/vllm-deck")))
+        let state_dir = var("INFVR_STATE_DIR")
+            .or_else(|| var("XDG_STATE_HOME").map(|d| d.join("infvr")))
+            .or_else(|| var("HOME").map(|h| h.join(".local/state/infvr")))
             .unwrap_or_else(|| runtime_dir.join("state"));
         Paths {
             runtime_dir,

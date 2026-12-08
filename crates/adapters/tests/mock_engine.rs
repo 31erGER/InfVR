@@ -14,12 +14,12 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
 
-use deck_adapters::health::probe;
-use deck_adapters::process::{spawn_in_pty, terminate_group};
-use deck_core::cmdline::{CliLayout, ModelArg, build_cli};
-use deck_core::config_file::{ConfigFileLayout, build_config_command, build_config_yaml};
-use deck_core::schema::{ParamDef, ParamSchema, SchemaSource, SectionDef, ValueType};
-use deck_core::settings::{LaunchSettings, ParamPath};
+use infvr_adapters::health::probe;
+use infvr_adapters::process::{spawn_in_pty, terminate_group};
+use infvr_core::cmdline::{CliLayout, ModelArg, build_cli};
+use infvr_core::config_file::{ConfigFileLayout, build_config_command, build_config_yaml};
+use infvr_core::schema::{ParamDef, ParamSchema, SchemaSource, SectionDef, ValueType};
+use infvr_core::settings::{LaunchSettings, ParamPath};
 use serde_json::json;
 
 fn mock_engine() -> PathBuf {
@@ -39,7 +39,7 @@ fn free_port() -> u16 {
 }
 
 fn temp(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("deck-mock-{}-{name}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("infvr-mock-{}-{name}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
@@ -178,7 +178,7 @@ async fn dev_003_ak3_uebergabe_per_konfigurationsdatei_und_pruefung() {
     settings.set(ParamPath::section("server", "port"), json!(port));
     settings.set(ParamPath::instance("models", "a", "path"), json!("/m/a"));
     let yaml = build_config_yaml(&settings, &config_schema()).unwrap();
-    let file = temp("config").join("deck.yaml");
+    let file = temp("config").join("infvr.yaml");
     std::fs::write(&file, &yaml).unwrap();
     let layout = ConfigFileLayout {
         launcher: vec![mock_engine().display().to_string()],

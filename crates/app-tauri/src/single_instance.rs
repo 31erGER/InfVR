@@ -11,7 +11,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use deck_daemon::paths::ensure_private_dir;
+use infvr_daemon::paths::ensure_private_dir;
 use nix::fcntl::{Flock, FlockArg};
 
 const LOCK: &str = "ui.lock";

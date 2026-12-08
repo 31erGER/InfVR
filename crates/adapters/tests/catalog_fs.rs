@@ -14,13 +14,13 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
-use deck_adapters::catalog::{browse, location_key, probe, scan_folder, tree_snapshot};
-use deck_core::catalog::{
+use infvr_adapters::catalog::{browse, location_key, probe, scan_folder, tree_snapshot};
+use infvr_core::catalog::{
     EntryState, FormatMatcher, HF_FOLDER, ModelFormat, ModelLocation, READ_LIMIT_BYTES,
 };
 
 fn temp(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("deck-cat-{}-{name}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("infvr-cat-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir

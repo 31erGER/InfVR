@@ -5,7 +5,7 @@
 use std::io;
 use std::path::PathBuf;
 
-use deck_core::preset::ServerPreset;
+use infvr_core::preset::ServerPreset;
 use uuid::Uuid;
 
 use crate::files::{now_rfc3339, write_atomic};

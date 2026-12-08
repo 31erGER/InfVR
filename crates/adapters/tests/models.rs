@@ -11,10 +11,10 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use deck_adapters::models::{hf_hub_cache_dir, scan_hf_cache};
+use infvr_adapters::models::{hf_hub_cache_dir, scan_hf_cache};
 
 fn temp(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("deck-models-{}-{name}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("infvr-models-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -112,7 +112,7 @@ fn mdl_001_ak5_verwendbar_fuer_engines() {
     let hub = temp("engines");
     add_model(&hub, "a/b", &[("config.json", 1)]);
     let dir = hub.display().to_string();
-    let models = deck_adapters::models::list_models(&deck_adapters::engines::all(), &|k| {
+    let models = infvr_adapters::models::list_models(&infvr_adapters::engines::all(), &|k| {
         (k == "HF_HUB_CACHE").then(|| dir.clone())
     });
     assert_eq!(models.len(), 1);

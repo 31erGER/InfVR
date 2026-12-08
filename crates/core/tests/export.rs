@@ -10,11 +10,11 @@
 
 use std::collections::BTreeMap;
 
-use deck_core::cmdline::{CommandSpec, Segment, SegmentKind};
-use deck_core::engine::LaunchPlan;
-use deck_core::export::{export_engine_config, export_shell, export_systemd, slug};
-use deck_core::secrets::{mask_placeholder, secret_value};
-use deck_core::settings::{LaunchSettings, ParamPath};
+use infvr_core::cmdline::{CommandSpec, Segment, SegmentKind};
+use infvr_core::engine::LaunchPlan;
+use infvr_core::export::{export_engine_config, export_shell, export_systemd, slug};
+use infvr_core::secrets::{mask_placeholder, secret_value};
+use infvr_core::settings::{LaunchSettings, ParamPath};
 use serde_json::json;
 
 fn plan(config: Option<&str>) -> LaunchPlan {
@@ -26,7 +26,7 @@ fn plan(config: Option<&str>) -> LaunchPlan {
     ];
     args.extend(["--host".into(), "a b $x 'q' 100%".into()]);
     if config.is_some() {
-        args.extend(["--config".into(), "/run/deck/server.yaml".into()]);
+        args.extend(["--config".into(), "/run/infvr/server.yaml".into()]);
     }
     let env = BTreeMap::from([
         ("HF_TOKEN".to_string(), mask_placeholder("hf_token")),
@@ -66,7 +66,7 @@ fn plan(config: Option<&str>) -> LaunchPlan {
 /// füllt, und ein Hinweis darauf.
 #[test]
 fn cmd_006_ak3_skript_ohne_geheimnisse() {
-    let export = export_shell("Qwen lang", &plan(None), "/run/deck/server.yaml");
+    let export = export_shell("Qwen lang", &plan(None), "/run/infvr/server.yaml");
     assert_eq!(export.files.len(), 1);
     let script = &export.files[0];
     assert_eq!(script.name, "qwen-lang.sh");
@@ -74,8 +74,8 @@ fn cmd_006_ak3_skript_ohne_geheimnisse() {
     let text = &script.content;
     assert!(text.starts_with("#!/bin/sh\n"));
     assert!(text.contains(r#": "${HF_TOKEN:?"#), "{text}");
-    assert!(text.contains(r#": "${VLLM_DECK_API_KEY:?"#), "{text}");
-    assert!(text.contains(r#""${VLLM_DECK_API_KEY}""#), "{text}");
+    assert!(text.contains(r#": "${INFVR_API_KEY:?"#), "{text}");
+    assert!(text.contains(r#""${INFVR_API_KEY}""#), "{text}");
     assert!(text.contains("export PLAIN='x y'"));
     assert!(
         !text.contains("‹geheim"),
@@ -86,7 +86,7 @@ fn cmd_006_ak3_skript_ohne_geheimnisse() {
         export
             .notes
             .iter()
-            .any(|n| n.contains("HF_TOKEN") && n.contains("VLLM_DECK_API_KEY"))
+            .any(|n| n.contains("HF_TOKEN") && n.contains("INFVR_API_KEY"))
     );
 }
 
@@ -99,7 +99,7 @@ fn cmd_006_ak1_skript_mit_konfigurationsdatei() {
         &plan(Some(
             "server:\n  key: \"‹geheim:api_key›\"\n  cost: \"$5 `id`\"\n",
         )),
-        "/run/deck/server.yaml",
+        "/run/infvr/server.yaml",
     );
     let text = &export.files[0].content;
     assert!(
@@ -110,7 +110,7 @@ fn cmd_006_ak1_skript_mit_konfigurationsdatei() {
         text.contains(r#""--config" "$CONFIG""#) || text.contains(r#"--config "$CONFIG""#),
         "{text}"
     );
-    assert!(text.contains("key: \"${VLLM_DECK_API_KEY}\""), "{text}");
+    assert!(text.contains("key: \"${INFVR_API_KEY}\""), "{text}");
     assert!(text.contains(r#"cost: "\$5 \`id\`""#), "{text}");
 }
 
@@ -154,11 +154,11 @@ fn systemd_words(line: &str, env: &BTreeMap<&str, &str>) -> Vec<String> {
 #[test]
 fn cmd_006_ak2_ak3_systemd_dienst() {
     let p = plan(None);
-    let export = export_systemd("Qwen lang", &p, "/run/deck/server.yaml");
+    let export = export_systemd("Qwen lang", &p, "/run/infvr/server.yaml");
     let unit = export
         .files
         .iter()
-        .find(|f| f.name == "vllm-deck-qwen-lang.service")
+        .find(|f| f.name == "infvr-qwen-lang.service")
         .unwrap();
     let text = &unit.content;
     assert!(
@@ -166,7 +166,7 @@ fn cmd_006_ak2_ak3_systemd_dienst() {
             && text.contains("[Install]")
             && text.contains("WantedBy=default.target")
     );
-    assert!(text.contains("EnvironmentFile=%h/.config/vllm-deck/export/qwen-lang.env"));
+    assert!(text.contains("EnvironmentFile=%h/.config/infvr/export/qwen-lang.env"));
     assert!(text.contains("Environment=\"PLAIN=x y\""));
     assert!(text.contains("TimeoutStopSec=13"));
     assert!(!text.contains("‹geheim"));
@@ -174,7 +174,7 @@ fn cmd_006_ak2_ak3_systemd_dienst() {
         .lines()
         .find_map(|l| l.strip_prefix("ExecStart="))
         .unwrap();
-    let env = BTreeMap::from([("VLLM_DECK_API_KEY", "sk-1")]);
+    let env = BTreeMap::from([("INFVR_API_KEY", "sk-1")]);
     let words = systemd_words(exec, &env);
     let mut expected = vec![p.command.program.clone()];
     expected.extend(p.command.args.iter().map(|a| {
@@ -196,7 +196,7 @@ fn cmd_006_ak2_ak3_systemd_dienst() {
             .lines()
             .filter(|l| !l.starts_with('#'))
             .collect::<Vec<_>>(),
-        vec!["HF_TOKEN=", "VLLM_DECK_API_KEY="]
+        vec!["HF_TOKEN=", "INFVR_API_KEY="]
     );
 }
 
@@ -239,8 +239,8 @@ fn dateinamen() {
     assert_eq!(slug("..."), "preset");
 }
 
-fn cli_schema() -> deck_core::schema::ParamSchema {
-    use deck_core::schema::{ParamDef, ParamSchema, SchemaSource, SectionDef, ValueType};
+fn cli_schema() -> infvr_core::schema::ParamSchema {
+    use infvr_core::schema::{ParamDef, ParamSchema, SchemaSource, SectionDef, ValueType};
     ParamSchema {
         source: SchemaSource::Introspection,
         sections: vec![SectionDef {

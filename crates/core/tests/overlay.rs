@@ -8,8 +8,8 @@
     clippy::indexing_slicing
 )]
 
-use deck_core::overlay::{Overlay, UNCATEGORIZED_ID, group};
-use deck_core::schema::{ParamDef, ParamSchema, SchemaSource, SectionDef, ValueType};
+use infvr_core::overlay::{Overlay, UNCATEGORIZED_ID, group};
+use infvr_core::schema::{ParamDef, ParamSchema, SchemaSource, SectionDef, ValueType};
 
 fn schema() -> ParamSchema {
     ParamSchema {
@@ -78,7 +78,7 @@ category = "memory"
 priority = 1
 "#;
 
-fn names(group: &deck_core::overlay::Group) -> Vec<String> {
+fn names(group: &infvr_core::overlay::Group) -> Vec<String> {
     group.params.iter().map(|p| p.key.clone()).collect()
 }
 

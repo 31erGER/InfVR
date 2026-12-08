@@ -9,25 +9,25 @@
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use deck_dev_server::{DEFAULT_LISTEN, listen_addr, router};
 use http_body_util::BodyExt;
+use infvr_dev_server::{DEFAULT_LISTEN, listen_addr, router};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
-fn app(name: &str) -> deck_daemon::app::App {
-    let root = std::env::temp_dir().join(format!("deck-dev-{}-{name}", std::process::id()));
+fn app(name: &str) -> infvr_daemon::app::App {
+    let root = std::env::temp_dir().join(format!("infvr-dev-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    let dirs = deck_adapters::files::DataDirs {
+    let dirs = infvr_adapters::files::DataDirs {
         config: root.join("config"),
         cache: root.join("cache"),
         data: root.join("data"),
     };
-    let paths = deck_daemon::paths::Paths {
+    let paths = infvr_daemon::paths::Paths {
         runtime_dir: root.join("run"),
         state_dir: root.join("state"),
     };
-    let sup = deck_daemon::supervisor::Supervisor::new(Default::default());
-    deck_daemon::app::App::new(dirs, paths, sup)
+    let sup = infvr_daemon::supervisor::Supervisor::new(Default::default());
+    infvr_daemon::app::App::new(dirs, paths, sup)
 }
 
 async fn rpc(router: axum::Router, body: Value) -> (StatusCode, Value) {

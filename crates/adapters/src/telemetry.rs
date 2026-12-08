@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use deck_core::telemetry::{
+use infvr_core::telemetry::{
     AmdRaw, GpuSample, GpuVendor, NVIDIA_QUERY, amd_sample, parse_nvidia_csv,
 };
 

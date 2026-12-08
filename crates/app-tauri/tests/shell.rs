@@ -17,14 +17,14 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use deck_app::bridge::{Bridge, CloseRequest, EventSink, needs_warning};
-use deck_app::daemon_bin;
-use deck_app::single_instance::{self, Instance};
-use deck_core::preset::ServerPreset;
-use deck_core::settings::ParamPath;
-use deck_core::state::{ServerState, StateKind};
-use deck_daemon::paths::Paths;
-use deck_daemon::protocol::{ErrorKind, Event};
+use infvr_app::bridge::{Bridge, CloseRequest, EventSink, needs_warning};
+use infvr_app::daemon_bin;
+use infvr_app::single_instance::{self, Instance};
+use infvr_core::preset::ServerPreset;
+use infvr_core::settings::ParamPath;
+use infvr_core::state::{ServerState, StateKind};
+use infvr_daemon::paths::Paths;
+use infvr_daemon::protocol::{ErrorKind, Event};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -53,7 +53,7 @@ struct Env {
 
 impl Env {
     fn new(name: &str) -> Env {
-        let root = std::env::temp_dir().join(format!("deck-shell-{}-{name}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("infvr-shell-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let paths = Paths {
             runtime_dir: root.join("run"),
@@ -70,7 +70,7 @@ impl Env {
         .iter()
         .map(|s| s.to_string())
         .collect();
-        let bridge = Arc::new(Bridge::new(paths, built("vllm-deck-daemon"), args));
+        let bridge = Arc::new(Bridge::new(paths, built("infvr-daemon"), args));
         Env { root, bridge }
     }
 
@@ -339,7 +339,7 @@ fn proc_013_ak4_zustaende_mit_warnung() {
 /// Fenster nach vorn und endet.
 #[test]
 fn proc_011_ak6_zweiter_start_holt_fenster() {
-    let dir = std::env::temp_dir().join(format!("deck-single-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("infvr-single-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let shown = Arc::new(AtomicUsize::new(0));
     let first = match single_instance::acquire(&dir).unwrap() {
@@ -377,11 +377,11 @@ fn proc_011_ak6_zweiter_start_holt_fenster() {
 /// das eingehängte Abbild mit ihr verschwindet.
 #[test]
 fn dist_001_ak1_ort_des_dienstprogramms() {
-    let root = std::env::temp_dir().join(format!("deck-bin-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("infvr-bin-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let bin = root.join("usr/bin");
     std::fs::create_dir_all(&bin).unwrap();
-    let exe = bin.join("vllm-deck");
+    let exe = bin.join("infvr");
     std::fs::write(&exe, b"app").unwrap();
     let daemon = bin.join(daemon_bin::DAEMON_NAME);
     std::fs::write(&daemon, b"#!/bin/sh\n").unwrap();
@@ -396,7 +396,7 @@ fn dist_001_ak1_ort_des_dienstprogramms() {
             .file_name()
             .unwrap()
             .to_string_lossy()
-            .contains(deck_daemon::protocol::VERSION)
+            .contains(infvr_daemon::protocol::VERSION)
     );
     assert_eq!(std::fs::read(&copied).unwrap(), b"#!/bin/sh\n");
     let mode = std::fs::metadata(&copied).unwrap().permissions().mode();

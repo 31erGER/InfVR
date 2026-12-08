@@ -4,7 +4,7 @@
 
 use std::time::{Duration, Instant};
 
-use deck_core::smoke::{ChunkedDecoder, SmokeResult, SseParser, StreamEvent, metrics};
+use infvr_core::smoke::{ChunkedDecoder, SmokeResult, SseParser, StreamEvent, metrics};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;

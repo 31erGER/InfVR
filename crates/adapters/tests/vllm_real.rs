@@ -12,11 +12,11 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use deck_adapters::engines::{EngineAdapter, VllmAdapter};
-use deck_adapters::prereq_check::check_recipe;
-use deck_adapters::registry::InstallationStore;
-use deck_core::prereq::{PrereqStatus, Recipe};
-use deck_core::schema::{ParamSchema, SchemaSource};
+use infvr_adapters::engines::{EngineAdapter, VllmAdapter};
+use infvr_adapters::prereq_check::check_recipe;
+use infvr_adapters::registry::InstallationStore;
+use infvr_core::prereq::{PrereqStatus, Recipe};
+use infvr_core::schema::{ParamSchema, SchemaSource};
 
 const FIXTURE: &str = include_str!("fixtures/vllm-0.34.0-schema.json");
 
@@ -30,13 +30,13 @@ sys.meta_path.insert(0, Block())
 "#;
 
 fn vllm() -> PathBuf {
-    std::env::var_os("VLLM_DECK_TEST_VLLM")
-        .expect("VLLM_DECK_TEST_VLLM fehlt – nur in Stufe 2 ausführen")
+    std::env::var_os("INFVR_TEST_VLLM")
+        .expect("INFVR_TEST_VLLM fehlt – nur in Stufe 2 ausführen")
         .into()
 }
 
 fn temp(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("deck-vllm-{}-{name}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("infvr-vllm-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -139,8 +139,8 @@ def norm(ns):
         d["model"] = d["model_tag"]
     d.pop("model_tag", None)
     return {k: repr(v) for k, v in d.items()}
-a = norm(parser.parse_args(json.loads(os.environ["DECK_CLI"])))
-b = norm(parser.parse_args(["--config", os.environ["DECK_CFG"]]))
+a = norm(parser.parse_args(json.loads(os.environ["INFVR_CLI"])))
+b = norm(parser.parse_args(["--config", os.environ["INFVR_CFG"]]))
 diff = {k: (a.get(k), b.get(k)) for k in set(a) | set(b) if a.get(k) != b.get(k)}
 print("@@DIFF@@" + json.dumps(diff))
 "#;
@@ -150,9 +150,9 @@ print("@@DIFF@@" + json.dumps(diff))
 #[test]
 #[ignore = "braucht Stufe 2 (echtes vLLM)"]
 fn cmd_007_ak1_konfigurationsdatei_gleichwertig() {
-    use deck_core::cmdline::{CliLayout, ModelArg, build_cli};
-    use deck_core::export::export_engine_config;
-    use deck_core::settings::{LaunchSettings, ParamPath};
+    use infvr_core::cmdline::{CliLayout, ModelArg, build_cli};
+    use infvr_core::export::export_engine_config;
+    use infvr_core::settings::{LaunchSettings, ParamPath};
     use serde_json::json;
 
     let schema = ParamSchema::from_json(FIXTURE, SchemaSource::Introspection).unwrap();
@@ -184,16 +184,16 @@ fn cmd_007_ak1_konfigurationsdatei_gleichwertig() {
     let file = dir.join("x.yaml");
     std::fs::write(&file, &export.files[0].content).unwrap();
 
-    let interpreter = deck_adapters::engines::interpreter_of(&vllm()).unwrap();
+    let interpreter = infvr_adapters::engines::interpreter_of(&vllm()).unwrap();
     let mut env = std::collections::BTreeMap::new();
     env.insert(
-        "DECK_CLI".to_string(),
+        "INFVR_CLI".to_string(),
         serde_json::to_string(&cmd.args[1..]).unwrap(),
     );
-    env.insert("DECK_CFG".to_string(), file.display().to_string());
+    env.insert("INFVR_CFG".to_string(), file.display().to_string());
     let mut args: Vec<&str> = interpreter[1..].iter().map(String::as_str).collect();
     args.extend(["-c", COMPARE]);
-    let out = deck_adapters::run::run_capture(
+    let out = infvr_adapters::run::run_capture(
         std::path::Path::new(&interpreter[0]),
         &args,
         &env,

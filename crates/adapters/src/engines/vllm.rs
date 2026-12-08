@@ -12,21 +12,21 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use deck_core::catalog::{ModelFormat, hf_folder_format};
-use deck_core::cmdline::ModelArg;
-use deck_core::engine::{AdapterProfile, Delivery, EngineInstallation};
-use deck_core::help_parser::parse_argparse_help;
-use deck_core::schema::{ParamSchema, SchemaSource};
-use deck_core::secrets::secret_ref;
-use deck_core::settings::{LaunchSettings, ParamPath};
-use deck_core::vram::{MaxModelLen, VramInputs, parse_max_model_len};
+use infvr_core::catalog::{ModelFormat, hf_folder_format};
+use infvr_core::cmdline::ModelArg;
+use infvr_core::engine::{AdapterProfile, Delivery, EngineInstallation};
+use infvr_core::help_parser::parse_argparse_help;
+use infvr_core::schema::{ParamSchema, SchemaSource};
+use infvr_core::secrets::secret_ref;
+use infvr_core::settings::{LaunchSettings, ParamPath};
+use infvr_core::vram::{MaxModelLen, VramInputs, parse_max_model_len};
 use serde_json::Value;
 
 use super::{DetectError, Detection, EngineAdapter, SchemaReadError};
 use crate::run::{Fingerprint, RunError, run_capture};
 
 const INTROSPECT: &str = include_str!("vllm_introspect.py");
-const MARKER: &str = "@@VLLM_DECK_SCHEMA@@";
+const MARKER: &str = "@@INFVR_SCHEMA@@";
 const OVERLAY: &str = include_str!("../../assets/vllm-overlay.toml");
 const RECIPE: &str = include_str!("../../assets/vllm-recipe.toml");
 const DETECT_TIMEOUT: Duration = Duration::from_secs(10);

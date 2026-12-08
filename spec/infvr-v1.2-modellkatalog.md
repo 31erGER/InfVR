@@ -1,7 +1,7 @@
-# Spezifikation `vllm-deck` — v1.2: Modellkatalog (Entwurf)
+# Spezifikation InfVR — v1.2: Modellkatalog (Entwurf)
 
 - **Status:** Entwurf vom 07.12.2026, vom Auftraggeber noch nicht abgenommen
-- **Bezug:** ergänzt [`vllm-deck-v1.0.md`](vllm-deck-v1.0.md) und [`vllm-deck-v1.1-aenderungen.md`](vllm-deck-v1.1-aenderungen.md)
+- **Bezug:** ergänzt [`infvr-v1.0.md`](infvr-v1.0.md) und [`infvr-v1.1-aenderungen.md`](infvr-v1.1-aenderungen.md)
 - **Anlass:** „Ich will einen Modellkatalog anlegen können. Ich will auf die Modelle auf dem Datenträger zeigen können." (Auftraggeber, 07.12.2026)
 - **Verhalten im Einzelnen:** [`req/18`](../req/18-zielprodukt-engine-launcher.md), Abschnitt „Modellkatalog", MDL-003 bis MDL-017. Dieses Dokument legt Begriffe, Datenmodell, Schnittstellen und Abläufe fest; die Requirements das prüfbare Verhalten.
 

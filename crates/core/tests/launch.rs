@@ -10,10 +10,12 @@
 
 use std::collections::BTreeMap;
 
-use deck_core::cmdline::ModelArg;
-use deck_core::engine::{AdapterProfile, Delivery, EngineInstallation, InstallOrigin, plan_launch};
-use deck_core::schema::{ParamDef, ParamSchema, SchemaSource, SectionDef, ValueType};
-use deck_core::settings::{LaunchSettings, ParamPath};
+use infvr_core::cmdline::ModelArg;
+use infvr_core::engine::{
+    AdapterProfile, Delivery, EngineInstallation, InstallOrigin, plan_launch,
+};
+use infvr_core::schema::{ParamDef, ParamSchema, SchemaSource, SectionDef, ValueType};
+use infvr_core::settings::{LaunchSettings, ParamPath};
 use serde_json::json;
 
 fn cli_profile() -> AdapterProfile {
@@ -159,12 +161,15 @@ fn eng_012_ak1_plan_mit_konfigurationsdatei() {
         &schema,
         &install(),
         &profile,
-        Some("/run/deck/server.yaml"),
+        Some("/run/infvr/server.yaml"),
         None,
     )
     .unwrap();
     assert_eq!(plan.config_file.as_deref(), Some("server:\n  port: 7000\n"));
-    assert_eq!(plan.command.args, vec!["--config", "/run/deck/server.yaml"]);
+    assert_eq!(
+        plan.command.args,
+        vec!["--config", "/run/infvr/server.yaml"]
+    );
     assert_eq!(plan.endpoint_url, "http://127.0.0.1:7000");
     assert!(
         plan_launch(&s, &schema, &install(), &profile, None, None).is_err(),

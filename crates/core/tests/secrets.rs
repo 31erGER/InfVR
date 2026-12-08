@@ -9,14 +9,14 @@
 
 use std::collections::BTreeMap;
 
-use deck_core::cmdline::{CliLayout, ModelArg, build_cli};
-use deck_core::preset::ServerPreset;
-use deck_core::schema::{ParamDef, ParamSchema, SchemaSource, SectionDef, ValueType};
-use deck_core::secrets::{
+use infvr_core::cmdline::{CliLayout, ModelArg, build_cli};
+use infvr_core::preset::ServerPreset;
+use infvr_core::schema::{ParamDef, ParamSchema, SchemaSource, SectionDef, ValueType};
+use infvr_core::secrets::{
     Masker, mask_placeholder, referenced_secrets, resolve_secrets, secret_ref, secret_value,
     valid_secret_name,
 };
-use deck_core::settings::{LaunchSettings, ParamPath};
+use infvr_core::settings::{LaunchSettings, ParamPath};
 use serde_json::json;
 use uuid::Uuid;
 
@@ -139,5 +139,5 @@ fn verweise_und_namen() {
 /// Ein Verweis auf einen geheimen Wert ist keine Abweichung vom Schema (FLAG-009).
 #[test]
 fn verweis_ist_keine_abweichung() {
-    assert!(deck_core::migration::check_settings(&settings(), &schema()).is_empty());
+    assert!(infvr_core::migration::check_settings(&settings(), &schema()).is_empty());
 }

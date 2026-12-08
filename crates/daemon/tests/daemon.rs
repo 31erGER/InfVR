@@ -16,15 +16,15 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use deck_adapters::process::group_members;
-use deck_core::cmdline::{CommandSpec, Segment, SegmentKind};
-use deck_core::state::{ServerState, StateKind};
-use deck_daemon::client::{Client, ClientError};
-use deck_daemon::paths::Paths;
-use deck_daemon::protocol::{ErrorKind, Event, LaunchRequest, PROTOCOL, VERSION};
+use infvr_adapters::process::group_members;
+use infvr_core::cmdline::{CommandSpec, Segment, SegmentKind};
+use infvr_core::state::{ServerState, StateKind};
+use infvr_daemon::client::{Client, ClientError};
+use infvr_daemon::paths::Paths;
+use infvr_daemon::protocol::{ErrorKind, Event, LaunchRequest, PROTOCOL, VERSION};
 
-const DAEMON: &str = env!("CARGO_BIN_EXE_vllm-deck-daemon");
-const CTL: &str = env!("CARGO_BIN_EXE_vllm-deck-ctl");
+const DAEMON: &str = env!("CARGO_BIN_EXE_infvr-daemon");
+const CTL: &str = env!("CARGO_BIN_EXE_infvr-ctl");
 
 fn mock_engine() -> PathBuf {
     Path::new(DAEMON)
@@ -51,7 +51,7 @@ struct TestEnv {
 
 impl TestEnv {
     fn new(name: &str) -> TestEnv {
-        let root = std::env::temp_dir().join(format!("deck-test-{}-{name}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("infvr-test-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         TestEnv {
             paths: Paths {
@@ -78,7 +78,7 @@ impl TestEnv {
 
     fn ctl(&self, args: &[&str]) -> Command {
         let mut cmd = Command::new(CTL);
-        cmd.env("VLLM_DECK_DAEMON", DAEMON)
+        cmd.env("INFVR_DAEMON", DAEMON)
             .arg("--runtime-dir")
             .arg(&self.paths.runtime_dir)
             .arg("--state-dir")

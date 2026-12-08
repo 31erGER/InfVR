@@ -11,10 +11,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use deck_adapters::catalog as fs;
-use deck_adapters::files::{now_rfc3339, write_atomic};
-use deck_adapters::models::scan_hf_cache;
-use deck_core::catalog::{
+use infvr_adapters::catalog as fs;
+use infvr_adapters::files::{now_rfc3339, write_atomic};
+use infvr_adapters::models::scan_hf_cache;
+use infvr_core::catalog::{
     CatalogEntry, CatalogFile, DEFAULT_DEPTH, EntryOrigin, EntryState, Found, ModelFacts,
     ModelFormat, ModelLocation, SourceKind, adapter_source_id, entry_id, merge_with,
 };
@@ -235,7 +235,7 @@ impl Catalog {
     pub fn scan(&self, ctx: &ScanContext) {
         // Nur für Tests: Verzögerung je Ordner und vor dem Nachtragen der Größen, damit
         // Fortschritt, Abbruch und Größen im Hintergrund beobachtbar sind.
-        let delay = std::env::var("VLLM_DECK_CATALOG_DELAY_MS")
+        let delay = std::env::var("INFVR_CATALOG_DELAY_MS")
             .ok()
             .and_then(|v| v.parse::<u64>().ok())
             .map(Duration::from_millis);

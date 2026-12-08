@@ -13,12 +13,12 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use deck_daemon::client::Client;
-use deck_daemon::paths::Paths;
-use deck_daemon::protocol::{Event, JobState};
+use infvr_daemon::client::Client;
+use infvr_daemon::paths::Paths;
+use infvr_daemon::protocol::{Event, JobState};
 use serde_json::{Value, json};
 
-const DAEMON: &str = env!("CARGO_BIN_EXE_vllm-deck-daemon");
+const DAEMON: &str = env!("CARGO_BIN_EXE_infvr-daemon");
 
 /// ENG-014/AK4, AK5, AK6: Die Vorlage bezieht vLLM (Variante CPU) in ein eigenes
 /// Verzeichnis; danach ist die Installation geprüft, registriert, ihr Schema ermittelbar,
@@ -26,7 +26,7 @@ const DAEMON: &str = env!("CARGO_BIN_EXE_vllm-deck-daemon");
 #[tokio::test]
 #[ignore = "lädt vLLM aus dem Netz; nur über tools/test-vllm.ps1 bezug"]
 async fn eng_014_echter_bezug_von_vllm() {
-    let root = std::env::temp_dir().join(format!("deck-real-install-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("infvr-real-install-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let paths = Paths {
         runtime_dir: root.join("run"),

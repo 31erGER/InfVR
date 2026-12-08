@@ -21,18 +21,18 @@ release=/work/target/release
 
 build() {
     [ -f frontend/dist/index.html ] || { echo "FEHLER: frontend/dist fehlt (npm run build)"; exit 1; }
-    cargo build --release -p deck-daemon --bin vllm-deck-daemon --quiet >"$log" 2>&1 \
+    cargo build --release -p infvr-daemon --bin infvr-daemon --quiet >"$log" 2>&1 \
         || fail "Build des Dienstes" 40
     # Simulierte Engine und Testprogramm für den Lauf ohne Netz vorab übersetzen
     cargo build -p mock-engine --quiet >"$log" 2>&1 || fail "Build der simulierten Engine" 40
-    cargo test -p deck-app --test e2e --no-run --quiet >"$log" 2>&1 || fail "Build der Ende-zu-Ende-Prüfung" 40
+    cargo test -p infvr-app --test e2e --no-run --quiet >"$log" 2>&1 || fail "Build der Ende-zu-Ende-Prüfung" 40
 
     # Das Dienstprogramm kommt neben die Anwendung (/usr/bin), in beiden Formaten.
     override=$(mktemp --suffix=.json)
     cat >"$override" <<EOF
 {"bundle": {"linux": {
-  "deb": {"files": {"/usr/bin/vllm-deck-daemon": "$release/vllm-deck-daemon"}},
-  "appimage": {"files": {"/usr/bin/vllm-deck-daemon": "$release/vllm-deck-daemon"}}
+  "deb": {"files": {"/usr/bin/infvr-daemon": "$release/infvr-daemon"}},
+  "appimage": {"files": {"/usr/bin/infvr-daemon": "$release/infvr-daemon"}}
 }}}
 EOF
     (cd crates/app-tauri && cargo tauri build --ci --bundles deb,appimage --config "$override") >"$log" 2>&1 \
@@ -65,8 +65,8 @@ e2e() {
     sleep 1
     trap 'kill $wm $xvfb 2>/dev/null' EXIT
 
-    VLLM_DECK_TEST_DEB="$PWD/$deb" VLLM_DECK_TEST_APPIMAGE="$PWD/$appimage" \
-        cargo test --offline -p deck-app --test e2e --quiet -- --ignored --test-threads 1 --nocapture >"$log" 2>&1 \
+    INFVR_TEST_DEB="$PWD/$deb" INFVR_TEST_APPIMAGE="$PWD/$appimage" \
+        cargo test --offline -p infvr-app --test e2e --quiet -- --ignored --test-threads 1 --nocapture >"$log" 2>&1 \
         || fail "Ende-zu-Ende-Prüfung der App" 80
     grep -Eo '(MESSUNG|PAKET).*' "$log"
     passed=$(grep -Eo '[0-9]+ passed' "$log" | awk '{s+=$1} END {print s+0}')

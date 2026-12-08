@@ -3,9 +3,9 @@
 
 use std::path::PathBuf;
 
-use deck_core::engine::EngineInstallation;
-use deck_core::schema::ParamSchema;
-use deck_core::schema_diff::{SchemaDiff, diff};
+use infvr_core::engine::EngineInstallation;
+use infvr_core::schema::ParamSchema;
+use infvr_core::schema_diff::{SchemaDiff, diff};
 use serde::{Deserialize, Serialize};
 
 use crate::engines::{EngineAdapter, SchemaReadError};

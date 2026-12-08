@@ -22,7 +22,7 @@ use crate::protocol::{
     Welcome,
 };
 use crate::supervisor::{GuardSpec, Supervisor, SupervisorConfig};
-use deck_adapters::files::DataDirs;
+use infvr_adapters::files::DataDirs;
 
 #[derive(Debug, Clone)]
 pub struct DaemonOptions {
@@ -101,15 +101,15 @@ pub async fn run(opts: DaemonOptions) -> io::Result<RunOutcome> {
         guard: opts.guard.clone(),
         crash_report: Some(opts.paths.crash_report()),
     });
-    let secrets = deck_adapters::secrets::store_by_name(&opts.secret_store)
-        .unwrap_or_else(|| Box::new(deck_adapters::secrets::KeyringStore));
+    let secrets = infvr_adapters::secrets::store_by_name(&opts.secret_store)
+        .unwrap_or_else(|| Box::new(infvr_adapters::secrets::KeyringStore));
     let app = App::with_secrets(
         opts.dirs.clone(),
         opts.paths.clone(),
         supervisor.clone(),
         secrets,
     );
-    if let Some(source) = deck_adapters::telemetry::source_by_name(&opts.telemetry) {
+    if let Some(source) = infvr_adapters::telemetry::source_by_name(&opts.telemetry) {
         app.set_telemetry_source(source);
     }
     let clients = Arc::new(AtomicUsize::new(0));

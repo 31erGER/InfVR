@@ -1,4 +1,4 @@
-//! Ein-/Ausgabe-Umsetzungen für vllm-deck: Engine-Adapter, Register, Schema-Zwischenspeicher,
+//! Ein-/Ausgabe-Umsetzungen für InfVR: Engine-Adapter, Register, Schema-Zwischenspeicher,
 //! Preset-Ablage, Prozesstreiber mit Pseudo-Terminal, Bereitschaftsprüfung und Schutz vor
 //! verwaisten Prozessen.
 

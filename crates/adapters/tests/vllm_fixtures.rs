@@ -8,10 +8,10 @@
     clippy::indexing_slicing
 )]
 
-use deck_adapters::engines::{EngineAdapter, VllmAdapter};
-use deck_core::help_parser::parse_argparse_help;
-use deck_core::overlay::{Overlay, UNCATEGORIZED_ID, group};
-use deck_core::schema::{ParamSchema, SchemaSource, ValueType};
+use infvr_adapters::engines::{EngineAdapter, VllmAdapter};
+use infvr_core::help_parser::parse_argparse_help;
+use infvr_core::overlay::{Overlay, UNCATEGORIZED_ID, group};
+use infvr_core::schema::{ParamSchema, SchemaSource, ValueType};
 use serde_json::json;
 
 const SCHEMA: &str = include_str!("fixtures/vllm-0.34.0-schema.json");

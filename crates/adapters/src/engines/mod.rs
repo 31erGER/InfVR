@@ -8,11 +8,11 @@ mod vllm;
 
 use std::path::{Path, PathBuf};
 
-use deck_core::catalog::{ModelFormat, ModelLocation};
-use deck_core::engine::{AdapterProfile, EngineInstallation};
-use deck_core::schema::ParamSchema;
-use deck_core::settings::LaunchSettings;
-use deck_core::vram::VramInputs;
+use infvr_core::catalog::{ModelFormat, ModelLocation};
+use infvr_core::engine::{AdapterProfile, EngineInstallation};
+use infvr_core::schema::ParamSchema;
+use infvr_core::settings::LaunchSettings;
+use infvr_core::vram::VramInputs;
 
 pub use mock::{MockAdapter, MockConfigAdapter};
 pub use vllm::{VllmAdapter, interpreter_of};

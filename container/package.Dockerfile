@@ -31,12 +31,12 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
  && chmod -R a+rX /opt/rustup /opt/cargo-tools
 
 # Gewöhnlicher Benutzer mit uid 1000 wie in Stufe 1 (das Image bringt „ubuntu“ mit).
-RUN userdel --remove ubuntu 2>/dev/null; useradd --create-home --uid 1000 deck \
+RUN userdel --remove ubuntu 2>/dev/null; useradd --create-home --uid 1000 infvr \
  && mkdir -p /cargo-home /work/target \
- && chown -R deck:deck /cargo-home /work
+ && chown -R infvr:infvr /cargo-home /work
 ENV CARGO_HOME=/cargo-home \
     CARGO_TARGET_DIR=/work/target \
     CARGO_TERM_COLOR=never \
     APPIMAGE_EXTRACT_AND_RUN=1
-USER deck
+USER infvr
 WORKDIR /work/src

@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Duration;
 
-use deck_core::prereq::{CheckOutcome, PrereqResult, Recipe, evaluate};
-use deck_core::recipe::Purpose;
+use infvr_core::prereq::{CheckOutcome, PrereqResult, Recipe, evaluate};
+use infvr_core::recipe::Purpose;
 
 use crate::run::{RunError, run_capture};
 

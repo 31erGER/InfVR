@@ -1,6 +1,6 @@
 [package]
-name = "deck-daemon"
-description = "Hintergrunddienst von vllm-deck: besitzt Engine-Prozess, Zustandsmaschine und Ausgabepuffer (PROC-012)"
+name = "infvr-daemon"
+description = "Hintergrunddienst von InfVR: besitzt Engine-Prozess, Zustandsmaschine und Ausgabepuffer (PROC-012)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,18 +8,18 @@ license.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "vllm-deck-daemon"
+name = "infvr-daemon"
 path = "src/main.rs"
 
 [[bin]]
-name = "vllm-deck-ctl"
+name = "infvr-ctl"
 path = "src/bin/ctl.rs"
 
 [dependencies]
 toml.workspace = true
 ts-rs.workspace = true
-deck-core.workspace = true
-deck-adapters.workspace = true
+infvr-core.workspace = true
+infvr-adapters.workspace = true
 uuid.workspace = true
 serde.workspace = true
 serde_json.workspace = true

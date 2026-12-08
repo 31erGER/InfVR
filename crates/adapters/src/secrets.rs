@@ -21,7 +21,7 @@ pub trait SecretStore: Send + Sync {
 }
 
 /// Name des Dienstes im Schlüsselbund.
-pub const SERVICE: &str = "vllm-deck";
+pub const SERVICE: &str = "infvr";
 
 /// Schlüsselbund des Betriebssystems (unter Linux der Secret Service).
 #[derive(Debug, Default, Clone, Copy)]

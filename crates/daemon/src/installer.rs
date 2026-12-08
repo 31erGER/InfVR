@@ -7,9 +7,9 @@
 
 use std::time::Duration;
 
-use deck_adapters::process::{signal_group, spawn_in_pty};
-use deck_core::cmdline::CommandSpec;
-use deck_core::recipe::InstallPlan;
+use infvr_adapters::process::{signal_group, spawn_in_pty};
+use infvr_core::cmdline::CommandSpec;
+use infvr_core::recipe::InstallPlan;
 use nix::sys::signal::Signal;
 use tokio::sync::watch;
 

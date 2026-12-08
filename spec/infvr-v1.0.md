@@ -1,4 +1,4 @@
-# Software Requirements & Architecture Specification: vLLM / Radiance Control Plane (Arbeitstitel: `vllm-deck`)
+# Software Requirements & Architecture Specification: vLLM / Radiance Control Plane (InfVR)
 
 - **Status:** Draft v1.0 (MVP Linux-First)
 - **Entwicklungsmethodik:** Spec-Driven Development (SDD) & Test-Driven Development (TDD)
@@ -35,7 +35,7 @@ Eine schlanke, native Desktop-Anwendung zur Steuerung von lokalen Inferenz-Engin
   - *Begründung:* Speichersicherheit ohne GC-Pausen, deterministische Typisierung für State-Machines/ASTs, exzellentes Linux-System-Ökosystem (`portable-pty`, `nix`, `sysinfo`, `keyring`), direkte Integration in Tauri v2.
 - **App-Shell & Packaging:** **Tauri v2** (nutzt unter Linux System-WebKitGTK, erzeugt native `.deb`- und `AppImage`-Bundles).
 - **Frontend:** Schlankes Web-Frontend (TypeScript + **Svelte 5** oder **SolidJS** + Tailwind CSS) ohne schwere Laufzeit-Frameworks; strikt typisierte Kommunikation über generierte Contracts (`ts-rs` oder `specta`).
-- **Persistenz:** Lokales **SQLite** (via `sqlx` oder `rusqlite`) für Schema-Caches und Preset-Metadaten + lesbare **TOML/JSON-Dateien** unter `$XDG_CONFIG_HOME/vllm-deck/` für Presets (Git-freundlich).
+- **Persistenz:** Lokales **SQLite** (via `sqlx` oder `rusqlite`) für Schema-Caches und Preset-Metadaten + lesbare **TOML/JSON-Dateien** unter `$XDG_CONFIG_HOME/infvr/` für Presets (Git-freundlich).
 
 ### 2.2 Hexagonale Architektur (Ports & Adapters)
 Die Codebase ist als Rust-Workspace in strikt getrennte Crates aufgeteilt, um schnelles, isoliertes TDD zu erzwingen:
@@ -272,7 +272,7 @@ pub enum ServerState {
 
 | ID | Kategorie | Anforderung & messbares Ziel |
 | :--- | :--- | :--- |
-| **NFR-01** | **Speicher-Stabilität** | Der Log-Buffer im RAM ist strikt als Ringbuffer begrenzt (Default: 5.000 Zeilen, max. ~5 MB). Vollständige Session-Logs werden optional rotierend in `$XDG_STATE_HOME/vllm-deck/logs/` geschrieben. Eigener RAM-Verbrauch der App im Betrieb `< 150 MB` RSS. |
+| **NFR-01** | **Speicher-Stabilität** | Der Log-Buffer im RAM ist strikt als Ringbuffer begrenzt (Default: 5.000 Zeilen, max. ~5 MB). Vollständige Session-Logs werden optional rotierend in `$XDG_STATE_HOME/infvr/logs/` geschrieben. Eigener RAM-Verbrauch der App im Betrieb `< 150 MB` RSS. |
 | **NFR-02** | **UI-Responsiveness** | Log-Fluten (> 10.000 Zeilen/Sekunde) dürfen den UI-Thread nicht blockieren. Backend bündelt Log-Chunks (Batching alle 50 ms) und wendet Backpressure an; Frontend nutzt virtualisiertes Scrolling. |
 | **NFR-03** | **Privacy & Offline** | Keine ausgehenden Netzwerkverbindungen durch die App selbst (keine Analytics, keine automatischen Update-Pings). Vollständige Nutzbarkeit auf einem Air-Gapped-System mit lokalem HF-Cache. |
 | **NFR-04** | **Packaging (Linux)** | Automatisierte Build-Pipeline erzeugt reproduzierbare `.deb`-Pakete (Debian/Ubuntu) und universelle `AppImage`-Artefakte ohne Sandbox-Restriktionen für Host-Prozesse und GPU-Device-Nodes (`/dev/kfd`, `/dev/dri`, `/dev/nvidia*`). |

@@ -17,7 +17,7 @@ a{color:#7CC4F4}a:hover{color:#A9DAFA}
 <div style="min-height: 900px; display: flex; flex-wrap: wrap; background: #101418; color: #E4E8EC; font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 1.45">
 
 <nav aria-label="Presets" style="flex: 1 1 230px; max-width: 280px; padding: 16px; background: #0B0E11; border-right: 1px solid #262D35; display: flex; flex-direction: column; gap: 16px">
-<span style="font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 600; font-size: 17px">vllm-deck</span>
+<span style="font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 600; font-size: 17px">infvr</span>
 <h2 style="margin: 4px 0 0; font-size: 12px; font-weight: 600; letter-spacing: 0.8px; text-transform: uppercase; color: #A3ADB8">Presets je Modell</h2>
 <div style="display: flex; flex-direction: column; gap: 6px">
 <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #A3ADB8">org/modell-a</span>
@@ -122,10 +122,10 @@ a{color:#7CC4F4}a:hover{color:#A9DAFA}
 
 <aside aria-label="Vorschau und Prüfung" style="flex: 1 1 340px; max-width: 440px; min-width: 0; padding: 20px 24px; background: #0D1115; border-left: 1px solid #262D35; display: flex; flex-direction: column; gap: 14px">
 <h2 style="margin: 0; font-size: 15px; font-weight: 600">So wird es ausgeführt</h2>
-<pre style="margin: 0; padding: 14px; background: #0B0E11; border: 1px solid #262D35; border-radius: 8px; font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 1.7; white-space: pre-wrap; word-break: break-word; color: #E4E8EC">git clone https://codeberg.org/StillDeadcode/radiance.git ~/.local/share/vllm-deck/engines/radiance/src
-<span style="color: #FFD79A">cmake -S ~/.local/share/vllm-deck/engines/radiance/src -B build -G Ninja -DRAD_GPU_TARGETS='gfx1201'</span>
+<pre style="margin: 0; padding: 14px; background: #0B0E11; border: 1px solid #262D35; border-radius: 8px; font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 1.7; white-space: pre-wrap; word-break: break-word; color: #E4E8EC">git clone https://codeberg.org/StillDeadcode/radiance.git ~/.local/share/infvr/engines/radiance/src
+<span style="color: #FFD79A">cmake -S ~/.local/share/infvr/engines/radiance/src -B build -G Ninja -DRAD_GPU_TARGETS='gfx1201'</span>
 cmake --build build
-cmake --install build --prefix ~/.local/share/vllm-deck/engines/radiance</pre>
+cmake --install build --prefix ~/.local/share/infvr/engines/radiance</pre>
 <div style="display: flex; align-items: center; gap: 8px; padding: 12px 14px; background: #12261B; border: 1px solid #2E6B4A; border-radius: 8px; color: #B6F0CD">
 <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.2 3L13 4.5"></path></svg>
 Rezept ist gültig · 1 Schritt weicht von der Vorlage ab</div>

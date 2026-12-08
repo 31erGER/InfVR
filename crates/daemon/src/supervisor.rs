@@ -5,12 +5,12 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use deck_adapters::guard::Guard;
-use deck_adapters::health::probe;
-use deck_adapters::process::{ExitInfo, group_members, spawn_in_pty, terminate_group};
-use deck_core::output::{DownloadProgress, LineRing, last_error_line, parse_download_progress};
-use deck_core::secrets::Masker;
-use deck_core::state::{ServerEvent, ServerState, StateKind, TransitionError};
+use infvr_adapters::guard::Guard;
+use infvr_adapters::health::probe;
+use infvr_adapters::process::{ExitInfo, group_members, spawn_in_pty, terminate_group};
+use infvr_core::output::{DownloadProgress, LineRing, last_error_line, parse_download_progress};
+use infvr_core::secrets::Masker;
+use infvr_core::state::{ServerEvent, ServerState, StateKind, TransitionError};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{broadcast, oneshot};
 
@@ -221,9 +221,7 @@ impl Supervisor {
     }
 
     fn notice(&self, inner: &mut Inner, message: String) {
-        inner
-            .ring
-            .push(format!("[vllm-deck] {message}\n").as_bytes());
+        inner.ring.push(format!("[infvr] {message}\n").as_bytes());
         let _ = self.shared.events.send(Event::Notice { message });
     }
 
@@ -331,7 +329,7 @@ impl Supervisor {
         let pre = pre?;
         #[cfg(target_os = "linux")]
         if let Some(port) = pre.port {
-            if let Some(owner) = deck_adapters::ports::port_owner(port) {
+            if let Some(owner) = infvr_adapters::ports::port_owner(port) {
                 let who = match (owner.pid, owner.command) {
                     (Some(pid), Some(cmd)) => format!(" von {cmd} (PID {pid})"),
                     (Some(pid), None) => format!(" von PID {pid}"),
@@ -343,7 +341,7 @@ impl Supervisor {
         let cmd = pre.command?;
         let result = tokio::task::spawn_blocking(move || {
             let args: Vec<&str> = cmd.args.iter().map(String::as_str).collect();
-            deck_adapters::run::run_capture(
+            infvr_adapters::run::run_capture(
                 std::path::Path::new(&cmd.program),
                 &args,
                 &cmd.env,

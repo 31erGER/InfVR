@@ -5,8 +5,8 @@
 //! - `resync()`: vollständigen Stand erneut senden
 //! - `exit_app()`: Oberfläche vollständig beenden; der Dienst läuft weiter (PROC-013/AK2)
 //!
-//! Ereignisse an die Oberfläche: `deck-event` (wie beim Entwicklungsserver),
-//! `deck-connection` (verbunden ja/nein) und `deck-close-requested` (Name des laufenden
+//! Ereignisse an die Oberfläche: `infvr-event` (wie beim Entwicklungsserver),
+//! `infvr-connection` (verbunden ja/nein) und `infvr-close-requested` (Name des laufenden
 //! Servers, PROC-013/AK1).
 
 // `#[tauri::command]` erzeugt intern `unreachable!` für Rückgabetypen, die nie eintreten;
@@ -17,8 +17,8 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use deck_daemon::paths::Paths;
-use deck_daemon::protocol::{Event, RemoteError};
+use infvr_daemon::paths::Paths;
+use infvr_daemon::protocol::{Event, RemoteError};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, WindowEvent};
 
@@ -41,7 +41,7 @@ static LOADED: AtomicBool = AtomicBool::new(false);
 #[tauri::command]
 fn resync(bridge: tauri::State<'_, Arc<Bridge>>) {
     if !LOADED.swap(true, Ordering::Relaxed) {
-        eprintln!("vllm-deck: Oberfläche geladen");
+        eprintln!("infvr: Oberfläche geladen");
     }
     bridge.request_resync();
 }
@@ -67,7 +67,7 @@ fn show_in_folder(path: String) -> Result<(), String> {
 
 #[tauri::command]
 fn exit_app(app: AppHandle) {
-    eprintln!("vllm-deck: Oberfläche wird beendet");
+    eprintln!("infvr: Oberfläche wird beendet");
     app.exit(0);
 }
 
@@ -75,10 +75,10 @@ struct Emit(AppHandle);
 
 impl EventSink for Emit {
     fn event(&self, event: &Event) {
-        let _ = self.0.emit("deck-event", event);
+        let _ = self.0.emit("infvr-event", event);
     }
     fn connection(&self, connected: bool) {
-        let _ = self.0.emit("deck-connection", connected);
+        let _ = self.0.emit("infvr-connection", connected);
     }
 }
 
@@ -91,7 +91,7 @@ fn show_main_window(app: &AppHandle) {
         let _ = window.show();
         let _ = window.set_focus();
     }
-    eprintln!("vllm-deck: weiterer Start – Fenster nach vorn geholt");
+    eprintln!("infvr: weiterer Start – Fenster nach vorn geholt");
 }
 
 /// Sparsame Einstellungen der Web-Ansicht (RES-001/AK2): Die Oberfläche besteht aus
@@ -133,12 +133,12 @@ pub fn run() -> ExitCode {
     let primary = match single_instance::acquire(&paths.runtime_dir) {
         Ok(Instance::Primary(p)) => p,
         Ok(Instance::Secondary) => {
-            eprintln!("vllm-deck läuft bereits; das Fenster wurde nach vorn geholt.");
+            eprintln!("infvr läuft bereits; das Fenster wurde nach vorn geholt.");
             return ExitCode::SUCCESS;
         }
         Err(e) => {
             eprintln!(
-                "vllm-deck: Laufzeitverzeichnis {}: {e}",
+                "infvr: Laufzeitverzeichnis {}: {e}",
                 paths.runtime_dir.display()
             );
             return ExitCode::FAILURE;
@@ -153,7 +153,7 @@ pub fn run() -> ExitCode {
     }) {
         Ok(path) => path,
         Err(e) => {
-            eprintln!("vllm-deck: {e}");
+            eprintln!("infvr: {e}");
             return ExitCode::FAILURE;
         }
     };
@@ -188,8 +188,8 @@ pub fn run() -> ExitCode {
                     match bridge.close_request().await {
                         CloseRequest::Exit => app.exit(0),
                         CloseRequest::Ask { label } => {
-                            eprintln!("vllm-deck: Schließen angefragt, Server läuft: {label}");
-                            let _ = app.emit("deck-close-requested", label);
+                            eprintln!("infvr: Schließen angefragt, Server läuft: {label}");
+                            let _ = app.emit("infvr-close-requested", label);
                         }
                     }
                 });
@@ -199,7 +199,7 @@ pub fn run() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("vllm-deck: {e}");
+            eprintln!("infvr: {e}");
             ExitCode::FAILURE
         }
     }

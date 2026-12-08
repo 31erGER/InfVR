@@ -1,6 +1,6 @@
 //! Ort des Dienstprogramms (DIST-001, PROC-012/AK1).
 //!
-//! Im .deb-Paket liegt `vllm-deck-daemon` neben der Anwendung in `/usr/bin`. Ein AppImage
+//! Im .deb-Paket liegt `infvr-daemon` neben der Anwendung in `/usr/bin`. Ein AppImage
 //! ist nur eingehängt, solange die Anwendung läuft; der Dienst soll sie aber überleben
 //! (PROC-013/AK2). Deshalb wird das Dienstprogramm aus einem AppImage heraus an einen
 //! festen Ort im Datenverzeichnis des Benutzers kopiert, je Version eine Datei.
@@ -9,9 +9,9 @@ use std::io;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use deck_daemon::protocol::VERSION;
+use infvr_daemon::protocol::VERSION;
 
-pub const DAEMON_NAME: &str = "vllm-deck-daemon";
+pub const DAEMON_NAME: &str = "infvr-daemon";
 
 /// Liefert das zu startende Dienstprogramm. `exe` ist die laufende Anwendung,
 /// `from_appimage` gibt an, ob sie aus einem eingehängten AppImage läuft, `data_dir` ist
@@ -48,7 +48,7 @@ pub fn locate(exe: &Path, from_appimage: bool, data_dir: &Path) -> io::Result<Pa
     Ok(target)
 }
 
-/// Datenverzeichnis: `$XDG_DATA_HOME/vllm-deck` bzw. `~/.local/share/vllm-deck`.
+/// Datenverzeichnis: `$XDG_DATA_HOME/infvr` bzw. `~/.local/share/infvr`.
 pub fn data_dir_from_env() -> PathBuf {
     let var = |name: &str| {
         std::env::var_os(name)
@@ -58,5 +58,5 @@ pub fn data_dir_from_env() -> PathBuf {
     var("XDG_DATA_HOME")
         .or_else(|| var("HOME").map(|h| h.join(".local/share")))
         .unwrap_or_else(std::env::temp_dir)
-        .join("vllm-deck")
+        .join("infvr")
 }

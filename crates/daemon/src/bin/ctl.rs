@@ -1,7 +1,7 @@
-//! `vllm-deck-ctl` – schlanker Client des Dienstes für Entwicklung und Tests.
+//! `infvr-ctl` – schlanker Client des Dienstes für Entwicklung und Tests.
 //! Bis zur Oberfläche (Phase 2) zugleich die einfachste Art, den Dienst zu bedienen.
 //!
-//!   vllm-deck-ctl [--runtime-dir D] [--state-dir D] <befehl>
+//!   infvr-ctl [--runtime-dir D] [--state-dir D] <befehl>
 //!     status                         Stand als JSON
 //!     attach                         Stand und danach alle Ereignisse als JSON-Zeilen
 //!     hold                           verbunden bleiben (verhält sich wie eine Oberfläche)
@@ -43,19 +43,19 @@ mod unix {
     use std::path::PathBuf;
     use std::time::Duration;
 
-    use deck_core::cmdline::{CommandSpec, Segment, SegmentKind};
-    use deck_daemon::client::{Client, ClientError};
-    use deck_daemon::paths::Paths;
-    use deck_daemon::protocol::LaunchRequest;
+    use infvr_core::cmdline::{CommandSpec, Segment, SegmentKind};
+    use infvr_daemon::client::{Client, ClientError};
+    use infvr_daemon::paths::Paths;
+    use infvr_daemon::protocol::LaunchRequest;
 
     fn daemon_program() -> PathBuf {
-        if let Some(p) = std::env::var_os("VLLM_DECK_DAEMON") {
+        if let Some(p) = std::env::var_os("INFVR_DAEMON") {
             return p.into();
         }
         std::env::current_exe()
             .ok()
-            .and_then(|exe| exe.parent().map(|d| d.join("vllm-deck-daemon")))
-            .unwrap_or_else(|| "vllm-deck-daemon".into())
+            .and_then(|exe| exe.parent().map(|d| d.join("infvr-daemon")))
+            .unwrap_or_else(|| "infvr-daemon".into())
     }
 
     fn print(value: &impl serde::Serialize) {

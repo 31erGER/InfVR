@@ -7,8 +7,8 @@
     clippy::indexing_slicing
 )]
 
-use deck_adapters::overlay_file::{group_with_file, load_overlay};
-use deck_core::schema::{ParamDef, ParamSchema, SchemaSource, SectionDef, ValueType};
+use infvr_adapters::overlay_file::{group_with_file, load_overlay};
+use infvr_core::schema::{ParamDef, ParamSchema, SchemaSource, SectionDef, ValueType};
 
 fn schema() -> ParamSchema {
     ParamSchema {
@@ -25,7 +25,7 @@ fn schema() -> ParamSchema {
 }
 
 fn file(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("deck-overlay-{}-{name}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("infvr-overlay-{}-{name}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     dir.join("overlay.toml")
 }

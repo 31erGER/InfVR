@@ -1,5 +1,5 @@
 [package]
-name = "deck-adapters"
+name = "infvr-adapters"
 description = "Ein-/Ausgabe-Umsetzungen der Kernlogik: Prozesstreiber mit Pseudo-Terminal, Bereitschaftsprüfung, Schutz vor verwaisten Prozessen"
 version.workspace = true
 edition.workspace = true
@@ -9,7 +9,7 @@ publish.workspace = true
 
 [dependencies]
 ts-rs.workspace = true
-deck-core.workspace = true
+infvr-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true

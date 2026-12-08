@@ -121,7 +121,7 @@ impl SecretVars {
                                 }
                             })
                             .collect();
-                        format!("VLLM_DECK_{upper}")
+                        format!("INFVR_{upper}")
                     });
                 }
             }
@@ -132,7 +132,7 @@ impl SecretVars {
     fn var(&self, name: &str) -> &str {
         self.by_name
             .get(name)
-            .map_or("VLLM_DECK_SECRET", String::as_str)
+            .map_or("INFVR_SECRET", String::as_str)
     }
 
     fn note(&self) -> Option<String> {
@@ -199,7 +199,7 @@ pub fn export_shell(name: &str, plan: &LaunchPlan, config_path: &str) -> Export 
     let vars = SecretVars::new(plan);
     let mut s = String::from("#!/bin/sh\n");
     s.push_str(&format!(
-        "# vllm-deck: Preset „{name}“ – startet die Engine ohne vllm-deck.\n"
+        "# infvr: Preset „{name}“ – startet die Engine ohne InfVR.\n"
     ));
     if let Some(note) = vars.note() {
         s.push_str(&format!("# {note}\n"));
@@ -212,12 +212,12 @@ pub fn export_shell(name: &str, plan: &LaunchPlan, config_path: &str) -> Export 
     }
     if let Some(content) = &plan.config_file {
         s.push_str(&format!("CONFIG=\"$(dirname \"$0\")/{base}.yaml\"\n"));
-        s.push_str("cat > \"$CONFIG\" <<VLLM_DECK_CONFIG\n");
+        s.push_str("cat > \"$CONFIG\" <<INFVR_CONFIG\n");
         s.push_str(&heredoc_body(content, &vars));
         if !content.ends_with('\n') {
             s.push('\n');
         }
-        s.push_str("VLLM_DECK_CONFIG\n");
+        s.push_str("INFVR_CONFIG\n");
     }
     for (var, value) in &plan.command.env {
         if vars.by_name.values().any(|v| v == var) {
@@ -274,16 +274,16 @@ fn sd_word(text: &str, vars: &SecretVars, expand: bool) -> String {
 pub fn export_systemd(name: &str, plan: &LaunchPlan, config_path: &str) -> Export {
     let base = slug(name);
     let vars = SecretVars::new(plan);
-    let dir = "%h/.config/vllm-deck/export";
+    let dir = "%h/.config/infvr/export";
     let mut u = String::new();
     u.push_str(&format!(
-        "# vllm-deck: Preset „{name}“ als Benutzerdienst.\n# Installieren: nach ~/.config/systemd/user/ kopieren, dann\n#   systemctl --user daemon-reload && systemctl --user start vllm-deck-{base}\n"
+        "# infvr: Preset „{name}“ als Benutzerdienst.\n# Installieren: nach ~/.config/systemd/user/ kopieren, dann\n#   systemctl --user daemon-reload && systemctl --user start infvr-{base}\n"
     ));
     if let Some(note) = vars.note() {
         u.push_str(&format!("# {note} – in {dir}/{base}.env\n"));
     }
     u.push_str(&format!(
-        "\n[Unit]\nDescription=vllm-deck: {}\nAfter=network-online.target\n\n[Service]\nType=exec\nWorkingDirectory=%h\n",
+        "\n[Unit]\nDescription=infvr: {}\nAfter=network-online.target\n\n[Service]\nType=exec\nWorkingDirectory=%h\n",
         name.replace('%', "%%")
     ));
     for (var, value) in &plan.command.env {
@@ -313,13 +313,13 @@ pub fn export_systemd(name: &str, plan: &LaunchPlan, config_path: &str) -> Expor
     ));
 
     let mut files = vec![ExportFile {
-        name: format!("vllm-deck-{base}.service"),
+        name: format!("infvr-{base}.service"),
         content: u,
         executable: false,
     }];
     if !vars.by_name.is_empty() {
         let mut example = format!(
-            "# Geheime Werte für vllm-deck-{base}.service; als {base}.env ablegen (nur für den Benutzer lesbar).\n"
+            "# Geheime Werte für InfVR-{base}.service; als {base}.env ablegen (nur für den Benutzer lesbar).\n"
         );
         let mut names: Vec<&String> = vars.by_name.values().collect();
         names.sort();

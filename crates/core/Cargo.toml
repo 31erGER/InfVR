@@ -1,6 +1,6 @@
 [package]
-name = "deck-core"
-description = "Kernlogik von vllm-deck: ohne Betriebssystem- und Ein-/Ausgabe-Abhängigkeiten (DEV-003/AK5)"
+name = "infvr-core"
+description = "Kernlogik von InfVR: ohne Betriebssystem- und Ein-/Ausgabe-Abhängigkeiten (DEV-003/AK5)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

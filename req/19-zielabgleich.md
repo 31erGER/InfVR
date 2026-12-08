@@ -1,6 +1,6 @@
 # 19 — Abgleich: Referenzkatalog gegen Zielprodukt
 
-Diese Datei enthält keine Anforderungen. Sie ordnet den Referenzumfang von LM Studio (Dateien 01–17) dem Zielprodukt zu, wie es `18-zielprodukt-engine-launcher.md` auf Grundlage der Spec [`spec/vllm-deck-v1.0.md`](../spec/vllm-deck-v1.0.md) beschreibt.
+Diese Datei enthält keine Anforderungen. Sie ordnet den Referenzumfang von LM Studio (Dateien 01–17) dem Zielprodukt zu, wie es `18-zielprodukt-engine-launcher.md` auf Grundlage der Spec [`spec/infvr-v1.0.md`](../spec/infvr-v1.0.md) beschreibt.
 
 ## Ergebnis in Kürze
 

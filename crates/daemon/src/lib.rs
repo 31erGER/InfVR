@@ -1,4 +1,4 @@
-//! Hintergrunddienst von vllm-deck (PROC-012).
+//! Hintergrunddienst von InfVR (PROC-012).
 //!
 //! Der Dienst besitzt Engine-Prozess, Pseudo-Terminal, Zustandsmaschine und Ausgabepuffer.
 //! Die Oberfläche ist ein Client über einen lokalen Kanal und kann kommen und gehen, ohne

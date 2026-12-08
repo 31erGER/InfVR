@@ -6,12 +6,12 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use deck_core::catalog::{FormatMatcher, ModelFormat, hf_folder_format};
-use deck_core::cmdline::ModelArg;
-use deck_core::engine::{AdapterProfile, Delivery, EngineInstallation};
-use deck_core::help_parser::parse_argparse_help;
-use deck_core::schema::{ParamSchema, SchemaSource};
-use deck_core::settings::ParamPath;
+use infvr_core::catalog::{FormatMatcher, ModelFormat, hf_folder_format};
+use infvr_core::cmdline::ModelArg;
+use infvr_core::engine::{AdapterProfile, Delivery, EngineInstallation};
+use infvr_core::help_parser::parse_argparse_help;
+use infvr_core::schema::{ParamSchema, SchemaSource};
+use infvr_core::settings::ParamPath;
 
 use super::{DetectError, Detection, EngineAdapter, SchemaReadError};
 use crate::run::{Fingerprint, run_capture};

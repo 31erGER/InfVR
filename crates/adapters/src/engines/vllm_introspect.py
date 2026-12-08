@@ -1,4 +1,4 @@
-"""Parameter-Schema von `vllm serve` im Austauschformat von vllm-deck (Format 1).
+"""Parameter-Schema von `vllm serve` im Austauschformat von InfVR (Format 1).
 
 Liest das argparse-Objekt der installierten vLLM-Version aus (ENG-003/AK1). Geprüft an
 vLLM 0.34.0; Importpfade älterer Versionen werden ersatzweise versucht. Das Ergebnis steht
@@ -8,7 +8,7 @@ import argparse
 import json
 import sys
 
-MARKER = "@@VLLM_DECK_SCHEMA@@"
+MARKER = "@@INFVR_SCHEMA@@"
 
 
 def build_parser():

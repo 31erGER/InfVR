@@ -7,7 +7,7 @@
     clippy::indexing_slicing
 )]
 
-use deck_core::smoke::{ChunkedDecoder, SseParser, StreamEvent, metrics};
+use infvr_core::smoke::{ChunkedDecoder, SseParser, StreamEvent, metrics};
 
 /// Stückkodierung über beliebige Grenzen hinweg.
 #[test]

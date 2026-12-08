@@ -8,9 +8,9 @@
     clippy::indexing_slicing
 )]
 
-use deck_core::config_file::{ConfigFileLayout, build_config_command, build_config_yaml};
-use deck_core::schema::{ParamDef, ParamSchema, SchemaSource, SectionDef, ValueType};
-use deck_core::settings::{LaunchSettings, ParamPath};
+use infvr_core::config_file::{ConfigFileLayout, build_config_command, build_config_yaml};
+use infvr_core::schema::{ParamDef, ParamSchema, SchemaSource, SectionDef, ValueType};
+use infvr_core::settings::{LaunchSettings, ParamPath};
 use serde_json::json;
 
 fn schema() -> ParamSchema {
@@ -109,15 +109,15 @@ fn eng_012_ak1_datei_mit_gliederung() {
     };
     let mut s = settings();
     s.raw_extra = vec!["--verbose".into()];
-    let cmd = build_config_command(&s, &layout, "/run/deck/a b.yaml").unwrap();
+    let cmd = build_config_command(&s, &layout, "/run/infvr/a b.yaml").unwrap();
     assert_eq!(cmd.program, "/opt/radiance/bin/radiance");
     assert_eq!(
         cmd.args,
-        vec!["--config", "/run/deck/a b.yaml", "--verbose"]
+        vec!["--config", "/run/infvr/a b.yaml", "--verbose"]
     );
     assert_eq!(
         cmd.to_shell_line(),
-        "/opt/radiance/bin/radiance --config '/run/deck/a b.yaml' --verbose"
+        "/opt/radiance/bin/radiance --config '/run/infvr/a b.yaml' --verbose"
     );
 }
 

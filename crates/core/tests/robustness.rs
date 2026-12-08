@@ -8,11 +8,11 @@
     clippy::indexing_slicing
 )]
 
-use deck_core::cmdline::{CliLayout, ModelArg, parse_cli};
-use deck_core::error::{DeckError, InputSource};
-use deck_core::preset::ServerPreset;
-use deck_core::schema::{ParamSchema, SchemaSource, ValueType};
-use deck_core::settings::ParamPath;
+use infvr_core::cmdline::{CliLayout, ModelArg, parse_cli};
+use infvr_core::error::{InfvrError, InputSource};
+use infvr_core::preset::ServerPreset;
+use infvr_core::schema::{ParamSchema, SchemaSource, ValueType};
+use infvr_core::settings::ParamPath;
 use proptest::prelude::*;
 use serde_json::json;
 
@@ -81,7 +81,7 @@ fn res_005_ak2_kaputtes_schema() {
     for case in cases {
         let err = ParamSchema::from_json(case, SchemaSource::Introspection)
             .expect_err(&format!("muss abgewiesen werden: {case}"));
-        let err = DeckError::from(err);
+        let err = InfvrError::from(err);
         assert_eq!(
             err.input_source(),
             Some(InputSource::SchemaResult),
@@ -105,7 +105,7 @@ fn res_005_ak2_kaputte_befehlszeile() {
         "vllm serve m --port abc",
         "ganz-anders",
     ] {
-        let err = DeckError::from(parse_cli(line, &schema, &layout).expect_err(line));
+        let err = InfvrError::from(parse_cli(line, &schema, &layout).expect_err(line));
         assert_eq!(err.input_source(), Some(InputSource::CommandLine), "{line}");
         assert!(!err.to_string().is_empty());
     }
@@ -171,7 +171,7 @@ fn res_005_ak2_kaputte_preset_datei() {
         format!("{good}\n[[unerwartet]]\nx = 1\n"),
     ];
     for case in &cases {
-        let err = DeckError::from(ServerPreset::from_toml(case).expect_err(case));
+        let err = InfvrError::from(ServerPreset::from_toml(case).expect_err(case));
         assert_eq!(err.input_source(), Some(InputSource::PresetFile), "{case}");
         assert!(!err.to_string().is_empty());
     }
@@ -209,17 +209,17 @@ fn param_path_textform() {
 /// weil die Ausgabe nur gepuffert und verlustfrei ersetzt wird (siehe output.rs).
 #[test]
 fn res_005_ak1_quellen_aeusserer_eingaben() {
-    use deck_core::overlay::Overlay;
+    use infvr_core::overlay::Overlay;
     let schema_err =
-        DeckError::from(ParamSchema::from_json("{", SchemaSource::Introspection).unwrap_err());
-    let preset_err = DeckError::from(ServerPreset::from_toml("x").unwrap_err());
-    let overlay_err = DeckError::from(Overlay::from_toml("x").unwrap_err());
+        InfvrError::from(ParamSchema::from_json("{", SchemaSource::Introspection).unwrap_err());
+    let preset_err = InfvrError::from(ServerPreset::from_toml("x").unwrap_err());
+    let overlay_err = InfvrError::from(Overlay::from_toml("x").unwrap_err());
     let layout = CliLayout {
         launcher: vec!["a".into()],
         model: ModelArg::Positional,
     };
     let schema = ParamSchema::from_json(SCHEMA, SchemaSource::Introspection).unwrap();
-    let cmd_err = DeckError::from(parse_cli("b", &schema, &layout).unwrap_err());
+    let cmd_err = InfvrError::from(parse_cli("b", &schema, &layout).unwrap_err());
     assert_eq!(schema_err.input_source(), Some(InputSource::SchemaResult));
     assert_eq!(preset_err.input_source(), Some(InputSource::PresetFile));
     assert_eq!(overlay_err.input_source(), Some(InputSource::OverlayFile));

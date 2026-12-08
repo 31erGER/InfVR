@@ -1,6 +1,6 @@
-//! `vllm-deck-dev` – Entwicklungsserver.
+//! `infvr-dev` – Entwicklungsserver.
 //!
-//!   vllm-deck-dev [--listen 127.0.0.1:8787] [--static frontend/dist]
+//!   infvr-dev [--listen 127.0.0.1:8787] [--static frontend/dist]
 //!                 [--config-dir D] [--cache-dir D] [--data-dir D] [--runtime-dir D] [--state-dir D]
 //!
 //! Ohne `--listen` nur Loopback (DEV-001/AK2). Im Container wird ausdrücklich `0.0.0.0`
@@ -11,10 +11,10 @@ use std::process::ExitCode;
 
 #[cfg(unix)]
 fn main() -> ExitCode {
-    use deck_adapters::files::DataDirs;
-    use deck_daemon::app::App;
-    use deck_daemon::paths::Paths;
-    use deck_daemon::supervisor::{GuardSpec, Supervisor, SupervisorConfig};
+    use infvr_adapters::files::DataDirs;
+    use infvr_daemon::app::App;
+    use infvr_daemon::paths::Paths;
+    use infvr_daemon::supervisor::{GuardSpec, Supervisor, SupervisorConfig};
 
     let args: Vec<String> = std::env::args().skip(1).collect();
     let value = |name: &str| {
@@ -23,7 +23,7 @@ fn main() -> ExitCode {
             .and_then(|i| args.get(i + 1))
             .cloned()
     };
-    let addr = match deck_dev_server::listen_addr(value("--listen").as_deref()) {
+    let addr = match infvr_dev_server::listen_addr(value("--listen").as_deref()) {
         Ok(a) => a,
         Err(e) => {
             eprintln!("{e}");
@@ -50,7 +50,7 @@ fn main() -> ExitCode {
     // Wächter gegen verwaiste Engines: das Dienstprogramm neben diesem (PROC-008).
     let guard = std::env::current_exe()
         .ok()
-        .and_then(|exe| exe.parent().map(|d| d.join("vllm-deck-daemon")))
+        .and_then(|exe| exe.parent().map(|d| d.join("infvr-daemon")))
         .filter(|p| p.is_file())
         .map(|program| GuardSpec {
             program,
@@ -62,15 +62,15 @@ fn main() -> ExitCode {
         ..SupervisorConfig::default()
     });
     let secrets = value("--secret-store")
-        .and_then(|s| deck_adapters::secrets::store_by_name(&s))
-        .unwrap_or_else(|| Box::new(deck_adapters::secrets::KeyringStore));
+        .and_then(|s| infvr_adapters::secrets::store_by_name(&s))
+        .unwrap_or_else(|| Box::new(infvr_adapters::secrets::KeyringStore));
     let app = App::with_secrets(dirs, paths, supervisor.clone(), secrets);
     if let Some(source) =
-        value("--telemetry").and_then(|t| deck_adapters::telemetry::source_by_name(&t))
+        value("--telemetry").and_then(|t| infvr_adapters::telemetry::source_by_name(&t))
     {
         app.set_telemetry_source(source);
     }
-    let router = deck_dev_server::router(app, value("--static").map(PathBuf::from));
+    let router = infvr_dev_server::router(app, value("--static").map(PathBuf::from));
 
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -84,7 +84,7 @@ fn main() -> ExitCode {
     };
     let result = runtime.block_on(async move {
         let listener = tokio::net::TcpListener::bind(addr).await?;
-        eprintln!("vllm-deck-dev lauscht auf http://{addr}");
+        eprintln!("infvr-dev lauscht auf http://{addr}");
         let shutdown = async {
             let _ = tokio::signal::ctrl_c().await;
         };
@@ -98,7 +98,7 @@ fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("vllm-deck-dev: {e}");
+            eprintln!("infvr-dev: {e}");
             ExitCode::FAILURE
         }
     }

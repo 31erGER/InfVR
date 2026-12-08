@@ -1,7 +1,7 @@
 //! Ende-zu-Ende-Prüfung der gebauten Desktop-App (nur im Paketbau, `tools/package.ps1`):
 //! Paketinhalt, echtes Fenster unter Xvfb mit Fenstermanager, Dienst, Ports und Speicher.
 //!
-//! Erwartet `VLLM_DECK_TEST_DEB`, `VLLM_DECK_TEST_APPIMAGE` und eine Bildschirmsitzung
+//! Erwartet `INFVR_TEST_DEB`, `INFVR_TEST_APPIMAGE` und eine Bildschirmsitzung
 //! (`DISPLAY`) mit Fenstermanager; `wmctrl -c` schließt das Fenster wie der Benutzer.
 #![cfg(target_os = "linux")]
 // RES-005/AK3 gilt nur für Produktionspfade; Tests dürfen abbrechen.
@@ -19,11 +19,11 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use deck_core::preset::ServerPreset;
-use deck_core::settings::ParamPath;
-use deck_core::state::StateKind;
-use deck_daemon::client::Client;
-use deck_daemon::paths::Paths;
+use infvr_core::preset::ServerPreset;
+use infvr_core::settings::ParamPath;
+use infvr_core::state::StateKind;
+use infvr_daemon::client::Client;
+use infvr_daemon::paths::Paths;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -56,12 +56,12 @@ fn built(name: &str) -> PathBuf {
 
 /// Inhalt des .deb, einmal je Testlauf ausgepackt.
 fn deb_root() -> PathBuf {
-    let root = std::env::temp_dir().join(format!("deck-deb-{}", std::process::id()));
-    if !root.join("usr/bin/vllm-deck").is_file() {
+    let root = std::env::temp_dir().join(format!("infvr-deb-{}", std::process::id()));
+    if !root.join("usr/bin/infvr").is_file() {
         std::fs::create_dir_all(&root).unwrap();
         run(Command::new("dpkg-deb")
             .arg("-x")
-            .arg(env_path("VLLM_DECK_TEST_DEB"))
+            .arg(env_path("INFVR_TEST_DEB"))
             .arg(&root));
     }
     root
@@ -74,7 +74,7 @@ struct Session {
 
 impl Session {
     fn new(name: &str) -> Session {
-        let root = std::env::temp_dir().join(format!("deck-e2e-{}-{name}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("infvr-e2e-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         for d in ["home", "run", "data", "config", "cache", "state"] {
             std::fs::create_dir_all(root.join(d)).unwrap();
@@ -85,8 +85,8 @@ impl Session {
 
     fn paths(&self) -> Paths {
         Paths {
-            runtime_dir: self.root.join("run/vllm-deck"),
-            state_dir: self.root.join("state/vllm-deck"),
+            runtime_dir: self.root.join("run/infvr"),
+            state_dir: self.root.join("state/infvr"),
         }
     }
 
@@ -188,7 +188,7 @@ impl App {
                     "--pid",
                     &self.pid().to_string(),
                     "--name",
-                    "vllm-deck",
+                    "InfVR",
                 ])
                 .output()
                 .unwrap();
@@ -366,7 +366,7 @@ async fn wait_ready(c: &mut Client) -> u32 {
 fn package_files_deb() -> Vec<String> {
     run(Command::new("dpkg-deb")
         .arg("-c")
-        .arg(env_path("VLLM_DECK_TEST_DEB")))
+        .arg(env_path("INFVR_TEST_DEB")))
     .lines()
     .filter_map(|l| {
         l.split_whitespace()
@@ -377,10 +377,10 @@ fn package_files_deb() -> Vec<String> {
 }
 
 fn appimage_root() -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("deck-appimage-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("infvr-appimage-{}", std::process::id()));
     if !dir.join("squashfs-root").is_dir() {
         std::fs::create_dir_all(&dir).unwrap();
-        run(Command::new(env_path("VLLM_DECK_TEST_APPIMAGE"))
+        run(Command::new(env_path("INFVR_TEST_APPIMAGE"))
             .arg("--appimage-extract")
             .current_dir(&dir));
     }
@@ -434,7 +434,7 @@ fn dist_003_ak1_kein_gebuendelter_browser() {
     );
     let depends = run(Command::new("dpkg-deb")
         .args(["-f"])
-        .arg(env_path("VLLM_DECK_TEST_DEB"))
+        .arg(env_path("INFVR_TEST_DEB"))
         .arg("Depends"));
     assert!(depends.contains("libwebkit2gtk-4.1"), "Depends: {depends}");
 
@@ -456,23 +456,23 @@ fn dist_003_ak1_kein_gebuendelter_browser() {
 fn dist_001_ak1_ak2_paketinhalt() {
     let files: BTreeSet<String> = package_files_deb().into_iter().collect();
     for f in [
-        "/usr/bin/vllm-deck",
-        "/usr/bin/vllm-deck-daemon",
-        "/usr/share/applications/vllm-deck.desktop",
+        "/usr/bin/infvr",
+        "/usr/bin/infvr-daemon",
+        "/usr/share/applications/infvr.desktop",
     ] {
         assert!(files.contains(f), "{f} fehlt im .deb: {files:?}");
     }
     let root = deb_root();
-    let desktop = root.join("usr/share/applications/vllm-deck.desktop");
+    let desktop = root.join("usr/share/applications/infvr.desktop");
     run(Command::new("desktop-file-validate").arg(&desktop));
     let entry = std::fs::read_to_string(&desktop).unwrap();
-    assert!(entry.lines().any(|l| l == "Exec=vllm-deck"), "{entry}");
-    for bin in ["vllm-deck", "vllm-deck-daemon"] {
+    assert!(entry.lines().any(|l| l == "Exec=infvr"), "{entry}");
+    for bin in ["infvr", "infvr-daemon"] {
         let ldd = run(Command::new("ldd").arg(root.join("usr/bin").join(bin)));
         assert!(!ldd.contains("not found"), "{bin}: {ldd}");
     }
     let appimage = appimage_root();
-    assert!(appimage.join("usr/bin/vllm-deck-daemon").is_file());
+    assert!(appimage.join("usr/bin/infvr-daemon").is_file());
 }
 
 fn pss_mb(pids: &[u32]) -> u64 {
@@ -489,7 +489,7 @@ fn pss_mb(pids: &[u32]) -> u64 {
 #[ignore = "nur im Paketbau (tools/package.ps1)"]
 async fn dist_005_ak3_ports_und_speichermessung() {
     let session = Session::new("ports");
-    let app = session.start(&deb_root().join("usr/bin/vllm-deck"));
+    let app = session.start(&deb_root().join("usr/bin/infvr"));
     app.window();
     let daemon = session.client().await.welcome.daemon_pid;
     // Einschwingen: Web-Ansicht gerendert, Ereignisstrom verbunden
@@ -560,7 +560,7 @@ async fn flood(c: &mut Client, engine: Uuid, lines: u64) {
 #[ignore = "nur im Paketbau (tools/package.ps1)"]
 async fn res_001_ak2_ak3_ausgabe_begrenzt() {
     let session = Session::new("flood");
-    let app = session.start(&deb_root().join("usr/bin/vllm-deck"));
+    let app = session.start(&deb_root().join("usr/bin/infvr"));
     app.window();
     let mut c = session.client().await;
     let daemon = c.welcome.daemon_pid;
@@ -627,7 +627,7 @@ async fn res_001_ak2_ak3_ausgabe_begrenzt() {
 #[ignore = "nur im Paketbau (tools/package.ps1)"]
 async fn proc_011_ak6_zweiter_start() {
     let session = Session::new("second");
-    let exe = deb_root().join("usr/bin/vllm-deck");
+    let exe = deb_root().join("usr/bin/infvr");
     let app = session.start(&exe);
     app.window();
     let daemon = session.client().await.welcome.daemon_pid;
@@ -661,7 +661,7 @@ async fn proc_011_ak6_zweiter_start() {
 #[ignore = "nur im Paketbau (tools/package.ps1)"]
 async fn proc_013_ak4_schliessen_ohne_server() {
     let session = Session::new("close-idle");
-    let mut app = session.start(&deb_root().join("usr/bin/vllm-deck"));
+    let mut app = session.start(&deb_root().join("usr/bin/infvr"));
     app.close_window();
     let status = app
         .wait_exit(Duration::from_secs(10))
@@ -677,7 +677,7 @@ async fn proc_013_ak4_schliessen_ohne_server() {
 #[ignore = "nur im Paketbau (tools/package.ps1)"]
 async fn proc_013_ak2_server_laeuft_weiter() {
     let session = Session::new("close-running");
-    let exe = deb_root().join("usr/bin/vllm-deck");
+    let exe = deb_root().join("usr/bin/infvr");
     let mut app = session.start(&exe);
     let mut c = session.client().await;
     let engine_pid = start_mock_server(&mut c).await;
@@ -734,12 +734,12 @@ async fn proc_013_ak2_server_laeuft_weiter() {
 #[ignore = "nur im Paketbau (tools/package.ps1)"]
 async fn dist_002_ak2_appimage() {
     let session = Session::new("appimage");
-    let mut app = session.start(&env_path("VLLM_DECK_TEST_APPIMAGE"));
+    let mut app = session.start(&env_path("INFVR_TEST_APPIMAGE"));
     app.window();
     let daemon = session.client().await.welcome.daemon_pid;
     let exe = std::fs::read_link(format!("/proc/{daemon}/exe")).unwrap();
     assert!(
-        exe.starts_with(session.root.join("data/vllm-deck/bin")),
+        exe.starts_with(session.root.join("data/infvr/bin")),
         "Dienst läuft aus {}",
         exe.display()
     );
@@ -759,7 +759,7 @@ const STARTUP_LIMIT: Duration = Duration::from_secs(3);
 #[ignore = "nur im Paketbau (tools/package.ps1)"]
 async fn dist_006_ak3_startzeit() {
     let session = Session::new("startup");
-    let app = session.start(&deb_root().join("usr/bin/vllm-deck"));
+    let app = session.start(&deb_root().join("usr/bin/infvr"));
     println!(
         "MESSUNG DIST-006/AK3 Start bis zur bedienbaren Oberfläche: {:.2} s (Grenze {} s, Kaltstart mit Dienst)",
         app.startup.as_secs_f64(),
@@ -812,7 +812,7 @@ async fn dist_005_ak1_ak2_ak4_keine_verbindungen_nach_aussen() {
     let mut cmd = session.command(Path::new("strace"));
     cmd.args(["-f", "-qq", "-e", "trace=connect,sendto,sendmsg", "-o"])
         .arg(&trace)
-        .arg(deb_root().join("usr/bin/vllm-deck"));
+        .arg(deb_root().join("usr/bin/infvr"));
     let mut app = session.start_cmd(cmd);
     app.window();
 
@@ -837,7 +837,7 @@ async fn dist_005_ak1_ak2_ak4_keine_verbindungen_nach_aussen() {
     // absichtlich (PROC-012) und wird hier deshalb ausdrücklich beendet.
     let deadline = Instant::now() + Duration::from_secs(10);
     while Command::new("pgrep")
-        .args(["-x", "vllm-deck"])
+        .args(["-x", "infvr"])
         .status()
         .is_ok_and(|s| s.success())
         && Instant::now() < deadline
