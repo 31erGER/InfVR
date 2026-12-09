@@ -246,6 +246,37 @@ async fn proc_005_ak1_absturz_mit_exit_code() {
     );
 }
 
+/// PROC-005/AK1, ENG-014/AK7 (Treiber): Schließt ein Programm seine Standardkanäle, bevor
+/// es endet (GNU `cp` tut das beim Beenden), kommt trotzdem sein Exit-Code an. Das
+/// Terminal bleibt offen, bis der Prozess geendet hat – sonst legt der Kernel auf und
+/// beendet ihn mit SIGHUP, und ein gelungener Schritt eines Bezugs gälte als gescheitert.
+#[tokio::test]
+async fn proc_005_ak1_exit_code_nach_geschlossenen_standardkanaelen() {
+    let spec = CommandSpec {
+        env: BTreeMap::new(),
+        program: "sh".into(),
+        args: vec![
+            "-c".into(),
+            "exec 0<&- 1>&- 2>&-; sleep 0.3; exit 7".into(),
+        ],
+        segments: Vec::new(),
+    };
+    let mut proc = spawn_in_pty(&spec).unwrap();
+    // Die Ausgabe endet, sobald alle Kanäle geschlossen sind – der Prozess lebt noch.
+    while proc.output.recv().await.is_some() {}
+    let exit = tokio::time::timeout(Duration::from_secs(5), proc.exit)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        exit,
+        ExitInfo {
+            code: Some(7),
+            signal: None
+        }
+    );
+}
+
 /// PROC-003/AK2 (Treiber): Die Bereitschaftsprüfung sieht 200 erst nach dem Laden.
 #[tokio::test]
 async fn proc_003_ak2_bereitschaft_per_http() {

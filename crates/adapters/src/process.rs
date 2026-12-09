@@ -67,6 +67,11 @@ pub fn spawn_in_pty(spec: &CommandSpec) -> Result<PtyProcess, SpawnError> {
     let pty_err = |e: io::Error| SpawnError::Pty(e.to_string());
     set_cloexec(&pty.master).map_err(pty_err)?;
     set_cloexec(&pty.slave).map_err(pty_err)?;
+    // Eine zweite Referenz hält das Terminal offen, bis der Prozess geendet hat. Schließt
+    // er seine Standardkanäle schon vorher (GNU cp tut das beim Beenden), endet zwar das
+    // Lesen; schlösse der Leser damit die letzte Referenz, legte der Kernel auf und
+    // beendete den noch laufenden Prozess mit SIGHUP statt mit seinem Exit-Code.
+    let keep_open = pty.master.try_clone().map_err(pty_err)?;
     let slave_out = pty.slave.try_clone().map_err(pty_err)?;
     let slave_err = pty.slave.try_clone().map_err(pty_err)?;
 
@@ -139,6 +144,7 @@ pub fn spawn_in_pty(spec: &CommandSpec) -> Result<PtyProcess, SpawnError> {
                     signal: None,
                 },
             };
+            drop(keep_open);
             let _ = exit_tx.send(info);
         })
         .map_err(|e| SpawnError::Pty(e.to_string()))?;
