@@ -95,6 +95,10 @@ impl Drop for Env {
     }
 }
 
+/// Port 8000 belegt ein Test absichtlich; ein anderer vergleicht zwei Berichte, in denen der
+/// Port vorkommt. Beide laufen deshalb nicht gleichzeitig.
+static PORT_8000: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 async fn check(app: &App) -> SystemReport {
     let v = app.dispatch("system.check", Value::Null).await.unwrap();
     serde_json::from_value(v).unwrap()
@@ -122,6 +126,7 @@ async fn start_005_ak1_ak5_ohne_gpu_gesperrtes_verzeichnis_belegter_port() {
         )
         .await
         .unwrap();
+    let _port_guard = PORT_8000.lock().await;
     let port: u16 = 8000;
     // Belegt ist der Port danach in jedem Fall: von diesem Test oder von jemand anderem.
     let _listener = std::net::TcpListener::bind(("127.0.0.1", port));
@@ -317,6 +322,7 @@ fn ctl(env: &Env, extra: &[&str]) -> std::process::Output {
 /// Oberfläche über die Schnittstelle erhält; bei einem Fehler endet er mit Exit-Code 1.
 #[tokio::test]
 async fn start_005_ak4_befehl_und_schnittstelle_liefern_dasselbe() {
+    let _port_guard = PORT_8000.lock().await;
     for (name, broken) in [("gleich", false), ("fehler", true)] {
         let env = Env::new(name);
         let data = if broken {

@@ -74,13 +74,33 @@ pruefe_inhalt() {
     # DIST-011/AK1: die Werkzeuge der mitgelieferten Rezepte – Prüfbefehle der
     # Voraussetzungen für den Bezug und die Programme der Schritte (ohne jene, die der
     # Bezug selbst anlegt).
+    # Ausgenommen (DIST-011/AK1): Varianten, die aus dem Quellcode mit der Werkzeugkette
+    # einer GPU bauen; im Image gilt für sie die vorgebaute Variante (Spec v1.5 §4).
+    local ausgenommen=' radiance:quellcode '
     local werkzeuge
-    werkzeuge=$(awk '
-        /^\[\[prerequisites\]\]/ { check = ""; next }
-        /^check = \[/            { split($0, t, "\""); check = t[2]; next }
-        /^needed_for = .*"install"/ && check != "" { print check }
-        /^run = \["[^{]/         { split($0, t, "\""); print t[2] }
-    ' crates/adapters/assets/*-recipe.toml | sort -u)
+    local rezept
+    werkzeuge=$(for rezept in crates/adapters/assets/*-recipe.toml; do
+        awk -v aus="$ausgenommen" -v engine="$(basename "$rezept" -recipe.toml)" '
+        function gilt(v) { return index(aus, " " engine ":" v " ") == 0 }
+        # Voraussetzung am Ende ihres Blocks ausgeben: erst dann sind alle Felder gelesen
+        function voraussetzung() {
+            if (pre && check != "" && install) {
+                if (vars == "") { print check; return }
+                n = split(vars, v, "\"")
+                for (i = 2; i <= n; i += 2) if (gilt(v[i])) { print check; return }
+            }
+        }
+        /^\[\[prerequisites\]\]/ { voraussetzung(); pre = 1; check = ""; install = 0; vars = ""; next }
+        /^\[\[variants\]\]/      { voraussetzung(); pre = 0; variante = ""; next }
+        /^\[/ && !/^\[prerequisites\./ { voraussetzung(); pre = 0; next }
+        pre && /^check = \[/            { split($0, t, "\""); check = t[2]; next }
+        pre && /^needed_for = .*"install"/ { install = 1; next }
+        pre && /^variants = \[/          { vars = $0; next }
+        !pre && /^id = "/               { split($0, t, "\""); if (variante == "") variante = t[2]; next }
+        /^run = \["[^{]/ && gilt(variante) { split($0, t, "\""); print t[2] }
+        END { voraussetzung() }
+        ' "$rezept"
+    done | sort -u)
     [ -n "$werkzeuge" ] || fehler "keine Werkzeuge aus den Rezepten gelesen"
     # shellcheck disable=SC2086
     docker run --rm --network none --entrypoint sh "$IMAGE" -c '

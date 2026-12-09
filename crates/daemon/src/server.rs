@@ -250,6 +250,7 @@ pub async fn handle_connection(stream: UnixStream, app: App) {
     let mut lines = BufReader::new(read).lines();
     let mut greeted = false;
     let mut forwarder: Option<tokio::task::JoinHandle<()>> = None;
+    let mut retiring = false;
 
     while let Ok(Some(line)) = lines.next_line().await {
         let req: Request = match serde_json::from_str(&line) {
@@ -274,9 +275,11 @@ pub async fn handle_connection(stream: UnixStream, app: App) {
                 continue;
             }
             "retire" => {
+                // Erst die Antwort schreiben, dann ablösen: sonst endet der Dienst, solange
+                // sie noch in der Schlange liegt, und der Client liest nur das Ende.
                 let _ = tx.send(response(id, to_value(info(&sup)))).await;
-                app.retire();
-                continue;
+                retiring = true;
+                break;
             }
             _ => {}
         }
@@ -336,6 +339,9 @@ pub async fn handle_connection(stream: UnixStream, app: App) {
     }
     drop(tx);
     let _ = writer.await;
+    if retiring {
+        app.retire();
+    }
 }
 
 /// Leitet Ereignisse an einen Client weiter. Ist er zu langsam, verwirft der Rundfunkkanal

@@ -69,10 +69,17 @@ fi
 before=$(mktemp -d)
 cp -r "$generated/." "$before/" 2>/dev/null
 rm -rf "$generated"
-cargo test --workspace --quiet export_bindings >"$log" 2>&1 || fail "Erzeugen der Schnittstellentypen" 40
+# Einfädig: Typen mit gemeinsamen Abhängigkeiten schreiben sonst dieselbe Datei gleichzeitig,
+# was auf dem eingebundenen Laufwerk eines Windows-Rechners mit EINVAL scheitert.
+cargo test --workspace --quiet export_bindings -- --test-threads=1 >"$log" 2>&1 \
+    || fail "Erzeugen der Schnittstellentypen" 40
 if ! diff -r "$before" "$generated" >"$log" 2>&1; then
     fail "Schnittstellentypen veraltet (DEV-002/AK3): neu erzeugt in $generated – Änderungen prüfen und übernehmen" 30
 fi
+
+# Alle weiteren Testläufe erzeugen die Typen erneut; sie schreiben in ein eigenes Verzeichnis,
+# damit sie den geprüften Stand nicht anfassen (die Umgebung geht [env] in .cargo vor).
+export TS_RS_EXPORT_DIR="$(mktemp -d)"
 
 # DEV-003/AK4: Tests der Kernlogik und der Adapter ohne GPU, Python und Engine in unter 10 s.
 cargo test -p infvr-core -p infvr-adapters --no-run --quiet >"$log" 2>&1 || fail "Build der Tests" 60

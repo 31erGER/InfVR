@@ -17,10 +17,15 @@ cd "$(dirname "$0")/.."
 src=$PWD
 . /etc/os-release
 distro="$PRETTY_NAME"
+# Protokolle nicht in /tmp: Dort verweigert der Kernel (fs.protected_regular) root das
+# Öffnen einer Datei, die dem Testbenutzer gehört, und genau so hängt `starte` die Ausgabe
+# der Anwendung an.
+protokolle=/var/log/infvr-pruefung
+mkdir -p "$protokolle"
 fail() {
     echo "FEHLER ($distro): $1"
-    [ -f /tmp/schritt.log ] && tail -n 25 /tmp/schritt.log
-    [ -f /tmp/app.log ] && tail -n 20 /tmp/app.log
+    [ -f $protokolle/schritt.log ] && tail -n 25 $protokolle/schritt.log
+    [ -f $protokolle/app.log ] && tail -n 20 $protokolle/app.log
     ps -eo pid,ppid,user,etime,comm | tail -n 12
     exit 1
 }
@@ -36,13 +41,13 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq >/dev/null 2>&1 || fail "apt-get update"
 # Werkzeuge der Prüfung und die Voraussetzungen, die der Schnellstart nennt (curl, sudo)
 apt-get install -y -qq --no-install-recommends xvfb xauth procps jq curl ca-certificates sudo \
-    >/tmp/schritt.log 2>&1 || fail "Werkzeuge der Prüfung installieren"
+    >$protokolle/schritt.log 2>&1 || fail "Werkzeuge der Prüfung installieren"
 # Grundausstattung jeder Desktop-Installation: GTK 3 und die Grafikschicht (Mesa), die
 # AppImages grundsätzlich vom System nehmen, weil sie zum Grafiktreiber gehört. Die
 # Web-Ansicht (WebKitGTK) ist bewusst nicht installiert – das AppImage muss sie
 # mitbringen, das .deb zieht sie über die Paketverwaltung nach.
 apt-get install -y -qq --no-install-recommends libgtk-3-0t64 libgl1 libegl1 libgbm1 libdrm2 \
-    libx11-xcb1 libgpg-error0 >/tmp/schritt.log 2>&1 || fail "Desktop-Grundausstattung installieren"
+    libx11-xcb1 libgpg-error0 >$protokolle/schritt.log 2>&1 || fail "Desktop-Grundausstattung installieren"
 if dpkg -l 'libwebkit2gtk-4.1-0*' 2>/dev/null | grep -q '^ii'; then fail "WebKitGTK schon vorhanden"; fi
 
 # Der Anwender: gewöhnlicher Benutzer mit sudo, einer Bildschirmsitzung und einem
@@ -69,13 +74,13 @@ als_anwender() {
 # starte <Ordner> <Befehl>: startet die Anwendung und wartet, bis die Oberfläche geladen
 # ist und der Dienst seinen Kanal geöffnet hat
 starte() {
-    rm -f /tmp/app.log
-    : >/tmp/app.log
-    chown tester /tmp/app.log
-    runuser -u tester -- env "${umgebung[@]}" setsid bash -c "cd '$1' && exec $2" >>/tmp/app.log 2>&1 &
-    for _ in $(seq 600); do grep -q "Oberfläche geladen" /tmp/app.log && break; sleep 0.1; done
-    grep -q "Oberfläche geladen" /tmp/app.log || { echo "Oberfläche nicht geladen" >>/tmp/app.log; return 1; }
-    [ -S "$lauf/infvr/daemon.sock" ] || { echo "kein Dienst-Socket" >>/tmp/app.log; return 1; }
+    rm -f $protokolle/app.log
+    : >$protokolle/app.log
+    chown tester $protokolle/app.log
+    runuser -u tester -- env "${umgebung[@]}" setsid bash -c "cd '$1' && exec $2" >>$protokolle/app.log 2>&1 &
+    for _ in $(seq 600); do grep -q "Oberfläche geladen" $protokolle/app.log && break; sleep 0.1; done
+    grep -q "Oberfläche geladen" $protokolle/app.log || { echo "Oberfläche nicht geladen" >>$protokolle/app.log; return 1; }
+    [ -S "$lauf/infvr/daemon.sock" ] || { echo "kein Dienst-Socket" >>$protokolle/app.log; return 1; }
 }
 
 # Beendet die Oberfläche; der Dienst läuft weiter, solange ein Server läuft (PROC-013).
@@ -88,7 +93,7 @@ beende_oberflaeche() {
 # ruf <Methode> [<JSON>]: Aufruf der Anwendungslogik des laufenden Dienstes, Ergebnis als JSON
 ruf() {
     printf '%s' "${2:-null}" | runuser -u tester -- env "${umgebung[@]}" INFVR_DAEMON="$dienst" \
-        "$werkzeug/infvr-ctl" call "$1" - 2>>/tmp/schritt.log
+        "$werkzeug/infvr-ctl" call "$1" - 2>>$protokolle/schritt.log
 }
 
 # warte <Sekunden> <Befehl…>
@@ -107,7 +112,7 @@ preset_id=0b0e3c52-55f7-4f3e-8a55-3d1e5a7c9e12
 # Legt über die Anwendung an: Einstellung, Katalogeintrag, bezogene Engine, Preset – und
 # startet einen Server, damit der Dienst die Aktualisierung überdauert.
 daten_anlegen() {
-    : >/tmp/schritt.log
+    : >$protokolle/schritt.log
     als_anwender "$modell" 'printf "%s" "{\"architectures\": [\"Qwen3ForCausalLM\"], \"hidden_size\": 64, \"num_hidden_layers\": 2, \"num_attention_heads\": 4, \"vocab_size\": 100, \"max_position_embeddings\": 32768, \"torch_dtype\": \"bfloat16\"}" >config.json && head -c 100 /dev/zero >model.safetensors' \
         || return 1
     ruf settings.set '{"key": "ring_lines", "value": 4321}' >/dev/null || return 1
@@ -122,7 +127,7 @@ daten_anlegen() {
     ruf recipes.save "$(jq -cn --arg t "$rezept" '{kind: "mock", text: $t}')" >/dev/null || return 1
     ruf engines.install '{"kind": "mock", "variant": "lokal"}' >/dev/null || return 1
     bezogen() { [ "$(ruf status | jq -r '.job.state.state')" = succeeded ]; }
-    warte 30 bezogen || { ruf status >>/tmp/schritt.log; return 1; }
+    warte 30 bezogen || { ruf status >>$protokolle/schritt.log; return 1; }
     engine=$(ruf engines.list | jq -r '.[0].id')
     preset=$(jq -cn --arg id "$preset_id" --arg e "$engine" --arg m "$modell" '{preset: {id: $id, name: "Prüfpreset",
         engine_id: $e, schema_version_snapshot: "", updated_at: "",
@@ -134,26 +139,26 @@ daten_anlegen() {
 server_starten() {
     ruf server.start "$preset" >/dev/null || return 1
     bereit() { [ "$(ruf status | jq -r '.state.state')" = ready ]; }
-    warte 30 bereit || { ruf status >>/tmp/schritt.log; return 1; }
+    warte 30 bereit || { ruf status >>$protokolle/schritt.log; return 1; }
 }
 
 # Presets, Katalog, Einstellungen und bezogene Engine sind da; mit „laeuft“ außerdem:
 # derselbe Dienst mit demselben Server wie zuvor.
 daten_pruefen() {
-    : >/tmp/schritt.log
-    [ "$(ruf settings.get | jq -r '.settings.ring_lines')" = 4321 ] || { echo "Einstellung fehlt" >>/tmp/schritt.log; return 1; }
+    : >$protokolle/schritt.log
+    [ "$(ruf settings.get | jq -r '.settings.ring_lines')" = 4321 ] || { echo "Einstellung fehlt" >>$protokolle/schritt.log; return 1; }
     ruf presets.list | jq -e '[.groups[].presets[].name] | index("Prüfpreset") != null' >/dev/null \
-        || { echo "Preset fehlt" >>/tmp/schritt.log; return 1; }
+        || { echo "Preset fehlt" >>$protokolle/schritt.log; return 1; }
     gelesen() { ruf catalog.list | jq -e '.scan.running == false'; }
     warte 20 gelesen
     ruf catalog.list | jq -e '[.items[].name] | index("pruefmodell") != null' >/dev/null \
-        || { echo "Katalogeintrag fehlt" >>/tmp/schritt.log; return 1; }
+        || { echo "Katalogeintrag fehlt" >>$protokolle/schritt.log; return 1; }
     ruf engines.list | jq -e --arg e "$engine" '.[0].id == $e and (.[0].program | startswith("/home/tester/.local/share/infvr/engines/"))' >/dev/null \
-        || { echo "bezogene Engine fehlt" >>/tmp/schritt.log; return 1; }
-    [ -x "$(ruf engines.list | jq -r '.[0].program')" ] || { echo "Programm der Engine fehlt" >>/tmp/schritt.log; return 1; }
+        || { echo "bezogene Engine fehlt" >>$protokolle/schritt.log; return 1; }
+    [ -x "$(ruf engines.list | jq -r '.[0].program')" ] || { echo "Programm der Engine fehlt" >>$protokolle/schritt.log; return 1; }
     if [ "${1:-}" = laeuft ]; then
         ruf status | jq -e --argjson p "$server_pid" '.state.state == "ready" and .state.pid == $p' >/dev/null \
-            || { echo "der Server läuft nicht mehr" >>/tmp/schritt.log; ruf status >>/tmp/schritt.log; return 1; }
+            || { echo "der Server läuft nicht mehr" >>$protokolle/schritt.log; ruf status >>$protokolle/schritt.log; return 1; }
     fi
 }
 
@@ -168,7 +173,7 @@ ordner=/home/tester/Downloads
 letzter=$(( ${#befehle[@]} - 1 ))
 for i in "${!befehle[@]}"; do
     if [ "$i" -lt "$letzter" ]; then
-        als_anwender "$ordner" "${befehle[$i]}" >/tmp/schritt.log 2>&1 || fail "START-002/AK2: Befehl der README scheitert: ${befehle[$i]}"
+        als_anwender "$ordner" "${befehle[$i]}" >$protokolle/schritt.log 2>&1 || fail "START-002/AK2: Befehl der README scheitert: ${befehle[$i]}"
     else
         starte "$ordner" "${befehle[$i]}" || fail "START-002/AK2, DIST-010/AK1: AppImage startet nicht mit: ${befehle[$i]}"
     fi
@@ -193,7 +198,7 @@ fremd=$(find /home/tester -xdev -type f \
     ! -name '.bash*' ! -name '.profile' ! -name '.sudo_as_admin_successful' \
     ! -path '/home/tester/.cache/*' ! -path '/home/tester/.local/share/org.infvr.desktop/*' \
     ! -path '/home/tester/.local/share/recently-used.xbel' 2>/dev/null)
-[ -z "$fremd" ] || { echo "$fremd" >/tmp/schritt.log; fail "DIST-010/AK4: Dateien außerhalb der eigenen Verzeichnisse"; }
+[ -z "$fremd" ] || { echo "$fremd" >$protokolle/schritt.log; fail "DIST-010/AK4: Dateien außerhalb der eigenen Verzeichnisse"; }
 [ ! -e /home/tester/.local/share/applications ] || fail "DIST-010/AK4: Menüeintrag ohne Wahl des Benutzers"
 
 # DIST-010/AK3: Daten über die Anwendung anlegen, die Datei durch eine neuere ersetzen –
@@ -204,7 +209,7 @@ daten_anlegen || fail "Daten über die Anwendung anlegen"
 server_pid=$(ruf status | jq -r '.state.pid')
 beende_oberflaeche
 als_anwender "$ordner" "rm InfVR-x86_64.AppImage && cp '$release/InfVR-x86_64.AppImage' . && chmod +x InfVR-x86_64.AppImage" \
-    >/tmp/schritt.log 2>&1 || fail "AppImage ersetzen"
+    >$protokolle/schritt.log 2>&1 || fail "AppImage ersetzen"
 starte "$ordner" "./InfVR-x86_64.AppImage" || fail "DIST-010/AK3: ersetztes AppImage startet nicht"
 daten_pruefen laeuft || fail "DIST-010/AK3: nach dem Ersetzen des AppImage fehlen Daten"
 beende_oberflaeche
@@ -215,7 +220,7 @@ beende_oberflaeche
 mapfile -t befehle < <(bash tools/schnellstart.sh befehle deb)
 [ "${#befehle[@]}" -ge 2 ] || fail "keine Befehle für das .deb in der README"
 for befehl in "${befehle[@]}"; do
-    als_anwender "$ordner" "$befehl" >/tmp/schritt.log 2>&1 || fail "START-002/AK2: Befehl der README scheitert: $befehl"
+    als_anwender "$ordner" "$befehl" >$protokolle/schritt.log 2>&1 || fail "START-002/AK2: Befehl der README scheitert: $befehl"
 done
 [ -x /usr/bin/infvr ] && [ -x /usr/bin/infvr-daemon ] || fail "DIST-009/AK1: Programme fehlen nach der Installation"
 # … startet als `infvr` (der Satz nach den Befehlen) …
@@ -234,11 +239,11 @@ beende_oberflaeche
 # DIST-009/AK2: Eine neuere Version wird darüber installiert, während Dienst und Server der
 # alten laufen. Das neuere Paket ist dasselbe mit höherer Versionsnummer.
 neuer=$(mktemp -d)
-dpkg-deb -R "$release/infvr_amd64.deb" "$neuer/paket" >/tmp/schritt.log 2>&1 || fail "Paket auspacken"
+dpkg-deb -R "$release/infvr_amd64.deb" "$neuer/paket" >$protokolle/schritt.log 2>&1 || fail "Paket auspacken"
 sed -i 's/^Version: .*/Version: 99.0.0/' "$neuer/paket/DEBIAN/control"
-dpkg-deb -b "$neuer/paket" "$neuer/infvr_amd64.deb" >/tmp/schritt.log 2>&1 || fail "Paket mit höherer Version bauen"
+dpkg-deb -b "$neuer/paket" "$neuer/infvr_amd64.deb" >$protokolle/schritt.log 2>&1 || fail "Paket mit höherer Version bauen"
 chmod -R a+rX "$neuer"
-als_anwender "$neuer" "sudo apt install ./infvr_amd64.deb" >/tmp/schritt.log 2>&1 || fail "DIST-009/AK2: Aktualisierung scheitert"
+als_anwender "$neuer" "sudo apt install ./infvr_amd64.deb" >$protokolle/schritt.log 2>&1 || fail "DIST-009/AK2: Aktualisierung scheitert"
 [ "$(dpkg-query -W -f='${Version}' infvr)" = 99.0.0 ] || fail "DIST-009/AK2: nach der Aktualisierung ist nicht die neue Version installiert"
 starte /home/tester infvr || fail "DIST-009/AK2: nach der Aktualisierung startet infvr nicht"
 daten_pruefen laeuft || fail "DIST-009/AK2: nach der Aktualisierung fehlen Daten"
@@ -250,7 +255,7 @@ warte 20 bash -c '! pgrep -u tester -f infvr-daemon' || fail "der bisherige Dien
 dienst=/usr/bin/infvr-daemon
 starte /home/tester infvr || fail "DIST-009/AK2: infvr startet nicht mit dem Dienst des Pakets"
 # (gelesen als der Benutzer selbst: Fremde Prozesse darf auch root im Container nicht einsehen)
-laufend=$(runuser -u tester -- readlink "/proc/$(pgrep -u tester -x infvr-daemon | head -n1)/exe" 2>/tmp/schritt.log)
+laufend=$(runuser -u tester -- readlink "/proc/$(pgrep -u tester -x infvr-daemon | head -n1)/exe" 2>$protokolle/schritt.log)
 [ "$laufend" = /usr/bin/infvr-daemon ] || fail "der Dienst läuft nicht aus dem Paket, sondern aus: ${laufend:-unbekannt}"
 daten_pruefen || fail "DIST-009/AK2: der Dienst des Pakets findet die Daten nicht"
 server_starten || fail "DIST-009/AK2: die bezogene Engine startet nach der Aktualisierung nicht"
@@ -262,10 +267,10 @@ warte 20 bash -c '! pgrep -u tester -f infvr-daemon' || fail "der Dienst endet n
 # DIST-009/AK3: Entfernen nimmt die Programme und lässt die Daten des Benutzers.
 liste() { find /home/tester/.config/infvr /home/tester/.local/share/infvr -type f -exec sha256sum {} + | sort -k2; }
 liste >/tmp/vorher
-als_anwender /home/tester "sudo apt remove infvr" >/tmp/schritt.log 2>&1 || fail "DIST-009/AK3: Entfernen scheitert"
+als_anwender /home/tester "sudo apt remove infvr" >$protokolle/schritt.log 2>&1 || fail "DIST-009/AK3: Entfernen scheitert"
 [ ! -e /usr/bin/infvr ] && [ ! -e /usr/bin/infvr-daemon ] && [ ! -e "$eintrag" ] || fail "DIST-009/AK3: nach dem Entfernen bleiben Programme zurück"
 liste >/tmp/nachher
-[ -s /tmp/vorher ] && cmp -s /tmp/vorher /tmp/nachher || { diff /tmp/vorher /tmp/nachher >/tmp/schritt.log; fail "DIST-009/AK3: Entfernen hat Daten des Benutzers verändert"; }
+[ -s /tmp/vorher ] && cmp -s /tmp/vorher /tmp/nachher || { diff /tmp/vorher /tmp/nachher >$protokolle/schritt.log; fail "DIST-009/AK3: Entfernen hat Daten des Benutzers verändert"; }
 grep -q "presets" /tmp/nachher || fail "DIST-009/AK3: Presets fehlen nach dem Entfernen"
 
 echo "OK: $distro: Schnellstart AppImage und .deb aus der README; Start ohne FUSE, Menüeintrag, Austausch, Aktualisierung bei laufendem Dienst und Entfernen lassen die Daten"
