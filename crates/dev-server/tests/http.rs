@@ -107,3 +107,149 @@ async fn dev_002_ak1_dieselbe_anwendungslogik() {
     let (_, body) = rpc(router(app("status"), None), json!({ "method": "status" })).await;
     assert_eq!(body["Ok"]["state"]["state"], "idle");
 }
+
+/// Methoden, die die Oberfläche aufruft: das erste Argument jedes `invoke(…)` in ihren
+/// Quellen, auch wenn es zwischen zwei Methoden wählt (`a ? 'x.y' : 'x.z'`).
+fn ui_methods(dir: &std::path::Path, out: &mut std::collections::BTreeSet<String>) {
+    for entry in std::fs::read_dir(dir).unwrap().flatten() {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if path.is_dir() {
+            // erzeugte Typen und der simulierte Dienst der Tests rufen nichts auf
+            if name != "generated" && name != "test" {
+                ui_methods(&path, out);
+            }
+            continue;
+        }
+        let source = name.ends_with(".svelte") || name.ends_with(".ts");
+        // Die Transportschicht selbst spricht mit der Hülle, nicht mit der Anwendungslogik.
+        if !source || name.ends_with(".test.ts") || name == "transport.ts" {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).unwrap();
+        for call in text.split("invoke").skip(1) {
+            // optionale Typangabe `<…>` überspringen, dann muss die Klammer folgen
+            let mut rest = call;
+            if rest.starts_with('<') {
+                let mut depth = 0;
+                let end = rest.char_indices().find_map(|(i, c)| {
+                    depth += match c {
+                        '<' => 1,
+                        '>' => -1,
+                        _ => 0,
+                    };
+                    (depth == 0).then_some(i + 1)
+                });
+                rest = &rest[end.unwrap_or(rest.len())..];
+            }
+            let Some(args) = rest.strip_prefix('(') else {
+                continue;
+            };
+            // erstes Argument: bis zum Komma oder zur schließenden Klammer auf oberster Ebene
+            let mut depth = 0;
+            let end = args.char_indices().find_map(|(i, c)| {
+                match c {
+                    '(' => depth += 1,
+                    ')' if depth == 0 => return Some(i),
+                    ')' => depth -= 1,
+                    ',' if depth == 0 => return Some(i),
+                    _ => {}
+                }
+                None
+            });
+            let first = &args[..end.unwrap_or(args.len())];
+            for literal in first.split('\'').skip(1).step_by(2) {
+                let is_method = !literal.is_empty()
+                    && literal
+                        .chars()
+                        .all(|c| c.is_ascii_lowercase() || c == '.' || c == '_');
+                if is_method {
+                    out.insert(literal.to_string());
+                }
+            }
+        }
+    }
+}
+
+/// DIST-012/AK3: Alle Funktionen der Oberfläche sind im Browser nutzbar wie im Fenster der
+/// Desktop-Pakete – jede Methode, die die Oberfläche aufruft, beantwortet der Server-Modus
+/// mit derselben Anwendungslogik. Ausgenommen ist nur, was die Anwendungshülle selbst
+/// beantwortet (Eintrag des AppImage im Anwendungsmenü, Ersetzen eines Dienstes anderer
+/// Version): Das gibt es im Browser nicht, und die Oberfläche ruft es dort nicht auf.
+#[tokio::test]
+async fn dist_012_ak3_alle_funktionen_der_oberflaeche_im_browser() {
+    let frontend = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../frontend/src");
+    let mut methods = std::collections::BTreeSet::new();
+    ui_methods(&frontend, &mut methods);
+    for known in [
+        "status",
+        "server.start",
+        "server.restart",
+        "catalog.list",
+        "catalog.scan",
+        "settings.set",
+        "system.check",
+        "engines.install",
+    ] {
+        assert!(
+            methods.contains(known),
+            "{known} nicht unter den Aufrufen der Oberfläche gefunden: {methods:?}"
+        );
+    }
+    assert!(
+        methods.len() >= 50,
+        "nur {} Aufrufe gefunden",
+        methods.len()
+    );
+
+    let shell_only: Vec<&String> = methods
+        .iter()
+        .filter(|m| m.starts_with("app.") || m.starts_with("daemon."))
+        .collect();
+    assert_eq!(
+        shell_only,
+        [
+            "app.menu.set",
+            "app.menu.status",
+            "daemon.foreign",
+            "daemon.replace"
+        ],
+        "neue Aufrufe an die Anwendungshülle brauchen eine Entsprechung im Browser oder eine Begründung hier"
+    );
+
+    let root = std::env::temp_dir().join(format!("infvr-dev-{}-alle", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let app = infvr_daemon::app::App::with_secrets(
+        infvr_adapters::files::DataDirs {
+            config: root.join("config"),
+            cache: root.join("cache"),
+            data: root.join("data"),
+        },
+        infvr_daemon::paths::Paths {
+            runtime_dir: root.join("run"),
+            state_dir: root.join("state"),
+        },
+        infvr_daemon::supervisor::Supervisor::new(Default::default()),
+        Box::new(infvr_adapters::secrets::MemoryStore::default()),
+    );
+    for method in methods.iter().filter(|m| !shell_only.contains(m)) {
+        let (status, body) = rpc(
+            router(app.clone(), None),
+            json!({ "method": method, "params": null }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{method}");
+        // Ohne Parameter antworten viele Methoden mit einem Fehler – aber jede ist bekannt.
+        let text = body.to_string();
+        assert!(
+            !text.contains("unbekannte Methode"),
+            "{method} kennt der Server-Modus nicht: {text}"
+        );
+    }
+    // Die Aufrufe an die Hülle stehen in der Oberfläche hinter der Abfrage, ob sie in der
+    // Desktop-App läuft.
+    for file in ["lib/store.svelte.ts", "views/Settings.svelte"] {
+        let text = std::fs::read_to_string(frontend.join(file)).unwrap();
+        assert!(text.contains("inDesktopApp()"), "{file}");
+    }
+}

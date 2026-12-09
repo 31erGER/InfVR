@@ -26,6 +26,24 @@ pub struct AppSettings {
     #[ts(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stop_grace_ms: Option<u64>,
+    /// Stand der Ersteinrichtung (START-003/AK3)
+    pub setup_guide: SetupGuide,
+}
+
+/// Stand der Ersteinrichtung (START-003/AK3): Sie führt, bis der Benutzer sie überspringt
+/// oder ausblendet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum SetupGuide {
+    /// führt durch die Schritte, solange keine Engine registriert ist; danach bleiben die
+    /// offenen Schritte als Liste auf dem Dashboard
+    #[default]
+    Guide,
+    /// übersprungen: Die Schritte bleiben als Liste auf dem Dashboard.
+    List,
+    /// ausgeblendet
+    Hidden,
 }
 
 impl Default for AppSettings {
@@ -35,6 +53,7 @@ impl Default for AppSettings {
             session_logs: false,
             log_sessions_kept: 20,
             stop_grace_ms: None,
+            setup_guide: SetupGuide::default(),
         }
     }
 }
@@ -46,14 +65,16 @@ pub enum Setting {
     SessionLogs,
     LogSessionsKept,
     StopGraceMs,
+    SetupGuide,
 }
 
 impl Setting {
-    pub const ALL: [Setting; 4] = [
+    pub const ALL: [Setting; 5] = [
         Setting::RingLines,
         Setting::SessionLogs,
         Setting::LogSessionsKept,
         Setting::StopGraceMs,
+        Setting::SetupGuide,
     ];
 
     pub fn key(self) -> &'static str {
@@ -62,6 +83,7 @@ impl Setting {
             Setting::SessionLogs => "session_logs",
             Setting::LogSessionsKept => "log_sessions_kept",
             Setting::StopGraceMs => "stop_grace_ms",
+            Setting::SetupGuide => "setup_guide",
         }
     }
 
@@ -71,7 +93,7 @@ impl Setting {
             Setting::RingLines => Some((100, 1_000_000)),
             Setting::LogSessionsKept => Some((1, 1_000)),
             Setting::StopGraceMs => Some((1_000, 600_000)),
-            Setting::SessionLogs => None,
+            Setting::SessionLogs | Setting::SetupGuide => None,
         }
     }
 
@@ -152,6 +174,13 @@ impl AppSettings {
                     expected: "Wahrheitswert",
                 })?
             }
+            Setting::SetupGuide => {
+                self.setup_guide =
+                    serde_json::from_value(value.clone()).map_err(|_| SettingError::WrongType {
+                        key: setting.key(),
+                        expected: "guide, list oder hidden",
+                    })?
+            }
         }
         Ok(())
     }
@@ -164,6 +193,7 @@ impl AppSettings {
             Setting::SessionLogs => self.session_logs = d.session_logs,
             Setting::LogSessionsKept => self.log_sessions_kept = d.log_sessions_kept,
             Setting::StopGraceMs => self.stop_grace_ms = d.stop_grace_ms,
+            Setting::SetupGuide => self.setup_guide = d.setup_guide,
         }
     }
 

@@ -1,8 +1,9 @@
 // Gemeinsamer Zustand der Oberfläche: Verbindung, Serverzustand, Terminal, Presets.
 import { TerminalModel } from './terminal';
-import { transport } from './transport';
+import { inDesktopApp, transport } from './transport';
 import type {
   CatalogList,
+  DaemonInfo,
   EngineInstallation,
   JobView,
   PresetGroup,
@@ -11,7 +12,10 @@ import type {
   ServerEvent,
   ServerPreset,
   ServerState,
+  SettingsResponse,
+  SetupGuide,
   Snapshot,
+  SystemInfo,
 } from './types';
 
 class AppStore {
@@ -39,14 +43,36 @@ class AppStore {
   presetSeed: { engine_id: string; model_ref: string; model_entry: string } | null = null;
   private catalogTimer: ReturnType<typeof setTimeout> | undefined;
   error = $state<string | null>(null);
+  /**
+   * Engines, Presets und Einstellungen sind einmal geladen. Erst dann zeigen die Ansichten
+   * ihren leeren Zustand und die Ersteinrichtung – sonst blitzten sie bei jedem Start auf.
+   */
+  loaded = $state(false);
+  /** Stand der Ersteinrichtung (START-003/AK3) */
+  setupGuide = $state<SetupGuide>('guide');
+  /** wo und wie die Anwendung läuft (START-003/AK5, DIST-014/AK5); `null`, bis geladen */
+  info = $state<SystemInfo | null>(null);
+  /** Dienst einer anderen Version, den diese Oberfläche ersetzen kann (DIST-017) */
+  foreignDaemon = $state<DaemonInfo | null>(null);
 
   start() {
     transport.subscribe(
       (e) => this.onEvent(e),
       (c) => (this.connected = c),
     );
-    void this.refreshPresets();
-    void this.refreshEngines();
+    void Promise.allSettled([this.refreshPresets(), this.refreshEngines(), this.refreshSetup()]).then(
+      () => (this.loaded = true),
+    );
+    // Lief der Dienst schon vor dem Start der Oberfläche in einer anderen Version, ist sein
+    // Ereignis vorbei; die Hülle gibt Auskunft (nur Desktop-App).
+    if (inDesktopApp()) {
+      void transport
+        .invoke<DaemonInfo | null>('daemon.foreign')
+        .then((d) => {
+          if (d && typeof d === 'object' && 'daemon_pid' in d) this.foreignDaemon = d;
+        })
+        .catch(() => {});
+    }
     // Die Presetleiste zeigt Anzeigenamen aus dem Katalog (MDL-012/AK1); mit verbundener
     // Oberfläche darf der Dienst einlesen (MDL-014/AK4).
     void this.refreshCatalog(false).catch(() => {});
@@ -106,7 +132,39 @@ class AppStore {
       case 'notice':
         this.notices = [...this.notices.slice(-4), e.message];
         break;
+      case 'foreign_daemon':
+        this.foreignDaemon = e.daemon;
+        break;
     }
+  }
+
+  /** Stand der Ersteinrichtung und Auskunft über die Betriebsart laden. */
+  async refreshSetup() {
+    const [settings, info] = await Promise.all([
+      transport.invoke<SettingsResponse | null>('settings.get'),
+      transport.invoke<SystemInfo | null>('system.info'),
+    ]);
+    this.setupGuide = settings?.settings?.setup_guide ?? 'guide';
+    this.info = info ?? null;
+  }
+
+  /** Ersteinrichtung überspringen (`list`), ausblenden (`hidden`) oder wieder zeigen (`guide`). */
+  async setSetupGuide(value: SetupGuide) {
+    const r = await this.attempt(() =>
+      transport.invoke<SettingsResponse | null>('settings.set', { key: 'setup_guide', value }),
+    );
+    if (r !== undefined) this.setupGuide = r?.settings?.setup_guide ?? value;
+  }
+
+  /** Nach dem Ersetzen des Dienstes (DIST-017): alles neu vom neuen Dienst. */
+  async reloadAll() {
+    await Promise.allSettled([
+      this.refreshPresets(),
+      this.refreshEngines(),
+      this.refreshSetup(),
+      this.refreshCatalog(false),
+      this.refreshStatus(),
+    ]);
   }
 
   async refreshStatus() {

@@ -7,6 +7,7 @@
   import Settings from './views/Settings.svelte';
   import Models from './views/Models.svelte';
   import CloseDialog from './views/CloseDialog.svelte';
+  import DaemonDialog from './views/DaemonDialog.svelte';
 
   type Tab = 'dashboard' | 'editor' | 'models' | 'engines' | 'settings';
   let tab = $state<Tab>('dashboard');
@@ -67,6 +68,7 @@
   </main>
 </div>
 <CloseDialog />
+<DaemonDialog />
 
 <style>
   .frame {

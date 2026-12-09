@@ -2,7 +2,7 @@
 //
 // Sie werden aus den Rust-Typen erzeugt (ts-rs) und liegen in ./generated – dort nichts von
 // Hand ändern. Neu erzeugt werden sie bei jedem `cargo test`; die Gesamtprüfung
-// (`pwsh tools/test-container.ps1`) schlägt fehl, wenn die eingecheckten Dateien veraltet
+// (`tools/test.sh`) schlägt fehl, wenn die eingecheckten Dateien veraltet
 // sind, und die Typprüfung der Oberfläche, wenn diese nicht mehr dazu passt.
 
 export type { AdapterProfile } from './generated/AdapterProfile';
@@ -83,3 +83,5 @@ export type { ModelMount } from './generated/ModelMount';
 export type { RunMode } from './generated/RunMode';
 export type { SystemInfo } from './generated/SystemInfo';
 export type { SystemReport } from './generated/SystemReport';
+export type { MenuStatus } from './generated/MenuStatus';
+export type { SetupGuide } from './generated/SetupGuide';

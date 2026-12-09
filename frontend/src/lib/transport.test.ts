@@ -41,4 +41,22 @@ describe(`Transportschicht (${mode})`, () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(seen).not.toContain('output:danach');
   });
+
+  // Nur im Browser: In der Desktop-App gibt es keinen Zugangsschlüssel.
+  it.runIf(mode === 'entwicklung')('DIST-015/AK2: gilt die Sitzung nicht mehr, lädt die Oberfläche neu und landet bei der Anmeldung', async () => {
+    const reload = vi.fn();
+    const fetchBefore = globalThis.fetch;
+    const locationBefore = globalThis.location;
+    vi.stubGlobal('location', { href: 'http://127.0.0.1:8787/', reload });
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 401, json: async () => ({}) })));
+    try {
+      const err = await new HttpTransport().invoke('status').catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ApiError);
+      expect((err as InstanceType<typeof ApiError>).remote.kind).toBe('not_allowed');
+      expect(reload).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.stubGlobal('fetch', fetchBefore);
+      vi.stubGlobal('location', locationBefore);
+    }
+  });
 });

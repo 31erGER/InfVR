@@ -7,7 +7,7 @@
     clippy::indexing_slicing
 )]
 
-use infvr_core::app_settings::{AppSettings, Setting, SettingError};
+use infvr_core::app_settings::{AppSettings, Setting, SettingError, SetupGuide};
 
 /// RES-001/AK1: Standard 5 000 Zeilen. RES-006/AK1: alle geforderten Einstellungen.
 #[test]
@@ -27,7 +27,8 @@ fn res_006_ak1_res_001_ak1_einstellungen_und_standard() {
             "ring_lines",
             "session_logs",
             "log_sessions_kept",
-            "stop_grace_ms"
+            "stop_grace_ms",
+            "setup_guide"
         ]
     );
 }
@@ -104,4 +105,45 @@ fn datei_rundreise_und_robustheit() {
         "Bereich gilt auch beim Laden"
     );
     assert!(AppSettings::from_toml("ring_lines = [").is_err());
+}
+
+/// START-003/AK3: Die Ersteinrichtung ist überspringbar und ausblendbar; die Wahl bleibt
+/// über Neustarts erhalten. Ohne Wahl führt sie.
+#[test]
+fn start_003_ak3_ersteinrichtung_ueberspringen_und_ausblenden() {
+    let mut s = AppSettings::default();
+    assert_eq!(s.setup_guide, SetupGuide::Guide);
+    assert_eq!(Setting::from_key("setup_guide"), Some(Setting::SetupGuide));
+
+    // überspringen: Die Schritte bleiben als Liste.
+    s.set(Setting::SetupGuide, &serde_json::json!("list"))
+        .unwrap();
+    assert_eq!(s.setup_guide, SetupGuide::List);
+    // ausblenden
+    s.set(Setting::SetupGuide, &serde_json::json!("hidden"))
+        .unwrap();
+    assert_eq!(s.setup_guide, SetupGuide::Hidden);
+    let text = s.to_toml().unwrap();
+    assert_eq!(
+        AppSettings::from_toml(&text).unwrap().setup_guide,
+        SetupGuide::Hidden
+    );
+
+    // Ein unbekannter Wert ändert nichts und nennt die zulässigen.
+    let err = s
+        .set(Setting::SetupGuide, &serde_json::json!("vielleicht"))
+        .unwrap_err();
+    assert!(err.to_string().contains("guide, list oder hidden"), "{err}");
+    assert_eq!(s.setup_guide, SetupGuide::Hidden);
+
+    // wieder einblenden
+    s.reset(Setting::SetupGuide);
+    assert_eq!(s.setup_guide, SetupGuide::Guide);
+    // Eine Einstellungsdatei älteren Stands kennt den Wert nicht: Die Ersteinrichtung führt.
+    assert_eq!(
+        AppSettings::from_toml("ring_lines = 7000")
+            .unwrap()
+            .setup_guide,
+        SetupGuide::Guide
+    );
 }

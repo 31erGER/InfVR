@@ -38,6 +38,12 @@ export class HttpTransport implements ApiTransport {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ method, params }),
     });
+    if (response.status === 401) {
+      // DIST-015/AK2: Die Sitzung gilt nicht mehr (etwa nach einem Neustart des Servers).
+      // Neu laden führt zur Anmeldung, die der Server anstelle der Oberfläche liefert.
+      window.location.reload();
+      throw new ApiError({ kind: 'not_allowed', message: 'Anmeldung nötig – die Seite wird neu geladen' });
+    }
     if (!response.ok) throw new ApiError({ kind: 'io', message: `HTTP ${response.status}` });
     const body = (await response.json()) as { Ok?: T; Err?: RemoteError };
     if (body.Err) throw new ApiError(body.Err);

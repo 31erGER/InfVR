@@ -6,6 +6,7 @@
   import { untrack } from 'svelte';
   import { emptyFilter, filterCatalog, formatsOf, formatTitle, locationText, usableFor, type CatalogFilter } from '../lib/catalog';
   import { formatBytes } from '../lib/format';
+  import { mountHint } from '../lib/setup';
   import { store } from '../lib/store.svelte';
   import { transport } from '../lib/transport';
   import type { CatalogItem, CatalogProbe, ReassignCheck, RemoveCheck, VramResponse } from '../lib/types';
@@ -36,6 +37,8 @@
   });
 
   let catalog = $derived(store.catalog);
+  // START-003/AK5: im Container die eingehängten Ordner
+  let mounts = $derived(mountHint(store.info));
   let items = $derived(catalog ? filterCatalog(catalog.items, filter) : []);
   let selected = $derived(catalog?.items.find((i) => i.entry.id === selectedId) ?? null);
   let formats = $derived([...new Set((catalog?.items ?? []).flatMap(formatsOf))].sort());
@@ -255,7 +258,25 @@
           <span class="state {i.state}">{stateText[i.state]}</span>
         </button>
       {:else}
-        <p class="muted">{catalog ? 'Keine Einträge. Modell hinzufügen oder einen Modellordner als Quelle hinterlegen.' : 'lädt …'}</p>
+        {#if !catalog}
+          <p class="muted">lädt …</p>
+        {:else if catalog.items.length}
+          <!-- START-004: Der Filter passt auf nichts; die Aktion hebt ihn auf. -->
+          <div class="empty" data-testid="empty-filter">
+            <p>Kein Eintrag passt zu Suche und Filtern.</p>
+            <div class="row"><button class="primary" onclick={() => (filter = { ...emptyFilter })}>Filter zurücksetzen</button></div>
+          </div>
+        {:else}
+          <!-- START-004: Der Katalog ist leer; die Aktionen füllen ihn. -->
+          <div class="empty" data-testid="empty-models">
+            <p>Noch kein Modell im Katalog: Er verweist auf Modelle, die schon auf dem Rechner liegen.</p>
+            {#if mounts}<p class="muted small">{mounts.mounts} {mounts.more}</p>{/if}
+            <div class="row">
+              <button class="primary" onclick={() => (picker = 'source')}>Modellordner als Quelle hinterlegen</button>
+              <button onclick={() => (picker = 'add')}>Einzelnes Modell hinzufügen</button>
+            </div>
+          </div>
+        {/if}
       {/each}
     </div>
 
@@ -424,6 +445,14 @@
 {/if}
 
 <style>
+  .empty {
+    display: grid;
+    gap: 8px;
+    padding: 8px 4px;
+  }
+  .empty p {
+    margin: 0;
+  }
   .models {
     display: grid;
     gap: 10px;

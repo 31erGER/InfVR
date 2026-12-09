@@ -1,9 +1,11 @@
 <script lang="ts">
   // Einstellungen (D4): Grenzen in Zeilen und Sitzungen, mit erwartetem Bedarf; jede
   // Einstellung einzeln zurücksetzbar; Bereichsfehler nennen den Bereich (RES-006).
+  // Dazu die Systemprüfung (START-005), die Zugangsdaten (MDL-002, DIST-014) und – nur im
+  // AppImage – der Eintrag im Anwendungsmenü (DIST-010/AK4).
   import { store } from '../lib/store.svelte';
-  import { transport } from '../lib/transport';
-  import type { SecretList, SettingsResponse as Response } from '../lib/types';
+  import { inDesktopApp, transport } from '../lib/transport';
+  import type { CheckItem, MenuStatus, SecretList, SettingsResponse as Response, SystemReport } from '../lib/types';
 
   let current = $state<Response | null>(null);
   let errors = $state<Record<string, string>>({});
@@ -34,6 +36,9 @@
   let secretName = $state('hf_token');
   let secretValue = $state('');
   let secretError = $state<string | null>(null);
+  // DIST-014/AK5: Wo eingegebene Werte einen Neustart nicht überdauern, sagt die
+  // Oberfläche das bei der Eingabe. Ein Dienst älteren Stands nennt es nicht.
+  let volatile = $derived(secrets?.persistent === false);
 
   async function loadSecrets() {
     secrets = await transport.invoke<SecretList>('secrets.list');
@@ -51,16 +56,83 @@
   }
 
   async function deleteSecret(name: string) {
-    if (!confirm(`Geheimen Wert „${name}" aus dem Schlüsselbund löschen?`)) return;
+    if (!confirm(volatile ? `Geheimen Wert „${name}" vergessen?` : `Geheimen Wert „${name}" aus dem Schlüsselbund löschen?`)) return;
     await store.attempt(() => transport.invoke('secrets.delete', { name }));
     await loadSecrets();
   }
 
   void loadSecrets();
+
+  // Systemprüfung (START-005): je Punkt ein Ergebnis, bei einem Mangel ein Satz zur
+  // Abhilfe (AK1); als Text kopierbar (AK3) – derselbe Text wie `infvr-ctl check` (AK4).
+  let report = $state<SystemReport | null>(null);
+  let checking = $state(false);
+  let copied = $state(false);
+  const statusText: Record<CheckItem['status'], string> = { ok: 'in Ordnung', info: 'Hinweis', warning: 'Warnung', error: 'Mangel' };
+  let areas = $derived.by(() => {
+    const out: Array<{ area: string; items: CheckItem[] }> = [];
+    for (const item of report?.items ?? []) {
+      const last = out[out.length - 1];
+      if (last?.area === item.area) last.items.push(item);
+      else out.push({ area: item.area, items: [item] });
+    }
+    return out;
+  });
+
+  async function check() {
+    checking = true;
+    copied = false;
+    const r = await store.attempt(() => transport.invoke<SystemReport>('system.check'));
+    if (r) report = r;
+    checking = false;
+  }
+
+  async function copyReport() {
+    if (!report) return;
+    await navigator.clipboard.writeText(report.text);
+    copied = true;
+  }
+
+  // Eintrag im Anwendungsmenü (DIST-010/AK4): nur auf Wahl des Benutzers, nur im AppImage.
+  let menu = $state<MenuStatus | null>(null);
+  if (inDesktopApp()) {
+    void transport
+      .invoke<MenuStatus | null>('app.menu.status')
+      .then((m) => (menu = m ?? null))
+      .catch(() => {});
+  }
+  async function setMenu(enabled: boolean) {
+    const m = await store.attempt(() => transport.invoke<MenuStatus>('app.menu.set', { enabled }));
+    if (m) menu = m;
+  }
 </script>
 
 {#if current}
   <section class="settings">
+    <div class="card" data-testid="system-check">
+      <div class="row">
+        <h2>Systemprüfung</h2>
+        {#if store.info}<span class="muted">InfVR {store.info.version} · {store.info.container ? 'Container' : { desktop: 'Desktop', server: 'Server', dev: 'Entwicklung' }[store.info.mode]}</span>{/if}
+        <span class="grow"></span>
+        {#if report}<button onclick={copyReport}>{copied ? 'Kopiert' : 'Als Text kopieren'}</button>{/if}
+        <button class="primary" onclick={check} disabled={checking}>{checking ? 'prüft …' : report ? 'Erneut prüfen' : 'Prüfen'}</button>
+      </div>
+      {#if report}
+        {#each areas as a (a.area)}
+          <h3>{a.area}</h3>
+          {#each a.items as item}
+            <div class="check {item.status}">
+              <span class="status">{statusText[item.status]}</span>
+              <span class="what">{item.title}</span>
+              <span class="mono muted">{item.detail}</span>
+              {#if item.remedy}<p class="remedy">{item.remedy}</p>{/if}
+            </div>
+          {/each}
+        {/each}
+      {:else}
+        <p class="muted">Zeigt, ob GPU, Engines, Voraussetzungen, Verzeichnisse, Ports und Schlüsselbund betriebsbereit sind, und nennt bei einem Mangel die Abhilfe. Das Ergebnis enthält keine Geheimnisse.</p>
+      {/if}
+    </div>
     {#if secrets}
       <div class="card">
         <h2>Zugangsdaten</h2>
@@ -72,14 +144,20 @@
         {#each secrets.secrets as s (s.name)}
           <div class="row">
             <span class="mono grow">{s.name}</span>
-            <span class={s.stored ? 'muted' : 'error-text'}>{s.stored ? 'hinterlegt' : 'fehlt im Schlüsselbund'}</span>
+            <span class={s.stored ? 'muted' : 'error-text'}>{s.stored ? 'hinterlegt' : volatile ? 'fehlt' : 'fehlt im Schlüsselbund'}</span>
             <button class="danger" onclick={() => deleteSecret(s.name)}>Löschen</button>
           </div>
         {/each}
+        {#if volatile}
+          <p class="changed" data-testid="secrets-volatile">
+            Hier eingegebene Werte gelten nur bis zum Neustart und werden nicht gespeichert. Dauerhaft kommen sie von
+            außen: als Umgebungsvariable oder als eingehängte Geheimnis-Datei.
+          </p>
+        {/if}
         <div class="row">
           <input class="mono" bind:value={secretName} aria-label="Name des geheimen Werts" />
           <input class="grow" type="password" bind:value={secretValue} placeholder="Wert" autocomplete="off" aria-label="Geheimer Wert" />
-          <button onclick={saveSecret} disabled={!secretName.trim() || !secretValue}>Im Schlüsselbund speichern</button>
+          <button onclick={saveSecret} disabled={!secretName.trim() || !secretValue}>{volatile ? 'Bis zum Neustart übernehmen' : 'Im Schlüsselbund speichern'}</button>
         </div>
         {#if secretError}<p class="error-text">{secretError}</p>{/if}
       </div>
@@ -123,6 +201,31 @@
         {#if errors.stop_grace_ms}<p class="error-text">{errors.stop_grace_ms}</p>{/if}
       </div>
     </div>
+    <div class="card">
+      <h2>Oberfläche</h2>
+      <div class="setting">
+        <label for="setup">Erste Schritte auf dem Dashboard zeigen</label>
+        <input id="setup" type="checkbox" checked={store.setupGuide !== 'hidden'} onchange={(e) => store.setSetupGuide((e.currentTarget as HTMLInputElement).checked ? 'guide' : 'hidden')} />
+        <span class="muted">die Liste verschwindet von selbst, sobald alle Schritte erledigt sind</span>
+        <span></span>
+      </div>
+      {#if menu?.available}
+        <div class="setting" data-testid="menu-entry">
+          <label for="menu">Im Anwendungsmenü anzeigen</label>
+          <input id="menu" type="checkbox" checked={menu.installed} onchange={(e) => setMenu((e.currentTarget as HTMLInputElement).checked)} />
+          <span class="muted">
+            {#if menu.installed && !menu.current}
+              Der Eintrag zeigt auf einen früheren Ort der Datei; aus- und wieder einschalten richtet ihn neu ein.
+            {:else if menu.installed}
+              Eintrag: <span class="mono">{menu.file}</span>
+            {:else}
+              Ohne diese Wahl schreibt das AppImage nichts außerhalb seiner eigenen Verzeichnisse.
+            {/if}
+          </span>
+          <span></span>
+        </div>
+      {/if}
+    </div>
   </section>
 {/if}
 
@@ -132,6 +235,8 @@
     gap: 12px;
     align-content: start;
     max-width: 900px;
+    max-height: 100%;
+    overflow: auto;
   }
   .setting {
     display: grid;
@@ -142,6 +247,34 @@
   }
   .setting p {
     grid-column: 1 / -1;
+    margin: 0;
+  }
+  h3 {
+    margin: 12px 0 4px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .check {
+    display: grid;
+    grid-template-columns: 90px minmax(160px, 1fr) 2fr;
+    gap: 2px 12px;
+    padding: 4px 0;
+    border-top: 1px solid var(--line);
+  }
+  .check .status {
+    color: var(--muted);
+  }
+  .check.ok .status {
+    color: var(--green);
+  }
+  .check.warning .status {
+    color: var(--amber-text);
+  }
+  .check.error .status {
+    color: var(--red);
+  }
+  .remedy {
+    grid-column: 2 / -1;
     margin: 0;
   }
 </style>

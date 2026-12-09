@@ -1,12 +1,37 @@
 <script lang="ts">
   // Laufender Server (D1): Zustand, Adresse, Befehl, Steuerung, Terminal.
+  // Ohne Engine führt die Ersteinrichtung (START-003); ohne Server nennt die Ansicht den
+  // nächsten Schritt (START-004).
+  import { setupSteps, setupView } from '../lib/setup';
   import { isRunning, stateLabel, store } from '../lib/store.svelte';
   import { transport } from '../lib/transport';
   import Gpus from './Gpus.svelte';
+  import Setup from './Setup.svelte';
   import Smoke from './Smoke.svelte';
   import Terminal from './Terminal.svelte';
 
   let s = $derived(store.state);
+  let setup = $derived(
+    store.loaded ? setupView(store.setupGuide, setupSteps(store.engines, store.catalog, store.presets)) : 'none',
+  );
+
+  // START-004/AK1: ein Satz, was fehlt, und die Aktion, die es behebt
+  let empty = $derived.by(() => {
+    if (!store.loaded || store.run || s.state !== 'idle') return null;
+    const first = store.allPresets()[0];
+    if (!store.engines.length) {
+      return { text: 'Es läuft kein Server, und noch ist keine Engine registriert.', action: 'Engine einrichten', go: () => (store.navigate = { tab: 'engines' }) };
+    }
+    if (!first) {
+      return { text: 'Es läuft kein Server, und noch gibt es kein Preset.', action: 'Preset anlegen', go: () => openPreset(null) };
+    }
+    return { text: 'Es läuft kein Server.', action: 'Preset wählen und starten', go: () => openPreset(store.selectedPresetId ?? first.id) };
+  });
+
+  function openPreset(id: string | null) {
+    store.selectedPresetId = id;
+    store.navigate = { tab: 'editor' };
+  }
 
   function stop() {
     void store.attempt(() => transport.invoke('stop'));
@@ -25,7 +50,13 @@
   }
 </script>
 
+{#if setup === 'guide'}
+  <section class="guide">
+    <Setup />
+  </section>
+{:else}
 <section class="dashboard">
+  {#if setup === 'list'}<Setup compact />{/if}
   <div class="card status">
     <div class="row">
       <span class="dot {s.state}"></span>
@@ -61,6 +92,12 @@
         <dd class="mono command">{store.run.command_line}</dd>
       {/if}
     </dl>
+    {#if empty}
+      <p class="row empty" data-testid="empty-dashboard">
+        <span>{empty.text}</span>
+        <button class="primary" onclick={empty.go}>{empty.action}</button>
+      </p>
+    {/if}
     {#each store.notices as n}
       <p class="changed">{n}</p>
     {/each}
@@ -69,14 +106,27 @@
   <Smoke />
   <Terminal />
 </section>
+{/if}
 
 <style>
   .dashboard {
-    display: grid;
-    grid-template-rows: auto auto auto 1fr;
+    display: flex;
+    flex-direction: column;
     gap: 12px;
     height: 100%;
     min-height: 0;
+  }
+  /* das Terminal, die letzte Karte, nimmt den Rest der Höhe */
+  .dashboard > :global(:last-child) {
+    flex: 1 1 0;
+    min-height: 120px;
+  }
+  .guide {
+    height: 100%;
+    overflow: auto;
+  }
+  .empty {
+    margin: 12px 0 0;
   }
   .status h2 {
     font-size: 18px;

@@ -289,7 +289,15 @@
   }
 </script>
 
-{#if draft}
+{#if store.loaded && !store.engines.length}
+  <!-- START-004: Ohne Engine gibt es keine Parameter; die Aktion führt zur Engine. -->
+  <section class="card empty" data-testid="empty-editor">
+    <p>Noch keine Engine registriert: Die Parameter eines Presets kommen aus der installierten Engine.</p>
+    <div class="row">
+      <button class="primary" onclick={() => (store.navigate = { tab: 'engines' })}>Engine beziehen oder registrieren</button>
+    </div>
+  </section>
+{:else if draft}
   <section class="editor">
     <div class="card top">
       <div class="row">
@@ -481,6 +489,14 @@
 {/if}
 
 <style>
+  .empty {
+    display: grid;
+    gap: 8px;
+    max-width: 760px;
+  }
+  .empty p {
+    margin: 0;
+  }
   .editor {
     display: grid;
     grid-template-rows: auto 1fr;

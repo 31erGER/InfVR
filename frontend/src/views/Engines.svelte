@@ -27,7 +27,17 @@
   let busy = $state(false);
   let lastPrereqs = $state<PrereqResult[]>([]);
   let checks = $state<Record<string, PrereqResult[]>>({});
-
+  // START-004: Der leere Zustand führt zu den beiden Wegen, eine Engine zu bekommen.
+  let offers = $state<HTMLElement | null>(null);
+  let programInput = $state<HTMLInputElement | null>(null);
+  function toOffers() {
+    offers?.scrollIntoView?.({ block: 'start' });
+    offers?.querySelector<HTMLButtonElement>('.variant button:not(:disabled)')?.focus();
+  }
+  function toRegister() {
+    programInput?.scrollIntoView?.({ block: 'center' });
+    programInput?.focus();
+  }
 
   async function register() {
     busy = true;
@@ -102,7 +112,17 @@
 <section class="engines">
   <JobPanel />
 
-  <div class="card">
+  {#if store.loaded && !store.engines.length}
+    <div class="card empty" data-testid="empty-engines">
+      <p>Noch keine Engine: Ohne Engine bleibt die App bedienbar, kann aber nichts starten.</p>
+      <div class="row">
+        <button class="primary" onclick={toOffers}>Engine beziehen</button>
+        <button onclick={toRegister}>Vorhandene registrieren</button>
+      </div>
+    </div>
+  {/if}
+
+  <div class="card" bind:this={offers}>
     <h2>Engine beziehen</h2>
     <p class="muted">Installiert eine Engine in ein eigenes Verzeichnis der App, nach einem Rezept, das du hier einsehen und anpassen kannst. Systempakete und Treiber installiert die App nie.</p>
     {#each recipes as r (r.kind)}
@@ -137,7 +157,7 @@
     <h2>Installation registrieren</h2>
     <p class="muted">Pfad zum Programm der Engine, z. B. <span class="mono">~/venvs/vllm/bin/vllm</span>. Erkannt werden Typ, Version und Startbefehl.</p>
     <div class="row">
-      <input class="grow mono" placeholder="/pfad/zum/programm" bind:value={program} />
+      <input class="grow mono" placeholder="/pfad/zum/programm" bind:value={program} bind:this={programInput} aria-label="Pfad zum Programm der Engine" />
       <input placeholder="Bezeichnung, z. B. vLLM (ROCm)" bind:value={name} />
       <button class="primary" onclick={register} disabled={busy || !program.trim()}>{busy ? 'prüft …' : 'Registrieren'}</button>
     </div>
@@ -168,8 +188,6 @@
       </label>
       {#if checks[e.kind]}{@render prereqs(checks[e.kind])}{/if}
     </div>
-  {:else}
-    <p class="muted">Noch keine Engine registriert. Ohne Engine bleibt die App bedienbar, kann aber nichts starten.</p>
   {/each}
 
   <div class="card">
@@ -189,6 +207,9 @@
   .card {
     display: grid;
     gap: 8px;
+  }
+  .empty p {
+    margin: 0;
   }
   .title {
     font: 600 16px var(--font-head);
