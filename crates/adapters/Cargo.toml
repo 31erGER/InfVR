@@ -7,6 +7,10 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[lib]
+# Keine Doc-Tests vorhanden; ihr leerer Lauf kostete rund 1 s der 10 s aus DEV-003/AK4.
+doctest = false
+
 [dependencies]
 ts-rs.workspace = true
 infvr-core.workspace = true

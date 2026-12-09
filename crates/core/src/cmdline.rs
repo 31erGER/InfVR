@@ -212,6 +212,8 @@ pub(crate) fn check_value(
         },
         ValueType::JsonObject if value.is_object() || value.is_array() => Ok(()),
         ValueType::JsonObject => Err(invalid("JSON-Objekt oder -Liste erwartet")),
+        ValueType::Any if value.is_null() => Err(invalid("Wert fehlt")),
+        ValueType::Any => Ok(()),
     }
 }
 
@@ -259,6 +261,9 @@ fn render(path: &ParamPath, def: &ParamDef, value: &Value) -> Result<Vec<Segment
             Ok(out)
         }
         ValueType::JsonObject => Ok(flag_with_value(&def.name, value.to_string())),
+        ValueType::Any if value.is_object() || value.is_array() => {
+            Ok(flag_with_value(&def.name, value.to_string()))
+        }
         _ => Ok(flag_with_value(&def.name, scalar_text(value))),
     }
 }
@@ -481,6 +486,13 @@ fn parse_value(
                 Ok(v @ (Value::Object(_) | Value::Array(_))) => Ok(v),
                 _ => Err(invalid(&text, "JSON-Objekt oder -Liste erwartet")),
             }
+        }
+        ValueType::Any => {
+            let text = take_value(spelling, inline, token, tokens, idx, false)?;
+            Ok(match serde_json::from_str::<Value>(&text) {
+                Ok(v @ (Value::Object(_) | Value::Array(_))) => v,
+                _ => Value::String(text),
+            })
         }
     }
 }

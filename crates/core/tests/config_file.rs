@@ -10,6 +10,7 @@
 
 use infvr_core::config_file::{ConfigFileLayout, build_config_command, build_config_yaml};
 use infvr_core::schema::{ParamDef, ParamSchema, SchemaSource, SectionDef, ValueType};
+use infvr_core::secrets::{resolve_secrets, route_secrets_via_env, secret_value};
 use infvr_core::settings::{LaunchSettings, ParamPath};
 use serde_json::json;
 
@@ -163,4 +164,104 @@ fn unbekannte_oder_unpassende_parameter_werden_abgewiesen() {
         s.set(path.clone(), value);
         assert!(build_config_yaml(&s, &schema()).is_err(), "{path}");
     }
+}
+
+/// ENG-003/AK3, ENG-012/AK5: Parameter, deren Wert die Engine in mehreren Formen annimmt
+/// (Radiance: `cards: all | [N, ...]`, `park: ram|disk|unload | {…}`), haben den Werttyp
+/// „beliebig“; jeder JSON-Wert außer `null` wird unverändert in die Datei geschrieben.
+#[test]
+fn eng_012_ak5_werte_in_mehreren_formen() {
+    let schema = ParamSchema {
+        source: SchemaSource::HelpOutput,
+        sections: vec![
+            SectionDef {
+                key: String::new(),
+                repeatable: false,
+                params: vec![ParamDef::new("cards", ValueType::Any)],
+            },
+            SectionDef {
+                key: "models".into(),
+                repeatable: true,
+                params: vec![ParamDef::new("park", ValueType::Any)],
+            },
+        ],
+    };
+    let mut s = LaunchSettings::default();
+    s.set(ParamPath::top("cards"), json!("all"));
+    s.set(ParamPath::instance("models", "a", "park"), json!("unload"));
+    s.set(
+        ParamPath::instance("models", "b", "park"),
+        json!({"vram": "none", "ram": "allowed"}),
+    );
+    assert_eq!(
+        build_config_yaml(&s, &schema).unwrap(),
+        concat!(
+            "cards: \"all\"\n",
+            "models:\n",
+            "  a:\n",
+            "    park: \"unload\"\n",
+            "  b:\n",
+            "    park: {\"ram\": \"allowed\", \"vram\": \"none\"}\n",
+        )
+    );
+    s.set(ParamPath::top("cards"), json!([0, 2]));
+    assert!(
+        build_config_yaml(&s, &schema)
+            .unwrap()
+            .starts_with("cards: [0, 2]\n")
+    );
+    s.set(ParamPath::top("cards"), json!(1.5));
+    assert!(build_config_yaml(&s, &schema).is_ok());
+    s.set(ParamPath::top("cards"), serde_json::Value::Null);
+    assert!(
+        build_config_yaml(&s, &schema).is_err(),
+        "null ist kein Wert"
+    );
+}
+
+/// ENG-012/AK4: Erlaubt die Engine für einen geheimen Wert den Verweis auf eine
+/// Umgebungsvariable, steht in der Datei nur der Name der Variablen; der Wert erreicht die
+/// Engine über die Umgebung. Welcher Schlüssel welchen Verweis hat, sagt der Adapter.
+#[test]
+fn eng_012_ak4_geheimes_ueber_die_umgebung() {
+    let mut s = LaunchSettings::default();
+    s.set(ParamPath::section("server", "port"), json!(8000));
+    s.set(
+        ParamPath::section("server", "host"),
+        secret_value("api-schluessel"),
+    );
+    let routes = vec![(
+        ParamPath::section("server", "host"),
+        ParamPath::section("server", "api-key-env"),
+    )];
+    let routed = route_secrets_via_env(&s, &routes);
+    assert!(
+        !routed
+            .values
+            .contains_key(&ParamPath::section("server", "host"))
+    );
+    let var = routed.values[&ParamPath::section("server", "api-key-env")]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(var, "INFVR_SECRET_API_SCHLUESSEL");
+    assert_eq!(routed.secret_env[&var], "api-schluessel");
+
+    let lookup = |name: &str| (name == "api-schluessel").then(|| "streng-geheim".to_string());
+    let resolved = resolve_secrets(&routed, &lookup).unwrap();
+    let yaml = build_config_yaml(&resolved, &schema()).unwrap();
+    assert!(!yaml.contains("streng-geheim"), "{yaml}");
+    assert!(
+        yaml.contains("api-key-env: \"INFVR_SECRET_API_SCHLUESSEL\""),
+        "{yaml}"
+    );
+    assert_eq!(resolved.env[&var], "streng-geheim");
+
+    // ohne Verweis der Engine bleibt der Wert, wie er ist (dann eben im Klartext)
+    let plain = route_secrets_via_env(&s, &[]);
+    assert_eq!(plain, s);
+    // Klartext wird nicht umgeleitet
+    let mut t = LaunchSettings::default();
+    t.set(ParamPath::section("server", "host"), json!("offen"));
+    assert_eq!(route_secrets_via_env(&t, &routes), t);
 }

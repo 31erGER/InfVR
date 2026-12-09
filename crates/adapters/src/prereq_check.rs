@@ -51,10 +51,10 @@ pub fn run_check(check: &[String]) -> CheckOutcome {
 
 /// Prüft alle Voraussetzungen eines Rezepts auf diesem Rechner.
 /// Prüft nur die Voraussetzungen für einen Zweck (ENG-014/AK2: vor dem Bezug).
-pub fn check_recipe_for(recipe: &Recipe, purpose: Purpose) -> Vec<PrereqResult> {
+pub fn check_recipe_for(recipe: &Recipe, purpose: Purpose, variant: &str) -> Vec<PrereqResult> {
     let distros = distros();
     recipe
-        .prerequisites_for(purpose)
+        .prerequisites_for_variant(purpose, variant)
         .map(|p| evaluate(p, &run_check(&p.check), &distros))
         .collect()
 }

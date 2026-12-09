@@ -3,18 +3,12 @@
 
 DEV-003/AK2   Vorgehen (erst roter, dann grüner Test) ist nicht automatisiert prüfbar; Nachweis über die Historie.
 
-# Phase 2 – Radiance-Adapter
-ENG-012/AK4   Verweis auf eine Umgebungsvariable statt Klartext in der Konfigurationsdatei ist engine-spezifisch (Radiance: api-key-env) und kommt mit dem Radiance-Adapter.
-FLAG-010/AK5  Bearbeiten des Texts der Konfigurationsdatei: kommt mit dem Radiance-Adapter, dessen Konfigurationsform an einer echten Installation zu erheben ist.
 
 # Phase 3
 CMD-006/AK2   Form und Argumente der Dienstdatei sind geprüft (crates/core/tests/export.rs); der Start als Benutzerdienst braucht systemd und wird auf dem Zielsystem nachgewiesen (DEV-004).
 DIST-002/AK3  GPU-Geräte aus beiden Paketformaten erreichbar: braucht echte GPU-Hardware; Nachweis mit der Abnahme auf der Zielhardware (DEV-004).
 DEV-004/AK1   Abnahme gegen echte Engines auf der Zielhardware (AMD Radeon AI PRO R9700): Rechner des Auftraggebers derzeit nicht erreichbar (Stand 05.12.2026).
 DEV-004/AK2   Dokumentation von Engine-Version und Hardware folgt mit DEV-004/AK1.
-ENG-016/AK1   Radiance-Build für die GPU-Familie: Version und Bezugsweg der eingesetzten Radiance-Installation sind beim Auftraggeber zu erheben.
-ENG-016/AK2   folgt mit ENG-016/AK1 (Radiance-Adapter und -Rezept).
-ENG-016/AK3   folgt mit ENG-016/AK1; das Produkt liegt grundsätzlich nicht im Anfragepfad (Smoke-Test spricht den Server direkt an).
 ENG-016/AK4   Leistungsvergleich Produkt gegen Shell: auf der Zielhardware (DEV-004), Prozentsatz in der Spec noch festzulegen.
 
 # Phase 5

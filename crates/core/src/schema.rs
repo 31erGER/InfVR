@@ -27,6 +27,9 @@ pub enum ValueType {
     StringList,
     /// JSON-Wert (Objekt oder Liste); vLLM 0.34 liest so z. B. `--allowed-origins` als Liste.
     JsonObject,
+    /// Beliebiger Wert außer `null`: Die Engine nimmt mehrere Formen an, z. B. Text oder
+    /// Liste (Radiance: `cards: all | [N, ...]`).
+    Any,
 }
 
 /// Ein Parameter der Engine – auf der Kommandozeile ein Flag, in einer
@@ -186,6 +189,7 @@ impl RawParam {
             },
             Some("string_list") => ValueType::StringList,
             Some("json") => ValueType::JsonObject,
+            Some("any") => ValueType::Any,
             _ => ValueType::String,
         };
         ParamDef {

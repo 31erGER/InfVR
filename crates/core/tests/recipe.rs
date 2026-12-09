@@ -38,6 +38,13 @@ id = "git"
 title = "git"
 check = ["git", "--version"]
 
+[[prerequisites]]
+id = "make"
+title = "make"
+check = ["make", "--version"]
+needed_for = ["install"]
+variants = ["gpu"]
+
 [[variants]]
 id = "cpu"
 title = "Nur CPU"
@@ -85,7 +92,20 @@ fn eng_014_ak6_varianten_und_voraussetzungen() {
         .prerequisites_for(Purpose::Install)
         .map(|p| p.id.as_str())
         .collect();
-    assert_eq!(install, ["uv", "git"]);
+    assert_eq!(install, ["uv", "git", "make"]);
+    // ENG-015/AK1, ENG-014/AK2: Voraussetzungen, die nur eine Variante braucht, gelten
+    // nur für deren Bezug (Bau aus dem Quellcode braucht Werkzeuge, der Bezug fertiger
+    // Pakete nicht).
+    let of = |variant: &str| -> Vec<String> {
+        r.prerequisites_for_variant(Purpose::Install, variant)
+            .map(|p| p.id.clone())
+            .collect()
+    };
+    assert_eq!(of("cpu"), ["uv", "git"]);
+    assert_eq!(of("gpu"), ["uv", "git", "make"]);
+    let bad = RECIPE.replace("variants = [\"gpu\"]", "variants = [\"gibts-nicht\"]");
+    let e = Recipe::from_toml(&bad).unwrap_err().to_string();
+    assert!(e.contains("gibts-nicht"), "{e}");
     let register: Vec<&str> = r
         .prerequisites_for(Purpose::Register)
         .map(|p| p.id.as_str())

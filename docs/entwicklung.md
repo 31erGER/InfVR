@@ -58,6 +58,7 @@ Die Logik steht nur in den Shell-Skripten. Die PowerShell-Dateien sind dünne Au
 | `tools/dev.sh` | `pwsh tools/dev.ps1 [-Modelle <ordner>,…]` | Entwicklungsmodus |
 | `tools/test.sh` | `pwsh tools/test-container.ps1` | Gesamtprüfung, einzelne Befehle in Stufe 1 |
 | `tools/test-vllm.sh [latest \| bezug]` | `pwsh tools/test-vllm.ps1 [latest \| bezug]` | Stufe 2: Tests gegen ein echtes vLLM ohne GPU; `latest` gegen die neueste Version, `bezug` bezieht vLLM nach der mitgelieferten Vorlage (lädt aus dem Netz) |
+| `tools/test-radiance.sh [<Version> \| bezug]` | `pwsh tools/test-radiance.ps1 [<Version> \| bezug]` | Adapter gegen ein echtes Radiance ohne GPU (Inhalt des veröffentlichten Image, Standard 2.7.0); `bezug` bezieht Radiance nach der mitgelieferten Vorlage (lädt aus dem Netz) |
 | `tools/pakete.sh` | `pwsh tools/package.ps1` | `.deb` und AppImage bauen und prüfen, Ergebnis in `dist/` |
 | `tools/image.sh` | `pwsh tools/werkzeug.ps1 image.sh` | Container-Image `infvr:test` bauen und prüfen |
 | `tools/check-ak.sh <Phase>` | `pwsh tools/check-ak.ps1 -Phase <Phase>` | AK-Abdeckung |

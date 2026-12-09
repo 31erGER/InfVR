@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 
 use serde_json::{Map, Value};
 
-use crate::settings::LaunchSettings;
+use crate::settings::{LaunchSettings, ParamPath};
 
 /// Schlüssel des Verweises in einem Parameterwert.
 pub const SECRET_KEY: &str = "$secret";
@@ -44,6 +44,70 @@ pub fn mask_placeholder(name: &str) -> String {
 
 /// Ersatz in Protokollen (FLAG-011/AK3, TERM-005/AK3).
 pub const MASK: &str = "‹geheim›";
+
+/// Name der Umgebungsvariablen, über die ein geheimer Wert die Engine erreicht.
+pub fn secret_env_var(name: &str) -> String {
+    format!(
+        "INFVR_SECRET_{}",
+        name.to_ascii_uppercase().replace('-', "_")
+    )
+}
+
+/// Leitet geheime Werte über die Umgebung, wo die Engine das erlaubt (ENG-012/AK4): Ist
+/// ein Parameter aus `routes` ein Verweis, entfällt er; an seiner Stelle nennt der zweite
+/// Parameter die Umgebungsvariable, und die Variable erhält beim Start den Wert. Welche
+/// Parameter das sind, sagt der Adapter.
+pub fn route_secrets_via_env(
+    settings: &LaunchSettings,
+    routes: &[(ParamPath, ParamPath)],
+) -> LaunchSettings {
+    let mut out = settings.clone();
+    for (param, env_param) in routes {
+        let Some(name) = out
+            .values
+            .get(param)
+            .and_then(secret_ref)
+            .map(str::to_string)
+        else {
+            continue;
+        };
+        let var = secret_env_var(&name);
+        out.values.remove(param);
+        out.values
+            .insert(env_param.clone(), Value::String(var.clone()));
+        out.secret_env.insert(var, name);
+    }
+    out
+}
+
+/// Stellt nach dem Einlesen eines bearbeiteten Texts (FLAG-010) die Verweise auf geheime
+/// Werte aus `original` wieder her, wo der Text noch deren Vorschau zeigt: den Platzhalter
+/// ([`mask_placeholder`]) oder, für umgeleitete Parameter, den Namen der Umgebungsvariablen
+/// ([`route_secrets_via_env`]). Was der Benutzer geändert hat, bleibt, wie er es geschrieben hat.
+pub fn restore_secret_refs(
+    parsed: &mut LaunchSettings,
+    original: &LaunchSettings,
+    routes: &[(ParamPath, ParamPath)],
+) {
+    for (path, value) in &original.values {
+        let Some(name) = secret_ref(value) else {
+            continue;
+        };
+        let placeholder = Value::String(mask_placeholder(name));
+        if parsed.values.get(path) == Some(&placeholder) {
+            parsed.values.insert(path.clone(), value.clone());
+            continue;
+        }
+        let Some((_, env_param)) = routes.iter().find(|(p, _)| p == path) else {
+            continue;
+        };
+        let var = Value::String(secret_env_var(name));
+        if !parsed.values.contains_key(path) && parsed.values.get(env_param) == Some(&var) {
+            parsed.values.remove(env_param);
+            parsed.values.insert(path.clone(), value.clone());
+        }
+    }
+}
 
 /// Alle Namen, auf die die Einstellungen verweisen.
 pub fn referenced_secrets(settings: &LaunchSettings) -> BTreeSet<String> {

@@ -19,6 +19,7 @@ use infvr_core::catalog::{
     CatalogEntry, EntryOrigin, EntryState, ModelLocation, SourceKind, usable_with,
 };
 use infvr_core::cmdline::{CliLayout, parse_cli};
+use infvr_core::config_file::parse_config_yaml;
 use infvr_core::engine::{
     Delivery, EngineInstallation, InstallOrigin, LaunchPlan, PreviousVersion, plan_launch,
 };
@@ -32,7 +33,8 @@ use infvr_core::recipe::{
 };
 use infvr_core::schema::ParamSchema;
 use infvr_core::secrets::{
-    mask_placeholder, referenced_secrets, resolve_secrets, valid_secret_name,
+    mask_placeholder, referenced_secrets, resolve_secrets, restore_secret_refs,
+    route_secrets_via_env, valid_secret_name,
 };
 use infvr_core::settings::{LaunchSettings, ParamPath};
 use infvr_core::state::ServerState;
@@ -1595,7 +1597,7 @@ impl App {
         Ok(InstallPreview {
             plan,
             customized: doc.customized,
-            prerequisites: check_recipe_for(&recipe, Purpose::Install),
+            prerequisites: check_recipe_for(&recipe, Purpose::Install, variant),
             version_selectable: v.takes_version(),
             inputs,
         })
@@ -1611,7 +1613,7 @@ impl App {
         values: PlanValues,
     ) -> Result<JobView, RemoteError> {
         // ENG-014/AK2: zuerst die Voraussetzungen; fehlt etwas, startet nichts.
-        let missing: Vec<String> = check_recipe_for(recipe, Purpose::Install)
+        let missing: Vec<String> = check_recipe_for(recipe, Purpose::Install, variant)
             .into_iter()
             .filter(|r| r.status.blocks())
             .map(|r| r.title)
@@ -2024,7 +2026,9 @@ impl App {
         let profile = adapter.profile();
         let config_path =
             matches!(profile.delivery, Delivery::ConfigFile { .. }).then(|| self.config_path());
-        let (mut settings, secret_values) = self.resolved(&preset.settings, reveal)?;
+        // ENG-012/AK4: geheime Werte über die Umgebung, wo die Engine das erlaubt
+        let routed = route_secrets_via_env(&preset.settings, &profile.secret_env_params);
+        let (mut settings, secret_values) = self.resolved(&routed, reveal)?;
         // MDL-012/AK2, AK3: Ort des zugeordneten Eintrags, sonst die Angabe aus der Datei
         if let Some((location, _)) = settings.model_entry.and_then(|id| self.entry_location(id)) {
             settings.model_ref = Some(adapter.model_argument(&location));
@@ -2747,6 +2751,43 @@ impl App {
                     parse_cli(&line, &schema, &layout)
                         .map_err(bad)
                         .and_then(to_value)
+                })
+                .await
+            }
+
+            // FLAG-010/AK5: Text der Konfigurationsdatei zurück in die Werte
+            "config.parse" => {
+                // Mit `settings` (den bisherigen Einstellungen) bleibt alles außer den Werten,
+                // und geheime Verweise, deren Vorschau unverändert ist, bleiben Verweise.
+                #[derive(Deserialize)]
+                struct P {
+                    engine_id: Uuid,
+                    text: String,
+                    #[serde(default)]
+                    settings: Option<LaunchSettings>,
+                }
+                let P {
+                    engine_id,
+                    text,
+                    settings,
+                } = params(p)?;
+                let app = self.clone();
+                blocking(move || {
+                    let (inst, adapter) = app.install(engine_id)?;
+                    let profile = adapter.profile();
+                    if !matches!(profile.delivery, Delivery::ConfigFile { .. }) {
+                        return Err(bad("diese Engine wird über die Kommandozeile gesteuert"));
+                    }
+                    let schema = app.schema_of(&inst, adapter.as_ref())?;
+                    let mut parsed = parse_config_yaml(&text, &schema).map_err(bad)?;
+                    let Some(original) = settings else {
+                        return to_value(parsed);
+                    };
+                    restore_secret_refs(&mut parsed, &original, &profile.secret_env_params);
+                    to_value(LaunchSettings {
+                        values: parsed.values,
+                        ..original
+                    })
                 })
                 .await
             }

@@ -261,6 +261,43 @@ async fn eng_012_ak1_ak3_eng_013_ak2_konfigurationsdatei() {
     c.stop().await.unwrap();
 }
 
+/// FLAG-010/AK5: Der bearbeitete Text der Konfigurationsdatei geht zurück in die Werte;
+/// ein unbekannter Schlüssel wird mit seiner Zeile abgewiesen.
+#[tokio::test]
+async fn flag_010_ak5_dateitext_zurueck_in_die_werte() {
+    let mut env = Env::new("config-parse");
+    let mut c = env.client().await;
+    let engine = register(&mut c, "mock-config").await;
+    let p = config_preset(engine, 8123);
+    let preview: Value = c
+        .call("command.preview", json!({ "preset": p }))
+        .await
+        .unwrap();
+    let text = preview["config_file"]
+        .as_str()
+        .unwrap()
+        .replace("port: 8123", "port: 8124  # geändert");
+    let parsed: Value = c
+        .call("config.parse", json!({ "engine_id": engine, "text": text }))
+        .await
+        .unwrap();
+    assert_eq!(parsed["values"]["server.port"], 8124, "{parsed}");
+    assert_eq!(
+        parsed["values"]["models[b].max-model-len"], 4096,
+        "{parsed}"
+    );
+    let err = c
+        .call::<Value>(
+            "config.parse",
+            json!({ "engine_id": engine, "text": "server:
+  prot: 1
+" }),
+        )
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("Zeile 2"), "{err}");
+}
+
 /// PROC-007/AK4: Die eigene Prüfung der Engine läuft vor dem Start; meldet sie einen
 /// Fehler, wird nicht gestartet und das Ergebnis angezeigt.
 #[tokio::test]

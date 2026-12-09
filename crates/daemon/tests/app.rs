@@ -156,6 +156,45 @@ async fn cmd_003_ak2_proc_011_ak2_start_aus_preset() {
     c.stop().await.unwrap();
 }
 
+/// ENG-016/AK3: Das Produkt liegt nicht im Anfragepfad – die Adresse ist der Port der
+/// Engine, dort antwortet deren Prozess, und nach dessen Ende antwortet dort niemand mehr.
+#[tokio::test]
+async fn eng_016_ak3_nicht_im_anfragepfad() {
+    use std::io::{Read, Write};
+    let mut env = Env::new("direkt");
+    let mut c = env.client().await;
+    let engine = register(&mut c).await;
+    let port = free_port();
+    let _: Value = c
+        .call(
+            "server.start",
+            json!({ "preset": preset(engine, port, &[]) }),
+        )
+        .await
+        .unwrap();
+    let snap = wait_kind(&mut c, StateKind::Ready).await;
+    assert_eq!(
+        snap.run.unwrap().endpoint_url,
+        format!("http://127.0.0.1:{port}")
+    );
+    let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    s.write_all(
+        b"GET /health HTTP/1.0
+
+",
+    )
+    .unwrap();
+    let mut answer = String::new();
+    s.read_to_string(&mut answer).unwrap();
+    assert!(answer.starts_with("HTTP/1."), "{answer}");
+    c.stop().await.unwrap();
+    wait_kind(&mut c, StateKind::Idle).await;
+    assert!(
+        std::net::TcpStream::connect(("127.0.0.1", port)).is_err(),
+        "nach dem Ende der Engine hält niemand ihren Port"
+    );
+}
+
 /// FLAG-009/AK4: Ein Preset mit Abweichungen vom Schema startet nicht.
 #[tokio::test]
 async fn flag_009_ak4_kein_start_mit_abweichungen() {

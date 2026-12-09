@@ -35,6 +35,7 @@ fn cli_profile() -> AdapterProfile {
         default_port: 9999,
         check_args: vec![],
         config_export: None,
+        secret_env_params: vec![],
     }
 }
 

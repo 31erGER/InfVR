@@ -48,15 +48,15 @@ Dann http://127.0.0.1:8787 im Browser öffnen.
 
 - **Alle Parameter der Engine** – zur Laufzeit ermittelt, nie fest einprogrammiert. Nach einem Engine-Update erkennt die App neue, geänderte und entfallene Parameter und zeigt die Unterschiede.
 - **Modellkatalog** – Modelle auf dem Datenträger einzeln aufnehmen oder ganze Modellordner als Quelle hinterlegen; der Hugging-Face-Cache ist eingebaut. Angezeigt wird, was die Dateien hergeben (Format, Größe, Architektur, Kontextlänge, Datentyp, Quantisierung), dazu die Verwendbarkeit je Engine und eine Speicherschätzung. Presets hängen am Katalogeintrag; zieht ein Modell um, genügt es, den Pfad einmal neu zuzuweisen. Der Katalog verweist nur – er kopiert, ändert oder lädt keine Modelldateien.
-- **Presets je Modell** mit Prüfung gegen das aktuelle Schema, Befehlsvorschau in Echtzeit und Rückweg vom Befehl in die Bedienelemente.
+- **Presets je Modell** mit Prüfung gegen das aktuelle Schema, Befehlsvorschau in Echtzeit und Rückweg vom Befehl – bei Radiance vom Text der Konfigurationsdatei – in die Bedienelemente.
 - **Server überlebt die Oberfläche** – ein Hintergrunddienst besitzt den Engine-Prozess. Fenster schließen, später wieder öffnen: dieselbe Instanz mit ihrer Ausgabe. Beim Schließen fragt die App nach, ob der Server weiterlaufen soll.
 - **Terminal wie im Terminal** – Farben, Fortschrittsbalken, Suche; der Verlauf ist begrenzt, damit lange Sitzungen den Arbeitsspeicher nicht füllen.
 - **GPU-Telemetrie** (AMD über sysfs, NVIDIA über `nvidia-smi`) und **Abschätzung des GPU-Speicherbedarfs** vor dem Start: Gewichte, KV-Cache und Grundbedarf, eingeordnet als unkritisch, knapp oder voraussichtlich zu groß.
-- **Engines beziehen und aktualisieren** nach anpassbaren Rezepten – mit Ausgabe wie im Terminal, abbrechbar; scheitert eine Aktualisierung, bleibt die bisherige Installation nutzbar.
+- **Engines beziehen und aktualisieren** nach anpassbaren Rezepten – mit Ausgabe wie im Terminal, abbrechbar; scheitert eine Aktualisierung, bleibt die bisherige Installation nutzbar. Nach Updates sucht die App auf Knopfdruck, selbsttätig nur nach einmaliger Zustimmung; installiert wird nur auf ausdrückliche Aktion. Die vorherige Version bleibt vorgehalten, ein Klick geht zu ihr zurück; wo das Rezept es vorsieht, lässt sich eine bestimmte Version beziehen.
 - **Systemprüfung** – zeigt in der Oberfläche und als Befehl, ob GPU, Engines, Voraussetzungen, Verzeichnisse, Ports und Schlüsselbund betriebsbereit sind, und nennt bei einem Mangel die Abhilfe.
 - **Smoke-Test** mit einem einzelnen Prompt: Zeit bis zum ersten Token, Zeit je Token, Tokens pro Sekunde.
 - **Geheimnisse im Schlüsselbund des Betriebssystems**, nie in Presets oder Exporten; Export als Shell-Skript, systemd-Dienst oder vLLM-Konfigurationsdatei.
-- **Lokal und privat** – keine Telemetrie, keine selbsttätigen Netzwerkzugriffe, kein Port, der außerhalb des eigenen Rechners erreichbar ist.
+- **Lokal und privat** – keine Telemetrie, ohne Zustimmung keine selbsttätigen Netzwerkzugriffe, kein Port, der außerhalb des eigenen Rechners erreichbar ist.
 
 Bewusst **nicht** enthalten: Chat, RAG, Agenten, Modellsuche und Modell-Download.
 
@@ -65,7 +65,7 @@ Bewusst **nicht** enthalten: Chat, RAG, Agenten, Modellsuche und Modell-Download
 | Engine | Stand |
 |---|---|
 | vLLM (ab 0.34) | unterstützt; Parameter über Introspektion, ersatzweise über `--help` |
-| Radiance (ab 2.0) | geplant (Adapter mit YAML-Konfigurationsdatei) |
+| Radiance (ab 2.0) | Adapter mit YAML-Konfigurationsdatei; Bezug vorgebaut (aus dem veröffentlichten Image) oder aus dem Quellcode für die GPU-Familie. Geprüft mit 2.7.0 ohne GPU; auf Zielhardware noch nicht abgenommen |
 
 Unterschiedliche Rechen-Backends (CUDA, ROCm, CPU) werden als getrennte Installationen geführt.
 

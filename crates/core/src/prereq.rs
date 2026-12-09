@@ -33,6 +33,9 @@ pub struct Prerequisite {
     /// wofür die Voraussetzung gilt; leer heißt für Registrieren und Bezug
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub needed_for: Vec<Purpose>,
+    /// nur für den Bezug dieser Varianten; leer heißt für alle
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub variants: Vec<String>,
 }
 
 /// Rezept einer Engine: Voraussetzungen (ENG-015) und beziehbare Varianten (ENG-014).
@@ -74,6 +77,18 @@ impl Recipe {
             return Err(RecipeError::EmptyCheck(p.id.clone()));
         }
         validate_variants(&recipe.variants).map_err(RecipeError::Invalid)?;
+        for p in &recipe.prerequisites {
+            if let Some(v) = p
+                .variants
+                .iter()
+                .find(|v| !recipe.variants.iter().any(|x| &x.id == *v))
+            {
+                return Err(RecipeError::Invalid(format!(
+                    "Voraussetzung {:?}: Variante {v:?} gibt es im Rezept nicht",
+                    p.id
+                )));
+            }
+        }
         Ok(recipe)
     }
 
@@ -82,6 +97,16 @@ impl Recipe {
         self.prerequisites
             .iter()
             .filter(move |p| p.needed_for.is_empty() || p.needed_for.contains(&purpose))
+    }
+
+    /// Voraussetzungen für den Bezug oder die Aktualisierung einer bestimmten Variante.
+    pub fn prerequisites_for_variant<'a>(
+        &'a self,
+        purpose: Purpose,
+        variant: &'a str,
+    ) -> impl Iterator<Item = &'a Prerequisite> {
+        self.prerequisites_for(purpose)
+            .filter(move |p| p.variants.is_empty() || p.variants.iter().any(|v| v == variant))
     }
 }
 

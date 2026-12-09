@@ -1,0 +1,223 @@
+# Rezept für Radiance – mitgelieferte Vorlage (ENG-023, ENG-014/AK6, ENG-015/AK5).
+# Über die Oberfläche anpassbar (ENG-017); die angepasste Fassung liegt dann unter
+# ~/.config/infvr/recipes/radiance.toml.
+#
+# Quellen, nachgelesen am 09.12.2026 (Radiance 2.7.0):
+# - README.md (codeberg.org/StillDeadcode/radiance): Bezug als Image
+#   `stilldeadcode/radiance` (Docker Hub) oder Bau aus dem Quellcode („Build from Source“).
+# - docs/DOCKER.md: Das Image ist auf Docker Hub veröffentlicht; Marken je Version
+#   (z. B. 2.7.0) und `latest`.
+# - CMakeLists.txt: Die GPU-Familie für `RAD_GPU_TARGETS` ermittelt der Bau mit
+#   `amdgpu-arch` oder `offload-arch` (gesucht in /opt/rocm/bin, /opt/rocm/llvm/bin und
+#   $ROCM_PATH), gefiltert auf `gfx…`, mehrere mit `;` getrennt.
+#
+# Aufbau wie bei vLLM: `[variants.latest]` ermittelt die neueste Version, `{version}` setzt
+# sie in die Schritte ein, `[[variants.inputs]]` sind Angaben, die vor dem Bezug sichtbar und
+# änderbar sind (`detect` schlägt einen Wert vor; dort nur Befehle ohne Netz).
+#
+# Radiance selbst kennt kein `--version`. Beide Varianten legen deshalb ein Startskript
+# `{dir}/radiance` an, das auf `--version` die bezogene Version nennt und sonst Radiance
+# startet; registriert wird dieses Skript.
+format = 1
+engine = "radiance"
+title = "Radiance"
+
+[[prerequisites]]
+id = "curl"
+title = "curl (Abfrage der Versionen, Laden des Images)"
+check = ["curl", "--version"]
+needed_for = ["install"]
+
+[prerequisites.hints]
+ubuntu = "sudo apt install curl"
+debian = "sudo apt install curl"
+fedora = "sudo dnf install curl"
+arch = "sudo pacman -S curl"
+default = "curl installieren: https://curl.se/download.html"
+
+[[prerequisites]]
+id = "tar"
+title = "tar (Entpacken des Images)"
+check = ["tar", "--version"]
+needed_for = ["install"]
+variants = ["vorgebaut"]
+
+[prerequisites.hints]
+default = "tar aus der Paketverwaltung der Distribution installieren"
+
+# README, „Build from Source“: „Requires Linux, git, CMake 3.21+, Ninja, and C++20 (tested
+# with the clang shipped in ROCm 10.1; ROCm 7.2 is also supported; set ROCM_PATH if not
+# /opt/rocm).“
+[[prerequisites]]
+id = "git"
+title = "git"
+check = ["git", "--version"]
+needed_for = ["install"]
+variants = ["quellcode"]
+
+[prerequisites.hints]
+ubuntu = "sudo apt install git"
+debian = "sudo apt install git"
+fedora = "sudo dnf install git"
+arch = "sudo pacman -S git"
+default = "git installieren: https://git-scm.com/downloads"
+
+[[prerequisites]]
+id = "cmake"
+title = "CMake"
+check = ["cmake", "--version"]
+minimum = "3.21"
+needed_for = ["install"]
+variants = ["quellcode"]
+
+[prerequisites.hints]
+ubuntu = "sudo apt install cmake"
+debian = "sudo apt install cmake"
+fedora = "sudo dnf install cmake"
+arch = "sudo pacman -S cmake"
+default = "CMake ab 3.21 installieren: https://cmake.org/download/"
+
+[[prerequisites]]
+id = "ninja"
+title = "Ninja"
+check = ["ninja", "--version"]
+needed_for = ["install"]
+variants = ["quellcode"]
+
+[prerequisites.hints]
+ubuntu = "sudo apt install ninja-build"
+debian = "sudo apt install ninja-build"
+fedora = "sudo dnf install ninja-build"
+arch = "sudo pacman -S ninja"
+default = "Ninja installieren: https://ninja-build.org/"
+
+# Ungeprüft: Ort der Versionsangabe einer ROCm-Installation (.info/version); nicht auf einem
+# Rechner mit ROCm geprüft.
+[[prerequisites]]
+id = "rocm"
+title = "ROCm (10.1 oder 7.2)"
+check = ["sh", "-c", "cat \"${ROCM_PATH:-/opt/rocm}/.info/version\""]
+minimum = "7.2"
+needed_for = ["install"]
+variants = ["quellcode"]
+
+[prerequisites.hints]
+default = "ROCm 10.1 (oder 7.2) nach der Anleitung von AMD installieren: https://rocm.docs.amd.com/ – liegt es nicht unter /opt/rocm, ROCM_PATH setzen"
+
+[[variants]]
+id = "vorgebaut"
+title = "Vorgebaut (AMD, aus dem Image)"
+description = "Inhalt des veröffentlichten Images stilldeadcode/radiance, ohne Docker entnommen und als gewöhnliches Programm gestartet. Das Image enthält Kernel für gfx1201, gfx12-generic, gfx11-generic und gfx1151 (README) und bringt seine Bibliotheken samt eigenem Lader mit; der Rechner braucht nur den amdgpu-Treiber (laut README mit Unterstützung für ROCm 10.1). Geprüft ohne GPU (Erkennen, Schema, --check, Start bis zum Laden eines Modells); der Betrieb mit GPU außerhalb eines Containers ist ungeprüft."
+program = "{dir}/radiance"
+source = "Docker Hub (registry-1.docker.io, Image stilldeadcode/radiance; Anmeldung über auth.docker.io ohne Konto)"
+
+# Belegt: Docker Hub führt je Version eine Marke (2.7.0, 2.6.0, …) und `latest`.
+[variants.latest]
+run = ["curl", "-fsSL", "--max-time", "20", "https://hub.docker.com/v2/repositories/stilldeadcode/radiance/tags?page_size=100"]
+extract = { regex = '"name":"([0-9]+\.[0-9]+\.[0-9]+)"' }
+source = "Docker Hub (hub.docker.com, Marken von stilldeadcode/radiance)"
+changes = "https://codeberg.org/StillDeadcode/radiance/tags"
+
+# Abgeleitet: Die Anleitung nennt `docker pull`; hier wird dieselbe Schicht über die
+# Schnittstelle der Registry geladen (Zugangstoken ohne Konto, Index der Marke, Manifest für
+# amd64, Schichten als gzip-tar).
+[[variants.steps]]
+title = "Image laden und entpacken"
+run = ["sh", "-c", """
+set -eu
+repo=stilldeadcode/radiance
+mkdir -p '{dir}/root'
+token=$(curl -fsSL "https://auth.docker.io/token?service=registry.docker.io&scope=repository:$repo:pull" | sed -n 's/.*"token" *: *"\\([^"]*\\)".*/\\1/p')
+[ -n "$token" ] || { echo 'Die Registry hat kein Zugangstoken geliefert'; exit 3; }
+get() { curl -fsSL -H "Authorization: Bearer $token" -H "Accept: $1" "https://registry-1.docker.io/v2/$repo/$2"; }
+digest=$(get application/vnd.oci.image.index.v1+json 'manifests/{version}' | awk '/"digest"/ { gsub(/[",]/, "", $2); d = $2 } /"architecture": *"amd64"/ { print d; exit }')
+[ -n "$digest" ] || { echo 'Zur Version {version} gibt es kein Image für amd64'; exit 4; }
+for layer in $(get application/vnd.oci.image.manifest.v1+json "manifests/$digest" | awk '/"layers"/ { l = 1 } l && /"digest"/ { gsub(/[",]/, "", $2); print $2 }'); do
+  echo "Schicht $layer"
+  get application/octet-stream "blobs/$layer" | tar -xz -C '{dir}/root'
+done
+test -x '{dir}/root/opt/radiance/bin/radiance'
+"""]
+
+# Belegt am Image 2.7.0: Mit dem Lader und den Bibliotheken des Images läuft Radiance auch
+# außerhalb des Containers; RADIANCE_HOME und die GPU-Variablen wie im Image.
+[[variants.steps]]
+title = "Startskript anlegen"
+run = ["sh", "-c", """
+set -eu
+cat > '{dir}/radiance' <<'SKRIPT'
+#!/bin/sh
+# Startet Radiance {version} mit dem Lader und den Bibliotheken aus dem Image (InfVR).
+root='{dir}/root'
+if [ "${1:-}" = --version ]; then echo 'radiance {version}'; exit 0; fi
+export RADIANCE_HOME="${RADIANCE_HOME:-$root/opt/radiance/share/radiance}"
+export GPU_MAX_ALLOC_PERCENT="${GPU_MAX_ALLOC_PERCENT:-100}"
+export GPU_MAX_HEAP_SIZE="${GPU_MAX_HEAP_SIZE:-100}"
+exec "$root/lib64/ld-linux-x86-64.so.2" --library-path "$root/usr/lib/x86_64-linux-gnu" "$root/opt/radiance/bin/radiance" "$@"
+SKRIPT
+chmod +x '{dir}/radiance'
+'{dir}/radiance' --help | head -n 1
+"""]
+
+[[variants]]
+id = "quellcode"
+title = "Aus dem Quellcode (AMD, für die GPU dieses Rechners)"
+description = "Baut Radiance für die erkannte GPU-Familie nativ auf diesem Rechner (ENG-016). Braucht ROCm 10.1 oder 7.2, git, CMake ab 3.21, Ninja und einen C++20-Übersetzer; der Bau dauert. Ungeprüft: Der Bau wurde mangels ROCm und GPU nicht ausgeführt."
+program = "{dir}/radiance"
+source = "Quellcode von Codeberg (codeberg.org/StillDeadcode/radiance, Marke v<Version>)"
+
+# Belegt: Codeberg führt je Version eine Marke v2.7.0, v2.6.0, …; Releases mit Dateien gibt
+# es dort nicht.
+[variants.latest]
+run = ["curl", "-fsSL", "--max-time", "20", "https://codeberg.org/api/v1/repos/StillDeadcode/radiance/tags?limit=50"]
+extract = { regex = '"name":"v([0-9]+\.[0-9]+\.[0-9]+)"' }
+source = "Codeberg (codeberg.org, Marken von StillDeadcode/radiance)"
+changes = "https://codeberg.org/StillDeadcode/radiance/tags"
+
+# ENG-016/AK1: wie die Bauvorschrift selbst (CMakeLists.txt) die GPU-Familie bestimmt
+[[variants.inputs]]
+id = "gpu"
+title = "GPU-Familie"
+help = "Zielarchitektur(en) für den Bau, z. B. gfx1201 (Radeon AI PRO R9700); mehrere mit ; getrennt. Vorgeschlagen wird, was amdgpu-arch oder offload-arch aus ROCm auf diesem Rechner erkennt."
+detect = ["sh", "-c", """
+for d in "${ROCM_PATH:-/opt/rocm}/bin" "${ROCM_PATH:-/opt/rocm}/llvm/bin" /opt/rocm/bin /opt/rocm/llvm/bin; do
+  for t in amdgpu-arch offload-arch; do
+    if [ -x "$d/$t" ]; then "$d/$t" 2>/dev/null | grep '^gfx' | sort -u | paste -sd ';' -; exit 0; fi
+  done
+done
+exit 1
+"""]
+
+# README: `git clone …`, `cmake -S . -B build -G Ninja -DRAD_GPU_TARGETS='gfx1201'`;
+# „To install, set -DCMAKE_INSTALL_PREFIX=/opt/radiance at initial configure time and run
+# cmake --install build.“
+[[variants.steps]]
+title = "Quellcode holen"
+run = ["git", "clone", "--depth", "1", "--branch", "v{version}", "https://codeberg.org/StillDeadcode/radiance.git", "{dir}/src"]
+
+[[variants.steps]]
+title = "Bau einrichten"
+run = ["cmake", "-S", "{dir}/src", "-B", "{dir}/build", "-G", "Ninja", "-DRAD_GPU_TARGETS={gpu}", "-DCMAKE_INSTALL_PREFIX={dir}/install"]
+
+[[variants.steps]]
+title = "Übersetzen"
+run = ["cmake", "--build", "{dir}/build"]
+
+[[variants.steps]]
+title = "Installieren"
+run = ["cmake", "--install", "{dir}/build"]
+
+[[variants.steps]]
+title = "Startskript anlegen, Bauverzeichnis entfernen"
+run = ["sh", "-c", """
+set -eu
+cat > '{dir}/radiance' <<'SKRIPT'
+#!/bin/sh
+# Startet das für {gpu} gebaute Radiance {version} (InfVR).
+if [ "${1:-}" = --version ]; then echo 'radiance {version}'; exit 0; fi
+exec '{dir}/install/bin/radiance' "$@"
+SKRIPT
+chmod +x '{dir}/radiance'
+rm -rf '{dir}/src' '{dir}/build'
+'{dir}/radiance' --help | head -n 1
+"""]

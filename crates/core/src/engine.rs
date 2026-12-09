@@ -108,6 +108,11 @@ pub struct AdapterProfile {
     /// hier der Schlüssel für das Modell (CMD-007); sonst gibt es diesen Export nicht.
     #[serde(default)]
     pub config_export: Option<String>,
+    /// Geheime Werte, die die Engine über eine Umgebungsvariable liest: Parameter des
+    /// Werts und Parameter, der den Namen der Variablen nimmt (ENG-012/AK4)
+    #[serde(default)]
+    #[ts(as = "Vec<(String, String)>")]
+    pub secret_env_params: Vec<(ParamPath, ParamPath)>,
 }
 
 /// Alles, was der Dienst zum Starten braucht.

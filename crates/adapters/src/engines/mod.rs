@@ -4,6 +4,7 @@
 //! Prozesse braucht: Erkennung, Fingerabdruck, Schema-Ermittlung.
 
 mod mock;
+mod radiance;
 mod vllm;
 
 use std::path::{Path, PathBuf};
@@ -15,6 +16,7 @@ use infvr_core::settings::LaunchSettings;
 use infvr_core::vram::VramInputs;
 
 pub use mock::{MockAdapter, MockConfigAdapter};
+pub use radiance::{RadianceAdapter, parse_radiance_help};
 pub use vllm::{VllmAdapter, interpreter_of};
 
 use crate::run::RunError;
@@ -102,6 +104,7 @@ pub trait EngineAdapter: Send + Sync {
 pub fn all() -> Vec<Box<dyn EngineAdapter>> {
     vec![
         Box::new(VllmAdapter),
+        Box::new(RadianceAdapter),
         Box::new(MockAdapter),
         Box::new(MockConfigAdapter),
     ]

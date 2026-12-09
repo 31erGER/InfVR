@@ -25,4 +25,9 @@ check_args: Array<string>,
  * Liest die Engine eine Konfigurationsdatei mit den Flag-Namen als Schlüsseln, steht
  * hier der Schlüssel für das Modell (CMD-007); sonst gibt es diesen Export nicht.
  */
-config_export: string | null, };
+config_export: string | null, 
+/**
+ * Geheime Werte, die die Engine über eine Umgebungsvariable liest: Parameter des
+ * Werts und Parameter, der den Namen der Variablen nimmt (ENG-012/AK4)
+ */
+secret_env_params: Array<[string, string]>, };

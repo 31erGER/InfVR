@@ -21,4 +21,8 @@ hints: { [key in string]: string },
 /**
  * wofür die Voraussetzung gilt; leer heißt für Registrieren und Bezug
  */
-needed_for?: Array<Purpose>, };
+needed_for?: Array<Purpose>, 
+/**
+ * nur für den Bezug dieser Varianten; leer heißt für alle
+ */
+variants?: Array<string>, };

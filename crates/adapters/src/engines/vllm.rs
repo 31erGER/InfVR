@@ -163,6 +163,7 @@ impl EngineAdapter for VllmAdapter {
             check_args: vec![],
             // geprüft an vLLM 0.34.0: `vllm serve --config <datei.yaml>` (load_config_file)
             config_export: Some("model".into()),
+            secret_env_params: vec![],
         }
     }
 

@@ -3,4 +3,4 @@
 /**
  * Werttyp eines Parameters (Spec §3.2).
  */
-export type ValueType = { "kind": "bool", negation: string | null, } | { "kind": "string" } | { "kind": "integer" } | { "kind": "float" } | { "kind": "enum", choices: Array<string>, } | { "kind": "string_list" } | { "kind": "json_object" };
+export type ValueType = { "kind": "bool", negation: string | null, } | { "kind": "string" } | { "kind": "integer" } | { "kind": "float" } | { "kind": "enum", choices: Array<string>, } | { "kind": "string_list" } | { "kind": "json_object" } | { "kind": "any" };

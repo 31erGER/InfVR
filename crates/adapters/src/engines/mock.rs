@@ -65,6 +65,7 @@ impl EngineAdapter for MockAdapter {
             default_port: 8000,
             check_args: vec![],
             config_export: None,
+            secret_env_params: vec![],
         }
     }
 
@@ -165,6 +166,7 @@ impl EngineAdapter for MockConfigAdapter {
             default_port: 8000,
             check_args: vec!["--check".into()],
             config_export: None,
+            secret_env_params: vec![],
         }
     }
 

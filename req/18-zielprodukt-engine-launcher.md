@@ -310,11 +310,11 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
 - **Priorität:** MUSS  ·  **Phase:** 3  ·  **Engine-Bezug:** Radiance  ·  **Status:** Entwurf
 - **Anforderung:** Das System MUSS Radiance als nativ für die GPU des Rechners kompiliertes Programm beziehen und ohne zwischengeschaltete Schicht ausführen.
 - **Akzeptanzkriterien:**
-  - AK1: WENN Radiance über das Produkt bezogen wird, DANN wird es aus dem Quellcode für die erkannte GPU-Familie gebaut; die erkannte Familie ist vor dem Build sichtbar und änderbar.
+  - AK1: WENN Radiance über das Produkt in der Variante aus dem Quellcode bezogen wird, DANN wird es für die erkannte GPU-Familie gebaut; die erkannte Familie ist vor dem Build sichtbar und änderbar. Die vorgebaute Variante (ENG-023) bringt Kernel für die im Image gebündelten Familien mit.
   - AK2: Der gebaute Server läuft als gewöhnlicher Prozess des Wirtssystems, nicht in einem Container.
   - AK3: Das Produkt liegt nicht im Anfragepfad: Anfragen an den Port der Engine gehen unmittelbar an deren Server. Nur wer den Modell-Endpunkt anspricht (GW-001), geht bewusst über das Produkt.
   - AK4: Die mit dem Smoke-Test gemessene Leistung eines über das Produkt gestarteten Servers weicht von der eines mit gleicher Konfiguration aus der Shell gestarteten um höchstens einen in der Spec festzulegenden Prozentsatz ab.
-- **Details:** Radiance wird laut Anleitung als Container-Image oder per Quellcode-Build verteilt, nicht als vorgebautes Programm; der Build nimmt die GPU-Zielfamilie als Parameter (z. B. `gfx1201`). AK4 ist auf der Zielhardware nachzuweisen (DEV-004).
+- **Details:** Radiance wird laut Anleitung als Container-Image oder per Quellcode-Build verteilt, nicht als eigenständiges vorgebautes Programm; die vorgebaute Variante entnimmt das Programm dem Image (Spec v1.5 §4, belegt mit 2.7.0 am 09.12.2026); der Build nimmt die GPU-Zielfamilie als Parameter (z. B. `gfx1201`). AK4 ist auf der Zielhardware nachzuweisen (DEV-004).
 - **Abhängigkeiten:** ENG-014, ENG-015, SMK-001
 - **Quelle:** Präzisierung (g) · https://codeberg.org/StillDeadcode/radiance
 
@@ -658,7 +658,7 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
   - AK2: WENN ein dem Schema unbekanntes Flag eingefügt wird, DANN wird es verlustfrei in die Freitext-Argumente übernommen (FLAG-008).
   - AK3: FALLS die Zeile syntaktisch ungültig ist (z. B. offenes Anführungszeichen), DANN bleiben alle bisherigen Werte unverändert und eine Meldung nennt die Position des Fehlers.
   - AK4: Für jedes gültige Preset gilt: Der aus ihm erzeugte Befehl ergibt, wieder eingelesen, dasselbe Preset. Ein eigenschaftsbasierter Test mit generierten Presets weist das nach.
-  - AK5: WO die Engine per Konfigurationsdatei gesteuert wird (ENG-012), gelten AK1 bis AK4 für den Text der Konfigurationsdatei statt für die Shell-Zeile.
+  - AK5: WO die Engine per Konfigurationsdatei gesteuert wird (ENG-012), gelten AK1, AK3 und AK4 für den Text der Konfigurationsdatei statt für die Shell-Zeile; die Position eines Fehlers ist die Zeile. Anstelle von AK2: Ein dem Schema unbekannter Schlüssel wird mit seiner Zeile abgewiesen, und alle bisherigen Werte bleiben unverändert, weil eine Konfigurationsdatei keine Stelle für Freitext hat.
 - **Quelle:** Spec FR-05, §6.1 · AK5 abgeleitet
 
 ### FLAG-011 — Geheime Werte
@@ -1575,7 +1575,7 @@ Drei Wege führen zur laufenden Anwendung: `.deb`, AppImage und Container. Aufba
 - **Priorität:** MUSS  ·  **Phase:** 5  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
 - **Anforderung:** Das Projekt MUSS ein Container-Image veröffentlichen, das die Anwendung im Server-Modus enthält, aber keine Engine, und mit dem Engines über die Anwendung in ein Datenvolumen bezogen werden.
 - **Akzeptanzkriterien:**
-  - AK1: Das Image enthält keine Engine und kein Python-Paket einer Engine; es enthält die Werkzeuge, die die mitgelieferten Rezepte zum Bezug brauchen.
+  - AK1: Das Image enthält keine Engine und kein Python-Paket einer Engine; es enthält die Werkzeuge, die die mitgelieferten Rezepte zum Bezug brauchen. Ausgenommen sind Varianten, die aus dem Quellcode mit der Werkzeugkette einer GPU bauen (Radiance aus dem Quellcode, Spec v1.5 §4); im Image ist für sie die vorgebaute Variante vorgesehen.
   - AK2: Dienst und Engine laufen im Container nicht als root.
   - AK3: Der Container startet ohne Netz und ohne GPU und meldet über seine Zustandsprüfung, wenn er bereit ist.
   - AK4: WENN eine Engine über die Anwendung bezogen wurde und das Image durch ein neueres ersetzt wird, DANN ist die Engine weiter registriert und startbar.
