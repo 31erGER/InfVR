@@ -1,0 +1,15 @@
+# Bauumgebung des Container-Image (container/Dockerfile): nur Quellen.
+.git
+.github
+.claude
+target
+dist
+design
+docs
+req
+spec
+tools
+frontend/node_modules
+frontend/dist
+crates/app-tauri/gen
+**/*.md

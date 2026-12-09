@@ -16,3 +16,6 @@ ENG-016/AK1   Radiance-Build für die GPU-Familie: Version und Bezugsweg der ein
 ENG-016/AK2   folgt mit ENG-016/AK1 (Radiance-Adapter und -Rezept).
 ENG-016/AK3   folgt mit ENG-016/AK1; das Produkt liegt grundsätzlich nicht im Anfragepfad (Smoke-Test spricht den Server direkt an).
 ENG-016/AK4   Leistungsvergleich Produkt gegen Shell: auf der Zielhardware (DEV-004), Prozentsatz in der Spec noch festzulegen.
+
+# Phase 5
+DIST-013/AK7  GPU-Zugriff der Profile amd und nvidia: braucht echte GPU-Hardware. Die Schalter stammen aus den Anleitungen der Engines (Quellen in compose.yaml), die Übernahme der Gerätegruppen ist mit nachgebildeten Geräten geprüft (tools/image.sh); Nachweis mit der Abnahme auf der Zielhardware (DEV-004).

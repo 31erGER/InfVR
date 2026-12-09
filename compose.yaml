@@ -1,0 +1,88 @@
+# InfVR im Container (DIST-013).
+#
+#   docker compose --profile amd up -d        # oder: nvidia, cpu
+#
+# Danach http://127.0.0.1:8787 öffnen. Die Datei ist ohne Änderung startbar; alles Weitere
+# stellt eine Datei .env daneben oder die Umgebung ein (docs/installation.md):
+#
+#   INFVR_MODELLE      Ordner des Rechners mit Modellen, nur lesend unter /modelle
+#   INFVR_HF_CACHE     Hugging-Face-Cache des Rechners, z. B. ~/.cache/huggingface
+#   INFVR_PORT         Port der Oberfläche auf dem Rechner (Vorgabe 8787)
+#   INFVR_MODELL_PORT  Port des Modell-Endpunkts auf dem Rechner (Vorgabe 8788)
+#   INFVR_DATEN        Ort der Daten: Volume (Vorgabe infvr-daten) oder Ordner des Rechners
+#   INFVR_ZUGANG       Zugangsschlüssel; nötig, sobald ein Port nicht nur am eigenen
+#                      Rechner veröffentlicht wird
+#   HF_TOKEN           Zugangstoken für Hugging Face; wird nur durchgereicht, nie gespeichert
+#   INFVR_IMAGE        anderes Image, z. B. eine bestimmte Version
+#
+# Ordner des Rechners als absoluten Pfad oder mit ./ beginnend angeben.
+name: infvr
+
+x-infvr: &infvr
+  image: ${INFVR_IMAGE:-ghcr.io/31erger/infvr:latest}
+  restart: unless-stopped
+  init: true
+  # länger als die Frist, die ein Engine-Server zum Beenden bekommt
+  stop_grace_period: 40s
+  ports:
+    # DIST-013/AK3: nur am eigenen Rechner erreichbar
+    - "127.0.0.1:${INFVR_PORT:-8787}:8787"
+    - "127.0.0.1:${INFVR_MODELL_PORT:-8788}:8788"
+  environment:
+    - INFVR_VEROEFFENTLICHT_AN=127.0.0.1
+    # Namen, unter denen der Browser die Oberfläche anspricht (Schutz vor fremden Webseiten)
+    - INFVR_ERLAUBTE_NAMEN=127.0.0.1:${INFVR_PORT:-8787},localhost:${INFVR_PORT:-8787}
+    # ohne Wert: nur gesetzt, wenn die Variable am Rechner oder in .env gesetzt ist
+    - INFVR_ZUGANG
+    - HF_TOKEN
+  volumes:
+    - ${INFVR_DATEN:-infvr-daten}:/daten
+    # DIST-013/AK4: Modelle nur lesend
+    - ${INFVR_MODELLE:-infvr-modelle}:/modelle:ro
+    - ${INFVR_HF_CACHE:-infvr-hf}:/hf
+
+services:
+  # AMD (ROCm). Schalter nach den Anleitungen der Engines, nachgelesen am 09.12.2026:
+  # vLLM (docs/getting_started/installation/gpu.rocm.inc.md): --device /dev/kfd
+  #   --device /dev/dri --security-opt seccomp=unconfined --ipc=host --group-add=video
+  # Radiance (docs/DOCKER.md): dieselben Geräte, seccomp=unconfined, die Gruppen render
+  #   und video, --ulimit memlock=-1
+  # Die Gruppen übernimmt der Startschritt des Image von den Gerätedateien.
+  # Nicht übernommen: --cap-add=SYS_PTRACE (vLLM) und --network host (Radiance).
+  # Auf der Zielhardware noch nicht nachgewiesen (DEV-004).
+  amd:
+    <<: *infvr
+    profiles: [amd]
+    devices:
+      - /dev/kfd:/dev/kfd
+      - /dev/dri:/dev/dri
+    security_opt:
+      - seccomp=unconfined
+    ipc: host
+    ulimits:
+      memlock: -1
+
+  # NVIDIA über das NVIDIA Container Toolkit. vLLM (gpu.cuda.inc.md, nachgelesen am
+  # 09.12.2026): --runtime nvidia --gpus all --ipc=host; die Reservierung unten entspricht
+  # --gpus all. Auf der Zielhardware noch nicht nachgewiesen (DEV-004).
+  nvidia:
+    <<: *infvr
+    profiles: [nvidia]
+    ipc: host
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  # Ohne GPU, zum Ausprobieren.
+  cpu:
+    <<: *infvr
+    profiles: [cpu]
+
+volumes:
+  infvr-daten:
+  infvr-modelle:
+  infvr-hf:
