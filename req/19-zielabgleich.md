@@ -9,7 +9,7 @@ Das Zielprodukt ist bewusst viel schmaler als LM Studio. LM Studio bettet Engine
 - **Verbindlich für das Ziel ist Datei 18.** Die Dateien 01–17 sind Nachschlagewerk und Ideenvorrat, kein Auftrag.
 - Der größte Teil der Referenz **entfällt** oder ist **Sache der Engine**: vLLM bringt den OpenAI-kompatiblen Server, parallele Anfragen, strukturierte Ausgabe und Tool-Aufrufe selbst mit; das Produkt implementiert davon nichts.
 - Was die Referenz über *Lade- und Serverparameter* sagt, wird nicht einzeln nachgebaut, sondern pauschal durch „jedes Flag der Engine ist einstellbar" (FLAG-001) abgedeckt.
-- Aus der Referenz übernommen sind vor allem Ideen der Bedienung: Voreinstellungen je Modell, Speicherabschätzung vor dem Laden, Liste lokaler Modelle, Leistungswerte je Antwort, gestufte Anzeige für Einsteiger und Experten, Bezug der Engines aus der Anwendung heraus und Weiterlaufen des Servers nach dem Schließen des Fensters.
+- Aus der Referenz übernommen sind vor allem Ideen der Bedienung: Voreinstellungen je Modell, Speicherabschätzung vor dem Laden, Liste lokaler Modelle, Leistungswerte je Antwort, gestufte Anzeige für Einsteiger und Experten, Bezug und Aktualisierung der Engines aus der Anwendung heraus, Weiterlaufen des Servers nach dem Schließen des Fensters und das Laden eines Modells bei Bedarf mit Verdrängung des bisherigen.
 
 ## Zuordnungsklassen
 
@@ -30,8 +30,8 @@ Das Zielprodukt ist bewusst viel schmaler als LM Studio. LM Studio bettet Engine
 | APP-003 (Benutzer-/Entwicklermodus) | Ersetzt | FLAG-013 — gestufte Anzeige mit Experten-Umschalter statt zweier Modi |
 | APP-010, APP-011, APP-012 (Sprachen, Themes, Kürzel) | Entfällt | optional später |
 | APP-013 (Deeplinks) | Entfällt | |
-| APP-020 (Ersteinrichtung) | Ersetzt | ENG-006 |
-| APP-021, APP-022 (Aktualisierung des Produkts, Kanäle) | Entfällt | durch DIST-005 ausgeschlossen (keine selbsttätige Prüfung auf Aktualisierungen) |
+| APP-020 (Ersteinrichtung) | Ersetzt | START-003 — geführte Schritte Engine, Modelle, erstes Preset; dazu ENG-006 |
+| APP-021, APP-022 (Aktualisierung des Produkts, Kanäle) | Entfällt | durch DIST-005 ausgeschlossen (keine selbsttätige Prüfung auf Aktualisierungen des Produkts); aktualisiert wird über den Installationsweg (DIST-009, DIST-010, DIST-011) |
 | APP-023 (Hintergrundbetrieb) | Ersetzt | PROC-011 bis PROC-013 — der Server läuft nach dem Schließen der Oberfläche unter einem Hintergrunddienst weiter; ohne Tray-Symbol |
 | APP-024 (Datenablage als Dateien) | Ersetzt | CMD-005, TERM-005 |
 | APP-025 (ohne Konto nutzbar) | Ersetzt | DIST-005 |
@@ -94,24 +94,24 @@ Das Zielprodukt ist bewusst viel schmaler als LM Studio. LM Studio bettet Engine
 
 | Referenz | Klasse | Im Ziel |
 |---|---|---|
-| SRV-001 (Server starten/stoppen) | Ersetzt | PROC-001, PROC-002 — der Server *ist* der Engine-Prozess |
+| SRV-001 (Server starten/stoppen) | Ersetzt | PROC-001, PROC-002 — der Server *ist* der Engine-Prozess; eine feste Adresse davor bietet der Modell-Endpunkt (GW-001) |
 | SRV-002 bis SRV-004, SRV-010 (Port, Bindung, CORS, Authentifizierung) | Engine | Flags der Engine über FLAG-001; Schlüssel werden gemäß FLAG-011 maskiert |
 | SRV-005 | Engine | |
 | SRV-006 (Serverübersicht) | Ersetzt | PROC-003, PROC-009 |
 | SRV-011, SRV-012 | Entfällt | |
-| SRV-020 bis SRV-022 (TTL, Laden bei Bedarf, Verdrängung) | Entfällt | Ein Server bedient ein Modell |
+| SRV-020 bis SRV-022 (TTL, Laden bei Bedarf, Verdrängung) | Ersetzt | GW-004, GW-009 — der Modell-Endpunkt startet das angefragte Modell und beendet das laufende; es ist immer höchstens ein Modell geladen. Bei Radiance übernimmt das die Engine (GW-013) |
 | SRV-030 (parallele Anfragen) | Engine | |
 | SRV-040 (Headless-Daemon) | Sinngemäß | PROC-012 — ein Hintergrunddienst hält den Server, ist aber kein eigenständig installierbares Produkt |
-| SRV-041 (Start bei Anmeldung) | Entfällt | |
+| SRV-041 (Start bei Anmeldung) | Sinngemäß | GW-010 AK3 — nur für den Hintergrunddienst und nur bei eingeschaltetem Modell-Endpunkt |
 | SRV-042 (Betrieb als Systemdienst) | Ersetzt | CMD-006 — Export als Benutzerdienst |
 | SRV-050 bis SRV-052 (Logs) | Ersetzt | TERM-001 bis TERM-005 |
-| SRV-060 (Fehlerformat der API) | Engine | Für eigene Fehler des Produkts gilt RES-005 |
+| SRV-060 (Fehlerformat der API) | Engine | Für eigene Fehler des Produkts gilt RES-005, für Fehler des Modell-Endpunkts GW-008 |
 
 ### 10 bis 12 — APIs
 
 | Referenz | Klasse | Im Ziel |
 |---|---|---|
-| OAI-001 bis OAI-044 | Engine | vLLM und Radiance stellen die OpenAI-kompatible API selbst bereit; das Produkt nutzt davon nur `/v1/chat/completions` im Smoke-Test |
+| OAI-001 bis OAI-044 | Engine | vLLM und Radiance stellen die OpenAI-kompatible API selbst bereit; das Produkt nutzt davon nur `/v1/chat/completions` im Smoke-Test. Der Modell-Endpunkt leitet Anfragen unverändert durch (GW-007) und beantwortet selbst nur die Modellliste (GW-002) |
 | API-001 bis API-040 | Entfällt | LM-Studio-eigene API |
 | ANT-001 bis ANT-006, DEC-001, DEC-002 | Engine | nur soweit die Engine solche Endpunkte anbietet |
 
@@ -130,9 +130,9 @@ Das Zielprodukt ist bewusst viel schmaler als LM Studio. LM Studio bettet Engine
 | RT-002 | Engine | |
 | RT-003 (Standard-Engine) | Ersetzt | ENG-004 |
 | RT-004 (Backend-Varianten) | Ersetzt | ENG-005 |
-| RT-010 (Übersicht der Engine-Pakete) | Ersetzt | ENG-006, ENG-014 |
+| RT-010 (Übersicht der Engine-Pakete) | Ersetzt | ENG-006, ENG-014, ENG-020 bis ENG-023 — installierte und verfügbare Version, Vorversion, Wahl der Version, Radiance |
 | RT-013 (Kompatibilitätsprüfung) | Ersetzt | ENG-015 — Prüfung der Voraussetzungen mit Installationshinweisen |
-| RT-011 (Aktualisierung der Engine) | Ersetzt | ENG-007, ENG-008 — nur auf ausdrückliche Aktion, nie selbsttätig |
+| RT-011 (Aktualisierung der Engine) | Ersetzt | ENG-007, ENG-008, ENG-018, ENG-019 — gesucht wird auf Knopfdruck oder nach Zustimmung selbsttätig, installiert nur auf ausdrückliche Aktion |
 | RT-012, RT-014 | Entfällt | |
 | HW-001, HW-002 | Ersetzt | RES-003 |
 | HW-003 (Umgebungsvariablen) | Ersetzt | ENG-009 |
@@ -184,7 +184,7 @@ Radiance verwendet teils dieselben Namen (`max-model-len`, `max-num-seqs`, `kv-c
 
 Referenzbereiche mit dem engsten Bezug zum Zielbild, die weder in Datei 18 enthalten noch ausdrückliches Nicht-Ziel sind:
 
-1. **Start bei Bedarf und automatisches Beenden nach Leerlauf** (SRV-020, SRV-021): einen Server erst starten, wenn eine Anfrage kommt. Setzt eine vorgeschaltete Komponente voraus und widerspricht derzeit DIST-005 AK3.
+1. **Modelle im Arbeitsspeicher parken** statt sie vollständig zu entladen, damit der Wechsel schneller geht (vLLM-Schlafmodus, Radiance `park: ram`). Start bei Bedarf und Beenden nach Leerlauf selbst sind seit dem 09.12.2026 Teil von Datei 18 (GW-004, GW-009).
 2. **Modelldateien löschen** (MOD-005) als Ergänzung zum Modellkatalog; derzeit durch MDL-015 ausgeschlossen.
 3. **Sprache und Farbschema** (APP-010, APP-011).
 

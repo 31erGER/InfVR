@@ -13,6 +13,9 @@ Der Mehrwert liegt in der Parameter-Oberfläche: **Alle** Einstellungen der Engi
 | `req/18-zielprodukt-engine-launcher.md` | **Maßgeblich.** Testbare Requirements mit IDs, Akzeptanzkriterien und Phase. |
 | `spec/infvr-v1.0.md` + `spec/infvr-v1.1-aenderungen.md` | Architektur, Datenmodell, Phasenplan. v1.1 geht v1.0 vor. |
 | `spec/infvr-v1.2-modellkatalog.md` | Modellkatalog (Phase 4): Verweise auf Modelle auf dem Datenträger. Entwurf, noch nicht abgenommen. |
+| `spec/infvr-v1.3-inbetriebnahme.md` + `spec/infvr-v1.4-installationswege.md` | Phase 5: Schnellstart, Ersteinrichtung, veröffentlichte Pakete, Container-Image mit Server-Modus. Entwurf. |
+| `spec/infvr-v1.5-engine-verwaltung.md` | Phase 6: Engine-Updates suchen und einspielen, Vorversion, Radiance beziehen. Entwurf. |
+| `spec/infvr-v1.6-modellwechsel.md` | Phase 7: Modell-Endpunkt, Modellwechsel auf Anfrage. Entwurf. |
 | `req/19-zielabgleich.md`, `req/00`–`17` | LM-Studio-Referenz und ihre Zuordnung zum Ziel. Nachschlagewerk, kein Auftrag. |
 | `REQUEST_TO_SPEC.md` | Ursprünglicher Wunsch: alle Einstellungen sichtbar. |
 | `design/` | Oberflächenentwürfe (gewählte Richtung: Reihe D). Vorlage für Aufbau und Gestaltung, nicht maßgeblich. |
@@ -23,9 +26,10 @@ Bei Widerspruch gilt `req/18`. Wer dort etwas ändert, führt danach `pwsh req/_
 
 - **Lose Kopplung.** Die App implementiert keine Engine und enthält keinen Engine-Code, damit sie nicht auf jedes Engine-Update gepatcht werden muss. Parameter werden zur Laufzeit aus der installierten Engine ermittelt und nie fest im Programm hinterlegt. Die App sucht selbsttätig nach neuen oder geänderten Parametern und passt sich an Engine-Updates an.
 - **Engines austauschbar** hinter einer Adapter-Schnittstelle: vLLM (Python, Kommandozeilen-Flags) und Radiance ab 2.0 (kompiliertes Programm, YAML-Konfigurationsdatei). Radiance soll nativ kompiliert und performant laufen. Unterschiedliche Rechen-Backends (z. B. ROCm, CUDA) werden als getrennte Installationen geführt. Kein Vulkan im MVP.
-- **Engines beziehen.** Die App darf Engines zum Download anbieten, ähnlich wie LM Studio seine Backends, und installiert sie auf ausdrückliche Aktion in ein eigenes Verzeichnis. Sie prüft Voraussetzungen wie Python und gibt Installationshinweise, wenn etwas fehlt oder veraltet ist. Systempakete, Treiber und GPU-Laufzeiten installiert sie nie selbst.
+- **Engines beziehen.** Die App darf Engines zum Download anbieten, ähnlich wie LM Studio seine Backends, und installiert sie auf ausdrückliche Aktion in ein eigenes Verzeichnis. Sie prüft Voraussetzungen wie Python und gibt Installationshinweise, wenn etwas fehlt oder veraltet ist. Sie sucht auf Knopfdruck nach neuen Engine-Versionen, nach einmaliger Zustimmung auch selbsttätig; installiert und aktualisiert wird nur auf ausdrückliche Aktion. Systempakete, Treiber und GPU-Laufzeiten installiert sie nie selbst.
 - **Server überlebt die Oberfläche.** Ein Hintergrunddienst besitzt den Engine-Prozess. Das Schließen der Oberfläche wird mit einer Warnung quittiert; der Server darf weiterlaufen, die Oberfläche gibt ihre Ressourcen frei. Beim Wiederöffnen zeigt sie dieselbe Instanz, sodass Oberfläche und Engine-Prozess immer verbunden bleiben. Vorerst höchstens ein Server gleichzeitig.
-- **Lokal und privat.** Keine Telemetrie, keine selbsttätigen Netzwerkzugriffe, kein offener Netzwerkport in der ausgelieferten App. Verbindungen ins Netz nur für einen vom Benutzer ausgelösten Engine-Bezug. Geheimnisse nur im Schlüsselbund des Betriebssystems.
+- **Ein Modell zur Zeit.** Es ist immer höchstens ein Modell geladen. Über einen festen, abschaltbaren Modell-Endpunkt löst eine Anfrage mit einem anderen Modellnamen den Wechsel aus: Die App beendet den laufenden Server und startet das Standard-Preset des angefragten Modells. Die App leitet Anfragen nur unverändert durch und implementiert selbst keine Inferenz.
+- **Lokal und privat.** Keine Telemetrie. In der Vorgabe keine selbsttätigen Netzwerkzugriffe und kein offener Netzwerkport in der ausgelieferten App. Verbindungen ins Netz nur für einen vom Benutzer ausgelösten Engine-Bezug und, nach einmaliger Zustimmung, für die Suche nach Engine-Updates. Ports nur an der Loopback-Adresse und nur für den vom Benutzer eingeschalteten Modell-Endpunkt und den Server-Modus des Container-Wegs. Geheimnisse nur im Schlüsselbund des Betriebssystems.
 - **Sparsam und reaktionsfähig.** Begrenzter Speicher (Ringspeicher für die Ausgabe), nebenläufige Verarbeitung, die Oberfläche blockiert nie.
 
 ## Nicht-Ziele
@@ -34,7 +38,7 @@ Kein Chat (Ausnahme: Smoke-Test mit einem einzelnen Prompt), kein RAG, keine Age
 
 ## Plattform und Technik
 
-- **Linux zuerst** (x86_64), ausgeliefert als `.deb` und AppImage. macOS und Windows sind nachrangig und folgen später für die Open-Source-Gemeinschaft; die Kernlogik bleibt frei von Betriebssystem-Abhängigkeiten.
+- **Linux zuerst** (x86_64), ausgeliefert als `.deb`, AppImage und Container-Image (Server-Modus, Oberfläche im Browser). macOS und Windows sind nachrangig und folgen später für die Open-Source-Gemeinschaft; die Kernlogik bleibt frei von Betriebssystem-Abhängigkeiten.
 - **Rust** für die gesamte Anwendungslogik; Tauri v2 mit der Web-Ansicht des Systems als Hülle. Kein Electron, kein gebündelter Browser.
 - **Entwicklungsmodus:** Der Dienst läuft als lokaler Server und die Oberfläche in einem beliebigen Browser. Entwicklung und Auslieferung nutzen dieselbe Oberfläche und dieselbe Logik.
 
