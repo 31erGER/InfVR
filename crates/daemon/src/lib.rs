@@ -21,3 +21,5 @@ pub mod protocol;
 pub mod server;
 #[cfg(unix)]
 pub mod supervisor;
+#[cfg(unix)]
+pub mod updates;

@@ -7,7 +7,7 @@
     clippy::indexing_slicing
 )]
 
-use infvr_core::app_settings::{AppSettings, Setting, SettingError, SetupGuide};
+use infvr_core::app_settings::{AppSettings, Setting, SettingError, SetupGuide, UpdateSearch};
 
 /// RES-001/AK1: Standard 5 000 Zeilen. RES-006/AK1: alle geforderten Einstellungen.
 #[test]
@@ -28,9 +28,41 @@ fn res_006_ak1_res_001_ak1_einstellungen_und_standard() {
             "session_logs",
             "log_sessions_kept",
             "stop_grace_ms",
-            "setup_guide"
+            "setup_guide",
+            "update_search"
         ]
     );
+}
+
+/// ENG-019/AK2: Ohne Antwort gilt Nein – die Vorgabe ist „noch nicht gefragt“, und nur
+/// eine ausdrückliche Zustimmung erlaubt die selbsttätige Suche. ENG-019/AK6: Die
+/// Entscheidung ist eine Einstellung, jederzeit umstellbar, und überdauert das Speichern.
+#[test]
+fn eng_019_ak2_ak6_zustimmung_zur_suche_ist_eine_einstellung() {
+    let mut s = AppSettings::default();
+    assert_eq!(s.update_search, UpdateSearch::Unasked);
+    s.set(Setting::UpdateSearch, &serde_json::json!("allowed"))
+        .unwrap();
+    assert_eq!(s.update_search, UpdateSearch::Allowed);
+    let again = AppSettings::from_toml(&s.to_toml().unwrap()).unwrap();
+    assert_eq!(again.update_search, UpdateSearch::Allowed);
+    s.set(Setting::UpdateSearch, &serde_json::json!("denied"))
+        .unwrap();
+    assert_eq!(s.update_search, UpdateSearch::Denied);
+    let err = s
+        .set(Setting::UpdateSearch, &serde_json::json!("vielleicht"))
+        .unwrap_err();
+    assert!(matches!(err, SettingError::WrongType { .. }), "{err}");
+    assert_eq!(s.update_search, UpdateSearch::Denied, "unverändert");
+    s.reset(Setting::UpdateSearch);
+    assert_eq!(s.update_search, UpdateSearch::Unasked);
+    // Einstellungsdateien aus früheren Versionen kennen die Angabe nicht.
+    let old = AppSettings::from_toml(
+        "ring_lines = 5000
+",
+    )
+    .unwrap();
+    assert_eq!(old.update_search, UpdateSearch::Unasked);
 }
 
 /// RES-006/AK2, RES-001/AK5: Zeilen statt Bytes; zu jeder Grenze der erwartete Bedarf.

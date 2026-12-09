@@ -8,4 +8,12 @@ export type InstallPlan = { engine: string, variant: string, variant_title: stri
 /**
  * Quelle des Bezugs (DIST-005/AK5)
  */
-source: string, dir: string, program: string, default_env: { [key in string]: string }, steps: Array<PlannedStep>, };
+source: string, dir: string, program: string, default_env: { [key in string]: string }, steps: Array<PlannedStep>, 
+/**
+ * Version, die bezogen wird, wenn das Rezept eine Versionsangabe vorsieht (ENG-022)
+ */
+version: string | null, 
+/**
+ * eingesetzte Eingaben (ENG-016/AK1); eine Aktualisierung verwendet sie wieder
+ */
+inputs: { [key in string]: string }, };

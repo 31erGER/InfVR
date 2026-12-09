@@ -28,6 +28,21 @@ pub struct AppSettings {
     pub stop_grace_ms: Option<u64>,
     /// Stand der Ersteinrichtung (START-003/AK3)
     pub setup_guide: SetupGuide,
+    /// Darf beim Öffnen der Oberfläche nach Engine-Updates gesucht werden (ENG-019)?
+    pub update_search: UpdateSearch,
+}
+
+/// Entscheidung zur selbsttätigen Suche nach Engine-Updates (ENG-019/AK2, AK6). Ohne
+/// Antwort gilt Nein.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum UpdateSearch {
+    /// noch nicht gefragt; die Oberfläche fragt genau einmal
+    #[default]
+    Unasked,
+    Allowed,
+    Denied,
 }
 
 /// Stand der Ersteinrichtung (START-003/AK3): Sie führt, bis der Benutzer sie überspringt
@@ -54,6 +69,7 @@ impl Default for AppSettings {
             log_sessions_kept: 20,
             stop_grace_ms: None,
             setup_guide: SetupGuide::default(),
+            update_search: UpdateSearch::default(),
         }
     }
 }
@@ -66,15 +82,17 @@ pub enum Setting {
     LogSessionsKept,
     StopGraceMs,
     SetupGuide,
+    UpdateSearch,
 }
 
 impl Setting {
-    pub const ALL: [Setting; 5] = [
+    pub const ALL: [Setting; 6] = [
         Setting::RingLines,
         Setting::SessionLogs,
         Setting::LogSessionsKept,
         Setting::StopGraceMs,
         Setting::SetupGuide,
+        Setting::UpdateSearch,
     ];
 
     pub fn key(self) -> &'static str {
@@ -84,6 +102,7 @@ impl Setting {
             Setting::LogSessionsKept => "log_sessions_kept",
             Setting::StopGraceMs => "stop_grace_ms",
             Setting::SetupGuide => "setup_guide",
+            Setting::UpdateSearch => "update_search",
         }
     }
 
@@ -93,7 +112,7 @@ impl Setting {
             Setting::RingLines => Some((100, 1_000_000)),
             Setting::LogSessionsKept => Some((1, 1_000)),
             Setting::StopGraceMs => Some((1_000, 600_000)),
-            Setting::SessionLogs | Setting::SetupGuide => None,
+            Setting::SessionLogs | Setting::SetupGuide | Setting::UpdateSearch => None,
         }
     }
 
@@ -181,6 +200,13 @@ impl AppSettings {
                         expected: "guide, list oder hidden",
                     })?
             }
+            Setting::UpdateSearch => {
+                self.update_search =
+                    serde_json::from_value(value.clone()).map_err(|_| SettingError::WrongType {
+                        key: setting.key(),
+                        expected: "unasked, allowed oder denied",
+                    })?
+            }
         }
         Ok(())
     }
@@ -194,6 +220,7 @@ impl AppSettings {
             Setting::LogSessionsKept => self.log_sessions_kept = d.log_sessions_kept,
             Setting::StopGraceMs => self.stop_grace_ms = d.stop_grace_ms,
             Setting::SetupGuide => self.setup_guide = d.setup_guide,
+            Setting::UpdateSearch => self.update_search = d.update_search,
         }
     }
 

@@ -32,7 +32,7 @@ if [ "$art" = bezug ]; then
         cargo test -p infvr-daemon --test install_real -- --ignored --nocapture >"$log" 2>&1 \
         || fehler "Bezug von vLLM" 60
     grep -o 'PAKET .*' "$log" | sed 's/^PAKET //'
-    echo 'OK: Bezug von vLLM nach Vorlage (CPU), Schema ermittelt, vollständig entfernt'
+    echo 'OK: Bezug von vLLM nach Vorlage (CPU), bestimmte Version, Suche, Aktualisierung, Zurückgehen, vollständig entfernt'
     exit 0
 fi
 

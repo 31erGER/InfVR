@@ -11,6 +11,8 @@
 use infvr_adapters::engines::{EngineAdapter, VllmAdapter};
 use infvr_core::help_parser::parse_argparse_help;
 use infvr_core::overlay::{Overlay, UNCATEGORIZED_ID, group};
+use infvr_core::prereq::Recipe;
+use infvr_core::recipe::{PlanValues, plan, read_latest};
 use infvr_core::schema::{ParamSchema, SchemaSource, ValueType};
 use serde_json::json;
 
@@ -87,4 +89,78 @@ fn flag_012_ak1_ak4_zuordnung_passt_zu_vllm() {
     assert_eq!(grouping.groups[0].title, "Wesentliches");
     assert_eq!(grouping.groups[0].params[0].name, "--host");
     assert_eq!(grouping.groups.last().unwrap().id, UNCATEGORIZED_ID);
+}
+
+/// Indexseite der ROCm-Pakete von vLLM, gesichert am 09.12.2026.
+const ROCM_INDEX: &str = include_str!("fixtures/vllm-rocm-index-2026-12-09.html");
+
+/// ENG-018/AK1: Die Vorlage für vLLM nennt je Variante die Abfrage der neuesten Version,
+/// woher die Auskunft stammt und wo die Änderungen stehen. ENG-022/AK1, AK2: Jede
+/// Variante setzt die Version in ihren Bezugsbefehl ein. Das Muster der ROCm-Variante
+/// liest die echte Indexseite und lässt Vorabstände aus.
+#[test]
+fn eng_018_ak1_eng_022_ak2_vorlage_fuer_vllm() {
+    let recipe = Recipe::from_toml(VllmAdapter.default_recipe().unwrap()).unwrap();
+    assert_eq!(recipe.variants.len(), 3);
+    let values = PlanValues {
+        version: Some("0.34.0".into()),
+        ..PlanValues::default()
+    };
+    for v in &recipe.variants {
+        let latest = v
+            .latest
+            .as_ref()
+            .unwrap_or_else(|| panic!("Variante {} nennt keine Abfrage", v.id));
+        assert!(
+            !latest.run.is_empty() && !latest.source.is_empty(),
+            "{latest:?}"
+        );
+        assert!(latest.changes.starts_with("https://"), "{latest:?}");
+        assert!(v.takes_version(), "Variante {} ohne Versionsangabe", v.id);
+        let planned = plan(&recipe, &v.id, "/ziel", false, &values).unwrap();
+        assert_eq!(planned.version.as_deref(), Some("0.34.0"));
+        assert!(
+            planned
+                .steps
+                .iter()
+                .any(|s| s.line.contains("vllm==0.34.0")),
+            "{planned:?}"
+        );
+    }
+
+    let rocm = recipe.variants.iter().find(|v| v.id == "rocm").unwrap();
+    let extract = &rocm.latest.as_ref().unwrap().extract;
+    assert_eq!(read_latest(extract, ROCM_INDEX).unwrap(), "0.35.0");
+    let with_newer_preview = format!(
+        "{ROCM_INDEX}\n<a href=\"x\">vllm-0.36.0rc1.dev7%2Bgabc.rocm101-cp314-cp314-manylinux_2_34_x86_64.whl</a>"
+    );
+    assert_eq!(
+        read_latest(extract, &with_newer_preview).unwrap(),
+        "0.35.0",
+        "Vorabstände zählen nicht"
+    );
+    assert!(read_latest(extract, "<html>Wartung</html>").is_err());
+
+    // Eingaben der ROCm-Variante: Paketstand und dazu passende Python-Version
+    let planned = plan(&recipe, "rocm", "/ziel", false, &values).unwrap();
+    let lines: Vec<&str> = planned.steps.iter().map(|s| s.line.as_str()).collect();
+    assert!(lines[0].contains("--python 3.14"), "{lines:?}");
+    assert!(
+        lines[1].contains("https://wheels.vllm.ai/rocm/0.34.0/rocm101"),
+        "{lines:?}"
+    );
+    let older = PlanValues {
+        version: Some("0.18.0".into()),
+        inputs: [("rocm", "rocm700"), ("python", "3.12")]
+            .into_iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect(),
+    };
+    let planned = plan(&recipe, "rocm", "/ziel", false, &older).unwrap();
+    assert!(planned.steps[0].line.contains("--python 3.12"));
+    assert!(
+        planned.steps[1]
+            .line
+            .contains("vllm==0.18.0 --extra-index-url https://wheels.vllm.ai/rocm/0.18.0/rocm700")
+    );
 }

@@ -1,17 +1,23 @@
 //! Bezug und Aktualisierung einer Engine nach Rezept (ENG-014, ENG-008, ENG-017).
 //!
 //! Ein Rezept nennt je Variante (z. B. je Rechen-Backend) die Schritte als Befehle ohne
-//! Shell. `{dir}` steht für das eigene Verzeichnis der Installation; andere Platzhalter
-//! gibt es nicht. Hier wird nur geprüft und geplant; ausgeführt wird im Dienst.
+//! Shell. `{dir}` steht für das eigene Verzeichnis der Installation, `{version}` für die
+//! zu beziehende Version (ENG-022) und `{<kennung>}` für eine Eingabe der Variante
+//! (ENG-016/AK1). Wie die neueste Version zu ermitteln ist, steht ebenfalls im Rezept
+//! (ENG-018); das Programm kennt dafür weder Adressen noch Paketnamen. Hier wird nur
+//! geprüft und geplant; ausgeführt wird im Dienst.
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::prereq::compare_versions;
 use crate::shell::quote;
 
 /// Platzhalter für das Installationsverzeichnis
 pub const DIR: &str = "{dir}";
+/// Platzhalter für die zu beziehende Version (ENG-022)
+pub const VERSION: &str = "{version}";
 
 /// Wofür eine Voraussetzung gilt; ohne Angabe für beides.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
@@ -31,6 +37,52 @@ pub enum Purpose {
 pub struct Step {
     pub title: String,
     pub run: Vec<String>,
+}
+
+/// Wie die Version aus der Ausgabe der Abfrage gelesen wird (ENG-018/AK1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum Extract {
+    /// Pfad in einer JSON-Ausgabe, Stellen mit Punkt getrennt (`info.version`, `0.name`)
+    Json(String),
+    /// Muster; die erste Gruppe (ohne Gruppe der ganze Treffer) ist die Version, von
+    /// mehreren Treffern gilt die höchste
+    Regex(String),
+}
+
+/// Abfrage der neuesten Version einer Variante (ENG-018/AK1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct Latest {
+    /// Befehl ohne Shell, wie ein Schritt
+    pub run: Vec<String>,
+    pub extract: Extract,
+    /// woher die Auskunft stammt; die Oberfläche nennt es, bevor sie fragt (ENG-019/AK2)
+    #[serde(default)]
+    pub source: String,
+    /// Verweis auf die Beschreibung der Änderungen (ENG-020/AK1)
+    #[serde(default)]
+    pub changes: String,
+}
+
+/// Eine Eingabe der Variante, z. B. die GPU-Familie, für die gebaut wird (ENG-016/AK1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct Input {
+    /// Kennung; in den Schritten als `{kennung}`
+    pub id: String,
+    pub title: String,
+    #[serde(default)]
+    pub help: String,
+    /// Befehl, dessen Ausgabe den Vorschlag liefert; der Benutzer kann ihn ändern
+    #[serde(default)]
+    pub detect: Vec<String>,
+    /// Vorgabe, wenn nichts erkannt und nichts angegeben ist
+    #[serde(default)]
+    pub default: String,
 }
 
 /// Eine beziehbare Variante.
@@ -59,6 +111,31 @@ pub struct Variant {
     /// eigene Schritte für die Aktualisierung; ohne Angabe dieselben wie beim Bezug
     #[serde(default)]
     pub update_steps: Vec<Step>,
+    /// wie die neueste Version zu ermitteln ist; ohne Angabe wird nicht gesucht (ENG-018)
+    #[serde(default)]
+    pub latest: Option<Latest>,
+    /// Eingaben, die vor dem Bezug sichtbar und änderbar sind (ENG-016/AK1)
+    #[serde(default)]
+    pub inputs: Vec<Input>,
+}
+
+impl Variant {
+    /// Sieht das Rezept die Wahl einer Version vor (ENG-022/AK3)?
+    pub fn takes_version(&self) -> bool {
+        self.steps
+            .iter()
+            .chain(&self.update_steps)
+            .any(|s| s.run.iter().any(|w| w.contains(VERSION)))
+    }
+}
+
+/// Angaben des Benutzers zu einem Bezug: Version und Eingaben.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlanValues {
+    #[serde(default)]
+    pub version: Option<String>,
+    #[serde(default)]
+    pub inputs: BTreeMap<String, String>,
 }
 
 /// Ein Schritt, wie er ausgeführt wird (ENG-017/AK5).
@@ -86,6 +163,12 @@ pub struct InstallPlan {
     pub program: String,
     pub default_env: BTreeMap<String, String>,
     pub steps: Vec<PlannedStep>,
+    /// Version, die bezogen wird, wenn das Rezept eine Versionsangabe vorsieht (ENG-022)
+    #[serde(default)]
+    pub version: Option<String>,
+    /// eingesetzte Eingaben (ENG-016/AK1); eine Aktualisierung verwendet sie wieder
+    #[serde(default)]
+    pub inputs: BTreeMap<String, String>,
 }
 
 fn valid_id(id: &str) -> bool {
@@ -95,34 +178,179 @@ fn valid_id(id: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
 }
 
-/// Prüft einen Text auf unbekannte Platzhalter.
-fn check_placeholders(text: &str, at: &str) -> Result<(), String> {
+/// Prüft einen Text auf unbekannte Platzhalter. Platzhalter haben die Form `{kennung}`;
+/// andere geschweifte Klammern (etwa in einem Skript) bleiben unberührt.
+fn check_placeholders(text: &str, at: &str, allowed: &[String]) -> Result<(), String> {
     let mut rest = text;
     while let Some(start) = rest.find('{') {
         let after = rest.get(start..).unwrap_or_default();
         let end = after.find('}').map(|e| e + 1).unwrap_or(after.len());
         let token = after.get(..end).unwrap_or(after);
-        if token != DIR {
+        let inner = token.trim_start_matches('{').trim_end_matches('}');
+        if token.ends_with('}') && valid_id(inner) && !allowed.iter().any(|a| a == token) {
             return Err(format!(
-                "{at}: unbekannter Platzhalter {token} (erlaubt ist nur {DIR})"
+                "{at}: unbekannter Platzhalter {token} (erlaubt: {})",
+                if allowed.is_empty() {
+                    "keiner".to_string()
+                } else {
+                    allowed.join(", ")
+                }
             ));
         }
-        rest = after.get(end..).unwrap_or_default();
+        // ein Zeichen weiter: Klammern können geschachtelt sein
+        rest = after.get(1..).unwrap_or_default();
     }
     Ok(())
 }
 
-fn check_steps(steps: &[Step], at: &str, kind: &str) -> Result<(), String> {
+fn check_steps(steps: &[Step], at: &str, kind: &str, allowed: &[String]) -> Result<(), String> {
     for (i, step) in steps.iter().enumerate() {
         let here = format!("{at}, {kind} {}", i + 1);
         if step.run.first().is_none_or(|p| p.trim().is_empty()) {
             return Err(format!("{here} ({:?}): kein Befehl", step.title));
         }
         for word in &step.run {
-            check_placeholders(word, &here)?;
+            check_placeholders(word, &here, allowed)?;
         }
     }
     Ok(())
+}
+
+fn check_latest(latest: &Latest, at: &str) -> Result<(), String> {
+    let here = format!("{at}, Versionsabfrage (latest)");
+    if latest.run.first().is_none_or(|p| p.trim().is_empty()) {
+        return Err(format!("{here}: kein Befehl"));
+    }
+    for word in &latest.run {
+        // Die Abfrage läuft vor dem Bezug; es gibt weder Verzeichnis noch Version.
+        check_placeholders(word, &here, &[])?;
+    }
+    match &latest.extract {
+        Extract::Json(path) if path.trim().is_empty() => {
+            return Err(format!("{here}: der Pfad in der JSON-Ausgabe fehlt"));
+        }
+        Extract::Json(_) => {}
+        Extract::Regex(pattern) => {
+            regex_lite::Regex::new(pattern)
+                .map_err(|e| format!("{here}: Muster ist ungültig: {e}"))?;
+        }
+    }
+    if latest.source.trim().is_empty() {
+        return Err(format!(
+            "{here}: es fehlt, woher die Auskunft stammt (source) – die Oberfläche nennt es vor der Suche"
+        ));
+    }
+    Ok(())
+}
+
+fn check_inputs(inputs: &[Input], at: &str) -> Result<(), String> {
+    let mut seen = std::collections::BTreeSet::new();
+    for input in inputs {
+        let here = format!("{at}, Eingabe {:?}", input.id);
+        if !valid_id(&input.id) {
+            return Err(format!(
+                "{here}: Kennung nur aus Kleinbuchstaben, Ziffern, - und _"
+            ));
+        }
+        if input.id == "dir" || input.id == "version" {
+            return Err(format!(
+                "{here}: die Kennung ist vergeben ({DIR} und {VERSION} setzt das Produkt)"
+            ));
+        }
+        if !seen.insert(input.id.as_str()) {
+            return Err(format!("{here}: Kennung doppelt vergeben"));
+        }
+        if input.title.trim().is_empty() {
+            return Err(format!("{here}: Bezeichnung fehlt (title)"));
+        }
+        for word in &input.detect {
+            check_placeholders(word, &here, &[])?;
+        }
+        if !input.default.is_empty() && !safe_value(&input.default) {
+            return Err(format!("{here}: die Vorgabe enthält unzulässige Zeichen"));
+        }
+    }
+    Ok(())
+}
+
+/// Werte, die in Befehle eingesetzt werden, bestehen nur aus Zeichen, die dort nichts
+/// anderes bedeuten können.
+fn safe_value(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 200
+        && value
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._+-,;:=/@".contains(c))
+}
+
+/// Versionsangabe aus Ziffern und Punkten, wie sie eine Abfrage liefern darf; ein
+/// vorangestelltes „v“ gehört nicht dazu.
+fn plain_version(text: &str) -> Option<String> {
+    let t = text.trim();
+    let t = t.strip_prefix(['v', 'V']).unwrap_or(t);
+    let ok = t.contains('.')
+        && t.split('.')
+            .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()));
+    ok.then(|| t.to_string())
+}
+
+/// Liest die Version aus der Ausgabe der Abfrage (ENG-018/AK1); bei Unlesbarem nennt der
+/// Fehler den Grund (ENG-018/AK3).
+pub fn read_latest(extract: &Extract, output: &str) -> Result<String, String> {
+    if output.trim().is_empty() {
+        return Err("die Ausgabe der Abfrage ist leer".into());
+    }
+    match extract {
+        Extract::Json(path) => {
+            let doc: serde_json::Value = serde_json::from_str(output)
+                .map_err(|e| format!("die Ausgabe ist kein gültiges JSON: {e}"))?;
+            let mut value = &doc;
+            for part in path.split('.') {
+                let next = match part.parse::<usize>() {
+                    Ok(index) if value.is_array() => value.get(index),
+                    _ => value.get(part),
+                };
+                value = next.ok_or_else(|| format!("{path} fehlt in der Ausgabe"))?;
+            }
+            let text = match value {
+                serde_json::Value::String(s) => s.clone(),
+                serde_json::Value::Number(n) => n.to_string(),
+                other => other.to_string(),
+            };
+            plain_version(&text)
+                .ok_or_else(|| format!("keine Versionsangabe unter {path}: {text:?}"))
+        }
+        Extract::Regex(pattern) => {
+            let regex =
+                regex_lite::Regex::new(pattern).map_err(|e| format!("Muster ist ungültig: {e}"))?;
+            let found: Vec<String> = regex
+                .captures_iter(output)
+                .filter_map(|c| {
+                    c.get(1)
+                        .or_else(|| c.get(0))
+                        .map(|m| m.as_str().to_string())
+                })
+                .collect();
+            let Some(first) = found.first().cloned() else {
+                return Err("das Muster trifft in der Ausgabe nicht zu".into());
+            };
+            found
+                .iter()
+                .filter_map(|t| plain_version(t))
+                .max_by(|a, b| compare_versions(a, b))
+                .ok_or_else(|| format!("keine Versionsangabe im Treffer des Musters: {first:?}"))
+        }
+    }
+}
+
+/// Ist `available` höher als die installierte Version (ENG-018/AK2)? Zusätze der
+/// installierten Version (`0.35.0+cpu`) zählen nicht; ohne erkennbare installierte
+/// Version gilt nichts als Update.
+pub fn is_newer(installed: &str, available: &str) -> bool {
+    match crate::prereq::extract_version(installed) {
+        Some(have) => compare_versions(available, &have) == std::cmp::Ordering::Greater,
+        None => false,
+    }
 }
 
 /// Prüft die Varianten eines Rezepts; die Meldung nennt die fehlerhafte Stelle
@@ -149,21 +377,30 @@ pub fn validate_variants(variants: &[Variant]) -> Result<(), String> {
                 "{at}: das Programm muss im eigenen Verzeichnis liegen und mit {DIR} beginnen"
             ));
         }
-        check_placeholders(&v.program, &at)?;
+        let only_dir = [DIR.to_string()];
+        check_placeholders(&v.program, &at, &only_dir)?;
         for (key, value) in v.env.iter().chain(&v.default_env) {
-            check_placeholders(value, &format!("{at}, Umgebung {key}"))?;
+            check_placeholders(value, &format!("{at}, Umgebung {key}"), &only_dir)?;
         }
         if v.steps.is_empty() {
             return Err(format!("{at}: keine Schritte"));
         }
-        check_steps(&v.steps, &at, "Schritt")?;
-        check_steps(&v.update_steps, &at, "Aktualisierungsschritt")?;
+        check_inputs(&v.inputs, &at)?;
+        let allowed: Vec<String> = [DIR.to_string(), VERSION.to_string()]
+            .into_iter()
+            .chain(v.inputs.iter().map(|i| format!("{{{}}}", i.id)))
+            .collect();
+        check_steps(&v.steps, &at, "Schritt", &allowed)?;
+        check_steps(&v.update_steps, &at, "Aktualisierungsschritt", &allowed)?;
+        if let Some(latest) = &v.latest {
+            check_latest(latest, &at)?;
+        } else if v.takes_version() {
+            return Err(format!(
+                "{at}: die Schritte nutzen {VERSION}, das Rezept nennt aber keine Versionsabfrage (latest) – ohne sie ist die neueste Version nicht bestimmbar"
+            ));
+        }
     }
     Ok(())
-}
-
-fn fill(text: &str, dir: &str) -> String {
-    text.replace(DIR, dir)
 }
 
 /// Plan für Bezug (`update = false`) oder Aktualisierung in das Verzeichnis `dir`.
@@ -172,12 +409,101 @@ pub fn plan(
     variant: &str,
     dir: &str,
     update: bool,
+    values: &PlanValues,
+) -> Result<InstallPlan, String> {
+    plan_with(recipe, variant, dir, update, values, false)
+}
+
+/// Plan zur Ansicht vor dem Bezug: Fehlt die Version oder eine Eingabe noch, bleibt ihr
+/// Platzhalter in den Schritten stehen (ENG-017/AK5). Angegebene Werte werden geprüft.
+pub fn plan_preview(
+    recipe: &crate::prereq::Recipe,
+    variant: &str,
+    dir: &str,
+    update: bool,
+    values: &PlanValues,
+) -> Result<InstallPlan, String> {
+    plan_with(recipe, variant, dir, update, values, true)
+}
+
+fn plan_with(
+    recipe: &crate::prereq::Recipe,
+    variant: &str,
+    dir: &str,
+    update: bool,
+    values: &PlanValues,
+    lenient: bool,
 ) -> Result<InstallPlan, String> {
     let v = recipe
         .variants
         .iter()
         .find(|v| v.id == variant)
         .ok_or_else(|| format!("Variante {variant:?} gibt es im Rezept nicht"))?;
+
+    // ENG-022: Version nur, wo das Rezept sie vorsieht; dann aber bestimmt.
+    let version = if v.takes_version() {
+        match values.version.as_deref().filter(|s| !s.is_empty()) {
+            Some(version) if safe_value(version) => Some(version.to_string()),
+            Some(version) => {
+                return Err(format!(
+                    "Version {version:?} enthält unzulässige Zeichen (erlaubt: Buchstaben, Ziffern und . _ + -)"
+                ));
+            }
+            None if lenient => None,
+            None => {
+                return Err("Version fehlt: Das Rezept setzt sie in seine Schritte ein".into());
+            }
+        }
+    } else if values.version.as_deref().is_some_and(|s| !s.is_empty()) {
+        return Err(format!(
+            "Variante {variant:?} sieht keine Wahl der Version vor"
+        ));
+    } else {
+        None
+    };
+    // ENG-016/AK1: Eingaben – Angabe des Benutzers, sonst die Vorgabe des Rezepts.
+    if let Some(unknown) = values
+        .inputs
+        .keys()
+        .find(|k| !v.inputs.iter().any(|i| &i.id == *k))
+    {
+        return Err(format!(
+            "Eingabe {unknown:?} gibt es in Variante {variant:?} nicht"
+        ));
+    }
+    let mut inputs = BTreeMap::new();
+    for input in &v.inputs {
+        let value = values
+            .inputs
+            .get(&input.id)
+            .map(String::as_str)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&input.default);
+        if value.is_empty() {
+            if lenient {
+                continue;
+            }
+            return Err(format!("{}: Angabe fehlt", input.title));
+        }
+        if !safe_value(value) {
+            return Err(format!(
+                "{}: {value:?} enthält unzulässige Zeichen (erlaubt: Buchstaben, Ziffern und . _ + - , ; : = / @)",
+                input.title
+            ));
+        }
+        inputs.insert(input.id.clone(), value.to_string());
+    }
+    let fill = |text: &str, dir: &str| -> String {
+        let mut out = text.replace(DIR, dir);
+        if let Some(version) = &version {
+            out = out.replace(VERSION, version);
+        }
+        for (id, value) in &inputs {
+            out = out.replace(&format!("{{{id}}}"), value);
+        }
+        out
+    };
+
     let env: BTreeMap<String, String> = v
         .env
         .iter()
@@ -221,5 +547,7 @@ pub fn plan(
             .map(|(k, val)| (k.clone(), fill(val, dir)))
             .collect(),
         steps,
+        version,
+        inputs,
     })
 }

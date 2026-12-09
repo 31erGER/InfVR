@@ -529,6 +529,74 @@ pub struct InstallPreview {
     pub plan: infvr_core::recipe::InstallPlan,
     pub customized: bool,
     pub prerequisites: Vec<infvr_core::prereq::PrereqResult>,
+    /// sieht das Rezept die Wahl einer Version vor (ENG-022/AK3)
+    pub version_selectable: bool,
+    /// Eingaben des Rezepts mit erkanntem Vorschlag (ENG-016/AK1)
+    pub inputs: Vec<InputView>,
+}
+
+/// Eine Eingabe des Rezepts, wie die Oberfläche sie vor dem Bezug zeigt (ENG-016/AK1).
+#[derive(ts_rs::TS)]
+#[ts(export)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InputView {
+    pub id: String,
+    pub title: String,
+    pub help: String,
+    /// auf diesem Rechner erkannt; `None`, wenn nichts erkannt wurde
+    pub detected: Option<String>,
+    /// Wert, der ohne Änderung gilt: Angabe, sonst Erkanntes, sonst die Vorgabe
+    pub value: String,
+}
+
+/// Versionsstand einer Installation (ENG-018, ENG-020/AK1).
+#[derive(ts_rs::TS)]
+#[ts(export)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateInfo {
+    #[ts(type = "string")]
+    pub installation_id: uuid::Uuid,
+    pub installed: String,
+    /// zuletzt ermittelte neueste Version
+    pub available: Option<String>,
+    /// die ermittelte Version ist höher als die installierte (ENG-018/AK2)
+    pub update_available: bool,
+    /// Zeitpunkt der letzten erfolgreichen Suche (RFC 3339)
+    pub checked_at: Option<String>,
+    /// Fehler der letzten Suche; der Stand davor bleibt (ENG-018/AK3)
+    pub error: Option<String>,
+    /// woher die Auskunft stammt
+    pub source: String,
+    /// Verweis auf die Beschreibung der Änderungen
+    pub changes: String,
+    /// das Rezept nennt eine Abfrage (ENG-018/AK4)
+    pub searchable: bool,
+    /// über das Produkt bezogen; sonst aktualisiert der Benutzer selbst (ENG-020/AK4)
+    pub managed: bool,
+    /// das Rezept sieht die Wahl einer Version vor (ENG-022/AK3)
+    pub version_selectable: bool,
+}
+
+/// Antwort auf `engines.updates.auto` (ENG-019/AK4).
+#[derive(ts_rs::TS)]
+#[ts(export)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AutoSearch {
+    /// es wurde jetzt gesucht
+    pub searched: bool,
+    pub updates: Vec<UpdateInfo>,
+}
+
+/// Eine Stelle, die bei der Suche nach Updates abgefragt würde (ENG-019/AK2).
+#[derive(ts_rs::TS)]
+#[ts(export)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateSource {
+    pub engine: String,
+    pub variant: String,
+    pub source: String,
+    /// eine registrierte Installation nutzt diese Abfrage
+    pub installed: bool,
 }
 
 /// Antwort auf `secrets.list`.

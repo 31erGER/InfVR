@@ -14,18 +14,22 @@ use infvr_adapters::schema_cache::SchemaCache;
 use infvr_adapters::secrets::{KeyringStore, SecretStore};
 use infvr_adapters::syscheck::{SystemEnv, device_facts, dir_fact, model_mounts, port_fact};
 use infvr_adapters::telemetry::{SystemSource, TelemetrySource};
-use infvr_core::app_settings::{AppSettings, Setting};
+use infvr_core::app_settings::{AppSettings, Setting, UpdateSearch};
 use infvr_core::catalog::{
     CatalogEntry, EntryOrigin, EntryState, ModelLocation, SourceKind, usable_with,
 };
 use infvr_core::cmdline::{CliLayout, parse_cli};
-use infvr_core::engine::{Delivery, EngineInstallation, InstallOrigin, LaunchPlan, plan_launch};
+use infvr_core::engine::{
+    Delivery, EngineInstallation, InstallOrigin, LaunchPlan, PreviousVersion, plan_launch,
+};
 use infvr_core::export::{ExportKind, export_engine_config, export_shell, export_systemd};
 use infvr_core::migration::{Resolution, check_settings, resolve};
 use infvr_core::overlay::group;
 use infvr_core::prereq::{Recipe, evaluate};
 use infvr_core::preset::ServerPreset;
-use infvr_core::recipe::{InstallPlan, Purpose, plan as plan_recipe};
+use infvr_core::recipe::{
+    InstallPlan, PlanValues, Purpose, Variant, is_newer, plan as plan_recipe, plan_preview,
+};
 use infvr_core::schema::ParamSchema;
 use infvr_core::secrets::{
     mask_placeholder, referenced_secrets, resolve_secrets, valid_secret_name,
@@ -45,13 +49,14 @@ use crate::catalog::{Catalog, ScanContext, adapter_source};
 use crate::installer::{StepsOutcome, run_steps};
 use crate::paths::Paths;
 use crate::protocol::{
-    CatalogItem, CatalogList, CatalogProbe, CatalogSourceView, ConfigFileSpec, EngineFit,
-    ErrorKind, InstallPreview, JobKind, JobState, JobView, LaunchRequest, Precheck, PresetGroup,
-    PresetList, Preview, ReassignCheck, RecipeDoc, RegisterResponse, RemoteError, RemoveCheck,
-    RunMode, SchemaResponse, SecretInfo, SecretList, SessionLogSpec, SettingsResponse,
-    StartResponse, SystemInfo, VramResponse,
+    AutoSearch, CatalogItem, CatalogList, CatalogProbe, CatalogSourceView, ConfigFileSpec,
+    EngineFit, ErrorKind, InputView, InstallPreview, JobKind, JobState, JobView, LaunchRequest,
+    Precheck, PresetGroup, PresetList, Preview, ReassignCheck, RecipeDoc, RegisterResponse,
+    RemoteError, RemoveCheck, RunMode, SchemaResponse, SecretInfo, SecretList, SessionLogSpec,
+    SettingsResponse, StartResponse, SystemInfo, UpdateInfo, UpdateSource, VramResponse,
 };
 use crate::supervisor::Supervisor;
+use crate::updates::{self, UpdateState};
 use tokio::sync::watch;
 
 #[derive(Clone)]
@@ -131,6 +136,28 @@ async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, RemoteError> + Send + 'static,
 ) -> Result<T, RemoteError> {
     tokio::task::spawn_blocking(f).await.map_err(io)?
+}
+
+/// Was ein Auftrag braucht, um seinen Plan festzulegen und auszuführen.
+struct JobWork {
+    recipe: Recipe,
+    variant: String,
+    update: bool,
+    values: PlanValues,
+    dir: PathBuf,
+    upgrade_of: Option<Uuid>,
+}
+
+#[derive(Deserialize)]
+struct InstallParams {
+    kind: String,
+    variant: String,
+    /// bestimmte Version; ohne Angabe die neueste (ENG-022)
+    #[serde(default)]
+    version: Option<String>,
+    /// Eingaben des Rezepts (ENG-016/AK1)
+    #[serde(default)]
+    inputs: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Deserialize)]
@@ -1208,8 +1235,14 @@ impl App {
         self.recipe_doc(kind)
     }
 
-    /// Startet den Bezug einer Variante (ENG-014).
-    fn start_install(&self, kind: &str, variant: &str) -> Result<JobView, RemoteError> {
+    /// Startet den Bezug einer Variante (ENG-014), wahlweise in einer bestimmten Version
+    /// (ENG-022).
+    fn start_install(
+        &self,
+        kind: &str,
+        variant: &str,
+        values: PlanValues,
+    ) -> Result<JobView, RemoteError> {
         let adapter =
             engines::by_kind(kind).ok_or_else(|| bad(format!("kein Adapter {kind:?}")))?;
         let recipe = self.recipe(adapter.as_ref()).ok_or_else(|| {
@@ -1218,19 +1251,18 @@ impl App {
                 adapter.profile().title
             ))
         })?;
-        self.start_job(adapter.as_ref(), &recipe, variant, JobKind::Install, None)
+        self.start_job(
+            adapter.as_ref(),
+            &recipe,
+            variant,
+            JobKind::Install,
+            None,
+            values,
+        )
     }
 
-    /// Startet die Aktualisierung einer bezogenen Installation (ENG-008).
-    fn start_upgrade(&self, id: Uuid) -> Result<JobView, RemoteError> {
-        let (inst, adapter) = self.install(id)?;
-        let InstallOrigin::Managed { variant, .. } = &inst.origin else {
-            return Err(err(
-                ErrorKind::NotAllowed,
-                "Selbst installierte Engines aktualisiert der Benutzer selbst; das Produkt erkennt die Änderung",
-            ));
-        };
-        // AK2: nicht, solange ein Server dieser Installation läuft
+    /// Läuft gerade ein Server dieser Installation?
+    fn server_uses(&self, id: Uuid) -> bool {
         let running = !matches!(
             self.inner.supervisor.state(),
             ServerState::Idle | ServerState::Crashed { .. }
@@ -1241,7 +1273,24 @@ impl App {
             .lock()
             .map(|p| p.as_ref().is_some_and(|p| p.engine_id == id))
             .unwrap_or(false);
-        if running && same_engine {
+        running && same_engine
+    }
+
+    /// Startet die Aktualisierung einer bezogenen Installation (ENG-008), wahlweise auf
+    /// eine bestimmte Version (ENG-022).
+    fn start_upgrade(&self, id: Uuid, version: Option<String>) -> Result<JobView, RemoteError> {
+        let (inst, adapter) = self.install(id)?;
+        let InstallOrigin::Managed {
+            variant, inputs, ..
+        } = &inst.origin
+        else {
+            return Err(err(
+                ErrorKind::NotAllowed,
+                "Diese Engine wurde außerhalb des Produkts installiert; der Benutzer aktualisiert sie selbst, das Produkt erkennt die Änderung",
+            ));
+        };
+        // AK2: nicht, solange ein Server dieser Installation läuft
+        if self.server_uses(id) {
             return Err(err(
                 ErrorKind::NotAllowed,
                 "Ein Server dieser Installation läuft; vor der Aktualisierung beenden",
@@ -1254,13 +1303,302 @@ impl App {
             ))
         })?;
         let variant = variant.clone();
+        // Eingaben des Bezugs gelten weiter, soweit das Rezept sie noch kennt.
+        let known = recipe
+            .variants
+            .iter()
+            .find(|v| v.id == variant)
+            .map(|v| v.inputs.iter().map(|i| i.id.clone()).collect::<Vec<_>>())
+            .unwrap_or_default();
+        let values = PlanValues {
+            version,
+            inputs: inputs
+                .iter()
+                .filter(|(k, _)| known.contains(k))
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect(),
+        };
         self.start_job(
             adapter.as_ref(),
             &recipe,
             &variant,
             JobKind::Update,
             Some(id),
+            values,
         )
+    }
+
+    /// Stellt eine Installation auf ihre vorgehaltene Version um (ENG-021/AK2). Die
+    /// bisher aktuelle bleibt an deren Stelle vorgehalten.
+    fn rollback(&self, id: Uuid) -> Result<EngineInstallation, RemoteError> {
+        let (mut inst, adapter) = self.install(id)?;
+        let InstallOrigin::Managed {
+            dir,
+            variant,
+            previous: Some(previous),
+            inputs,
+        } = inst.origin.clone()
+        else {
+            return Err(err(
+                ErrorKind::NotAllowed,
+                "Für diese Installation ist keine andere Version vorgehalten",
+            ));
+        };
+        if self.server_uses(id) {
+            return Err(err(
+                ErrorKind::NotAllowed,
+                "Ein Server dieser Installation läuft; vor dem Wechsel der Version beenden",
+            ));
+        }
+        if self.inner.supervisor.job_running() {
+            return Err(err(
+                ErrorKind::NotAllowed,
+                "Es läuft ein Bezug oder eine Aktualisierung; danach erneut versuchen",
+            ));
+        }
+        let detected = adapter
+            .detect(Path::new(&previous.program))
+            .map_err(|e| bad(format!("Die vorgehaltene Version ist nicht nutzbar: {e}")))?;
+        let kept = PreviousVersion {
+            size_bytes: updates::dir_size(Path::new(&dir)),
+            dir,
+            program: inst.program.clone(),
+            version: inst.detected_version.clone(),
+        };
+        inst.program = previous.program.clone();
+        inst.detected_version = if detected.version.is_empty() {
+            previous.version.clone()
+        } else {
+            detected.version
+        };
+        inst.origin = InstallOrigin::Managed {
+            dir: previous.dir,
+            variant,
+            previous: Some(kept),
+            inputs,
+        };
+        // ENG-021/AK3: Der neue Fingerabdruck stößt beim nächsten Lesen des Schemas den
+        // Abgleich an (ENG-007); der Zwischenspeicher behält dafür den alten.
+        self.installations().update(&inst).map_err(io)?;
+        Ok(inst)
+    }
+
+    /// Entfernt die vorgehaltene Version (ENG-021/AK5).
+    fn remove_previous(&self, id: Uuid) -> Result<EngineInstallation, RemoteError> {
+        let (mut inst, _) = self.install(id)?;
+        let InstallOrigin::Managed {
+            dir,
+            variant,
+            previous: Some(previous),
+            inputs,
+        } = inst.origin.clone()
+        else {
+            return Err(err(
+                ErrorKind::NotAllowed,
+                "Für diese Installation ist keine andere Version vorgehalten",
+            ));
+        };
+        self.remove_engine_dir(&previous.dir);
+        inst.origin = InstallOrigin::Managed {
+            dir,
+            variant,
+            previous: None,
+            inputs,
+        };
+        self.installations().update(&inst).map_err(io)?;
+        Ok(inst)
+    }
+
+    fn updates_path(&self) -> PathBuf {
+        self.inner.dirs.cache.join("updates.json")
+    }
+
+    /// Variante, nach der für eine Installation gesucht wird: die des Bezugs, bei einer
+    /// selbst installierten Engine die erste des Rezepts mit einer Abfrage.
+    fn update_variant<'a>(inst: &EngineInstallation, recipe: &'a Recipe) -> Option<&'a Variant> {
+        match &inst.origin {
+            InstallOrigin::Managed { variant, .. } => {
+                recipe.variants.iter().find(|v| &v.id == variant)
+            }
+            InstallOrigin::External => recipe.variants.iter().find(|v| v.latest.is_some()),
+        }
+    }
+
+    /// Versionsstand aller Installationen aus dem bekannten Stand (ENG-020/AK1); fragt
+    /// nirgends an.
+    fn update_infos(&self, state: &UpdateState) -> Result<Vec<UpdateInfo>, RemoteError> {
+        let mut out = Vec::new();
+        for inst in self.installations().list().map_err(io)? {
+            let recipe = engines::by_kind(&inst.kind).and_then(|a| self.recipe(a.as_ref()));
+            let variant = recipe.as_ref().and_then(|r| Self::update_variant(&inst, r));
+            let latest = variant.and_then(|v| v.latest.as_ref());
+            let known = state.entries.get(&inst.id).cloned().unwrap_or_default();
+            let managed = matches!(inst.origin, InstallOrigin::Managed { .. });
+            out.push(UpdateInfo {
+                installation_id: inst.id,
+                update_available: known
+                    .available
+                    .as_deref()
+                    .is_some_and(|a| is_newer(&inst.detected_version, a)),
+                installed: inst.detected_version,
+                available: known.available,
+                checked_at: known.checked_at.map(|t| {
+                    infvr_adapters::files::rfc3339(
+                        std::time::UNIX_EPOCH + std::time::Duration::from_secs(t),
+                    )
+                }),
+                error: known.error,
+                source: latest.map(|l| l.source.clone()).unwrap_or_default(),
+                changes: latest.map(|l| l.changes.clone()).unwrap_or_default(),
+                searchable: latest.is_some(),
+                managed,
+                version_selectable: managed && variant.is_some_and(Variant::takes_version),
+            });
+        }
+        Ok(out)
+    }
+
+    /// Sucht für jede Installation mit Angaben im Rezept (ENG-019/AK1): eine Abfrage je
+    /// Engine und Variante. Scheitert eine, bleibt der letzte Stand (ENG-018/AK3).
+    fn check_updates(&self, auto: bool) -> Result<Vec<UpdateInfo>, RemoteError> {
+        let path = self.updates_path();
+        let mut state = UpdateState::load(&path);
+        let installs = self.installations().list().map_err(io)?;
+        state
+            .entries
+            .retain(|id, _| installs.iter().any(|i| &i.id == id));
+        let mut results: std::collections::BTreeMap<(String, String), Result<String, String>> =
+            std::collections::BTreeMap::new();
+        for inst in &installs {
+            let Some(recipe) = engines::by_kind(&inst.kind).and_then(|a| self.recipe(a.as_ref()))
+            else {
+                continue;
+            };
+            let Some(variant) = Self::update_variant(inst, &recipe) else {
+                continue;
+            };
+            let Some(latest) = &variant.latest else {
+                continue;
+            };
+            let result = results
+                .entry((inst.kind.clone(), variant.id.clone()))
+                .or_insert_with(|| updates::lookup(latest))
+                .clone();
+            let entry = state.entries.entry(inst.id).or_default();
+            match result {
+                Ok(version) => {
+                    entry.available = Some(version);
+                    entry.checked_at = Some(updates::now_secs());
+                    entry.error = None;
+                }
+                Err(e) => entry.error = Some(e),
+            }
+        }
+        if auto {
+            state.last_auto = updates::now_secs();
+        }
+        state.save(&path).map_err(io)?;
+        self.update_infos(&state)
+    }
+
+    /// Selbsttätige Suche beim Öffnen der Oberfläche: nur nach Zustimmung und höchstens
+    /// einmal in 24 Stunden (ENG-019/AK3, AK4). Aufgerufen wird sie von einer
+    /// verbundenen Oberfläche; der Dienst selbst sucht nie (AK5).
+    fn auto_updates(&self) -> Result<AutoSearch, RemoteError> {
+        let state = UpdateState::load(&self.updates_path());
+        let allowed = self.settings().update_search == UpdateSearch::Allowed;
+        if allowed && state.auto_due(updates::now_secs()) {
+            return Ok(AutoSearch {
+                searched: true,
+                updates: self.check_updates(true)?,
+            });
+        }
+        Ok(AutoSearch {
+            searched: false,
+            updates: self.update_infos(&state)?,
+        })
+    }
+
+    /// Die Stellen, die bei einer Suche abgefragt würden (ENG-019/AK2).
+    fn update_sources(&self) -> Result<Vec<UpdateSource>, RemoteError> {
+        let installs = self.installations().list().map_err(io)?;
+        let mut out = Vec::new();
+        for adapter in engines::all() {
+            let Some(recipe) = self.recipe(adapter.as_ref()) else {
+                continue;
+            };
+            let kind = adapter.profile().kind;
+            for variant in &recipe.variants {
+                let Some(latest) = &variant.latest else {
+                    continue;
+                };
+                let installed = installs.iter().any(|i| {
+                    i.kind == kind
+                        && Self::update_variant(i, &recipe).is_some_and(|v| v.id == variant.id)
+                });
+                out.push(UpdateSource {
+                    engine: recipe.title.clone(),
+                    variant: variant.title.clone(),
+                    source: latest.source.clone(),
+                    installed,
+                });
+            }
+        }
+        Ok(out)
+    }
+
+    /// Vorschau eines Bezugs: Schritte wie ausgeführt, Voraussetzungen, Eingaben mit dem
+    /// auf diesem Rechner erkannten Vorschlag. Fragt nirgends im Netz an.
+    fn install_preview(
+        &self,
+        kind: &str,
+        variant: &str,
+        mut values: PlanValues,
+    ) -> Result<InstallPreview, RemoteError> {
+        let adapter =
+            engines::by_kind(kind).ok_or_else(|| bad(format!("kein Adapter {kind:?}")))?;
+        let doc = self.recipe_doc(kind)?;
+        let recipe = doc
+            .recipe
+            .ok_or_else(|| bad(doc.error.unwrap_or_else(|| "kein Rezept".into())))?;
+        let v = recipe
+            .variants
+            .iter()
+            .find(|v| v.id == variant)
+            .ok_or_else(|| bad(format!("Variante {variant:?} gibt es im Rezept nicht")))?;
+        let mut inputs = Vec::new();
+        for input in &v.inputs {
+            let detected = updates::detect_input(input);
+            let given = values.inputs.get(&input.id).filter(|s| !s.is_empty());
+            let value = given
+                .cloned()
+                .or_else(|| detected.clone())
+                .unwrap_or_else(|| input.default.clone());
+            if given.is_none() && !value.is_empty() {
+                values.inputs.insert(input.id.clone(), value.clone());
+            }
+            inputs.push(InputView {
+                id: input.id.clone(),
+                title: input.title.clone(),
+                help: input.help.clone(),
+                detected,
+                value,
+            });
+        }
+        let dir = self
+            .inner
+            .dirs
+            .engines()
+            .join(format!("{}-{variant}-…", adapter.profile().kind));
+        let plan = plan_preview(&recipe, variant, &dir.display().to_string(), false, &values)
+            .map_err(bad)?;
+        Ok(InstallPreview {
+            plan,
+            customized: doc.customized,
+            prerequisites: check_recipe_for(&recipe, Purpose::Install),
+            version_selectable: v.takes_version(),
+            inputs,
+        })
     }
 
     fn start_job(
@@ -1270,6 +1608,7 @@ impl App {
         variant: &str,
         kind: JobKind,
         upgrade_of: Option<Uuid>,
+        values: PlanValues,
     ) -> Result<JobView, RemoteError> {
         // ENG-014/AK2: zuerst die Voraussetzungen; fehlt etwas, startet nichts.
         let missing: Vec<String> = check_recipe_for(recipe, Purpose::Install)
@@ -1294,11 +1633,14 @@ impl App {
             .dirs
             .engines()
             .join(format!("{}-{variant}-{short}", profile.kind));
-        let plan = plan_recipe(
+        // Angaben prüfen und Schritte zählen; die neueste Version ermittelt erst der
+        // Auftrag selbst (ENG-022/AK1), damit dieser Aufruf nicht auf das Netz wartet.
+        let plan = plan_preview(
             recipe,
             variant,
             &dir.display().to_string(),
             kind == JobKind::Update,
+            &values,
         )
         .map_err(bad)?;
         let view = JobView {
@@ -1327,22 +1669,76 @@ impl App {
             *c = Some(tx);
         }
         let app = self.clone();
-        tokio::spawn(app.job_task(view.clone(), plan, dir, rx, upgrade_of));
+        let work = JobWork {
+            recipe: recipe.clone(),
+            variant: variant.to_string(),
+            update: kind == JobKind::Update,
+            values,
+            dir,
+            upgrade_of,
+        };
+        tokio::spawn(app.job_task(view.clone(), work, rx));
         Ok(view)
     }
 
-    async fn job_task(
-        self,
-        mut view: JobView,
-        plan: InstallPlan,
-        dir: PathBuf,
-        mut cancel: watch::Receiver<bool>,
-        upgrade_of: Option<Uuid>,
-    ) {
+    /// Ermittelt, wo nötig, die neueste Version und legt den Plan fest (ENG-022/AK1).
+    async fn resolve_plan(&self, work: &JobWork) -> Result<InstallPlan, String> {
+        let sup = &self.inner.supervisor;
+        let mut values = work.values.clone();
+        let variant = work
+            .recipe
+            .variants
+            .iter()
+            .find(|v| v.id == work.variant)
+            .ok_or_else(|| format!("Variante {:?} gibt es im Rezept nicht", work.variant))?;
+        let unset = values.version.as_deref().is_none_or(str::is_empty);
+        if variant.takes_version() && unset {
+            let latest = variant
+                .latest
+                .clone()
+                .ok_or("Das Rezept nennt keine Versionsabfrage")?;
+            sup.job_output(
+                format!(
+                    "\r\n\x1b[1;36m▶ Neueste Version ermitteln ({})\x1b[0m\r\n$ {}\r\n",
+                    latest.source,
+                    latest
+                        .run
+                        .iter()
+                        .map(|w| infvr_core::shell::quote(w))
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                )
+                .as_bytes(),
+            );
+            let found = tokio::task::spawn_blocking(move || updates::lookup(&latest))
+                .await
+                .map_err(|e| e.to_string())?
+                .map_err(|e| format!("Neueste Version nicht ermittelbar: {e}"))?;
+            sup.job_output(format!("Neueste Version: {found}\r\n").as_bytes());
+            values.version = Some(found);
+        }
+        plan_recipe(
+            &work.recipe,
+            &work.variant,
+            &work.dir.display().to_string(),
+            work.update,
+            &values,
+        )
+    }
+
+    async fn job_task(self, mut view: JobView, work: JobWork, mut cancel: watch::Receiver<bool>) {
         let sup = self.inner.supervisor.clone();
-        let outcome = run_steps(&sup, &mut view, &plan, &mut cancel).await;
-        let state = match outcome {
-            StepsOutcome::Done => {
+        let dir = work.dir.clone();
+        let upgrade_of = work.upgrade_of;
+        let (outcome, plan) = match self.resolve_plan(&work).await {
+            Ok(plan) => (
+                run_steps(&sup, &mut view, &plan, &mut cancel).await,
+                Some(plan),
+            ),
+            Err(message) => (StepsOutcome::Failed(message), None),
+        };
+        let state = match (outcome, plan) {
+            (StepsOutcome::Done, Some(plan)) => {
                 let app = self.clone();
                 let (p, d) = (plan.clone(), dir.clone());
                 match tokio::task::spawn_blocking(move || app.finish_job(&p, &d, upgrade_of)).await
@@ -1358,8 +1754,11 @@ impl App {
                     },
                 }
             }
-            StepsOutcome::Failed(message) => JobState::Failed { message },
-            StepsOutcome::Cancelled => JobState::Cancelled,
+            (StepsOutcome::Failed(message), _) => JobState::Failed { message },
+            (StepsOutcome::Cancelled, _) => JobState::Cancelled,
+            (StepsOutcome::Done, None) => JobState::Failed {
+                message: "kein Plan".into(),
+            },
         };
         // ENG-014/AK3, ENG-008/AK4: Abbruch und Fehler hinterlassen nichts Nutzbares; die
         // bisherige Installation bleibt unberührt.
@@ -1383,9 +1782,16 @@ impl App {
     ) -> Result<Uuid, RemoteError> {
         let adapter = engines::by_kind(&plan.engine)
             .ok_or_else(|| bad(format!("kein Adapter {:?}", plan.engine)))?;
-        let origin = InstallOrigin::Managed {
+        let managed = |previous: Option<PreviousVersion>| InstallOrigin::Managed {
             dir: dir.display().to_string(),
             variant: plan.variant.clone(),
+            previous,
+            inputs: plan.inputs.clone(),
+        };
+        // Nennt die Engine ihre Version nicht selbst, gilt die bezogene (ENG-022/AK2).
+        let version_of = |detected: String| match (&plan.version, detected.is_empty()) {
+            (Some(planned), true) => planned.clone(),
+            _ => detected,
         };
         let store = self.installations();
         match upgrade_of {
@@ -1394,7 +1800,8 @@ impl App {
                 let mut inst = store
                     .register(adapter.as_ref(), Path::new(&plan.program), &name)
                     .map_err(|e| bad(e.to_string()))?;
-                inst.origin = origin;
+                inst.origin = managed(None);
+                inst.detected_version = version_of(inst.detected_version.clone());
                 inst.default_env.extend(plan.default_env.clone());
                 store.update(&inst).map_err(io)?;
                 Ok(inst.id)
@@ -1407,26 +1814,54 @@ impl App {
                 let detection = adapter
                     .detect(Path::new(&plan.program))
                     .map_err(|e| bad(e.to_string()))?;
+                // ENG-021/AK1, AK4: Die bisherige Version bleibt als einzige Vorversion;
+                // eine ältere Vorversion löst sie ab.
+                let (kept, superseded) = match &old.origin {
+                    InstallOrigin::Managed {
+                        dir: old_dir,
+                        previous,
+                        ..
+                    } => (
+                        Some(PreviousVersion {
+                            size_bytes: updates::dir_size(Path::new(old_dir)),
+                            dir: old_dir.clone(),
+                            program: old.program.clone(),
+                            version: old.detected_version.clone(),
+                        }),
+                        previous.clone(),
+                    ),
+                    InstallOrigin::External => (None, None),
+                };
                 let mut inst = old.clone();
                 inst.program = plan.program.clone();
-                inst.detected_version = detection.version;
-                inst.origin = origin;
+                inst.detected_version = version_of(detection.version);
+                inst.origin = managed(kept);
                 inst.fingerprint = adapter.fingerprint(&inst);
                 store.update(&inst).map_err(io)?;
-                self.remove_managed_dir(&old.origin);
+                if let Some(superseded) = superseded {
+                    self.remove_engine_dir(&superseded.dir);
+                }
                 Ok(id)
             }
         }
     }
 
-    /// Entfernt das Verzeichnis einer bezogenen Installation – nur innerhalb des
-    /// verwalteten Orts, nie anderswo (ENG-014/AK5).
+    /// Entfernt ein Verzeichnis – nur innerhalb des verwalteten Orts, nie anderswo
+    /// (ENG-014/AK5).
+    fn remove_engine_dir(&self, dir: &str) {
+        let dir = Path::new(dir);
+        let root = self.inner.dirs.engines();
+        if dir.starts_with(&root) && dir != root {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+
+    /// Entfernt die Verzeichnisse einer bezogenen Installation samt vorgehaltener Version.
     fn remove_managed_dir(&self, origin: &InstallOrigin) {
-        if let InstallOrigin::Managed { dir, .. } = origin {
-            let dir = Path::new(dir);
-            let root = self.inner.dirs.engines();
-            if dir.starts_with(&root) && dir != root {
-                let _ = std::fs::remove_dir_all(dir);
+        if let InstallOrigin::Managed { dir, previous, .. } = origin {
+            self.remove_engine_dir(dir);
+            if let Some(previous) = previous {
+                self.remove_engine_dir(&previous.dir);
             }
         }
     }
@@ -1751,52 +2186,87 @@ impl App {
                 .await
             }
             "engines.install" => {
-                #[derive(Deserialize)]
-                struct P {
-                    kind: String,
-                    variant: String,
-                }
-                let P { kind, variant } = params(p)?;
+                let InstallParams {
+                    kind,
+                    variant,
+                    version,
+                    inputs,
+                } = params(p)?;
                 let app = self.clone();
+                let values = PlanValues { version, inputs };
                 // Voraussetzungsprüfung führt Programme aus: außerhalb der Ereignisschleife
-                let view = blocking(move || app.start_install(&kind, &variant)).await?;
+                let view = blocking(move || app.start_install(&kind, &variant, values)).await?;
                 to_value(view)
             }
             "engines.install.preview" => {
-                #[derive(Deserialize)]
-                struct P {
-                    kind: String,
-                    variant: String,
-                }
-                let P { kind, variant } = params(p)?;
+                let InstallParams {
+                    kind,
+                    variant,
+                    version,
+                    inputs,
+                } = params(p)?;
                 let app = self.clone();
+                let values = PlanValues { version, inputs };
                 blocking(move || {
-                    let adapter = engines::by_kind(&kind)
-                        .ok_or_else(|| bad(format!("kein Adapter {kind:?}")))?;
-                    let doc = app.recipe_doc(&kind)?;
-                    let recipe = doc
-                        .recipe
-                        .ok_or_else(|| bad(doc.error.unwrap_or_else(|| "kein Rezept".into())))?;
-                    let dir = app
-                        .inner
-                        .dirs
-                        .engines()
-                        .join(format!("{}-{variant}-…", adapter.profile().kind));
-                    let plan = plan_recipe(&recipe, &variant, &dir.display().to_string(), false)
-                        .map_err(bad)?;
-                    to_value(InstallPreview {
-                        plan,
-                        customized: doc.customized,
-                        prerequisites: check_recipe_for(&recipe, Purpose::Install),
-                    })
+                    app.install_preview(&kind, &variant, values)
+                        .and_then(to_value)
                 })
                 .await
             }
             "engines.upgrade" => {
+                #[derive(Deserialize)]
+                struct P {
+                    id: Uuid,
+                    #[serde(default)]
+                    version: Option<String>,
+                    /// ENG-024/AK1: ausdrückliche Annahme, einen laufenden Server zu beenden
+                    #[serde(default)]
+                    stop_server: bool,
+                }
+                let P {
+                    id,
+                    version,
+                    stop_server,
+                } = params(p)?;
+                if stop_server && self.server_uses(id) {
+                    // erst beenden (PROC-002), dann aktualisieren; kein Neustart (AK3)
+                    sup.stop().await?;
+                }
+                let app = self.clone();
+                let view = blocking(move || app.start_upgrade(id, version)).await?;
+                to_value(view)
+            }
+            "engines.rollback" => {
                 let IdParam { id } = params(p)?;
                 let app = self.clone();
-                let view = blocking(move || app.start_upgrade(id)).await?;
-                to_value(view)
+                blocking(move || app.rollback(id).and_then(to_value)).await
+            }
+            "engines.previous.remove" => {
+                let IdParam { id } = params(p)?;
+                let app = self.clone();
+                blocking(move || app.remove_previous(id).and_then(to_value)).await
+            }
+            "engines.updates.list" => {
+                let app = self.clone();
+                blocking(move || {
+                    app.update_infos(&UpdateState::load(&app.updates_path()))
+                        .and_then(to_value)
+                })
+                .await
+            }
+            // ENG-019/AK1: Suche auf Knopfdruck
+            "engines.updates.check" => {
+                let app = self.clone();
+                blocking(move || app.check_updates(false).and_then(to_value)).await
+            }
+            // ENG-019/AK4: von der Oberfläche beim Öffnen aufgerufen
+            "engines.updates.auto" => {
+                let app = self.clone();
+                blocking(move || app.auto_updates().and_then(to_value)).await
+            }
+            "engines.updates.sources" => {
+                let app = self.clone();
+                blocking(move || app.update_sources().and_then(to_value)).await
             }
             "jobs.cancel" => {
                 let sent = self

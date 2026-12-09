@@ -29,6 +29,8 @@ const recipe: RecipeDoc = {
         default_env: {},
         steps: [{ title: 'Umgebung anlegen', run: ['uv', 'venv', '{dir}/venv'] }],
         update_steps: [],
+        latest: null,
+        inputs: [],
       },
       {
         id: 'cpu',
@@ -40,6 +42,8 @@ const recipe: RecipeDoc = {
         default_env: {},
         steps: [{ title: 'Umgebung anlegen', run: ['uv', 'venv', '{dir}/venv'] }],
         update_steps: [],
+        latest: null,
+        inputs: [],
       },
     ],
   },
@@ -113,7 +117,7 @@ const engines: EngineInstallation[] = [
     detected_version: '0.34.0',
     fingerprint: 'f',
     default_env: {},
-    origin: { kind: 'managed', dir: '/daten/engines/vllm-rocm-1', variant: 'rocm' },
+    origin: { kind: 'managed', dir: '/daten/engines/vllm-rocm-1', variant: 'rocm', inputs: {} },
   },
   {
     id: 'e1',

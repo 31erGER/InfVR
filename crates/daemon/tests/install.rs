@@ -459,7 +459,12 @@ async fn eng_008_ak1_ak2_ak3_aktualisierung() {
     assert_eq!(list.as_array().unwrap().len(), 1, "dieselbe Installation");
     let new_dir = PathBuf::from(list[0]["origin"]["dir"].as_str().unwrap());
     assert_ne!(new_dir, old_dir);
-    assert!(!old_dir.exists(), "altes Verzeichnis entfernt");
+    // ENG-021/AK1: Die bisherige Version bleibt als Vorversion vorhanden.
+    assert!(old_dir.exists(), "die bisherige Version bleibt vorgehalten");
+    assert_eq!(
+        list[0]["origin"]["previous"]["dir"],
+        old_dir.display().to_string()
+    );
     let after: Value = c
         .call("engines.schema", json!({ "id": id, "refresh": false }))
         .await
@@ -644,4 +649,665 @@ async fn eng_017_ak2_ak4_speichern_und_ablehnen() {
         doc["text"].as_str().unwrap().contains("neue Fassung"),
         "unverändert"
     );
+}
+
+// ---------------------------------------------------------------------------------------
+// Phase 6: Suche nach Updates, Vorversion, bestimmte Version (ENG-018 bis ENG-022, ENG-024)
+// ---------------------------------------------------------------------------------------
+
+/// Rezept mit Versionsabfrage und Versionsplatzhalter für die simulierte Engine. Die
+/// „neueste Version“ steht in einer Datei des Tests; jede Abfrage wird gezählt. Version 2
+/// bringt ein geändertes Schema mit, Version 9 gibt es nicht.
+fn versioned_recipe(env: &Env) -> String {
+    r#"format = 1
+engine = "mock"
+title = "Mock"
+
+[[variants]]
+id = "v"
+title = "Mit Version"
+source = "lokal (Test)"
+program = "{dir}/bin/mock-engine"
+
+[variants.latest]
+run = ["sh", "-c", "echo x >> ZAEHLER; cat NEUESTE"]
+extract = { json = "info.version" }
+source = "Testindex (lokal)"
+changes = "https://example.invalid/aenderungen"
+
+[[variants.steps]]
+title = "Verzeichnis anlegen"
+run = ["mkdir", "-p", "{dir}/bin"]
+
+[[variants.steps]]
+title = "Version einrichten"
+run = ["sh", "-c", """
+case {version} in 9.*) echo 'Version {version} gibt es nicht'; exit 4;; esac
+extra=''; case {version} in 2.*) extra='MOCK_SECTIONS=1 ';; esac
+printf '#!/bin/sh\\n%sMOCK_VERSION={version} exec MOCK "$@"\\n' "$extra" > {dir}/bin/mock-engine
+dd if=/dev/zero of={dir}/ballast bs=1024 count=64 2>/dev/null
+chmod +x {dir}/bin/mock-engine
+"""]
+
+[[variants]]
+id = "fest"
+title = "Ohne Versionswahl"
+source = "lokal (Test)"
+program = "{dir}/bin/mock-engine"
+
+[[variants.steps]]
+title = "Verzeichnis anlegen"
+run = ["mkdir", "-p", "{dir}/bin"]
+
+[[variants.steps]]
+title = "Programm kopieren"
+run = ["cp", "MOCK", "{dir}/bin/mock-engine"]
+"#
+    .replace("MOCK\"", &format!("{}\"", mock_engine().display()))
+    .replace("exec MOCK ", &format!("exec {} ", mock_engine().display()))
+    .replace("ZAEHLER", &env.root.join("abfragen").display().to_string())
+    .replace(
+        "NEUESTE",
+        &env.root.join("neueste.json").display().to_string(),
+    )
+}
+
+fn set_latest(env: &Env, version: &str) {
+    std::fs::create_dir_all(&env.root).unwrap();
+    std::fs::write(
+        env.root.join("neueste.json"),
+        format!(r#"{{"info":{{"version":"{version}"}}}}"#),
+    )
+    .unwrap();
+}
+
+/// Wie oft die Versionsabfrage des Rezepts gelaufen ist.
+fn lookups(env: &Env) -> usize {
+    std::fs::read_to_string(env.root.join("abfragen"))
+        .map(|t| t.lines().count())
+        .unwrap_or(0)
+}
+
+async fn install_version(c: &mut Client, variant: &str, version: Option<&str>) -> Uuid {
+    c.attach().await.unwrap();
+    let _: Value = c
+        .call(
+            "engines.install",
+            json!({ "kind": "mock", "variant": variant, "version": version }),
+        )
+        .await
+        .unwrap();
+    let (state, output) = finish(c).await;
+    let JobState::Succeeded { installation_id } = state else {
+        panic!("Bezug gescheitert: {state:?}\n{output}");
+    };
+    installation_id.parse().unwrap()
+}
+
+async fn engine(c: &mut Client, id: Uuid) -> Value {
+    let list: Value = c.call("engines.list", Value::Null).await.unwrap();
+    list.as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["id"] == id.to_string())
+        .cloned()
+        .unwrap_or_else(|| panic!("Installation {id} fehlt in {list}"))
+}
+
+fn update_of(list: &Value, id: Uuid) -> Value {
+    list.as_array()
+        .unwrap()
+        .iter()
+        .find(|u| u["installation_id"] == id.to_string())
+        .cloned()
+        .unwrap_or_else(|| panic!("kein Eintrag für {id} in {list}"))
+}
+
+/// ENG-019/AK1: „Nach Updates suchen“ fragt für jede Installation mit Angaben im Rezept.
+/// ENG-018/AK2: Nur eine höhere Version ist ein Update. ENG-018/AK3: Scheitert die
+/// Abfrage oder liefert sie nichts Lesbares, bleibt der letzte Stand, der Fehler ist
+/// einsehbar und sonst ist nichts beeinträchtigt. ENG-022/AK1: Ohne Angabe wird die
+/// neueste Version bezogen. ENG-020/AK1 (Dienst): installierte und verfügbare Version,
+/// Zeitpunkt der letzten erfolgreichen Suche und Verweis auf die Änderungen.
+#[tokio::test]
+async fn eng_018_ak2_ak3_eng_019_ak1_suche_auf_knopfdruck() {
+    let mut env = Env::new("suche");
+    let mut c = env.client().await;
+    save(&mut c, "mock", &versioned_recipe(&env)).await.unwrap();
+    set_latest(&env, "1.5.0");
+    let id = install_version(&mut c, "v", None).await;
+    assert_eq!(
+        engine(&mut c, id).await["detected_version"],
+        "1.5.0",
+        "ENG-022/AK1"
+    );
+
+    // vor der ersten Suche: nichts bekannt, aber gesagt, woher die Auskunft käme
+    let known: Value = c.call("engines.updates.list", Value::Null).await.unwrap();
+    let u = update_of(&known, id);
+    assert_eq!(u["installed"], "1.5.0");
+    assert!(u["available"].is_null() && u["checked_at"].is_null(), "{u}");
+    assert_eq!(u["searchable"], true);
+    assert_eq!(u["source"], "Testindex (lokal)");
+    assert_eq!(u["changes"], "https://example.invalid/aenderungen");
+
+    let before = lookups(&env);
+    let found: Value = c.call("engines.updates.check", Value::Null).await.unwrap();
+    assert_eq!(lookups(&env), before + 1, "AK1: es wurde gesucht");
+    let u = update_of(&found, id);
+    assert_eq!(u["available"], "1.5.0");
+    assert_eq!(u["update_available"], false, "AK2: gleiche Version");
+    assert!(u["checked_at"].is_string(), "{u}");
+    assert!(u["error"].is_null(), "{u}");
+
+    set_latest(&env, "2.0.0");
+    let found: Value = c.call("engines.updates.check", Value::Null).await.unwrap();
+    let u = update_of(&found, id);
+    assert_eq!(u["available"], "2.0.0");
+    assert_eq!(u["update_available"], true, "AK2: höhere Version");
+    let checked = u["checked_at"].clone();
+
+    set_latest(&env, "1.0.0");
+    let found: Value = c.call("engines.updates.check", Value::Null).await.unwrap();
+    assert_eq!(
+        update_of(&found, id)["update_available"],
+        false,
+        "AK2: niedrigere Version"
+    );
+    set_latest(&env, "2.0.0");
+    let _: Value = c.call("engines.updates.check", Value::Null).await.unwrap();
+
+    // AK3: Unlesbares – der letzte bekannte Stand bleibt, der Fehler ist einsehbar
+    std::fs::write(env.root.join("neueste.json"), "<html>Wartung</html>").unwrap();
+    let found: Value = c.call("engines.updates.check", Value::Null).await.unwrap();
+    let u = update_of(&found, id);
+    assert_eq!(u["available"], "2.0.0", "letzter Stand bleibt");
+    assert_eq!(u["update_available"], true);
+    assert!(u["error"].as_str().unwrap().contains("JSON"), "{u}");
+    assert!(u["checked_at"].is_string());
+    let _ = checked;
+    // AK3: Der Befehl scheitert (kein Netz sieht für das Produkt genauso aus)
+    std::fs::remove_file(env.root.join("neueste.json")).unwrap();
+    let found: Value = c.call("engines.updates.check", Value::Null).await.unwrap();
+    let u = update_of(&found, id);
+    assert_eq!(u["available"], "2.0.0");
+    assert!(u["error"].as_str().unwrap().contains("Exit-Code"), "{u}");
+    // nichts anderes ist beeinträchtigt
+    let schema: Value = c
+        .call("engines.schema", json!({ "id": id, "refresh": false }))
+        .await
+        .unwrap();
+    assert!(schema["schema"]["sections"].is_array(), "{schema}");
+    // der Stand überdauert die Suche und ist ohne neue Abfrage abrufbar
+    let before = lookups(&env);
+    let known: Value = c.call("engines.updates.list", Value::Null).await.unwrap();
+    assert_eq!(update_of(&known, id)["available"], "2.0.0");
+    assert_eq!(lookups(&env), before, "Anzeigen fragt nicht");
+}
+
+/// ENG-018/AK4: Ohne Angaben im Rezept wird für die Variante nicht gesucht, und der
+/// Dienst sagt das. ENG-020/AK4: Eine außerhalb des Produkts installierte Engine wird
+/// nicht über das Produkt aktualisiert; die Auskunft über Versionen gibt es trotzdem.
+#[tokio::test]
+async fn eng_018_ak4_eng_020_ak4_ohne_angaben_und_selbst_installiert() {
+    let mut env = Env::new("ohne");
+    let mut c = env.client().await;
+    save(&mut c, "mock", &versioned_recipe(&env)).await.unwrap();
+    set_latest(&env, "3.0.0");
+    let fest = install_version(&mut c, "fest", None).await;
+    let own: Value = c
+        .call(
+            "engines.register",
+            json!({ "program": mock_engine(), "name": "Selbst installiert", "kind": "mock" }),
+        )
+        .await
+        .unwrap();
+    let own: Uuid = own["installation"]["id"].as_str().unwrap().parse().unwrap();
+
+    let before = lookups(&env);
+    let found: Value = c.call("engines.updates.check", Value::Null).await.unwrap();
+    let f = update_of(&found, fest);
+    assert_eq!(f["searchable"], false, "AK4: {f}");
+    assert!(f["available"].is_null());
+    assert_eq!(f["managed"], true);
+    let o = update_of(&found, own);
+    assert_eq!(o["managed"], false);
+    assert_eq!(o["searchable"], true);
+    assert_eq!(o["available"], "3.0.0");
+    assert_eq!(o["update_available"], true, "1.0.0 installiert");
+    assert_eq!(
+        lookups(&env),
+        before + 1,
+        "eine Abfrage je Quelle, keine für Varianten ohne Angaben"
+    );
+    let err = c
+        .call::<Value>("engines.upgrade", json!({ "id": own }))
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(&err, ClientError::Remote(e) if e.kind == ErrorKind::NotAllowed && e.message.contains("selbst")),
+        "{err}"
+    );
+}
+
+/// ENG-019/AK2: Ohne Antwort gilt Nein; die Stellen, die abgefragt würden, sind
+/// abrufbar. ENG-019/AK3: Ohne Zustimmung gibt es ohne Knopfdruck keine Abfrage.
+/// ENG-019/AK4: Mit Zustimmung wird beim Öffnen der Oberfläche gesucht, höchstens einmal
+/// in 24 Stunden. ENG-019/AK5: Ohne verbundene Oberfläche wird nicht gesucht.
+/// ENG-019/AK6: Die Entscheidung steht in den Einstellungen und ist umstellbar.
+/// ENG-019/AK7, ENG-008/AK5: Installiert oder aktualisiert wird nie selbsttätig.
+/// DIST-005/AK2: selbsttätige Suche nur nach Zustimmung.
+#[tokio::test]
+async fn eng_019_ak2_bis_ak7_selbsttaetig_nur_nach_zustimmung() {
+    let mut env = Env::new("zustimmung");
+    let mut c = env.client().await;
+    save(&mut c, "mock", &versioned_recipe(&env)).await.unwrap();
+    set_latest(&env, "1.0.0");
+    let id = install_version(&mut c, "v", None).await;
+    set_latest(&env, "2.0.0");
+    let start = lookups(&env);
+
+    let settings: Value = c.call("settings.get", Value::Null).await.unwrap();
+    assert_eq!(
+        settings["settings"]["update_search"], "unasked",
+        "AK2: noch nicht gefragt"
+    );
+    let sources: Value = c
+        .call("engines.updates.sources", Value::Null)
+        .await
+        .unwrap();
+    assert!(
+        sources
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s["source"] == "Testindex (lokal)" && s["installed"] == true),
+        "AK2: {sources}"
+    );
+
+    // AK3: ohne Antwort und nach einem Nein keine Abfrage beim Öffnen
+    let auto: Value = c.call("engines.updates.auto", Value::Null).await.unwrap();
+    assert_eq!(auto["searched"], false);
+    let _: Value = c
+        .call(
+            "settings.set",
+            json!({ "key": "update_search", "value": "denied" }),
+        )
+        .await
+        .unwrap();
+    let auto: Value = c.call("engines.updates.auto", Value::Null).await.unwrap();
+    assert_eq!(auto["searched"], false);
+    assert_eq!(lookups(&env), start, "AK3: keine Abfrage ohne Zustimmung");
+
+    // AK6: umstellbar und sichtbar
+    let _: Value = c
+        .call(
+            "settings.set",
+            json!({ "key": "update_search", "value": "allowed" }),
+        )
+        .await
+        .unwrap();
+    let settings: Value = c.call("settings.get", Value::Null).await.unwrap();
+    assert_eq!(settings["settings"]["update_search"], "allowed");
+
+    // AK5: Das Umstellen allein und ein Dienst ohne Oberfläche suchen nicht.
+    drop(c);
+    tokio::time::sleep(Duration::from_millis(1_200)).await;
+    assert_eq!(lookups(&env), start, "AK5: ohne Oberfläche keine Abfrage");
+    let mut c = env.client().await;
+
+    // AK4: beim Öffnen genau einmal, dann 24 Stunden nicht
+    let auto: Value = c.call("engines.updates.auto", Value::Null).await.unwrap();
+    assert_eq!(auto["searched"], true);
+    assert_eq!(update_of(&auto["updates"], id)["update_available"], true);
+    assert_eq!(lookups(&env), start + 1);
+    let auto: Value = c.call("engines.updates.auto", Value::Null).await.unwrap();
+    assert_eq!(auto["searched"], false, "höchstens einmal in 24 Stunden");
+    assert_eq!(
+        update_of(&auto["updates"], id)["update_available"],
+        true,
+        "der bekannte Stand wird trotzdem gezeigt"
+    );
+    assert_eq!(lookups(&env), start + 1);
+
+    // nach mehr als 24 Stunden wieder
+    let state_file = env.root.join("cache/updates.json");
+    let mut state: Value =
+        serde_json::from_str(&std::fs::read_to_string(&state_file).unwrap()).unwrap();
+    let last = state["last_auto"].as_u64().unwrap();
+    state["last_auto"] = json!(last - 25 * 3600);
+    std::fs::write(&state_file, state.to_string()).unwrap();
+    let auto: Value = c.call("engines.updates.auto", Value::Null).await.unwrap();
+    assert_eq!(auto["searched"], true);
+    assert_eq!(lookups(&env), start + 2);
+
+    // AK7: Es liegt ein Update vor, aber nichts wurde installiert oder gestartet.
+    assert!(c.status().await.unwrap().job.is_none_or(|j| !j.running()));
+    assert_eq!(engine(&mut c, id).await["detected_version"], "1.0.0");
+    assert_eq!(subdirs(&env.engines_dir()).len(), 1);
+}
+
+/// ENG-021/AK1: Nach der Aktualisierung ist die vorherige Version weiter vorhanden, mit
+/// Versionsnummer und Platzbedarf. ENG-021/AK2: Zurückgehen stellt um; Kennung, Name und
+/// Presets bleiben. ENG-021/AK3: Danach greift der Abgleich des Schemas. ENG-021/AK4:
+/// höchstens eine Vorversion. ENG-021/AK5: Entfernen gibt den Platz frei und lässt die
+/// aktuelle Version unberührt.
+#[tokio::test]
+async fn eng_021_ak1_bis_ak5_vorversion() {
+    let mut env = Env::new("vorversion");
+    let mut c = env.client().await;
+    save(&mut c, "mock", &versioned_recipe(&env)).await.unwrap();
+    set_latest(&env, "1.0.0");
+    let id = install_version(&mut c, "v", None).await;
+    let first = engine(&mut c, id).await;
+    assert!(first["origin"]["previous"].is_null());
+    let mut preset = ServerPreset::new(Uuid::new_v4(), "Bleibt", id);
+    preset.settings.model_ref = Some("org/model".into());
+    let _: Value = c
+        .call("presets.save", json!({ "preset": preset }))
+        .await
+        .unwrap();
+    let _: Value = c
+        .call("engines.schema", json!({ "id": id, "refresh": false }))
+        .await
+        .unwrap();
+
+    set_latest(&env, "2.0.0");
+    let _: Value = c
+        .call("engines.upgrade", json!({ "id": id }))
+        .await
+        .unwrap();
+    let (state, output) = finish(&mut c).await;
+    assert!(
+        matches!(state, JobState::Succeeded { .. }),
+        "{state:?}\n{output}"
+    );
+    let second = engine(&mut c, id).await;
+    assert_eq!(second["detected_version"], "2.0.0");
+    let previous = &second["origin"]["previous"];
+    assert_eq!(previous["version"], "1.0.0", "AK1: {second}");
+    assert!(
+        previous["size_bytes"].as_u64().unwrap() >= 64 * 1024,
+        "AK1: Platzbedarf {previous}"
+    );
+    assert_eq!(previous["dir"], first["origin"]["dir"]);
+    assert!(Path::new(previous["dir"].as_str().unwrap()).exists());
+    let _: Value = c
+        .call("engines.schema", json!({ "id": id, "refresh": false }))
+        .await
+        .unwrap();
+
+    // AK2: zurück – dieselbe Installation mit der alten Version
+    let back: Value = c
+        .call("engines.rollback", json!({ "id": id }))
+        .await
+        .unwrap();
+    assert_eq!(back["id"], id.to_string());
+    assert_eq!(back["name"], first["name"]);
+    assert_eq!(back["detected_version"], "1.0.0");
+    assert_eq!(back["program"], first["program"]);
+    assert_eq!(back["origin"]["dir"], first["origin"]["dir"]);
+    assert_eq!(back["origin"]["previous"]["version"], "2.0.0");
+    let presets: Value = c.call("presets.list", Value::Null).await.unwrap();
+    assert!(
+        presets.to_string().contains("Bleibt"),
+        "AK2: Presets bleiben: {presets}"
+    );
+    // AK3: Abgleich des Schemas wie nach einer Aktualisierung
+    let schema: Value = c
+        .call("engines.schema", json!({ "id": id, "refresh": false }))
+        .await
+        .unwrap();
+    assert!(!schema["changes"].is_null(), "AK3: {schema}");
+
+    // wieder vor, dann die nächste Aktualisierung: Sie löst die Vorversion ab (AK4).
+    let forth: Value = c
+        .call("engines.rollback", json!({ "id": id }))
+        .await
+        .unwrap();
+    assert_eq!(forth["detected_version"], "2.0.0");
+    assert_eq!(forth["origin"]["previous"]["version"], "1.0.0");
+    set_latest(&env, "3.0.0");
+    let _: Value = c
+        .call("engines.upgrade", json!({ "id": id }))
+        .await
+        .unwrap();
+    let (state, output) = finish(&mut c).await;
+    assert!(
+        matches!(state, JobState::Succeeded { .. }),
+        "{state:?}\n{output}"
+    );
+    let third = engine(&mut c, id).await;
+    assert_eq!(third["detected_version"], "3.0.0");
+    assert_eq!(third["origin"]["previous"]["version"], "2.0.0");
+    assert!(
+        !Path::new(first["origin"]["dir"].as_str().unwrap()).exists(),
+        "AK4: die abgelöste Vorversion ist entfernt"
+    );
+    assert_eq!(subdirs(&env.engines_dir()).len(), 2, "AK4");
+
+    // AK5: Vorversion entfernen
+    let kept: Value = c
+        .call("engines.previous.remove", json!({ "id": id }))
+        .await
+        .unwrap();
+    assert!(kept["origin"]["previous"].is_null());
+    assert_eq!(kept["detected_version"], "3.0.0");
+    assert_eq!(subdirs(&env.engines_dir()).len(), 1, "AK5: Platz frei");
+    assert!(Path::new(kept["program"].as_str().unwrap()).exists());
+    let err = c
+        .call::<Value>("engines.rollback", json!({ "id": id }))
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(&err, ClientError::Remote(e) if e.kind == ErrorKind::NotAllowed),
+        "{err}"
+    );
+
+    // Entfernen der Installation nimmt auch eine Vorversion mit (ENG-014/AK5).
+    set_latest(&env, "4.0.0");
+    let _: Value = c
+        .call("engines.upgrade", json!({ "id": id }))
+        .await
+        .unwrap();
+    assert!(matches!(finish(&mut c).await.0, JobState::Succeeded { .. }));
+    assert_eq!(subdirs(&env.engines_dir()).len(), 2);
+    let _: Value = c.call("engines.remove", json!({ "id": id })).await.unwrap();
+    assert!(subdirs(&env.engines_dir()).is_empty());
+}
+
+/// ENG-022/AK2: Mit Angabe ist genau diese Version installiert. ENG-022/AK3: Sieht das
+/// Rezept keine Versionsangabe vor, gibt es die Wahl nicht. ENG-022/AK4: Ist die Version
+/// nicht beziehbar, scheitert der Bezug mit der Meldung des Schritts und die bisherige
+/// Installation bleibt nutzbar.
+#[tokio::test]
+async fn eng_022_ak2_ak3_ak4_bestimmte_version() {
+    let mut env = Env::new("version");
+    let mut c = env.client().await;
+    save(&mut c, "mock", &versioned_recipe(&env)).await.unwrap();
+    set_latest(&env, "2.0.0");
+
+    // AK3: Die Vorschau sagt, ob eine Version wählbar ist – und fragt dafür nirgends an.
+    let preview: Value = c
+        .call(
+            "engines.install.preview",
+            json!({ "kind": "mock", "variant": "v" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(preview["version_selectable"], true);
+    assert!(
+        preview["plan"]["steps"][1]["line"]
+            .as_str()
+            .unwrap()
+            .contains("{version}"),
+        "ohne Angabe bleibt der Platzhalter sichtbar: {preview}"
+    );
+    let preview: Value = c
+        .call(
+            "engines.install.preview",
+            json!({ "kind": "mock", "variant": "v", "version": "1.2.0" }),
+        )
+        .await
+        .unwrap();
+    assert!(
+        preview["plan"]["steps"][1]["line"]
+            .as_str()
+            .unwrap()
+            .contains("MOCK_VERSION=1.2.0")
+    );
+    let preview: Value = c
+        .call(
+            "engines.install.preview",
+            json!({ "kind": "mock", "variant": "fest" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(preview["version_selectable"], false, "AK3");
+    assert_eq!(lookups(&env), 0, "die Vorschau fragt nicht an");
+    let err = c
+        .call::<Value>(
+            "engines.install",
+            json!({ "kind": "mock", "variant": "fest", "version": "1.0.0" }),
+        )
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("keine Wahl"), "AK3: {err}");
+
+    // AK2: genau diese Version, ohne Abfrage der neuesten
+    let id = install_version(&mut c, "v", Some("1.2.0")).await;
+    assert_eq!(engine(&mut c, id).await["detected_version"], "1.2.0");
+    assert_eq!(lookups(&env), 0);
+
+    // AK4: nicht beziehbar
+    let before = engine(&mut c, id).await;
+    let _: Value = c
+        .call("engines.upgrade", json!({ "id": id, "version": "9.9.9" }))
+        .await
+        .unwrap();
+    let (state, output) = finish(&mut c).await;
+    let JobState::Failed { message } = state else {
+        panic!("{state:?}");
+    };
+    assert!(message.contains("Schritt 2"), "{message}");
+    assert!(output.contains("Version 9.9.9 gibt es nicht"), "{output}");
+    assert_eq!(engine(&mut c, id).await, before, "AK4: unverändert");
+    assert!(Path::new(before["program"].as_str().unwrap()).exists());
+    assert_eq!(subdirs(&env.engines_dir()).len(), 1);
+
+    // auch beim Aktualisieren gilt die Angabe (hier: eine ältere Version)
+    let _: Value = c
+        .call("engines.upgrade", json!({ "id": id, "version": "1.1.0" }))
+        .await
+        .unwrap();
+    assert!(matches!(finish(&mut c).await.0, JobState::Succeeded { .. }));
+    let now = engine(&mut c, id).await;
+    assert_eq!(now["detected_version"], "1.1.0");
+    assert_eq!(now["origin"]["previous"]["version"], "1.2.0");
+    // AK1: ohne Angabe die neueste
+    let _: Value = c
+        .call("engines.upgrade", json!({ "id": id }))
+        .await
+        .unwrap();
+    let (state, output) = finish(&mut c).await;
+    assert!(
+        matches!(state, JobState::Succeeded { .. }),
+        "{state:?}\n{output}"
+    );
+    assert!(
+        output.contains("Neueste Version") && output.contains("2.0.0"),
+        "die ermittelte Version steht in der Ausgabe: {output}"
+    );
+    assert_eq!(engine(&mut c, id).await["detected_version"], "2.0.0");
+}
+
+/// ENG-024/AK1: Läuft ein Server dieser Installation, wird nur auf ausdrückliche Annahme
+/// zuerst beendet und danach aktualisiert; ohne Annahme geschieht nichts (ENG-008/AK2).
+/// ENG-024/AK3: Der Server wird danach nicht von selbst wieder gestartet. Zurückgehen
+/// (ENG-021/AK2) ist bei laufendem Server ebenso gesperrt.
+#[tokio::test]
+async fn eng_024_ak1_ak3_aktualisieren_bei_laufendem_server() {
+    let mut env = Env::new("laufend");
+    let mut c = env.client().await;
+    save(&mut c, "mock", &versioned_recipe(&env)).await.unwrap();
+    set_latest(&env, "1.0.0");
+    let id = install_version(&mut c, "v", None).await;
+    set_latest(&env, "1.5.0");
+
+    let mut p = ServerPreset::new(Uuid::new_v4(), "Läuft", id);
+    p.settings.model_ref = Some("org/model".into());
+    p.settings.set(ParamPath::top("--port"), json!(free_port()));
+    let _: Value = c
+        .call("server.start", json!({ "preset": p }))
+        .await
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !matches!(
+        c.status().await.unwrap().state,
+        infvr_core::state::ServerState::Ready { .. }
+    ) {
+        assert!(Instant::now() < deadline, "Server wird nicht bereit");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+
+    // ohne Annahme: abgelehnt, Server läuft weiter, kein Auftrag
+    let err = c
+        .call::<Value>("engines.upgrade", json!({ "id": id }))
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(&err, ClientError::Remote(e) if e.kind == ErrorKind::NotAllowed && e.message.contains("Server")),
+        "{err}"
+    );
+    let snap = c.status().await.unwrap();
+    assert!(matches!(
+        snap.state,
+        infvr_core::state::ServerState::Ready { .. }
+    ));
+    assert!(snap.job.is_none_or(|j| !j.running()));
+
+    // mit Annahme: erst beenden, dann aktualisieren
+    let _: Value = c
+        .call("engines.upgrade", json!({ "id": id, "stop_server": true }))
+        .await
+        .unwrap();
+    assert!(
+        matches!(
+            c.status().await.unwrap().state,
+            infvr_core::state::ServerState::Idle
+        ),
+        "AK1: der Server ist beendet, bevor der Auftrag läuft"
+    );
+    let (state, output) = finish(&mut c).await;
+    assert!(
+        matches!(state, JobState::Succeeded { .. }),
+        "{state:?}\n{output}"
+    );
+    assert_eq!(engine(&mut c, id).await["detected_version"], "1.5.0");
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(
+        matches!(
+            c.status().await.unwrap().state,
+            infvr_core::state::ServerState::Idle
+        ),
+        "AK3: kein selbsttätiger Neustart"
+    );
+
+    // Zurückgehen bei laufendem Server: gesperrt
+    let mut p = ServerPreset::new(Uuid::new_v4(), "Läuft wieder", id);
+    p.settings.model_ref = Some("org/model".into());
+    p.settings.set(ParamPath::top("--port"), json!(free_port()));
+    let _: Value = c
+        .call("server.start", json!({ "preset": p }))
+        .await
+        .unwrap();
+    let err = c
+        .call::<Value>("engines.rollback", json!({ "id": id }))
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(&err, ClientError::Remote(e) if e.kind == ErrorKind::NotAllowed && e.message.contains("Server")),
+        "{err}"
+    );
+    c.stop().await.unwrap();
 }

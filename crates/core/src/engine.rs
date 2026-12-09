@@ -28,7 +28,27 @@ pub enum InstallOrigin {
         dir: String,
         #[serde(default)]
         variant: String,
+        /// die andere vorgehaltene Version, höchstens eine (ENG-021)
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        previous: Option<PreviousVersion>,
+        /// Eingaben des Rezepts beim Bezug; eine Aktualisierung verwendet sie wieder
+        /// (ENG-016/AK1)
+        #[serde(default)]
+        inputs: BTreeMap<String, String>,
     },
+}
+
+/// Eine vorgehaltene Version einer bezogenen Installation (ENG-021/AK1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct PreviousVersion {
+    pub dir: String,
+    pub program: String,
+    pub version: String,
+    /// Platzbedarf des Verzeichnisses in Bytes
+    #[serde(default)]
+    pub size_bytes: u64,
 }
 
 /// Eine registrierte Engine-Installation (ENG-005, ENG-006).
