@@ -609,6 +609,92 @@ select:focus-visible {
   gap: 12px;
 }
 
+/* Leiste der Reiter: nicht gewählte Reiter sind Text auf der Leiste, der gewählte ist
+   erhaben mit Text in --blue-text (Spec §4) */
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 5px;
+  border-radius: var(--radius-float);
+}
+.tabs button {
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 16px;
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+  font-weight: 500;
+}
+.tabs button[aria-current='page'] {
+  background: var(--control-bg);
+  border-color: var(--control-border);
+  box-shadow: var(--control-shadow);
+  color: var(--blue-text);
+  font-weight: 600;
+}
+
+/* ---------- Schrift der Kacheln (Spec §3.5) ---------- */
+
+/* kleine Überschrift über Messwerten */
+h2.caption {
+  font: 600 13px/1.4 var(--font-ui);
+  color: var(--muted);
+}
+
+/* große Werte */
+.value-xl,
+.value-l,
+.value-m {
+  margin: 0;
+  font-family: var(--font-head);
+  font-weight: 800;
+  line-height: 1.1;
+}
+.value-xl {
+  font-size: 46px;
+  line-height: 1;
+}
+.value-l {
+  font-size: 34px;
+}
+.value-m {
+  font-size: 28px;
+}
+.unit {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* Beschriftung und Wert untereinander, getrennt durch Abstand (Spec §2) */
+dl.values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+  margin: 0;
+}
+dl.values > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+dl.values dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+dl.values dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Liste mit Haarlinien zwischen den Zeilen */
+.lined > * + * {
+  border-top: 1px solid var(--line);
+}
+
 /* ---------- Hilfsklassen ---------- */
 
 .row {

@@ -22,45 +22,65 @@
   const fmt = (v: number | null, unit: string) => (v == null ? '–' : `${v.toFixed(1)} ${unit}`);
 </script>
 
-<div class="card smoke">
-  <div class="row">
-    <strong>Smoke-Test</strong>
-    <span class="muted">{ready ? 'ein einzelner Prompt an /v1/chat/completions' : 'erst verfügbar, wenn der Server bereit ist'}</span>
-    {#if gatewayOn}
-      <span class="grow"></span>
-      <label class="row"><input type="checkbox" bind:checked={viaGateway} /> über den Modell-Endpunkt</label>
-    {/if}
-  </div>
-  <div class="row">
-    <input class="grow" bind:value={prompt} disabled={!ready} aria-label="Test-Prompt" />
-    <button class="primary" onclick={send} disabled={!ready || busy || !prompt.trim()}>{busy ? 'läuft …' : 'Senden'}</button>
-  </div>
-  {#if result}
-    <div class="row metrics">
-      <span>TTFT <strong class="mono">{fmt(result.ttft_ms, 'ms')}</strong></span>
-      <span>TPOT <strong class="mono">{fmt(result.tpot_ms, 'ms')}</strong></span>
-      <span>Durchsatz <strong class="mono">{fmt(result.tokens_per_s, 'Tokens/s')}</strong></span>
-      <span class="muted">{result.completion_tokens} Tokens · {result.model}</span>
-    </div>
-    <pre class="mono raw">{result.raw.join('\n')}</pre>
+<section class="card smoke" aria-label="Smoke-Test">
+  <h2>Smoke-Test</h2>
+  <p class="muted note">{ready ? 'ein einzelner Prompt an /v1/chat/completions' : 'erst verfügbar, wenn der Server bereit ist'}</p>
+  {#if gatewayOn}
+    <label class="row via"><input type="checkbox" bind:checked={viaGateway} /> über den Modell-Endpunkt</label>
   {/if}
-</div>
+  <input bind:value={prompt} disabled={!ready} aria-label="Test-Prompt" />
+  <button class="primary" onclick={send} disabled={!ready || busy || !prompt.trim()}>{busy ? 'läuft …' : 'Senden'}</button>
+  {#if result}
+    <dl class="metrics">
+      <div><dt>TTFT</dt><dd class="mono">{fmt(result.ttft_ms, 'ms')}</dd></div>
+      <div><dt>TPOT</dt><dd class="mono">{fmt(result.tpot_ms, 'ms')}</dd></div>
+      <div><dt>Durchsatz</dt><dd class="mono">{fmt(result.tokens_per_s, 'Tokens/s')}</dd></div>
+    </dl>
+    <span class="muted small">{result.completion_tokens} Tokens · {result.model}</span>
+    <pre class="output mono raw">{result.raw.join('\n')}</pre>
+  {/if}
+</section>
 
 <style>
   .smoke {
-    display: grid;
-    gap: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .note {
+    margin: 0;
+    font-size: 13px;
+  }
+  .via {
+    gap: 10px;
+    font-size: 13px;
   }
   .metrics {
-    gap: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 4px 0 0;
+  }
+  .metrics div {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .metrics dt {
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .metrics dd {
+    margin: 0;
+  }
+  .small {
+    font-size: 12px;
+    overflow-wrap: anywhere;
   }
   .raw {
     margin: 0;
-    max-height: 160px;
+    max-height: 200px;
     overflow: auto;
-    background: #0b0e11;
-    padding: 8px;
-    border-radius: 6px;
     white-space: pre-wrap;
     word-break: break-all;
   }

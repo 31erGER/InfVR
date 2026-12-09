@@ -16,7 +16,8 @@
   let tick = $derived(version ?? store.terminalVersion);
   let droppedLines = $derived(dropped ?? (model ? 0 : store.dropped));
 
-  const ROW = 18;
+  // Zeilenhöhe 1,75 bei 12,5 px (Spec v1.7 §3.5)
+  const ROW = 22;
   let viewport: HTMLDivElement | undefined = $state();
   let scrollTop = $state(0);
   let height = $state(400);
@@ -56,19 +57,19 @@
   }
 </script>
 
-<div class="terminal card">
+<section class="terminal card" aria-label={title}>
   <div class="row bar">
-    <strong>{title}</strong>
+    <h2>{title}</h2>
     {#if droppedLines > 0}
-      <span class="muted">{droppedLines} ältere Zeilen verworfen</span>
+      <span class="muted small">{droppedLines} ältere Zeilen verworfen</span>
     {/if}
     <span class="grow"></span>
-    <input placeholder="Im Verlauf suchen" bind:value={query} />
-    {#if query}<span class="muted">{hits.size} Treffer</span>{/if}
+    <input class="search" type="search" placeholder="Im Verlauf suchen" aria-label="Im Verlauf suchen" bind:value={query} />
+    {#if query}<span class="muted small">{hits.size} Treffer</span>{/if}
     <button onclick={copyAll}>Kopieren</button>
     <button onclick={toEnd} disabled={follow}>Ans Ende</button>
   </div>
-  <div class="viewport mono" bind:this={viewport} bind:clientHeight={height} onscroll={onScroll}>
+  <div class="viewport well" bind:this={viewport} bind:clientHeight={height} onscroll={onScroll}>
     <div style="height: {lines.length * ROW}px; position: relative">
       {#each lines.slice(first, last) as line, i (first + i)}
         <div class="line" class:hit={hits.has(first + i)} style="top: {(first + i) * ROW}px">
@@ -77,66 +78,71 @@
       {/each}
     </div>
   </div>
-</div>
+</section>
 
 <style>
   .terminal {
     display: flex;
     flex-direction: column;
+    gap: 14px;
     min-height: 0;
-    padding: 0;
-    overflow: hidden;
   }
   .bar {
-    padding: 8px 12px;
-    border-bottom: 1px solid var(--line);
+    flex-wrap: wrap;
+    gap: 10px 12px;
+  }
+  .search {
+    flex: 0 1 240px;
+  }
+  .small {
+    font-size: 13px;
   }
   .viewport {
-    flex: 1;
+    flex: 1 1 240px;
     overflow: auto;
-    background: #0b0e11;
-    padding: 6px 10px;
+    padding: 12px 16px;
     min-height: 200px;
   }
   .line {
     position: absolute;
     left: 0;
     right: 0;
-    height: 18px;
+    height: 22px;
+    line-height: 22px;
     white-space: pre;
   }
   .hit {
-    background: rgba(242, 163, 58, 0.18);
+    background: var(--term-hit);
   }
   .bold {
     font-weight: 700;
   }
   .fg-red,
   .fg-bright-red {
-    color: #f2727f;
+    color: var(--term-red);
   }
   .fg-green,
   .fg-bright-green {
-    color: #5fd38d;
+    color: var(--term-ok);
   }
   .fg-yellow,
   .fg-bright-yellow {
-    color: #ffd79a;
+    color: var(--term-warn);
   }
   .fg-blue,
   .fg-bright-blue {
-    color: #7cc4f4;
+    color: var(--term-blue);
   }
   .fg-magenta,
   .fg-bright-magenta {
-    color: #d69cf2;
+    color: var(--term-magenta);
   }
   .fg-cyan,
   .fg-bright-cyan {
-    color: #6fd6d6;
+    color: var(--term-cyan);
   }
   .fg-black,
   .fg-bright-black {
-    color: #7a8591;
+    color: var(--term-dim);
   }
 </style>

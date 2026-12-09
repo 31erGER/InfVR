@@ -18,29 +18,33 @@
 </script>
 
 {#if g}
-  <div class="card gateway" data-testid="gateway">
-    <div class="row">
-      <strong>Modell-Endpunkt</strong>
-      <label class="row switch">
-        <input type="checkbox" checked={g.enabled} onchange={(e) => store.setGatewayEnabled((e.currentTarget as HTMLInputElement).checked)} />
-        eingeschaltet
-      </label>
-      <span class="state" data-testid="gateway-state">{gatewayStateText(g)}</span>
+  <section class="card gateway" data-testid="gateway" aria-label="Modell-Endpunkt">
+    <div class="row head">
+      <h2>Modell-Endpunkt</h2>
       <span class="grow"></span>
+      <label class="row switch">
+        eingeschaltet
+        <input type="checkbox" checked={g.enabled} onchange={(e) => store.setGatewayEnabled((e.currentTarget as HTMLInputElement).checked)} />
+      </label>
+    </div>
+    <div class="row status">
+      <span class="state" data-testid="gateway-state">{gatewayStateText(g)}</span>
       {#if g.address}
         <span class="muted counts" data-testid="gateway-counts">{g.running} laufend · {g.waiting} wartend</span>
-        <button onclick={() => store.setGatewayLock(!g.locked)} title="Solange gehalten, lädt der Endpunkt kein anderes Modell">
-          {g.locked ? 'Sperre aufheben' : 'Modell halten'}
-        </button>
       {/if}
     </div>
     {#if g.address}
-      <div class="row">
-        <span class="mono" data-testid="gateway-address">{g.address}</span>
+      <div class="row address">
+        <div class="grow where">
+          <span class="mono" data-testid="gateway-address">{g.address}</span>
+          <span class="muted small">
+            {g.models.length ? `Modelle: ${g.models.join(', ')}` : 'Noch kein Modell erreichbar: ein Preset als Standard seines Modells markieren.'}
+          </span>
+        </div>
         <button onclick={() => copy(g.address ?? '')}>{copied ? 'Kopiert' : 'Kopieren'}</button>
-        <span class="muted small">
-          {g.models.length ? `Modelle: ${g.models.join(', ')}` : 'Noch kein Modell erreichbar: ein Preset als Standard seines Modells markieren.'}
-        </span>
+        <button onclick={() => store.setGatewayLock(!g.locked)} title="Solange gehalten, lädt der Endpunkt kein anderes Modell">
+          {g.locked ? 'Sperre aufheben' : 'Modell halten'}
+        </button>
       </div>
     {:else if g.error}
       <p class="error-text">{g.error}</p>
@@ -51,34 +55,60 @@
       </p>
     {/if}
     {#if recent.length}
-      <table class="history small" data-testid="gateway-history">
-        <thead><tr><th>Zeit</th><th>Auslöser</th><th>Wechsel</th><th>Dauer</th><th>Ergebnis</th></tr></thead>
-        <tbody>
-          {#each recent as r}
-            <tr class:failed={r.result.kind === 'failed'}>
-              <td class="mono">{time(r.at)}</td>
-              <td class="mono">{r.trigger}</td>
-              <td>{r.from ? `${r.from} → ` : ''}{r.to}</td>
-              <td class="mono">{durationText(r.duration_ms)}</td>
-              <td>{resultText(r.result)}</td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
+      <div class="scroll">
+        <table class="history small" data-testid="gateway-history">
+          <thead><tr><th>Zeit</th><th>Auslöser</th><th>Wechsel</th><th>Dauer</th><th>Ergebnis</th></tr></thead>
+          <tbody>
+            {#each recent as r}
+              <tr class:failed={r.result.kind === 'failed'}>
+                <td class="mono">{time(r.at)}</td>
+                <td class="mono">{r.trigger}</td>
+                <td>{r.from ? `${r.from} → ` : ''}{r.to}</td>
+                <td class="mono">{durationText(r.duration_ms)}</td>
+                <td>{resultText(r.result)}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
     {/if}
-  </div>
+  </section>
 {/if}
 
 <style>
   .gateway {
-    display: grid;
-    gap: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 22px 24px;
+  }
+  .head,
+  .status,
+  .address {
+    flex-wrap: wrap;
   }
   .switch {
-    gap: 4px;
+    gap: 10px;
+    font-weight: 500;
+    cursor: pointer;
   }
-  .state {
-    color: var(--muted);
+  .status {
+    gap: 16px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+  .where {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .small {
+    font-size: 12px;
+  }
+  .scroll {
+    overflow-x: auto;
   }
   .history {
     border-collapse: collapse;
@@ -91,9 +121,13 @@
   }
   .history td,
   .history th {
-    padding: 2px 8px 2px 0;
+    padding: 6px 10px 6px 0;
+    border-top: 1px solid var(--line);
   }
   .failed td:last-child {
-    color: var(--red);
+    color: var(--red-text);
+  }
+  p {
+    margin: 0;
   }
 </style>

@@ -29,14 +29,15 @@ function givesDepth(r: CssRule): boolean {
   });
 }
 
-/** Subjekt eines Selektors: bedienbares Element oder schwebende Fläche */
+/** Subjekt eines Selektors (letzter Teil ohne Pseudo-Element): bedienbares Element oder schwebende Fläche */
 const OPERABLE_OR_FLOATING = /^(button|select|a\.button|input|textarea|\.float)(?![\w-])/;
+const subject = (sel: string) => sel.split(/\s*[\s>+~]\s*/).at(-1)!.replace(/::[\w-]+$/, '');
 
 describe('Gemeinsame Stile der Bedienelemente', () => {
   it('UI-002/AK1, UI-002/AK3: Tiefe setzen nur Regeln für Bedienelemente und schwebende Flächen', () => {
     const wrong: string[] = [];
     for (const r of rules.filter((r) => !themeRule(r) && givesDepth(r))) {
-      for (const s of selectors(r)) if (!OPERABLE_OR_FLOATING.test(s)) wrong.push(s);
+      for (const s of selectors(r)) if (!OPERABLE_OR_FLOATING.test(subject(s))) wrong.push(s);
     }
     expect(wrong).toEqual([]);
   });

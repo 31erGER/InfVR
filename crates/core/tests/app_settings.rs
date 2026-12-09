@@ -222,8 +222,7 @@ fn ui_001_ak1_ak4_erscheinungsbild_ist_eine_einstellung() {
     s.reset(Setting::Appearance);
     assert_eq!(s.appearance, Appearance::System);
     // Einstellungsdateien aus früheren Versionen kennen die Angabe nicht.
-    let old = AppSettings::from_toml("ring_lines = 5000
-").unwrap();
+    let old = AppSettings::from_toml("ring_lines = 5000\n").unwrap();
     assert_eq!(old.appearance, Appearance::System);
     assert_eq!(Setting::from_key("appearance"), Some(Setting::Appearance));
     assert_eq!(Setting::Appearance.range(), None);
