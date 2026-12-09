@@ -182,8 +182,11 @@ pub async fn run(opts: DaemonOptions) -> io::Result<RunOutcome> {
             }
             _ = tick.tick() => {
                 let idle_since = last_change.lock().map(|t| *t).unwrap_or_else(|_| Instant::now());
+                // Ein laufender Bezug gehört dem Dienst wie ein Server; mit ihm endete
+                // sonst auch der Auftrag.
                 if clients.load(Ordering::SeqCst) == 0
                     && !supervisor.has_process()
+                    && !supervisor.job_running()
                     && idle_since.elapsed() >= opts.idle_timeout
                 {
                     break;

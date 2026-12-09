@@ -243,6 +243,11 @@ impl Supervisor {
         self.lock().snapshot()
     }
 
+    /// Läuft ein Bezug oder eine Aktualisierung? Solange bleibt der Dienst (PROC-012/AK3).
+    pub fn job_running(&self) -> bool {
+        self.lock().job.as_ref().is_some_and(JobView::running)
+    }
+
     /// Beginnt einen Auftrag; läuft schon einer, wird abgelehnt (höchstens einer zugleich).
     pub fn job_begin(&self, view: JobView) -> Result<(), RemoteError> {
         let mut inner = self.lock();

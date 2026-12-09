@@ -57,9 +57,13 @@ impl Env {
     }
 
     async fn client(&mut self) -> Client {
+        self.client_with_idle(3000).await
+    }
+
+    async fn client_with_idle(&mut self, idle_ms: u64) -> Client {
         let args: Vec<String> = [
             "--idle-timeout-ms",
-            "3000",
+            &idle_ms.to_string(),
             "--config-dir",
             &self.root.join("config").display().to_string(),
             "--cache-dir",
@@ -185,6 +189,55 @@ fn subdirs(dir: &Path) -> Vec<PathBuf> {
     std::fs::read_dir(dir)
         .map(|d| d.flatten().map(|e| e.path()).collect())
         .unwrap_or_default()
+}
+
+/// PROC-012/AK3, ENG-014/AK3: Ein laufender Bezug gehört dem Dienst wie ein Server. Ohne
+/// verbundene Oberfläche beendet sich der Dienst nicht, bevor der Auftrag geendet hat; die
+/// wieder verbundene Oberfläche sieht denselben Dienst und das Ergebnis.
+#[tokio::test]
+async fn proc_012_ak3_laufender_bezug_haelt_den_dienst() {
+    let mut env = Env::new("job-idle");
+    let extra = r#"
+[[variants]]
+id = "gemaechlich"
+title = "Dauert kurz"
+source = "lokal (Test)"
+program = "{dir}/bin/mock-engine"
+
+[[variants.steps]]
+title = "Warten"
+run = ["sh", "-c", "mkdir -p {dir}/bin && sleep 1.5"]
+
+[[variants.steps]]
+title = "Programm kopieren"
+run = ["cp", "MOCK", "{dir}/bin/mock-engine"]
+"#
+    .replace("MOCK", &mock_engine().display().to_string());
+    let mut c = env.client_with_idle(300).await;
+    let pid = c.welcome.daemon_pid;
+    save(&mut c, "mock", &mock_recipe("true", &extra))
+        .await
+        .unwrap();
+    install(&mut c, "gemaechlich").await.unwrap();
+    drop(c);
+
+    // weit über die Leerlauffrist hinaus; der Auftrag läuft noch
+    tokio::time::sleep(Duration::from_millis(1_000)).await;
+    let mut c = env.client_with_idle(300).await;
+    assert_eq!(
+        c.welcome.daemon_pid, pid,
+        "der Dienst hat sich trotz laufendem Bezug beendet"
+    );
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let state = loop {
+        let job = c.status().await.unwrap().job.expect("Auftrag ist bekannt");
+        if !job.running() {
+            break job.state;
+        }
+        assert!(Instant::now() < deadline, "Auftrag endet nicht");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    };
+    assert!(matches!(state, JobState::Succeeded { .. }), "{state:?}");
 }
 
 /// ENG-014/AK2: Fehlt eine Voraussetzung, startet der Bezug nicht.
