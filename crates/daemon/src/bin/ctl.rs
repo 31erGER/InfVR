@@ -68,6 +68,7 @@ mod unix {
             "[Schalter] hold                     verbunden bleiben wie eine Oberfläche",
             "[Schalter] start [--health URL] [--endpoint URL] [--grace-ms N] [--env K=V]… -- PROGRAMM ARG…",
             "[Schalter] stop | ack",
+            "[Schalter] call METHODE [JSON|-]    beliebige Methode aufrufen (- liest JSON von der Eingabe)",
         ],
         opts: &[Opt {
             flag: "",
@@ -142,11 +143,24 @@ mod unix {
                 })?;
                 print(&client.start(&req).await?);
             }
+            "call" => {
+                let method = args
+                    .first()
+                    .ok_or_else(|| ClientError::Protocol("call METHODE [JSON|-]".into()))?;
+                let text = match args.get(1).map(String::as_str) {
+                    None => "null".to_string(),
+                    Some("-") => std::io::read_to_string(std::io::stdin())?,
+                    Some(text) => text.to_string(),
+                };
+                let params: serde_json::Value = serde_json::from_str(&text)
+                    .map_err(|e| ClientError::Protocol(format!("Parameter sind kein JSON: {e}")))?;
+                print(&client.call::<serde_json::Value>(method, params).await?);
+            }
             "stop" => print(&client.stop().await?),
             "ack" => print(&client.acknowledge().await?),
             other => {
                 return Err(ClientError::Protocol(format!(
-                    "unbekannter Befehl {other:?} (status, check, attach, hold, start, stop, ack)"
+                    "unbekannter Befehl {other:?} (status, check, attach, hold, start, stop, ack, call)"
                 )));
             }
         }

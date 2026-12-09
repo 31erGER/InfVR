@@ -13,7 +13,7 @@
 use std::net::TcpListener;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -24,8 +24,12 @@ use infvr_core::preset::ServerPreset;
 use infvr_core::settings::ParamPath;
 use infvr_core::state::{ServerState, StateKind};
 use infvr_daemon::paths::Paths;
-use infvr_daemon::protocol::{ErrorKind, Event};
+use infvr_daemon::protocol::{
+    DaemonInfo, ErrorKind, Event, PROTOCOL, RemoteError, Request, ServerMsg, VERSION,
+};
+use infvr_daemon::server::LocalChannel;
 use serde_json::{Value, json};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use uuid::Uuid;
 
 /// Das Dienstprogramm liegt im selben Build-Verzeichnis (`cargo build --workspace --bins`).
@@ -48,6 +52,7 @@ fn free_port() -> u16 {
 
 struct Env {
     root: PathBuf,
+    paths: Paths,
     bridge: Arc<Bridge>,
 }
 
@@ -70,8 +75,12 @@ impl Env {
         .iter()
         .map(|s| s.to_string())
         .collect();
-        let bridge = Arc::new(Bridge::new(paths, built("infvr-daemon"), args));
-        Env { root, bridge }
+        let bridge = Arc::new(Bridge::new(paths.clone(), built("infvr-daemon"), args));
+        Env {
+            root,
+            paths,
+            bridge,
+        }
     }
 
     async fn daemon_pid(&self) -> u32 {
@@ -196,6 +205,7 @@ impl EventSink for Collect {
             Event::JobOutput { .. } => "job_output",
             Event::CatalogChanged => "catalog_changed",
             Event::CatalogProgress { .. } => "catalog_progress",
+            Event::ForeignDaemon { .. } => "foreign_daemon",
         };
         self.seen.lock().unwrap().push(kind.into());
     }
@@ -472,4 +482,205 @@ async fn start_005_ak4_befehl_der_anwendung() {
         std::thread::sleep(Duration::from_millis(20));
     }
     let _ = std::fs::remove_dir_all(&root);
+}
+
+/// Nachgebildeter Dienst einer älteren Version (DIST-017): hält Sperre und Kanal wie der
+/// echte, weist die Begrüßung wegen der Version ab und kennt sonst nur `info` und `retire`.
+struct OldDaemon {
+    retired: Arc<AtomicBool>,
+    /// Aufrufe außer `hello`, `info` und `retire` – gegen einen fremden Dienst darf die
+    /// Oberfläche nicht arbeiten.
+    other_calls: Arc<AtomicUsize>,
+}
+
+const OLD_VERSION: &str = "0.0.9";
+const OLD_PID: u32 = 4242;
+
+impl OldDaemon {
+    fn start(paths: &Paths, server: Option<&str>) -> OldDaemon {
+        let channel = LocalChannel::open(paths).unwrap().expect("Kanal ist frei");
+        let retired = Arc::new(AtomicBool::new(false));
+        let other_calls = Arc::new(AtomicUsize::new(0));
+        let retire = Arc::new(tokio::sync::Notify::new());
+        let info = DaemonInfo {
+            protocol: PROTOCOL,
+            version: OLD_VERSION.into(),
+            daemon_pid: OLD_PID,
+            server_running: server.is_some(),
+            server_label: server.map(str::to_string),
+        };
+        let (flag, others, notify) = (retired.clone(), other_calls.clone(), retire.clone());
+        tokio::spawn(async move {
+            let mut connections = Vec::new();
+            loop {
+                tokio::select! {
+                    accepted = channel.accept() => {
+                        let Ok(stream) = accepted else { continue };
+                        connections.push(tokio::spawn(old_connection(
+                            stream, info.clone(), others.clone(), notify.clone(),
+                        )));
+                    }
+                    () = notify.notified() => break,
+                }
+            }
+            // wie der echte Dienst: Verbindungen enden, Kanal und Sperre werden frei
+            for c in connections {
+                c.abort();
+            }
+            drop(channel);
+            flag.store(true, Ordering::SeqCst);
+        });
+        OldDaemon {
+            retired,
+            other_calls,
+        }
+    }
+
+    fn retired(&self) -> bool {
+        self.retired.load(Ordering::SeqCst)
+    }
+}
+
+async fn old_connection(
+    stream: tokio::net::UnixStream,
+    info: DaemonInfo,
+    other_calls: Arc<AtomicUsize>,
+    retire: Arc<tokio::sync::Notify>,
+) {
+    let (read, mut write) = stream.into_split();
+    let mut lines = BufReader::new(read).lines();
+    while let Ok(Some(line)) = lines.next_line().await {
+        let req: Request = serde_json::from_str(&line).unwrap();
+        let result = match req.method.as_str() {
+            "info" | "retire" => Ok(serde_json::to_value(&info).unwrap()),
+            "hello" => Err(RemoteError::new(
+                ErrorKind::VersionMismatch,
+                format!("Versionen passen nicht zusammen: Dienst {OLD_VERSION}"),
+            )),
+            _ => {
+                other_calls.fetch_add(1, Ordering::SeqCst);
+                Err(RemoteError::new(
+                    ErrorKind::NotGreeted,
+                    "zuerst hello senden",
+                ))
+            }
+        };
+        let mut reply = serde_json::to_string(&ServerMsg::Response { id: req.id, result }).unwrap();
+        reply.push('\n');
+        if write.write_all(reply.as_bytes()).await.is_err() {
+            break;
+        }
+        if req.method == "retire" {
+            retire.notify_one();
+        }
+    }
+}
+
+/// DIST-017/AK1: Läuft der Dienst einer älteren Version ohne Server, meldet die Hülle ihn
+/// der Oberfläche; wird das Angebot angenommen, endet der alte Dienst, der neue startet,
+/// und die Oberfläche ist mit ihm verbunden.
+#[tokio::test]
+async fn dist_017_ak1_dienst_aelterer_version_wird_ersetzt() {
+    let env = Env::new("ersetzen");
+    let old = OldDaemon::start(&env.paths, None);
+
+    // Die Ereignisverbindung meldet den fremden Dienst statt einer bloßen Fehlermeldung.
+    let sink = Arc::new(Collect::default());
+    let (bridge, events) = (env.bridge.clone(), sink.clone());
+    let pump = tokio::spawn(async move { bridge.run_events(&*events).await });
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !sink
+        .seen
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|k| k == "foreign_daemon")
+    {
+        assert!(
+            Instant::now() < deadline,
+            "kein Hinweis auf den fremden Dienst"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+
+    let foreign = env.bridge.rpc("daemon.foreign", Value::Null).await.unwrap();
+    assert_eq!(foreign["version"], OLD_VERSION);
+    assert_eq!(foreign["daemon_pid"], OLD_PID);
+    assert_eq!(foreign["server_running"], false);
+
+    let welcome = env
+        .bridge
+        .rpc("daemon.replace", json!({ "stop_server": false }))
+        .await
+        .unwrap();
+    assert!(old.retired(), "der alte Dienst ist beendet");
+    assert_eq!(welcome["version"], VERSION);
+    assert_ne!(welcome["daemon_pid"], OLD_PID);
+
+    // verbunden: Aufrufe arbeiten, die Ereignisverbindung liefert den Stand des neuen
+    env.bridge.rpc("adapters.list", Value::Null).await.unwrap();
+    let foreign = env.bridge.rpc("daemon.foreign", Value::Null).await.unwrap();
+    assert_eq!(foreign, Value::Null, "kein fremder Dienst mehr");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !sink.seen.lock().unwrap().iter().any(|k| k == "resync") {
+        assert!(
+            Instant::now() < deadline,
+            "Ereignisse des neuen Dienstes fehlen"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    pump.abort();
+}
+
+/// DIST-017/AK2: Läuft im alten Dienst ein Server, nennt die Auskunft ihn, und ersetzt wird
+/// erst nach Bestätigung, dass der Server dabei endet.
+#[tokio::test]
+async fn dist_017_ak2_laufender_server_nur_nach_bestaetigung() {
+    let env = Env::new("ersetzen-server");
+    let old = OldDaemon::start(&env.paths, Some("Qwen lokal"));
+
+    let foreign = env.bridge.rpc("daemon.foreign", Value::Null).await.unwrap();
+    assert_eq!(foreign["server_running"], true);
+    assert_eq!(foreign["server_label"], "Qwen lokal");
+
+    let err = env
+        .bridge
+        .rpc("daemon.replace", json!({ "stop_server": false }))
+        .await
+        .unwrap_err();
+    assert_eq!(err.kind, ErrorKind::NotAllowed);
+    assert!(err.message.contains("Qwen lokal"), "{err}");
+    assert!(!old.retired(), "ohne Bestätigung bleibt der alte Dienst");
+
+    env.bridge
+        .rpc("daemon.replace", json!({ "stop_server": true }))
+        .await
+        .unwrap();
+    assert!(old.retired());
+    assert_eq!(env.daemon_pid().await, env.daemon_pid().await);
+}
+
+/// DIST-017/AK3: Ohne Annahme des Angebots bleibt der alte Dienst unberührt. Die Hülle
+/// arbeitet nicht gegen ihn (PROC-012/AK6) und startet keinen zweiten daneben.
+#[tokio::test]
+async fn dist_017_ak3_ohne_annahme_bleibt_der_alte_dienst() {
+    let env = Env::new("ersetzen-nicht");
+    let old = OldDaemon::start(&env.paths, None);
+    for method in ["status", "presets.list", "engines.list", "server.start"] {
+        let err = env.bridge.rpc(method, Value::Null).await.unwrap_err();
+        assert_eq!(err.kind, ErrorKind::VersionMismatch, "{method}: {err}");
+    }
+    assert_eq!(env.bridge.close_request().await, CloseRequest::Exit);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!old.retired());
+    assert_eq!(
+        old.other_calls.load(Ordering::SeqCst),
+        0,
+        "kein Aufruf der Anwendungslogik hat den alten Dienst erreicht"
+    );
+    // weiterhin derselbe Dienst am Kanal, kein zweiter
+    let foreign = env.bridge.rpc("daemon.foreign", Value::Null).await.unwrap();
+    assert_eq!(foreign["daemon_pid"], OLD_PID);
+    // Ersetzen ist nur gegen einen fremden Dienst erlaubt – hier wäre es das noch.
+    assert!(!LocalChannel::is_free(&env.paths));
 }

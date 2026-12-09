@@ -10,6 +10,8 @@ pub mod bridge;
 #[cfg(unix)]
 pub mod daemon_bin;
 #[cfg(unix)]
+pub mod menu_entry;
+#[cfg(unix)]
 mod shell;
 #[cfg(unix)]
 pub mod single_instance;

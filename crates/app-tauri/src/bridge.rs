@@ -8,9 +8,11 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use infvr_core::state::ServerState;
-use infvr_daemon::client::{Client, ClientError};
+use infvr_daemon::client::{Client, ClientError, daemon_info, retire_daemon};
 use infvr_daemon::paths::Paths;
-use infvr_daemon::protocol::{ErrorKind, Event, RemoteError, Snapshot, Welcome};
+use infvr_daemon::protocol::{
+    DaemonInfo, ErrorKind, Event, PROTOCOL, RemoteError, Snapshot, VERSION, Welcome,
+};
 use serde_json::Value;
 use tokio::sync::{Mutex, Notify};
 
@@ -43,6 +45,8 @@ pub fn needs_warning(state: &ServerState) -> bool {
 
 /// Pausen zwischen Verbindungsversuchen, wenn der Dienst nicht erreichbar ist.
 const RETRY: Duration = Duration::from_millis(500);
+/// So lange darf ein abgelöster Dienst brauchen, um seinen Server zu beenden und zu enden.
+const RETIRE_WAIT: Duration = Duration::from_secs(45);
 /// Obergrenze vorgehaltener freier Verbindungen.
 const POOL_MAX: usize = 4;
 
@@ -116,6 +120,10 @@ pub struct Bridge {
     resync: Notify,
 }
 
+fn to_value<T: serde::Serialize>(v: T) -> Result<Value, RemoteError> {
+    serde_json::to_value(v).map_err(|e| RemoteError::new(ErrorKind::Io, e.to_string()))
+}
+
 fn remote(e: ClientError) -> RemoteError {
     match e {
         ClientError::Remote(r) => r,
@@ -165,6 +173,23 @@ impl Bridge {
                 format!("{method} ist der Verbindung vorbehalten"),
             ));
         }
+        // Der Dienst einer anderen Version ist Sache der Hülle (DIST-017).
+        match method {
+            "daemon.foreign" => return to_value(self.foreign_daemon().await),
+            "daemon.replace" => {
+                let stop_server = params
+                    .get("stop_server")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                return to_value(self.replace_daemon(stop_server).await?);
+            }
+            _ => {}
+        }
+        self.forward(method, params).await
+    }
+
+    /// Reicht einen Aufruf an den Dienst weiter.
+    async fn forward(&self, method: &str, params: Value) -> Result<Value, RemoteError> {
         let (mut client, pooled) = self.take().await?;
         match client.call::<Value>(method, params.clone()).await {
             Ok(v) => {
@@ -190,11 +215,44 @@ impl Bridge {
         }
     }
 
+    /// Der laufende Dienst, wenn er eine andere Version hat als diese Oberfläche
+    /// (DIST-017); `None`, wenn keiner läuft oder er zur Oberfläche passt.
+    pub async fn foreign_daemon(&self) -> Option<DaemonInfo> {
+        let info = daemon_info(&self.paths).await.ok()?;
+        (info.protocol != PROTOCOL || info.version != VERSION).then_some(info)
+    }
+
+    /// Ersetzt den Dienst einer anderen Version durch den dieser Oberfläche und verbindet
+    /// sich mit ihm (DIST-017/AK1). Ein laufender Server endet dabei; das muss mit
+    /// `stop_server` bestätigt sein (AK2).
+    pub async fn replace_daemon(&self, stop_server: bool) -> Result<Welcome, RemoteError> {
+        let Some(old) = self.foreign_daemon().await else {
+            return Err(RemoteError::new(
+                ErrorKind::NotAllowed,
+                "Es läuft kein Dienst einer anderen Version.",
+            ));
+        };
+        if old.server_running && !stop_server {
+            return Err(RemoteError::new(
+                ErrorKind::NotAllowed,
+                format!(
+                    "Der Server {} läuft und endet, wenn der Dienst ersetzt wird; das muss bestätigt sein.",
+                    old.server_label.unwrap_or_default()
+                ),
+            ));
+        }
+        retire_daemon(&self.paths, RETIRE_WAIT)
+            .await
+            .map_err(remote)?;
+        self.idle.lock().await.clear();
+        self.welcome().await
+    }
+
     /// Begrüßung des Dienstes (Version, Prozess-ID).
     pub async fn welcome(&self) -> Result<Welcome, RemoteError> {
         // Erst ein Lebenszeichen: Verwaiste Verbindungen eines beendeten Dienstes werden dabei
         // verworfen, die geprüfte liegt danach oben im Vorrat.
-        self.rpc("status", Value::Null).await?;
+        self.forward("status", Value::Null).await?;
         let (client, _) = self.take().await?;
         let welcome = client.welcome.clone();
         self.put(client).await;
@@ -243,9 +301,19 @@ impl Bridge {
                         && reported.as_deref() != Some(r.message.as_str())
                     {
                         reported = Some(r.message.clone());
-                        sink.event(&Event::Notice {
-                            message: r.message.clone(),
-                        });
+                        // Dienst einer anderen Version: Die Oberfläche bietet an, ihn zu
+                        // ersetzen (DIST-017); sonst bleibt es bei der Meldung.
+                        let foreign = if r.kind == ErrorKind::VersionMismatch {
+                            self.foreign_daemon().await
+                        } else {
+                            None
+                        };
+                        match foreign {
+                            Some(daemon) => sink.event(&Event::ForeignDaemon { daemon }),
+                            None => sink.event(&Event::Notice {
+                                message: r.message.clone(),
+                            }),
+                        }
                     }
                     if connected {
                         connected = false;

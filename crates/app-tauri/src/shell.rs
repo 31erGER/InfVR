@@ -1,7 +1,9 @@
 //! Fenster, Befehle und Ereignisse der Hülle.
 //!
 //! Befehle für die Oberfläche (TauriTransport in `frontend/src/lib/transport.ts`):
-//! - `rpc(method, params)`: Aufruf der Anwendungslogik, Ergebnis oder `RemoteError`
+//! - `rpc(method, params)`: Aufruf der Anwendungslogik, Ergebnis oder `RemoteError`;
+//!   `app.menu.*` (Menüeintrag des AppImage, DIST-010/AK4) und `daemon.*` (Dienst einer
+//!   anderen Version, DIST-017) beantwortet die Hülle selbst
 //! - `resync()`: vollständigen Stand erneut senden
 //! - `exit_app()`: Oberfläche vollständig beenden; der Dienst läuft weiter (PROC-013/AK2)
 //!
@@ -26,14 +28,19 @@ use tauri::{AppHandle, Emitter, Manager, WindowEvent};
 
 use crate::bridge::{Bridge, CloseRequest, EventSink};
 use crate::daemon_bin;
+use crate::menu_entry::MenuEntry;
 use crate::single_instance::{self, Instance, Primary};
 
 #[tauri::command]
 async fn rpc(
     bridge: tauri::State<'_, Arc<Bridge>>,
+    menu: tauri::State<'_, MenuEntry>,
     method: String,
     params: Value,
 ) -> Result<Value, RemoteError> {
+    if let Some(result) = menu.rpc(&method, &params) {
+        return result;
+    }
     bridge.rpc(&method, params).await
 }
 
@@ -212,6 +219,7 @@ pub fn run() -> ExitCode {
 
     let result = tauri::Builder::default()
         .manage(bridge)
+        .manage(MenuEntry::from_env())
         .invoke_handler(tauri::generate_handler![
             rpc,
             resync,

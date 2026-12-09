@@ -15,9 +15,10 @@ use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
 
 use crate::paths::Paths;
 use crate::protocol::{
-    Event, LaunchRequest, PROTOCOL, RemoteError, Request, ServerMsg, Snapshot, StopResult, VERSION,
-    Welcome,
+    DaemonInfo, Event, LaunchRequest, PROTOCOL, RemoteError, Request, ServerMsg, Snapshot,
+    StopResult, VERSION, Welcome,
 };
+use crate::server::LocalChannel;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ClientError {
@@ -47,15 +48,12 @@ impl Client {
         Self::connect_with_version(paths, PROTOCOL, VERSION).await
     }
 
-    /// Wie [`Client::connect`], mit frei wählbarer Version (für Tests von PROC-012/AK6).
-    pub async fn connect_with_version(
-        paths: &Paths,
-        protocol: u32,
-        version: &str,
-    ) -> Result<Client, ClientError> {
+    /// Verbindung ohne Begrüßung; so stehen nur die Methoden offen, die jeder Version
+    /// gelten (DIST-017).
+    async fn ungreeted(paths: &Paths) -> Result<Client, ClientError> {
         let stream = UnixStream::connect(paths.socket()).await?;
         let (read, writer) = stream.into_split();
-        let mut client = Client {
+        Ok(Client {
             lines: BufReader::new(read).lines(),
             writer,
             next_id: 1,
@@ -65,7 +63,16 @@ impl Client {
                 version: String::new(),
                 daemon_pid: 0,
             },
-        };
+        })
+    }
+
+    /// Wie [`Client::connect`], mit frei wählbarer Version (für Tests von PROC-012/AK6).
+    pub async fn connect_with_version(
+        paths: &Paths,
+        protocol: u32,
+        version: &str,
+    ) -> Result<Client, ClientError> {
+        let mut client = Self::ungreeted(paths).await?;
         client.welcome = client
             .call("hello", json!({ "protocol": protocol, "version": version }))
             .await?;
@@ -85,8 +92,12 @@ impl Client {
         daemon: &Path,
         extra_args: &[String],
     ) -> Result<Client, ClientError> {
-        if let Ok(c) = Self::connect(paths).await {
-            return Ok(c);
+        match Self::connect(paths).await {
+            Ok(c) => return Ok(c),
+            // Ein Dienst läuft und hat geantwortet, etwa mit einer anderen Version
+            // (PROC-012/AK6): Dann wird kein zweiter gestartet.
+            Err(e @ ClientError::Remote(_)) => return Err(e),
+            Err(_) => {}
         }
         spawn_daemon(paths, daemon, extra_args)?;
         let deadline = Instant::now() + CONNECT_WAIT;
@@ -190,6 +201,39 @@ impl Client {
     pub async fn acknowledge(&mut self) -> Result<Value, ClientError> {
         self.call("acknowledge", Value::Null).await
     }
+}
+
+/// Auskunft über den laufenden Dienst, gleich welcher Version (DIST-017).
+pub async fn daemon_info(paths: &Paths) -> Result<DaemonInfo, ClientError> {
+    Client::ungreeted(paths)
+        .await?
+        .call("info", Value::Null)
+        .await
+}
+
+/// Fordert den laufenden Dienst gleich welcher Version auf, sich zu beenden, und wartet
+/// höchstens `wait`, bis er Kanal und Sperre freigegeben hat (DIST-017). Ein laufender
+/// Server endet dabei.
+pub async fn retire_daemon(paths: &Paths, wait: Duration) -> Result<DaemonInfo, ClientError> {
+    let mut client = Client::ungreeted(paths).await?;
+    let info: DaemonInfo = client.call("retire", Value::Null).await?;
+    let deadline = Instant::now() + wait;
+    // Der Dienst schließt die Verbindung, wenn er endet.
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        match tokio::time::timeout(left, client.read_msg()).await {
+            Ok(Ok(_)) => {}
+            Ok(Err(_)) => break,
+            Err(_) => return Err(ClientError::Timeout),
+        }
+    }
+    while !LocalChannel::is_free(paths) {
+        if Instant::now() >= deadline {
+            return Err(ClientError::Timeout);
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    Ok(info)
 }
 
 /// Startet den Dienst losgelöst in eigener Sitzung, ohne Terminal.

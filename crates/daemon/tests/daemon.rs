@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 use infvr_adapters::process::group_members;
 use infvr_core::cmdline::{CommandSpec, Segment, SegmentKind};
 use infvr_core::state::{ServerState, StateKind};
-use infvr_daemon::client::{Client, ClientError};
+use infvr_daemon::client::{Client, ClientError, daemon_info, retire_daemon};
 use infvr_daemon::paths::Paths;
 use infvr_daemon::protocol::{ErrorKind, Event, LaunchRequest, PROTOCOL, VERSION};
 
@@ -597,4 +597,135 @@ async fn proc_012_ak7_absturz_ueberdauert_den_dienst() {
     assert!(snap.lines.iter().any(|l| l.contains("Traceback")));
     client.acknowledge().await.unwrap();
     assert!(!env.paths.crash_report().exists());
+}
+
+/// DIST-017/AK1: Ein Dienst gibt ohne Begrüßung Auskunft und lässt sich ablösen – so kann
+/// ihn auch die Oberfläche einer anderen Version ersetzen. Danach ist er beendet, und der
+/// nächste Aufruf startet einen neuen Dienst.
+#[tokio::test]
+async fn dist_017_ak1_auskunft_und_abloesung_ohne_begruessung() {
+    let mut env = TestEnv::new("abloesung");
+    let c = env.client().await;
+    let old = c.welcome.daemon_pid;
+
+    let info = daemon_info(&env.paths).await.unwrap();
+    assert_eq!(info.daemon_pid, old);
+    assert_eq!(info.version, VERSION);
+    assert_eq!(info.protocol, PROTOCOL);
+    assert!(!info.server_running);
+    assert_eq!(info.server_label, None);
+
+    let retired = retire_daemon(&env.paths, Duration::from_secs(15))
+        .await
+        .unwrap();
+    assert_eq!(retired.daemon_pid, old);
+    // Kanal und Sperre sind schon frei; der Prozess endet unmittelbar danach.
+    assert!(
+        wait_until(Duration::from_secs(5), || !alive(old)),
+        "der alte Dienst ist beendet"
+    );
+    drop(c);
+
+    let fresh = env.client().await;
+    assert_ne!(fresh.welcome.daemon_pid, old, "ein neuer Dienst läuft");
+}
+
+/// DIST-017/AK2: Die Auskunft nennt einen laufenden Server, damit die Oberfläche vor dem
+/// Ersetzen darauf hinweisen kann; mit der Ablösung endet auch der Server.
+#[tokio::test]
+async fn dist_017_ak2_auskunft_nennt_laufenden_server() {
+    let mut env = TestEnv::new("abloesung-server");
+    let mut c = env.client().await;
+    let old = c.welcome.daemon_pid;
+    c.start(&launch(&[], free_port(), 2000)).await.unwrap();
+    let ServerState::Ready { pid: engine, .. } =
+        wait_state(&mut c, StateKind::Ready, Duration::from_secs(10)).await
+    else {
+        panic!("Server nicht bereit");
+    };
+
+    let info = daemon_info(&env.paths).await.unwrap();
+    assert!(info.server_running);
+    assert_eq!(info.server_label.as_deref(), Some("Test"));
+
+    retire_daemon(&env.paths, Duration::from_secs(20))
+        .await
+        .unwrap();
+    assert!(
+        !alive(engine),
+        "der Server ist beendet, bevor der Kanal frei wird"
+    );
+    assert!(
+        wait_until(Duration::from_secs(5), || !alive(old)),
+        "der alte Dienst ist beendet"
+    );
+}
+
+/// DIST-017/AK3: Ohne Ablösung bleibt ein Dienst anderer Version unberührt – die bloße
+/// Auskunft ändert nichts, und der Dienst weist die Oberfläche weiter ab (PROC-012/AK6).
+#[tokio::test]
+async fn dist_017_ak3_auskunft_laesst_den_dienst_unberuehrt() {
+    let mut env = TestEnv::new("abloesung-nicht");
+    let c = env.client().await;
+    let old = c.welcome.daemon_pid;
+    for _ in 0..3 {
+        assert_eq!(daemon_info(&env.paths).await.unwrap().daemon_pid, old);
+    }
+    assert!(matches!(
+        Client::connect_with_version(&env.paths, PROTOCOL, "9.9.9").await,
+        Err(ClientError::Remote(ref e)) if e.kind == ErrorKind::VersionMismatch
+    ));
+    assert!(alive(old));
+}
+
+/// Werkzeug der Paketprüfung (DIST-009/AK2, DIST-010/AK3): `infvr-ctl call` ruft eine
+/// beliebige Methode der Anwendungslogik auf, Parameter als Argument oder von der Eingabe;
+/// ein Fehler des Dienstes ergibt einen Exit-Code ungleich 0.
+#[tokio::test]
+async fn dist_009_ak2_werkzeug_ruft_methoden_auf() {
+    let mut env = TestEnv::new("ctl-call");
+    let _c = env.client().await;
+    let json = |out: std::process::Output| -> serde_json::Value {
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        serde_json::from_slice(&out.stdout).unwrap()
+    };
+    let adapters = json(env.ctl(&["call", "adapters.list"]).output().unwrap());
+    assert!(adapters.as_array().is_some_and(|a| !a.is_empty()));
+
+    // Parameter als Argument
+    let set = r#"{"key": "session_logs", "value": true}"#;
+    json(env.ctl(&["call", "settings.set", set]).output().unwrap());
+    let got = json(env.ctl(&["call", "settings.get"]).output().unwrap());
+    assert_eq!(got["settings"]["session_logs"], true);
+
+    // Parameter von der Eingabe
+    let mut child = env
+        .ctl(&["call", "settings.set", "-"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    {
+        use std::io::Write;
+        let mut stdin = child.stdin.take().unwrap();
+        stdin
+            .write_all(br#"{"key": "session_logs", "value": false}"#)
+            .unwrap();
+    }
+    json(child.wait_with_output().unwrap());
+    let got = json(env.ctl(&["call", "settings.get"]).output().unwrap());
+    assert_eq!(got["settings"]["session_logs"], false);
+
+    let bad = env.ctl(&["call", "gibt.es.nicht"]).output().unwrap();
+    assert!(!bad.status.success());
+    let bad = env
+        .ctl(&["call", "settings.set", "kein json"])
+        .output()
+        .unwrap();
+    assert!(!bad.status.success());
+    assert!(String::from_utf8_lossy(&bad.stderr).contains("kein JSON"));
 }

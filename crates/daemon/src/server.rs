@@ -111,6 +111,15 @@ impl LocalChannel {
         }))
     }
 
+    /// Läuft kein Dienst dieses Benutzers (mehr)? Geprüft an der Sperre, die ein Dienst
+    /// bis zu seinem Ende hält.
+    pub fn is_free(paths: &Paths) -> bool {
+        let Ok(lock_file) = OpenOptions::new().write(true).open(paths.lock()) else {
+            return true;
+        };
+        Flock::lock(lock_file, FlockArg::LockExclusiveNonblock).is_ok()
+    }
+
     pub async fn accept(&self) -> io::Result<UnixStream> {
         self.listener.accept().await.map(|(stream, _)| stream)
     }

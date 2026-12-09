@@ -107,6 +107,11 @@ pub enum Event {
     CatalogProgress {
         scan: ScanStatus,
     },
+    /// Es läuft der Dienst einer anderen Version; die Oberfläche bietet an, ihn zu
+    /// ersetzen (DIST-017). Kommt von der Anwendungshülle, nicht vom Dienst.
+    ForeignDaemon {
+        daemon: DaemonInfo,
+    },
 }
 
 /// Stand des Einlesens des Katalogs (MDL-014/AK2).
@@ -287,6 +292,19 @@ pub struct DaemonInfo {
     /// läuft ein Server der Engine (er endet, wenn der Dienst ersetzt wird)
     pub server_running: bool,
     pub server_label: Option<String>,
+}
+
+/// Eintrag des AppImage im Anwendungsmenü (DIST-010/AK4); Auskunft der Anwendungshülle.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct MenuStatus {
+    /// nur das AppImage trägt sich ein; das `.deb` bringt seinen Eintrag mit
+    pub available: bool,
+    pub installed: bool,
+    /// der Eintrag zeigt auf die laufende Datei (sonst wurde sie verschoben)
+    pub current: bool,
+    /// Ort des Eintrags
+    pub file: String,
 }
 
 /// Wie das Produkt läuft; bestimmt Hinweise der Oberfläche und der Systemprüfung.
