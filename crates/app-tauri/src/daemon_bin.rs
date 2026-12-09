@@ -9,13 +9,14 @@ use std::io;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
+use infvr_daemon::cli::Locations;
 use infvr_daemon::protocol::VERSION;
 
 pub const DAEMON_NAME: &str = "infvr-daemon";
 
 /// Liefert das zu startende Dienstprogramm. `exe` ist die laufende Anwendung,
 /// `from_appimage` gibt an, ob sie aus einem eingehängten AppImage läuft, `data_dir` ist
-/// das Datenverzeichnis des Benutzers für die Kopie.
+/// das Datenverzeichnis des Benutzers für die Kopie (`INFVR_DATA_DIR`).
 pub fn locate(exe: &Path, from_appimage: bool, data_dir: &Path) -> io::Result<PathBuf> {
     let sibling = exe
         .parent()
@@ -48,15 +49,17 @@ pub fn locate(exe: &Path, from_appimage: bool, data_dir: &Path) -> io::Result<Pa
     Ok(target)
 }
 
-/// Datenverzeichnis: `$XDG_DATA_HOME/infvr` bzw. `~/.local/share/infvr`.
-pub fn data_dir_from_env() -> PathBuf {
-    let var = |name: &str| {
-        std::env::var_os(name)
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-    };
-    var("XDG_DATA_HOME")
-        .or_else(|| var("HOME").map(|h| h.join(".local/share")))
-        .unwrap_or_else(std::env::temp_dir)
-        .join("infvr")
+/// Schalter, mit denen ein neu gestarteter Dienst dieselben Verzeichnisse verwendet wie
+/// die Oberfläche (DIST-016/AK1).
+pub fn dir_args(locations: &Locations) -> Vec<String> {
+    [
+        ("--config-dir", &locations.dirs.config),
+        ("--data-dir", &locations.dirs.data),
+        ("--cache-dir", &locations.dirs.cache),
+        ("--state-dir", &locations.paths.state_dir),
+        ("--runtime-dir", &locations.paths.runtime_dir),
+    ]
+    .into_iter()
+    .flat_map(|(flag, dir)| [flag.to_string(), dir.display().to_string()])
+    .collect()
 }

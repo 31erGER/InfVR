@@ -34,6 +34,7 @@ async fn rpc(router: axum::Router, body: Value) -> (StatusCode, Value) {
     let response = router
         .oneshot(
             Request::post("/api/rpc")
+                .header("host", "127.0.0.1:8787")
                 .header("content-type", "application/json")
                 .body(Body::from(body.to_string()))
                 .unwrap(),
@@ -45,8 +46,8 @@ async fn rpc(router: axum::Router, body: Value) -> (StatusCode, Value) {
     (status, serde_json::from_slice(&bytes).unwrap())
 }
 
-/// DEV-001/AK2: Der Entwicklungsserver bindet standardmäßig nur an die Loopback-Adresse;
-/// eine andere Adresse muss ausdrücklich angegeben werden.
+/// DEV-001/AK2, DIST-012/AK5, DIST-005/AK3: Entwicklungsserver und Server-Modus binden ohne
+/// ausdrückliche Angabe nur an die Loopback-Adresse.
 #[test]
 fn dev_001_ak2_nur_loopback() {
     assert_eq!(DEFAULT_LISTEN, "127.0.0.1:8787");
@@ -60,12 +61,18 @@ fn dev_001_ak2_nur_loopback() {
     assert!(listen_addr(Some("kein-socket")).is_err());
 }
 
-/// PROC-009/AK2: Das Produkt stellt selbst keine Inferenz-API bereit.
+/// PROC-009/AK2: Das Produkt stellt selbst keine Inferenz-API bereit; am Port der
+/// Oberfläche gibt es keine Pfade der Engine.
 #[tokio::test]
 async fn proc_009_ak2_keine_eigene_inferenz_api() {
     for path in ["/v1/models", "/v1/chat/completions", "/health"] {
         let response = router(app("noapi"), None)
-            .oneshot(Request::get(path).body(Body::empty()).unwrap())
+            .oneshot(
+                Request::get(path)
+                    .header("host", "127.0.0.1:8787")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");

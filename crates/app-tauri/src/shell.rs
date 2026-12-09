@@ -17,7 +17,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use infvr_daemon::paths::Paths;
+use infvr_daemon::cli::{Args, Locations, Program, answer};
 use infvr_daemon::protocol::{Event, RemoteError};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, WindowEvent};
@@ -125,11 +125,42 @@ fn prepare_environment() {
     }
 }
 
+const PROGRAM: Program = Program {
+    name: "infvr",
+    summary: "InfVR: Steuerzentrale für lokale Inferenz-Engines (Desktop-Anwendung)",
+    usage: &[
+        "[Schalter]            Fenster öffnen; der Hintergrunddienst startet bei Bedarf",
+        "[Schalter] check      Systemprüfung als Text ausgeben (START-005)",
+    ],
+    opts: &[],
+};
+
 /// Startet die Anwendung. Ein zweiter Start holt das bestehende Fenster nach vorn und
 /// endet sofort (PROC-011/AK6).
 pub fn run() -> ExitCode {
+    let args = Args::from_env();
+    if let Some(text) = answer(&PROGRAM, &args) {
+        print!("{text}");
+        return ExitCode::SUCCESS;
+    }
+    let locations = Locations::resolve(&args);
+    let daemon = match std::env::current_exe().and_then(|exe| {
+        daemon_bin::locate(
+            &exe,
+            std::env::var_os("APPIMAGE").is_some(),
+            &locations.dirs.data,
+        )
+    }) {
+        Ok(path) => path,
+        Err(e) => {
+            eprintln!("infvr: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    // Der Dienst verwendet dieselben Verzeichnisse wie die Oberfläche (DIST-016/AK1).
+    let daemon_args = daemon_bin::dir_args(&locations);
+    let paths = locations.paths.clone();
     prepare_environment();
-    let paths = Paths::from_env();
     let primary = match single_instance::acquire(&paths.runtime_dir) {
         Ok(Instance::Primary(p)) => p,
         Ok(Instance::Secondary) => {
@@ -144,20 +175,7 @@ pub fn run() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let daemon = match std::env::current_exe().and_then(|exe| {
-        daemon_bin::locate(
-            &exe,
-            std::env::var_os("APPIMAGE").is_some(),
-            &daemon_bin::data_dir_from_env(),
-        )
-    }) {
-        Ok(path) => path,
-        Err(e) => {
-            eprintln!("infvr: {e}");
-            return ExitCode::FAILURE;
-        }
-    };
-    let bridge = Arc::new(Bridge::new(paths, daemon, Vec::new()));
+    let bridge = Arc::new(Bridge::new(paths, daemon, daemon_args));
     let events = bridge.clone();
 
     let result = tauri::Builder::default()

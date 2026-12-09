@@ -1,12 +1,7 @@
 //! `infvr-ctl` – schlanker Client des Dienstes für Entwicklung und Tests.
 //! Bis zur Oberfläche (Phase 2) zugleich die einfachste Art, den Dienst zu bedienen.
 //!
-//!   infvr-ctl [--runtime-dir D] [--state-dir D] <befehl>
-//!     status                         Stand als JSON
-//!     attach                         Stand und danach alle Ereignisse als JSON-Zeilen
-//!     hold                           verbunden bleiben (verhält sich wie eine Oberfläche)
-//!     start [--health URL] [--endpoint URL] [--grace-ms N] [--env K=V]… -- PROGRAMM ARG…
-//!     stop | ack
+//! Befehle und Schalter: `infvr-ctl --help`.
 
 use std::process::ExitCode;
 
@@ -44,8 +39,8 @@ mod unix {
     use std::time::Duration;
 
     use infvr_core::cmdline::{CommandSpec, Segment, SegmentKind};
+    use infvr_daemon::cli::{Args, DIR_OPTS, Locations, Opt, Program, answer};
     use infvr_daemon::client::{Client, ClientError};
-    use infvr_daemon::paths::Paths;
     use infvr_daemon::protocol::LaunchRequest;
 
     fn daemon_program() -> PathBuf {
@@ -62,21 +57,46 @@ mod unix {
         println!("{}", serde_json::to_string(value).unwrap_or_default());
     }
 
+    const PROGRAM: Program = Program {
+        name: "infvr-ctl",
+        summary: "Befehle an den Hintergrunddienst von InfVR",
+        usage: &[
+            "[Schalter] status                   Stand als JSON",
+            "[Schalter] check                    Systemprüfung als Text (START-005)",
+            "[Schalter] attach                   Stand und danach alle Ereignisse als JSON-Zeilen",
+            "[Schalter] hold                     verbunden bleiben wie eine Oberfläche",
+            "[Schalter] start [--health URL] [--endpoint URL] [--grace-ms N] [--env K=V]… -- PROGRAMM ARG…",
+            "[Schalter] stop | ack",
+        ],
+        opts: &[Opt {
+            flag: "",
+            arg: "",
+            env: "INFVR_DAEMON",
+            help: "Dienstprogramm, das bei Bedarf gestartet wird; Vorgabe infvr-daemon neben diesem Programm",
+        }],
+    };
+
     pub async fn run(mut args: Vec<String>) -> Result<(), ClientError> {
-        let mut paths = Paths::from_env();
-        loop {
-            match args.first().map(String::as_str) {
-                Some("--runtime-dir") if args.len() > 1 => {
-                    paths.runtime_dir = args.remove(1).into();
-                    args.remove(0);
+        // Schalter stehen vor dem Befehl; dahinter können Argumente der Engine folgen.
+        let split = {
+            let mut i = 0;
+            while let Some(a) = args.get(i) {
+                if !a.starts_with('-') {
+                    break;
                 }
-                Some("--state-dir") if args.len() > 1 => {
-                    paths.state_dir = args.remove(1).into();
-                    args.remove(0);
-                }
-                _ => break,
+                let takes_value = DIR_OPTS.iter().any(|o| o.flag == a);
+                i += if takes_value { 2 } else { 1 };
             }
+            i.min(args.len())
+        };
+        let rest = args.split_off(split);
+        let leading = Args(args);
+        let mut args = rest;
+        if let Some(text) = answer(&PROGRAM, &leading) {
+            print!("{text}");
+            return Ok(());
         }
+        let paths = Locations::resolve(&leading).paths;
         let command = if args.is_empty() {
             String::new()
         } else {

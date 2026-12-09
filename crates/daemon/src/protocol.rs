@@ -276,6 +276,32 @@ pub struct Welcome {
     pub daemon_pid: u32,
 }
 
+/// Auskunft über einen laufenden Dienst, auch für die Oberfläche einer anderen Version
+/// (DIST-017): Methoden `info` und `retire` gelten ohne Begrüßung.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct DaemonInfo {
+    pub protocol: u32,
+    pub version: String,
+    pub daemon_pid: u32,
+    /// läuft ein Server der Engine (er endet, wenn der Dienst ersetzt wird)
+    pub server_running: bool,
+    pub server_label: Option<String>,
+}
+
+/// Wie das Produkt läuft; bestimmt Hinweise der Oberfläche und der Systemprüfung.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum RunMode {
+    /// Desktop-Paket: Fenster und Hintergrunddienst
+    Desktop,
+    /// Server-Modus: ein Programm, Oberfläche im Browser (DIST-012)
+    Server,
+    /// Entwicklungsmodus (DEV-001)
+    Dev,
+}
+
 /// Startauftrag. In Phase 1 bereitet der Client den Befehl vor; ab Phase 2 entsteht er im
 /// Dienst aus Preset und Adapter.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

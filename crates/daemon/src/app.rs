@@ -44,8 +44,8 @@ use crate::protocol::{
     CatalogItem, CatalogList, CatalogProbe, CatalogSourceView, ConfigFileSpec, EngineFit,
     ErrorKind, InstallPreview, JobKind, JobState, JobView, LaunchRequest, Precheck, PresetGroup,
     PresetList, Preview, ReassignCheck, RecipeDoc, RegisterResponse, RemoteError, RemoveCheck,
-    SchemaResponse, SecretInfo, SecretList, SessionLogSpec, SettingsResponse, StartResponse,
-    VramResponse,
+    RunMode, SchemaResponse, SecretInfo, SecretList, SessionLogSpec, SettingsResponse,
+    StartResponse, VramResponse,
 };
 use crate::supervisor::Supervisor;
 use tokio::sync::watch;
@@ -72,6 +72,10 @@ struct AppInner {
     catalog: Catalog,
     /// letzte Verwendung je Katalogeintrag (Spec v1.2 §8: nicht in der Katalogdatei)
     last_used: Mutex<std::collections::BTreeMap<Uuid, String>>,
+    /// Betriebsart des Programms, das die Anwendungslogik beherbergt
+    mode: Mutex<RunMode>,
+    /// Aufforderung, den Dienst zu beenden (Ablösung, DIST-017)
+    retire: watch::Sender<bool>,
 }
 
 /// Quelle und letzter Stand der Telemetrie.
@@ -208,7 +212,36 @@ impl App {
                 job_cancel: Mutex::new(None),
                 catalog: Catalog::new(&dirs_config, &dirs_cache, supervisor_for_catalog),
                 last_used: Mutex::new(std::collections::BTreeMap::new()),
+                mode: Mutex::new(RunMode::Desktop),
+                retire: watch::channel(false).0,
             }),
+        }
+    }
+
+    /// Legt die Betriebsart fest (Server-Modus, Entwicklungsmodus); Vorgabe ist das
+    /// Desktop-Paket.
+    pub fn set_mode(&self, mode: RunMode) {
+        if let Ok(mut m) = self.inner.mode.lock() {
+            *m = mode;
+        }
+    }
+
+    pub fn mode(&self) -> RunMode {
+        self.inner.mode.lock().map_or(RunMode::Desktop, |m| *m)
+    }
+
+    /// Fordert das beherbergende Programm auf, sich zu beenden (DIST-017).
+    pub fn retire(&self) {
+        self.inner.retire.send_replace(true);
+    }
+
+    /// Kehrt zurück, sobald [`App::retire`] aufgerufen wurde.
+    pub async fn retired(&self) {
+        let mut rx = self.inner.retire.subscribe();
+        while !*rx.borrow_and_update() {
+            if rx.changed().await.is_err() {
+                std::future::pending::<()>().await;
+            }
         }
     }
 

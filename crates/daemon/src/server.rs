@@ -18,8 +18,8 @@ use tokio::sync::{broadcast, mpsc};
 use crate::app::App;
 use crate::paths::Paths;
 use crate::protocol::{
-    ErrorKind, Event, Hello, LaunchRequest, PROTOCOL, RemoteError, Request, ServerMsg, VERSION,
-    Welcome,
+    DaemonInfo, ErrorKind, Event, Hello, LaunchRequest, PROTOCOL, RemoteError, Request, ServerMsg,
+    VERSION, Welcome,
 };
 use crate::supervisor::{GuardSpec, Supervisor, SupervisorConfig};
 use infvr_adapters::files::DataDirs;
@@ -73,28 +73,69 @@ impl Drop for ClientSlot {
     }
 }
 
-pub async fn run(opts: DaemonOptions) -> io::Result<RunOutcome> {
-    opts.paths.ensure_runtime_dir()?;
-    let lock_file = OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .mode(0o600)
-        .open(opts.paths.lock())?;
-    let _lock = match Flock::lock(lock_file, FlockArg::LockExclusiveNonblock) {
-        Ok(lock) => lock,
-        Err((_, nix::errno::Errno::EWOULDBLOCK)) => return Ok(RunOutcome::AlreadyRunning),
-        Err((_, e)) => return Err(e.into()),
-    };
+/// Lokaler Kanal: Sperre (eine Instanz je Benutzer, PROC-012/AK5) und Socket nur für den
+/// Benutzer (AK4). Der Hintergrunddienst und der Server-Modus öffnen ihn auf dieselbe Weise.
+pub struct LocalChannel {
+    listener: UnixListener,
+    socket_path: std::path::PathBuf,
+    _lock: Flock<std::fs::File>,
+}
 
-    let socket_path = opts.paths.socket();
-    match std::fs::remove_file(&socket_path) {
-        Ok(()) => {}
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-        Err(e) => return Err(e),
+impl LocalChannel {
+    /// Öffnet den Kanal; `None`, wenn schon ein Dienst desselben Benutzers läuft.
+    pub fn open(paths: &Paths) -> io::Result<Option<LocalChannel>> {
+        paths.ensure_runtime_dir()?;
+        let lock_file = OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .mode(0o600)
+            .open(paths.lock())?;
+        let lock = match Flock::lock(lock_file, FlockArg::LockExclusiveNonblock) {
+            Ok(lock) => lock,
+            Err((_, nix::errno::Errno::EWOULDBLOCK)) => return Ok(None),
+            Err((_, e)) => return Err(e.into()),
+        };
+        let socket_path = paths.socket();
+        match std::fs::remove_file(&socket_path) {
+            Ok(()) => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+        let listener = UnixListener::bind(&socket_path)?;
+        std::fs::set_permissions(&socket_path, std::fs::Permissions::from_mode(0o600))?;
+        Ok(Some(LocalChannel {
+            listener,
+            socket_path,
+            _lock: lock,
+        }))
     }
-    let listener = UnixListener::bind(&socket_path)?;
-    std::fs::set_permissions(&socket_path, std::fs::Permissions::from_mode(0o600))?;
+
+    pub async fn accept(&self) -> io::Result<UnixStream> {
+        self.listener.accept().await.map(|(stream, _)| stream)
+    }
+
+    /// Bedient Verbindungen, bis die Aufgabe abgebrochen wird (Server-Modus: Der Dienst
+    /// bleibt, solange das Programm läuft).
+    pub async fn serve(&self, app: App) {
+        loop {
+            if let Ok(stream) = self.accept().await {
+                tokio::spawn(handle_connection(stream, app.clone()));
+            }
+        }
+    }
+}
+
+impl Drop for LocalChannel {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.socket_path);
+    }
+}
+
+pub async fn run(opts: DaemonOptions) -> io::Result<RunOutcome> {
+    let Some(channel) = LocalChannel::open(&opts.paths)? else {
+        return Ok(RunOutcome::AlreadyRunning);
+    };
 
     let supervisor = Supervisor::new(SupervisorConfig {
         ring_lines: opts.ring_lines,
@@ -120,8 +161,8 @@ pub async fn run(opts: DaemonOptions) -> io::Result<RunOutcome> {
 
     loop {
         tokio::select! {
-            accepted = listener.accept() => {
-                if let Ok((stream, _)) = accepted {
+            accepted = channel.accept() => {
+                if let Ok(stream) = accepted {
                     let slot = ClientSlot::new(clients.clone(), last_change.clone());
                     let app = app.clone();
                     tokio::spawn(async move {
@@ -139,13 +180,15 @@ pub async fn run(opts: DaemonOptions) -> io::Result<RunOutcome> {
                     break;
                 }
             }
+            // Ablösung durch den Dienst einer anderen Version (DIST-017)
+            () = app.retired() => { let _ = supervisor.stop().await; break; }
             _ = sigterm.recv() => { let _ = supervisor.stop().await; break; }
             _ = sigint.recv() => { let _ = supervisor.stop().await; break; }
         }
     }
 
     supervisor.persist_crash_report()?;
-    let _ = std::fs::remove_file(&socket_path);
+    drop(channel);
     Ok(RunOutcome::Finished)
 }
 
@@ -166,7 +209,20 @@ fn params<T: serde::de::DeserializeOwned>(value: Value) -> Result<T, RemoteError
         .map_err(|e| RemoteError::new(ErrorKind::BadRequest, format!("Parameter: {e}")))
 }
 
-async fn handle_connection(stream: UnixStream, app: App) {
+/// Auskunft über den Dienst, unabhängig von Version und Begrüßung (DIST-017).
+fn info(sup: &Supervisor) -> DaemonInfo {
+    let snapshot = sup.snapshot();
+    DaemonInfo {
+        protocol: PROTOCOL,
+        version: VERSION.into(),
+        daemon_pid: std::process::id(),
+        server_running: sup.has_process(),
+        server_label: snapshot.run.map(|r| r.label),
+    }
+}
+
+/// Bedient eine Verbindung des lokalen Kanals.
+pub async fn handle_connection(stream: UnixStream, app: App) {
     let sup = app.supervisor().clone();
     let (read, mut write) = stream.into_split();
     let (tx, mut rx) = mpsc::channel::<String>(CLIENT_QUEUE);
@@ -196,6 +252,22 @@ async fn handle_connection(stream: UnixStream, app: App) {
             }
         };
         let id = req.id;
+        // DIST-017: Auskunft und Ablösung müssen auch der Oberfläche einer anderen Version
+        // offenstehen, die sich nicht begrüßen kann. Der Kanal gehört nur dem Benutzer.
+        match req.method.as_str() {
+            "info" => {
+                if tx.send(response(id, to_value(info(&sup)))).await.is_err() {
+                    break;
+                }
+                continue;
+            }
+            "retire" => {
+                let _ = tx.send(response(id, to_value(info(&sup)))).await;
+                app.retire();
+                continue;
+            }
+            _ => {}
+        }
         if !greeted && req.method != "hello" {
             let err = RemoteError::new(ErrorKind::NotGreeted, "zuerst hello senden");
             if tx.send(response(id, Err(err))).await.is_err() {

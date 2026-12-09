@@ -1,46 +1,69 @@
-//! `infvr-daemon` – Hintergrunddienst.
+//! `infvr-daemon` – Hintergrunddienst. Schalter: `infvr-daemon --help`.
 //!
-//!   infvr-daemon [serve] [--runtime-dir D] [--state-dir D] [--idle-timeout-ms N]
-//!                            [--ring-lines N] [--config-dir D] [--cache-dir D] [--data-dir D]
-//!                            [--secret-store keyring|memory|unavailable]
-//!                            [--telemetry system|simulated|none]
-//!                            [--set-env NAME=WERT …]
+//!   infvr-daemon [serve] [Schalter]
 //!   infvr-daemon guard --pgid N --grace-ms N     (intern: Wächterprozess, PROC-008)
 
-use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
 #[cfg(unix)]
+const PROGRAM: infvr_daemon::cli::Program = infvr_daemon::cli::Program {
+    name: "infvr-daemon",
+    summary: "Hintergrunddienst von InfVR: besitzt den Engine-Prozess und dessen Ausgabe",
+    usage: &["[serve] [Schalter]"],
+    opts: &[
+        infvr_daemon::cli::Opt {
+            flag: "--idle-timeout-ms",
+            arg: "N",
+            env: "",
+            help: "Wartezeit ohne Server und Oberfläche bis zum Beenden; Vorgabe 30000",
+        },
+        infvr_daemon::cli::Opt {
+            flag: "--ring-lines",
+            arg: "N",
+            env: "",
+            help: "Zeilen des Ausgabeverlaufs, bis die Einstellungen gelesen sind",
+        },
+        infvr_daemon::cli::Opt {
+            flag: "--secret-store",
+            arg: "ABLAGE",
+            env: "INFVR_SECRET_STORE",
+            help: "geheime Werte: keyring, environment (Container), memory, unavailable",
+        },
+        infvr_daemon::cli::Opt {
+            flag: "--telemetry",
+            arg: "QUELLE",
+            env: "INFVR_TELEMETRY",
+            help: "GPU-Telemetrie: system, simulated, none",
+        },
+        infvr_daemon::cli::Opt {
+            flag: "--set-env",
+            arg: "NAME=WERT",
+            env: "",
+            help: "Umgebungsvariable des Dienstes setzen; mehrfach",
+        },
+    ],
+};
+
+#[cfg(unix)]
 fn main() -> ExitCode {
-    use infvr_daemon::paths::Paths;
+    use infvr_daemon::cli::{Args, Locations, answer};
     use infvr_daemon::server::{DaemonOptions, RunOutcome, run};
     use infvr_daemon::supervisor::{DEFAULT_RING_LINES, GuardSpec};
 
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let value = |name: &str| {
-        args.iter()
-            .position(|a| a == name)
-            .and_then(|i| args.get(i + 1))
-            .cloned()
-    };
-    let number = |name: &str| value(name).and_then(|v| v.parse::<u64>().ok());
+    let args = Args::from_env();
 
     // `--set-env NAME=WERT` (mehrfach): Umgebung des Dienstes, z. B. HF_HUB_CACHE für
     // Tests mit eigenem Modell-Cache. Gesetzt, bevor weitere Fäden entstehen.
-    for pair in args
-        .windows(2)
-        .filter(|w| w.first().map(String::as_str) == Some("--set-env"))
-        .filter_map(|w| w.get(1))
-    {
+    for pair in args.values("--set-env") {
         if let Some((k, v)) = pair.split_once('=') {
             // SAFETY: noch einfädig; niemand liest gleichzeitig die Umgebung.
             unsafe { std::env::set_var(k, v) };
         }
     }
 
-    if args.first().map(String::as_str) == Some("guard") {
-        let (Some(pgid), Some(grace)) = (number("--pgid"), number("--grace-ms")) else {
+    if args.0.first().map(String::as_str) == Some("guard") {
+        let (Some(pgid), Some(grace)) = (args.number("--pgid"), args.number("--grace-ms")) else {
             eprintln!("guard: --pgid und --grace-ms erforderlich");
             return ExitCode::from(2);
         };
@@ -54,38 +77,31 @@ fn main() -> ExitCode {
         );
         return ExitCode::from(u8::try_from(code).unwrap_or(1));
     }
+    if let Some(text) = answer(&PROGRAM, &args) {
+        print!("{text}");
+        return ExitCode::SUCCESS;
+    }
 
-    let mut paths = Paths::from_env();
-    if let Some(dir) = value("--runtime-dir") {
-        paths.runtime_dir = PathBuf::from(dir);
-    }
-    if let Some(dir) = value("--state-dir") {
-        paths.state_dir = PathBuf::from(dir);
-    }
+    let Locations { dirs, paths } = Locations::resolve(&args);
     let guard = std::env::current_exe().ok().map(|program| GuardSpec {
         program,
         args: vec!["guard".into()],
     });
-    let mut dirs = infvr_adapters::files::DataDirs::from_env();
-    if let Some(dir) = value("--config-dir") {
-        dirs.config = PathBuf::from(dir);
-    }
-    if let Some(dir) = value("--cache-dir") {
-        dirs.cache = PathBuf::from(dir);
-    }
-    if let Some(dir) = value("--data-dir") {
-        dirs.data = PathBuf::from(dir);
-    }
     let opts = DaemonOptions {
         paths,
         dirs,
-        idle_timeout: Duration::from_millis(number("--idle-timeout-ms").unwrap_or(30_000)),
-        ring_lines: number("--ring-lines")
+        idle_timeout: Duration::from_millis(args.number("--idle-timeout-ms").unwrap_or(30_000)),
+        ring_lines: args
+            .number("--ring-lines")
             .and_then(|n| usize::try_from(n).ok())
             .unwrap_or(DEFAULT_RING_LINES),
         guard,
-        secret_store: value("--secret-store").unwrap_or_else(|| "keyring".into()),
-        telemetry: value("--telemetry").unwrap_or_else(|| "system".into()),
+        secret_store: args
+            .value_or_env("--secret-store", "INFVR_SECRET_STORE")
+            .unwrap_or_else(|| "keyring".into()),
+        telemetry: args
+            .value_or_env("--telemetry", "INFVR_TELEMETRY")
+            .unwrap_or_else(|| "system".into()),
     };
 
     let runtime = match tokio::runtime::Builder::new_multi_thread()
@@ -114,6 +130,6 @@ fn main() -> ExitCode {
 #[cfg(not(unix))]
 fn main() -> ExitCode {
     eprintln!("Der Hintergrunddienst ist im MVP nur unter Linux verfügbar.");
-    let _ = (PathBuf::new(), Duration::ZERO);
+    let _ = Duration::ZERO;
     ExitCode::FAILURE
 }
