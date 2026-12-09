@@ -161,3 +161,26 @@ describe('Raster', () => {
     }
   });
 });
+
+describe('Zustand nicht nur durch Farbe', () => {
+  it('UI-004/AK4: neben jedem Zustandspunkt steht der Zustand als Text', async () => {
+    for (const state of [
+      { state: 'ready', pid: 7, started_at_ms: 0, endpoint_url: 'http://127.0.0.1:8000' },
+      { state: 'crashed', exit_code: 1, signal: null, last_error: 'Absturz' },
+      { state: 'idle' },
+    ]) {
+      store.state = state as any;
+      const { unmount } = render(Dashboard);
+      const dots = await waitFor(() => {
+        const d = [...document.querySelectorAll('.dot, .state-dot')];
+        expect(d.length).toBeGreaterThan(0);
+        return d;
+      });
+      for (const dot of dots) {
+        const text = (dot.parentElement?.textContent ?? '').trim();
+        expect(text, `${state.state}: Punkt ohne Text`).not.toBe('');
+      }
+      unmount();
+    }
+  });
+});

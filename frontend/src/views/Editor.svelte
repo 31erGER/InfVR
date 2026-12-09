@@ -568,9 +568,31 @@
     display: grid;
     gap: 10px;
   }
+  /* Die Kopfzeilen brechen um, statt über den Rand zu ragen (Bedienelemente nach Spec §3.6) */
+  .top > .row,
+  .filters,
+  .side .row {
+    flex-wrap: wrap;
+  }
   .title {
     font: 600 17px var(--font-head);
-    min-width: 280px;
+    flex: 0 1 280px;
+    min-width: 0;
+  }
+  .fields > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+  /* bricht vor dem Zusammendrücken in eine eigene Zeile um */
+  .fields > .model-field,
+  .fields > label.grow {
+    flex: 1 1 280px;
+  }
+  .filters > input.grow {
+    flex: 1 1 220px;
+  }
+  .fields select {
+    max-width: 100%;
   }
   .model-field {
     display: grid;
@@ -668,12 +690,20 @@
   }
   .instance {
     border-top: 1px solid var(--line);
-    margin: 0 12px 8px;
+    margin: 0 0 8px;
   }
   .instance-head {
-    padding: 8px 0;
+    padding: 8px var(--pad-tile);
   }
   .add {
-    padding: 8px 12px 12px;
+    padding: 8px var(--pad-tile) 12px;
+  }
+  @media (max-width: 1099.98px) {
+    .editor {
+      height: auto;
+    }
+    .body {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 </style>

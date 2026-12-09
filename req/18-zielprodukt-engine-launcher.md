@@ -94,7 +94,7 @@ Punkte, an denen die Spec von anderen Quellen oder von recherchierten Fakten abw
 19. **Der Server-Modus ist eine Weboberfläche, die Programme starten kann.** Wer sie erreicht, kann im Rahmen des Containers beliebige Befehle ausführen (Rezepte, Engine-Start). Der Entwicklungsserver prüft bisher weder `Host` noch `Origin`. DIST-015 verlangt beides und einen Zugangsschlüssel für jede Freigabe über den eigenen Rechner hinaus; ohne diese Prüfungen darf das Image nicht veröffentlicht werden.
 20. **Ungeprüfte Annahmen der Ergänzungen vom 09.12.2026.** Nicht an Installation oder Zielhardware belegt sind: der GPU-Zugriff aus dem Container für AMD und NVIDIA und die Übernahme der Gerätegruppen (DIST-013); die Versionsabfrage für die ROCm-Variante von vLLM und die Angabe einer bestimmten Version im Bezug (ENG-018, ENG-022); ob das vorgebaute Radiance außerhalb eines Containers läuft und welche Versionsmarken es gibt (ENG-023); ob `--served-model-name` mehrere Namen annimmt (GW-003); wie schnell der GPU-Speicher nach dem Ende von vLLM frei ist (GW-004). Die Listen stehen in Spec v1.4 §9, v1.5 §6 und v1.6 §13.
 21. **Der Radiance-Adapter fehlt noch.** ENG-012, ENG-013 und ENG-016 sind seit Phase 2 und 3 gefordert, aber als begründete Lücken geführt (`tools/ak-luecken.txt`). ENG-023 und GW-013 setzen ihn voraus; er ist deshalb Teil von Phase 6.
-22. **Der neue Stil ist nur für das Dashboard gezeichnet (09.12.2026).** Entwurf E1 zeigt Rahmen und Dashboard in beiden Farbschemata; für die übrigen Ansichten und die Dialoge gelten die Regeln der Spec v1.7, gezeichnet sind sie nicht. UI-003 AK5 verlangt deshalb, dass der Auftraggeber die umgestalteten Ansichten an Bildschirmfotos abnimmt, bevor die Phase als erledigt gilt. Nicht belegt sind: ob die Web-Ansicht der Desktop-App dem Farbschema des Systems folgt (UI-001 AK2) und die Lizenzen der mitzuliefernden Schriften (UI-005 AK1).
+22. **Der neue Stil ist nur für das Dashboard gezeichnet (09.12.2026).** Entwurf E1 zeigt Rahmen und Dashboard in beiden Farbschemata; für die übrigen Ansichten und die Dialoge gelten die Regeln der Spec v1.7, gezeichnet sind sie nicht. UI-003 AK5 verlangt deshalb, dass der Auftraggeber die umgestalteten Ansichten an Bildschirmfotos abnimmt, bevor die Phase als erledigt gilt. Bei der Umsetzung belegt (Spec v1.7 §5.3): WebKitGTK meldet das Farbschema aus der GTK-Einstellung und gibt Änderungen weiter (UI-001 AK2); ob eine echte Arbeitsumgebung diese Einstellung setzt, ist ungeprüft. Inter, Manrope und JetBrains Mono stehen unter der SIL Open Font License 1.1 und liegen samt Lizenztext bei (UI-005 AK1). Weil WebKitGTK ohne beschleunigte Komposition keine Unschärfe zeichnet, sind Dialoge und Menüs deckend (UI-005 AK2).
 
 ## Erforderliche Änderungen an der Spec
 
@@ -1397,7 +1397,7 @@ Aussehen und Farbschema nach [Spec v1.7](../spec/infvr-v1.7-oberflaechenstil.md)
   - AK2: Ränder von Eingabefeldern, Spuren und Knöpfe von Schaltern, Füllungen von Balken- und Ringanzeigen, Statuspunkte und der Fokusrahmen erreichen mindestens 3 zu 1 gegen ihre Umgebung; derselbe Test rechnet das nach.
   - AK3: Jedes Bedienelement ist mit der Tastatur erreichbar und zeigt den Fokus mit einem Rahmen.
   - AK4: Ein Zustand wird nie nur durch Farbe gezeigt; „läuft", Warnungen, Fehler und geänderte Werte tragen zusätzlich Text oder ein Symbol.
-  - AK5: Bedienelemente sind mindestens 40 px hoch; Bedienelemente nur mit Symbol tragen eine Beschriftung für Hilfstechnik.
+  - AK5: Schaltflächen, Auswahllisten und Eingabefelder sind mindestens 40 px hoch, auf dem Dashboard und in Dialogen 44 px; Schalter haben eine Spur von 50 × 30 px und ihre Beschriftung als weitere Zielfläche; Verweise im Fließtext sind ausgenommen. Bedienelemente nur mit Symbol tragen eine Beschriftung für Hilfstechnik.
   - AK6: FALLS das System verringerte Bewegung verlangt, DANN verzichtet die Oberfläche auf Übergänge und Bewegungen.
 - **Quelle:** Spec v1.7 §3, §4 (abgeleitet)
 
@@ -1406,7 +1406,7 @@ Aussehen und Farbschema nach [Spec v1.7](../spec/infvr-v1.7-oberflaechenstil.md)
 - **Anforderung:** Die Gestaltung MUSS ohne Zugriff auf das Netz auskommen und DARF die Reaktionsfähigkeit der Oberfläche NICHT verschlechtern.
 - **Akzeptanzkriterien:**
   - AK1: Schriften und Symbole liegen dem Paket bei oder stammen vom System; die Oberfläche lädt für ihre Gestaltung nichts aus dem Netz (DIST-005 AK2 bleibt erfüllt). Mitgelieferte Schriften tragen ihren Lizenztext.
-  - AK2: Die Unschärfe hinter schwebenden Flächen ist auf die Leiste der Reiter und auf Dialoge beschränkt; FALLS die Web-Ansicht sie nicht unterstützt, DANN ist die Fläche deckend und ihr Inhalt gleich gut lesbar.
+  - AK2: Die Unschärfe hinter schwebenden Flächen ist auf die Leiste der Reiter beschränkt; Dialoge und Menüs sind deckend; FALLS die Web-Ansicht sie nicht unterstützt, DANN ist die Fläche deckend und ihr Inhalt gleich gut lesbar.
   - AK3: Die Leistungsprüfung des Projekts (`tools/leistung.ps1`) besteht mit dem neuen Stil wie zuvor.
 - **Abhängigkeiten:** DIST-005, RES-002
 - **Quelle:** CLAUDE.md (lokal und privat, sparsam) · Spec v1.7 §3, §7

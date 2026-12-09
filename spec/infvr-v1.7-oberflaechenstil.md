@@ -25,7 +25,7 @@ Der Entwurf zeigt Beispieldaten und einzelne Bedienelemente, die es im Produkt e
 | 0 Grund | Fensterhintergrund | einfarbig, `--bg` |
 | 1 Kachel | Kacheln, Preset-Leiste, Tabellen, Listen, alle Anzeigen darin | flach: Fläche `--surface`, Haarlinie `--line`, Radius 24 px, **kein Schatten, kein Verlauf** |
 | 2 Bedienelement | alles, was sich anklicken, umschalten oder ausfüllen lässt | erhaben oder eingelassen, siehe §4 |
-| schwebend | Leiste der Reiter, Dialoge, aufgeklappte Menüs | halbdurchsichtige Fläche mit Unschärfe und weichem Schlagschatten |
+| schwebend | Leiste der Reiter, Dialoge, aufgeklappte Menüs | weicher Schlagschatten und Lichtkante; die Leiste halbdurchsichtig mit Unschärfe, Dialoge und Menüs deckend (`--surface`) |
 
 Daraus folgt für jedes Element genau eine Frage: **Lässt es sich bedienen?**
 
@@ -110,7 +110,7 @@ Das heutige `--red` und `--green` wird an mehreren Stellen als Textfarbe benutzt
 
 Die Zeilen ab `--primary-shadow` stammen aus dem Entwurf E1 (Stufe „mittel") und sind bei der Umsetzung am 09.12.2026 ergänzt worden; die Spec nannte sie nicht.
 
-Schwebende Flächen bekommen `backdrop-filter: blur(20px)`. Unterstützt die Web-Ansicht das nicht, ist ihre Fläche `--surface` (UI-005 AK2).
+Die Leiste der Reiter bekommt `backdrop-filter: blur(20px)`. Unterstützt die Web-Ansicht das nicht, ist ihre Fläche `--surface` (UI-005 AK2). Dialoge und Menüs sind deckend: WebKitGTK meldet die Unschärfe als unterstützt, zeichnet sie aber ohne beschleunigte Komposition nicht (belegt unter Xvfb, §5.3); ein halbdurchsichtiger Dialog ließe dann den Text dahinter scharf durchscheinen. Hinter der Leiste liegt nie Inhalt, dort kostet ein Ausfall keine Lesbarkeit.
 
 ### 3.4 Nachgerechnete Kontraste
 
@@ -173,7 +173,7 @@ Die drei Schriften liegen dem Paket als Dateien bei (nur der lateinische Zeichen
 Für alle gilt:
 
 - Der Fokus ist ein Rahmen nach §3.6 und nie nur ein Farbwechsel des Rands (UI-004 AK3).
-- Echte Elemente: `<button>`, `<a href>`, `<input>` mit `<label>`, `<select>`. Ein Schalter ist ein `<button role="switch" aria-checked>` oder ein `<input type="checkbox" role="switch">`, jeweils mit sichtbarer Beschriftung. Das Eingabefeld als Schalter erlaubt, die heutigen Ankreuzfelder umzugestalten, ohne ihr Verhalten zu ändern (Ergänzung bei der Umsetzung, 09.12.2026). Gewählte Einträge tragen `aria-pressed`, `aria-current` oder `aria-selected` (UI-002 AK5).
+- Echte Elemente: `<button>`, `<a href>`, `<input>` mit `<label>`, `<select>`. Ein Schalter ist ein `<button role="switch" aria-checked>` oder ein `<input type="checkbox">`, das als Schalter gezeichnet wird, jeweils mit sichtbarer Beschriftung. So lassen sich die heutigen Ankreuzfelder umgestalten, ohne ihr Verhalten oder ihre Rolle für Hilfstechnik zu ändern (Ergänzung bei der Umsetzung, 09.12.2026). Gewählte Einträge tragen `aria-pressed`, `aria-current` oder `aria-selected` (UI-002 AK5).
 - Übergänge dauern höchstens 150 ms und entfallen bei `prefers-reduced-motion: reduce` (UI-004 AK6).
 - Die Stile liegen als wenige Klassen oder Elementregeln in `app.css` (erhaben, Hauptaktion, zerstörend, eingelassen, gewählt, schwebend). Ansichten setzen sie ein und definieren Tiefe nicht selbst. Das macht UI-002 AK3 prüfbar: Ein Test sucht in jeder Ansicht nach Elementen mit diesen Stilen und verlangt, dass jedes davon bedienbar ist.
 
@@ -202,6 +202,12 @@ Sie liegt beim Dienst und nicht nur im Browser, damit Desktop-App und Oberfläch
 - Ob die Web-Ansicht der Desktop-App unter Linux `prefers-color-scheme` nach dem Farbschema der Arbeitsumgebung meldet und Änderungen weitergibt. Zu prüfen im Paket-Container unter Xvfb und, wenn möglich, auf einer echten Arbeitsumgebung. Meldet sie es nicht, zeigt „System" dort dunkel, und die Einstellung nennt das in einem Satz (UI-001 Details).
 - Ob sich die Titelleiste des Fensters dem gewählten Schema anpassen lässt. Wenn ja, folgt sie; wenn nein, bleibt sie beim System, und das ist kein Mangel.
 - Ob `backdrop-filter` in dieser Web-Ansicht wirkt und was es an Rechenzeit kostet, während das Terminal läuft (UI-005 AK2, AK3).
+
+**Ergebnis (09.12.2026, `tools/bildschirmfotos.sh`, WebKitGTK 2.52.6 und GTK 3.24 unter Ubuntu 24.04, Xvfb ohne GPU):**
+
+- *Farbschema:* belegt. WebKitGTK meldet `prefers-color-scheme` aus der GTK-Einstellung `gtk-application-prefer-dark-theme` und gibt Änderungen zur Laufzeit als Ereignis weiter; die Oberfläche folgt bei „System“ nach 1 bis 3 s ohne Neuladen (die Verzögerung ist dem langsamen Zeichnen unter Xvfb geschuldet). Ungeprüft bleibt, ob eine echte Arbeitsumgebung (GNOME, KDE) diese GTK-Einstellung aus ihrem Farbschema setzt.
+- *Titelleiste:* nicht angepasst. Unter Linux hängt sie an derselben GTK-Einstellung, aus der die Web-Ansicht das Systemschema liest; sie aus der App umzustellen, verfälschte die Meldung für „System“. Sie bleibt beim System. Am Fenster ungeprüft.
+- *Unschärfe:* WebKitGTK meldet `backdrop-filter` als unterstützt, zeichnet sie ohne beschleunigte Komposition aber nicht; der Inhalt hinter einer halbdurchsichtigen Fläche scheint dann scharf durch. Deshalb sind Dialoge und Menüs deckend (§3.3, §7). Kosten an der Leiste bei laufendem Terminal: kein messbarer Unterschied (Bildabstände mit und ohne Unschärfe im Rahmen der Streuung); die absoluten Werte unter Xvfb ohne GPU sagen über einen Rechner mit GPU nichts aus.
 
 ## 6. Ansichten
 
@@ -246,7 +252,7 @@ Weil diese Ansichten nicht gezeichnet sind, nimmt der Auftraggeber sie an Bildsc
 ## 7. Sparsamkeit
 
 - Schatten und Verläufe sind reine CSS-Eigenschaften an Bedienelementen; es gibt keine Bilder und keine Zeichenfläche dafür.
-- Unschärfe nur an der Leiste der Reiter und an Dialogen (UI-005 AK2). Das Terminal liegt nie unter einer unscharfen Fläche.
+- Unschärfe nur an der Leiste der Reiter (UI-005 AK2). Das Terminal liegt nie unter einer unscharfen Fläche.
 - Die Leistungsprüfung `tools/leistung.ps1` läuft vor und nach der Umstellung; ihre Grenzwerte bleiben (UI-005 AK3).
 
 ## 8. Tests

@@ -7,6 +7,9 @@
 #   TERM-001/AK1  Bündelung der Ausgabe              Takt 50 ms           (Stufe 1)
 #   RES-001/AK2   Wachstum durch Ausgabe, Startzeit  im Paketbau          (tools/pakete.sh)
 #
+# Läuft vor und nach einer Umgestaltung der Oberfläche; UI-005/AK3 verlangt, dass sie mit
+# dem neuen Stil wie zuvor besteht. Die Kosten der Unschärfe misst tools/bildschirmfotos.sh.
+#
 # Aufruf:  tools/leistung.sh [<Berichtsdatei>]
 # Erfolg: Tabelle der Messwerte. Fehler: die gescheiterte Messung, Exit-Code 1.
 set -uo pipefail

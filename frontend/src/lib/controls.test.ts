@@ -80,6 +80,33 @@ describe('Gemeinsame Stile der Bedienelemente', () => {
     for (const s of selected.flatMap(selectors)) expect(s).toMatch(/\[aria-(pressed|current|selected)=/);
   });
 
+  it('UI-004/AK5: Schaltflächen, Auswahllisten und Felder mindestens 40 px hoch, 44 px auf dem Dashboard und in Dialogen', () => {
+    for (const sel of ['button', 'select', 'a.button', 'textarea']) expect(decl(sel, 'min-height'), sel).toBe('var(--control-h)');
+    const root = rules.find((r) => selectors(r).includes(':root') && r.declarations['--control-h']);
+    expect(root?.declarations['--control-h']).toBe('40px');
+    expect(decl('.dialog', '--control-h')).toBe('44px');
+    const dashboard = parseCss(readFileSync(resolve(src, 'views', 'Dashboard.svelte'), 'utf8').match(/<style[^>]*>([\s\S]*?)<\/style>/)![1]);
+    expect(dashboard.find((r) => selectors(r).includes('.bento'))?.declarations['--control-h']).toBe('44px');
+    // Schalter: Spur 50 × 30 px (Spec §3.6); Zielfläche zusammen mit der Beschriftung
+    expect(decl("input[type='checkbox']", 'height')).toBe('30px');
+  });
+
+  it('UI-004/AK5: Schaltflächen nur mit Symbol tragen eine Beschriftung für Hilfstechnik', () => {
+    const files = [resolve(src, 'App.svelte'), ...readdirSync(resolve(src, 'views')).filter((f) => f.endsWith('.svelte')).map((f) => resolve(src, 'views', f))];
+    const missing: string[] = [];
+    let iconOnly = 0;
+    for (const f of files) {
+      for (const [, attrs, inner] of readFileSync(f, 'utf8').matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)) {
+        const text = inner.replace(/<[^>]*>/g, '');
+        if (/[\p{L}\p{N}]/u.test(text)) continue;
+        iconOnly++;
+        if (!/\baria-label=/.test(attrs)) missing.push(`${f.split(/[\\/]/).pop()}: <button${attrs}>${inner.trim()}`);
+      }
+    }
+    expect(iconOnly).toBeGreaterThan(0);
+    expect(missing).toEqual([]);
+  });
+
   it('UI-004/AK3: Fokus ist ein Rahmen von 2 px mit 3 px Abstand; nichts schaltet ihn ab', () => {
     expect(decl(':focus-visible', 'outline')).toBe('2px solid var(--focus)');
     expect(decl(':focus-visible', 'outline-offset')).toBe('3px');
@@ -105,6 +132,16 @@ describe('Gemeinsame Stile der Bedienelemente', () => {
     expect(blurred.flatMap(selectors)).toEqual(['.float']);
     const fallback = rules.find((r) => r.at.some((a) => a.startsWith('@supports not')) && selectors(r).includes('.float'));
     expect(fallback?.declarations.background).toBe('var(--surface)');
+  });
+
+  it('UI-005/AK2: Dialoge und Menüs deckend, Unschärfe nur an der Leiste der Reiter', () => {
+    for (const s of ['.float.dialog', '.float.menu']) {
+      const r = rules.find((x) => !x.at.length && selectors(x).includes(s));
+      expect(r?.declarations['backdrop-filter'], s).toBe('none');
+      expect(r?.declarations.background, s).toBe('var(--surface)');
+    }
+    // Die Leiste der Reiter ist die einzige schwebende Fläche, die ein Dialog- oder Menüattribut nicht trägt.
+    expect(readFileSync(resolve(src, 'App.svelte'), 'utf8')).toMatch(/<nav class="tabs float"/);
   });
 
   it('UI-002/AK3: keine Ansicht definiert Tiefe selbst', () => {

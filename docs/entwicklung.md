@@ -33,7 +33,7 @@ tools/test.sh
 Der Befehl führt nacheinander aus und endet beim ersten Fehler mit einem Exit-Code ungleich 0:
 
 1. **Stufe 1** (`tools/ci.sh` im Container): Formatierung, Clippy, Build, alle Tests des Arbeitsbereichs, erzeugte Schnittstellentypen.
-2. **Oberfläche:** Typprüfung und Tests.
+2. **Oberfläche:** feste Farbwerte außerhalb der Farbdefinition (`tools/check-farben.sh`), Typprüfung, Tests, Bau und Prüfung der gebauten Oberfläche auf Abrufe aus dem Netz samt Lizenztexten der Schriften (`tools/check-netz.sh`).
 3. **Dokumentation** (`tools/doku.sh`): Form des Schnellstarts, Variablentabellen gegen Programm und Compose-Datei, Verweise.
 4. **Entwicklungsmodus** (`tools/dev.sh pruefen`): startet ihn mit eigenen Ports und Daten.
 5. **Container-Image** (`tools/image.sh`): Bau, Inhalt, Start ohne Netz und GPU, Compose-Profile.
@@ -64,6 +64,9 @@ Die Logik steht nur in den Shell-Skripten. Die PowerShell-Dateien sind dünne Au
 | `tools/check-ak.sh <Phase>` | `pwsh tools/check-ak.ps1 -Phase <Phase>` | AK-Abdeckung |
 | `tools/doku.sh` | `pwsh tools/werkzeug.ps1 doku.sh` | Dokumentation prüfen |
 | `tools/leistung.sh` | `pwsh tools/leistung.ps1` | Leistungsziele messen |
+| `tools/bildschirmfotos.sh [--nur-belege]` | `pwsh tools/bildschirmfotos.ps1 [--nur-belege]` | Bildschirmfotos jeder Ansicht und der Dialoge in beiden Farbschemata und drei Breiten nach `dist/bildschirmfotos`, aufgenommen in WebKitGTK; misst Überstand am Rand, Farbschema der Web-Ansicht, Schriften und Kosten der Unschärfe (`bericht.txt`). `--nur-belege`: nur die Messungen |
+| `tools/check-farben.sh` | `pwsh tools/werkzeug.ps1 check-farben.sh` | feste Farbwerte in der Oberfläche finden |
+| `tools/check-netz.sh [<Ordner>]` | `pwsh tools/werkzeug.ps1 check-netz.sh` | gebaute Oberfläche (`frontend/dist`) auf Abrufe aus dem Netz und Lizenztexte der Schriften prüfen |
 | `tools/release.sh <Versionsmarke>` | `pwsh tools/werkzeug.ps1 release.sh <Versionsmarke>` | Veröffentlichung im Trockenlauf |
 | `tools/req-index.sh` | `pwsh req/_tools/build-index.ps1` | Requirements prüfen, `req/index.md` erzeugen |
 

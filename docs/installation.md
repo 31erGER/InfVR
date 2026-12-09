@@ -10,6 +10,8 @@ InfVR gibt es für Linux (x86_64) auf drei Wegen. Der [Schnellstart in der READM
 
 Auf keinem Weg bringt InfVR eine Engine mit. Nach dem ersten Start führt die Ersteinrichtung durch drei Schritte: Engine registrieren oder beziehen, Modelle aufnehmen, erstes Preset anlegen und starten. Ob der Rechner bereit ist, zeigt die Systemprüfung (Einstellungen → Systemprüfung oder `infvr-ctl check`).
 
+Das Erscheinungsbild (Einstellungen → Erscheinungsbild) ist hell, dunkel oder „System“. „System“ folgt dem Farbschema, das die Web-Ansicht meldet; in der Desktop-App unter Linux ist das die GTK-Einstellung der Arbeitsumgebung, im Container-Weg die des Browsers. Meldet sie keines, zeigt die Oberfläche das dunkle Schema und sagt das in den Einstellungen. Die Schriften der Oberfläche (Inter, Manrope, JetBrains Mono, SIL Open Font License 1.1) liegen samt Lizenztexten bei; geladen wird nichts aus dem Netz.
+
 Alle Dateien einer Veröffentlichung liegen unter `https://github.com/31erGER/InfVR/releases/latest/download/`; die Datei `SHA256SUMS` dort enthält die Prüfsummen. Prüfen nach dem Laden:
 
 ```sh

@@ -70,3 +70,15 @@ describe('Geheime Werte in der Parameterzeile', () => {
     expect(screen.queryByDisplayValue(/api_key/)).toBeNull();
   });
 });
+
+describe('Geänderter Wert', () => {
+  it('UI-004/AK4: ein geänderter Wert trägt neben der Farbe den Text „geändert“', () => {
+    setup(true);
+    expect(screen.getByText('geändert')).toBeTruthy();
+  });
+
+  it('UI-004/AK4: ein nicht gesetzter Wert trägt keine Marke', () => {
+    setup(false);
+    expect(screen.queryByText('geändert')).toBeNull();
+  });
+});

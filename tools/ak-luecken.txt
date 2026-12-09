@@ -13,3 +13,6 @@ ENG-016/AK4   Leistungsvergleich Produkt gegen Shell: auf der Zielhardware (DEV-
 
 # Phase 5
 DIST-013/AK7  GPU-Zugriff der Profile amd und nvidia: braucht echte GPU-Hardware. Die Schalter stammen aus den Anleitungen der Engines (Quellen in compose.yaml), die Übernahme der Gerätegruppen ist mit nachgebildeten Geräten geprüft (tools/image.sh); Nachweis mit der Abnahme auf der Zielhardware (DEV-004).
+
+# Phase 8
+UI-003/AK5    Abnahme der umgestalteten Ansichten an Bildschirmfotos durch den Auftraggeber: tools/bildschirmfotos.sh erzeugt sie in beiden Schemata nach dist/bildschirmfotos und misst, was sich messen lässt (Überstand am Rand, Farbschema, Schriften, Unschärfe); das Urteil über die Gestaltung bleibt beim Auftraggeber.

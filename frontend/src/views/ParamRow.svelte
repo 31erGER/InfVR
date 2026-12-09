@@ -125,7 +125,7 @@
 <style>
   /* Zeile flach; nur ihr Bedienelement hat Tiefe (Spec v1.7 §6.3) */
   .param {
-    padding: 12px 4px;
+    padding: 12px var(--pad-tile);
     border-top: 1px solid var(--line);
   }
   .head {

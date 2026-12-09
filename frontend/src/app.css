@@ -573,7 +573,9 @@ select:focus-visible {
   backdrop-filter: blur(20px);
 }
 
-/* aufgeklappte Menüs schweben ohne Unschärfe; sie liegen auch über dem Terminal (Spec §7) */
+/* Dialoge und aufgeklappte Menüs schweben deckend, ohne Unschärfe (Spec §3.3, §7): Ohne
+   beschleunigte Komposition zeichnet WebKitGTK die Unschärfe nicht, obwohl es sie meldet. */
+.float.dialog,
 .float.menu {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
