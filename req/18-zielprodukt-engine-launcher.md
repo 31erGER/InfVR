@@ -2,7 +2,7 @@
 
 Diese Datei beschreibt das **zu bauende Produkt**. Die Dateien 01–17 beschreiben den Referenzumfang von LM Studio; welche Teile davon für das Ziel gelten, steht in `19-zielabgleich.md`.
 
-Präfixe: `ENG` (Engine-Anbindung), `PROC` (Prozesssteuerung), `FLAG` (Parameter-Oberfläche), `CMD` (Presets), `TERM` (Terminalausgabe), `RES` (Ressourcen, Telemetrie, Fehlertoleranz), `MDL` (Modelle und Zugangsdaten), `SMK` (Smoke-Test), `GW` (Modell-Endpunkt und Modellwechsel auf Anfrage), `START` (Inbetriebnahme), `DEV` (Entwicklungsmodus und Vorgehen), `DIST` (Auslieferung, Installationswege und Technologie).
+Präfixe: `ENG` (Engine-Anbindung), `PROC` (Prozesssteuerung), `FLAG` (Parameter-Oberfläche), `CMD` (Presets), `TERM` (Terminalausgabe), `RES` (Ressourcen, Telemetrie, Fehlertoleranz), `MDL` (Modelle und Zugangsdaten), `SMK` (Smoke-Test), `GW` (Modell-Endpunkt und Modellwechsel auf Anfrage), `START` (Inbetriebnahme), `UI` (Gestaltung der Oberfläche), `DEV` (Entwicklungsmodus und Vorgehen), `DIST` (Auslieferung, Installationswege und Technologie).
 
 ## Quellen und ihr Rang
 
@@ -11,7 +11,7 @@ Präfixe: `ENG` (Engine-Anbindung), `PROC` (Prozesssteuerung), `FLAG` (Parameter
 | **Spec** | [`spec/infvr-v1.0.md`](../spec/infvr-v1.0.md) — Requirements- und Architekturspezifikation, Draft v1.0 | maßgeblich; bei Widerspruch geht sie den übrigen Quellen vor |
 | **CLAUDE.md** | Zielvorstellung im Projektstamm | Ausgangspunkt; von der Spec präzisiert und teils eingeschränkt |
 | **REQUEST** | `REQUEST_TO_SPEC.md` — alle Einstellungen der Engine sollen sichtbar sein; die Oberfläche darf von LM Studio abweichen | ergänzend |
-| **Präzisierung** | Aussagen des Auftraggebers vom 04.12.2026: (a) lose Kopplung heißt auch, nach neuen Parametern zu suchen und sich an Engine-Updates anzupassen; (b) Radiance läuft als kompiliertes Programm bzw. Container; (c) es besteht keine Bindung an eine Radiance-Version, bisher wird LM Studio genutzt; (d) die lokale Ausführung erfolgt unter Linux, andere Betriebssysteme sind vorerst nachrangig und nur für die Open-Source-Gemeinschaft von Belang; (e) die App darf Engines zum Download anbieten, ähnlich wie LM Studio seine Backends; (f) es soll eine Prüfung der Voraussetzungen (z. B. Python) mit Installationshinweisen geben, falls etwas fehlt oder veraltet ist; (g) Radiance soll kompiliert und performant laufen; (h) mehrere Server sind vorerst nicht vorgesehen; (i) das Schließen der App wird mit einer Warnung quittiert, der Server darf weiterlaufen, das Schließen der Oberfläche spart Ressourcen, und beim Wiederöffnen zeigt die Oberfläche dieselbe Instanz; (j) echtes vLLM läuft im Entwicklungsprojekt höchstens im Container, für Tests genügt das; (k) Rezeptdateien als Vorlagen sind gewünscht, sollen aber über die Oberfläche verwaltet werden; (l) Grenzen für Protokolle und Verlauf sollen im Einstellungsbereich bearbeitbar sein, in greifbaren Größen wie einer Zeilenzahl; (m) holt ein zweites Öffnen das bestehende Fenster nach vorn, ist das in Ordnung; (n) das Änderungsdokument v1.1 ist abgenommen. Vom 07.12.2026: (o) die Anwendung soll einen Modellkatalog führen, in dem der Benutzer auf Modelle auf dem Datenträger zeigen kann. Vom 09.12.2026: (p) die Inbetriebnahme ist zu kompliziert erklärt und soll einfacher und verständlicher werden; (q) die Installationswege sind `.deb`, AppImage und Container, möglichst einfach und flexibel; das Container-Image bleibt schlank, vLLM und Radiance werden aus der App heraus bezogen; (r) Updates für Engines sollen in der App gesucht und eingespielt werden können; nach einmaliger Zustimmung darf die App selbsttätig danach suchen; (s) es soll immer nur ein Modell geladen sein; eine Anfrage mit einem anderen Modellnamen soll das laufende Modell entladen und das angefragte laden, etwa über ein als Standard markiertes Preset; der Client läuft auf demselben Rechner; zunächst wird vollständig entladen | jünger als die Spec und geht ihr vor, wo beide sich widersprechen |
+| **Präzisierung** | Aussagen des Auftraggebers vom 04.12.2026: (a) lose Kopplung heißt auch, nach neuen Parametern zu suchen und sich an Engine-Updates anzupassen; (b) Radiance läuft als kompiliertes Programm bzw. Container; (c) es besteht keine Bindung an eine Radiance-Version, bisher wird LM Studio genutzt; (d) die lokale Ausführung erfolgt unter Linux, andere Betriebssysteme sind vorerst nachrangig und nur für die Open-Source-Gemeinschaft von Belang; (e) die App darf Engines zum Download anbieten, ähnlich wie LM Studio seine Backends; (f) es soll eine Prüfung der Voraussetzungen (z. B. Python) mit Installationshinweisen geben, falls etwas fehlt oder veraltet ist; (g) Radiance soll kompiliert und performant laufen; (h) mehrere Server sind vorerst nicht vorgesehen; (i) das Schließen der App wird mit einer Warnung quittiert, der Server darf weiterlaufen, das Schließen der Oberfläche spart Ressourcen, und beim Wiederöffnen zeigt die Oberfläche dieselbe Instanz; (j) echtes vLLM läuft im Entwicklungsprojekt höchstens im Container, für Tests genügt das; (k) Rezeptdateien als Vorlagen sind gewünscht, sollen aber über die Oberfläche verwaltet werden; (l) Grenzen für Protokolle und Verlauf sollen im Einstellungsbereich bearbeitbar sein, in greifbaren Größen wie einer Zeilenzahl; (m) holt ein zweites Öffnen das bestehende Fenster nach vorn, ist das in Ordnung; (n) das Änderungsdokument v1.1 ist abgenommen. Vom 07.12.2026: (o) die Anwendung soll einen Modellkatalog führen, in dem der Benutzer auf Modelle auf dem Datenträger zeigen kann. Vom 09.12.2026: (p) die Inbetriebnahme ist zu kompliziert erklärt und soll einfacher und verständlicher werden; (q) die Installationswege sind `.deb`, AppImage und Container, möglichst einfach und flexibel; das Container-Image bleibt schlank, vLLM und Radiance werden aus der App heraus bezogen; (r) Updates für Engines sollen in der App gesucht und eingespielt werden können; nach einmaliger Zustimmung darf die App selbsttätig danach suchen; (s) es soll immer nur ein Modell geladen sein; eine Anfrage mit einem anderen Modellnamen soll das laufende Modell entladen und das angefragte laden, etwa über ein als Standard markiertes Preset; der Client läuft auf demselben Rechner; zunächst wird vollständig entladen; (t) die Oberfläche bekommt den Stil des Entwurfs E (Kacheln im Raster, flache Anzeigen, leicht plastische Bedienelemente) mit hellem und dunklem Modus | jünger als die Spec und geht ihr vor, wo beide sich widersprechen |
 | **abgeleitet** | In keiner Quelle wörtlich gefordert, aber nötig, damit eine Forderung erfüllbar oder prüfbar ist | Vorschlag; vor Umsetzung zu bestätigen |
 
 Die Spec legt Architektur und Technologie fest (Rust, Tauri v2, hexagonaler Aufbau, Datenmodell). Diese Datei wiederholt das nicht, sondern formuliert das **beobachtbare Verhalten** so, dass jedes Akzeptanzkriterium ein Test werden kann. Konkrete Bezeichner (Signale, Pfade, Zeitwerte) stehen dort, wo die Spec sie verbindlich nennt.
@@ -29,7 +29,8 @@ Zusätzlich zu den Attributen aus der README trägt jede Anforderung eine **Phas
 | 5 | Installationswege und Inbetriebnahme: veröffentlichte Pakete, Container-Image, Schnellstart, Ersteinrichtung ([Spec v1.4](../spec/infvr-v1.4-installationswege.md), [Spec v1.3](../spec/infvr-v1.3-inbetriebnahme.md)) | Ausbau |
 | 6 | Engines in der App verwalten: Updates suchen und einspielen, Vorversion, Radiance beziehen ([Spec v1.5](../spec/infvr-v1.5-engine-verwaltung.md)) | Ausbau |
 | 7 | Modell-Endpunkt: Modellwechsel auf Anfrage, immer nur ein Modell geladen ([Spec v1.6](../spec/infvr-v1.6-modellwechsel.md)) | Ausbau |
-| 8 | Weitere Laufzeitumgebungen (Container als Laufzeit der Engine, SSH, WSL2), macOS und Windows — in Spec v1.0 §7 als „Phase 4", in Spec v1.2 als „Phase 5" geführt | nach dem MVP |
+| 8 | Gestaltung der Oberfläche: Stil des Entwurfs E, helles und dunkles Farbschema ([Spec v1.7](../spec/infvr-v1.7-oberflaechenstil.md)) | Ausbau |
+| 9 | Weitere Laufzeitumgebungen (Container als Laufzeit der Engine, SSH, WSL2), macOS und Windows — in Spec v1.0 §7 als „Phase 4", in Spec v1.2 als „Phase 5", bis zum 09.12.2026 hier als Phase 8 geführt | nach dem MVP |
 
 Die Phasennummer bestimmt auch, was `tools/check-ak.ps1 -Phase <n>` prüft: alle Requirements mit Phase ≤ n.
 
@@ -53,12 +54,13 @@ Die Phasennummer bestimmt auch, was `tools/check-ak.ps1 -Phase <n>` prüft: alle
 | NFR-04 | DIST-002 |
 | NFR-05 | RES-005 |
 | §6 Teststrategie | DEV-003, DEV-004 sowie Prüf-AKs in FLAG-010, PROC-003, RES-004, FLAG-009 |
-| §7 Phase 4 (hier Phase 8) | ENG-010, DIST-007 |
+| §7 Phase 4 (hier Phase 9) | ENG-010, DIST-007 |
 | Spec v1.2 Modellkatalog | MDL-003 bis MDL-017 |
 | Spec v1.3 Inbetriebnahme | START-001 bis START-006 |
 | Spec v1.4 Installationswege | DIST-008 bis DIST-017 |
 | Spec v1.5 Engines verwalten | ENG-018 bis ENG-024; geändert: ENG-008, DIST-005 |
 | Spec v1.6 Modellwechsel | GW-001 bis GW-014, CMD-008; geändert: PROC-009, PROC-012, ENG-016, DIST-005 |
+| Spec v1.7 Oberflächenstil | UI-001 bis UI-005 |
 | nicht in Spec v1.0 | ENG-008, ENG-012 bis ENG-017, PROC-006, PROC-007, PROC-011 bis PROC-013, RES-006, CMD-007, DEV-005 (Folgen der Präzisierungen, siehe Spec v1.1); PROC-004, TERM-004 (zurückgestellt) |
 
 ## Abweichungen, Lücken und Risiken
@@ -67,7 +69,7 @@ Punkte, an denen die Spec von anderen Quellen oder von recherchierten Fakten abw
 
 1. **Radiance ist kein Python-Paket** — vom Auftraggeber am 04.12.2026 bestätigt: Radiance läuft als kompiliertes Programm bzw. Container. Die Spec behandelt Radiance dagegen als „vLLM-Derivat" mit Python-Interpreter und `argparse`-Introspektion. Die daraus nötigen Änderungen an der Spec stehen im nächsten Abschnitt. Das README eines Forks von `StillDeadcode/radiance` (Stand 1.6.0, 14.10.2026) beschreibt dagegen einen eigenständigen, kompilierten Server in C++ und HIP: Start `radiance --model <.rad | HF-Repo-ID | Checkpoint-Ordner> --port <n> [flags]`, Installation per Container-Image oder Quellcode-Build, eigenes Containerformat `.rad` mit Konverter. Viele Flags heißen wie bei vLLM (`--max-model-len`, `--max-num-seqs`, `--kv-cache-dtype`), andere sind eigen (`--tp`, `--gpu-headroom-mib`). Folgen, falls das für die eingesetzte Radiance-Version zutrifft:
    - `python_executable` und Python-Introspektion (Spec §3.1, FR-02, FR-03) greifen für Radiance nicht; der Weg über die Hilfeausgabe ist dort der einzige. Laut Anleitung liefert `radiance --help` „das vollständige Schema"; dessen Format ist nicht dokumentiert.
-   - Das Container-Image ist der erstgenannte Installationsweg, der Container-Treiber ist aber erst Phase 8 (ENG-010).
+   - Das Container-Image ist der erstgenannte Installationsweg, der Container-Treiber ist aber erst Phase 9 (ENG-010).
    - Die VRAM-Schätzung aus `config.json` (FR-08) hat für `.rad`-Container keine Grundlage.
    - Die Anleitung nennt die Endpunkte `/health`, `/ping`, `/version` und `/v1/models`; was `/health` vor Abschluss des Ladens antwortet, ist nicht beschrieben.
    - **Seit Radiance 2.0 gibt es keine Flags mehr.** Laut Anleitung im Hauptzweig wird der Server ausschließlich über eine YAML-Datei konfiguriert (`radiance --config radiance.yaml`, Prüfung mit `--check`); frühere Kommandozeilen-Flags werden mit Verweis auf den YAML-Schlüssel abgewiesen. Die Datei ist gegliedert (`server`, `memory`, `scheduler`, `models.<id>`) und beschreibt mehrere Modelle je Server. Das zuvor gelesene README eines Forks mit Stand 1.6.0 zeigte noch Flags. **Entschieden am 04.12.2026:** Da keine Bindung an eine bestehende Radiance-Installation besteht, zielt der Radiance-Adapter auf die aktuelle Form (ab 2.0, Konfigurationsdatei); die Flags der 1.x-Reihe werden nicht unterstützt.
@@ -92,6 +94,7 @@ Punkte, an denen die Spec von anderen Quellen oder von recherchierten Fakten abw
 19. **Der Server-Modus ist eine Weboberfläche, die Programme starten kann.** Wer sie erreicht, kann im Rahmen des Containers beliebige Befehle ausführen (Rezepte, Engine-Start). Der Entwicklungsserver prüft bisher weder `Host` noch `Origin`. DIST-015 verlangt beides und einen Zugangsschlüssel für jede Freigabe über den eigenen Rechner hinaus; ohne diese Prüfungen darf das Image nicht veröffentlicht werden.
 20. **Ungeprüfte Annahmen der Ergänzungen vom 09.12.2026.** Nicht an Installation oder Zielhardware belegt sind: der GPU-Zugriff aus dem Container für AMD und NVIDIA und die Übernahme der Gerätegruppen (DIST-013); die Versionsabfrage für die ROCm-Variante von vLLM und die Angabe einer bestimmten Version im Bezug (ENG-018, ENG-022); ob das vorgebaute Radiance außerhalb eines Containers läuft und welche Versionsmarken es gibt (ENG-023); ob `--served-model-name` mehrere Namen annimmt (GW-003); wie schnell der GPU-Speicher nach dem Ende von vLLM frei ist (GW-004). Die Listen stehen in Spec v1.4 §9, v1.5 §6 und v1.6 §13.
 21. **Der Radiance-Adapter fehlt noch.** ENG-012, ENG-013 und ENG-016 sind seit Phase 2 und 3 gefordert, aber als begründete Lücken geführt (`tools/ak-luecken.txt`). ENG-023 und GW-013 setzen ihn voraus; er ist deshalb Teil von Phase 6.
+22. **Der neue Stil ist nur für das Dashboard gezeichnet (09.12.2026).** Entwurf E1 zeigt Rahmen und Dashboard in beiden Farbschemata; für die übrigen Ansichten und die Dialoge gelten die Regeln der Spec v1.7, gezeichnet sind sie nicht. UI-003 AK5 verlangt deshalb, dass der Auftraggeber die umgestalteten Ansichten an Bildschirmfotos abnimmt, bevor die Phase als erledigt gilt. Nicht belegt sind: ob die Web-Ansicht der Desktop-App dem Farbschema des Systems folgt (UI-001 AK2) und die Lizenzen der mitzuliefernden Schriften (UI-005 AK1).
 
 ## Erforderliche Änderungen an der Spec
 
@@ -229,14 +232,14 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
 - **Quelle:** Spec §3.1, §3.3, FR-05
 
 ### ENG-010 — Weitere Laufzeitumgebungen
-- **Priorität:** SOLL  ·  **Phase:** 8  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Priorität:** SOLL  ·  **Phase:** 9  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
 - **Anforderung:** Das System MUSS Engines außer lokal auch in einem Container, über SSH auf einem entfernten Rechner und in einem Linux-Subsystem starten können.
 - **Akzeptanzkriterien:**
   - AK1: GEGEBEN eine Installation mit anderer Laufzeitumgebung, DANN verhalten sich Start, Stopp, Zustand und Terminalausgabe wie bei lokalem Start.
   - AK2: WENN ein Server in einem Container gestoppt wird, DANN ist auch der Container beendet.
   - AK3: Im Container sind die GPU-Geräte der gewählten Plattform verfügbar.
   - AK4: Im MVP ist die Laufzeitumgebung so gekapselt, dass eine weitere ohne Änderung der Kernlogik hinzukommt.
-- **Details:** Bleibt nach dem MVP (Phase 8; in Spec v1.0 als Phase 4 geführt). Gemeint ist die Engine in einem eigenen Container, gesteuert von der App; dass die App selbst als Container läuft, regelt DIST-011. Für das MVP wird Radiance als lokal gebautes Programm betrieben (Quellcode-Build unter Linux laut Anleitung möglich); das Container-Image ist damit keine Voraussetzung (ENG-016). Tests gegen echtes vLLM im Container brauchen diese Anforderung nicht (DEV-005). SSH und Linux-Subsystem dienen Clients unter anderen Betriebssystemen und sind entsprechend nachrangig (DIST-007).
+- **Details:** Bleibt nach dem MVP (Phase 9; in Spec v1.0 als Phase 4 geführt). Gemeint ist die Engine in einem eigenen Container, gesteuert von der App; dass die App selbst als Container läuft, regelt DIST-011. Für das MVP wird Radiance als lokal gebautes Programm betrieben (Quellcode-Build unter Linux laut Anleitung möglich); das Container-Image ist damit keine Voraussetzung (ENG-016). Tests gegen echtes vLLM im Container brauchen diese Anforderung nicht (DEV-005). SSH und Linux-Subsystem dienen Clients unter anderen Betriebssystemen und sind entsprechend nachrangig (DIST-007).
 - **Quelle:** Spec §7 Phase 4, §2.2 · Präzisierung
 
 ### ENG-011 — Zwischenspeicher für Schemata
@@ -452,7 +455,7 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
 - **Quelle:** Spec §3.4, FR-06, §6.1
 
 ### PROC-004 — Mehrere Server gleichzeitig
-- **Priorität:** KANN  ·  **Phase:** 8  ·  **Engine-Bezug:** neutral  ·  **Status:** zurückgestellt
+- **Priorität:** KANN  ·  **Phase:** 9  ·  **Engine-Bezug:** neutral  ·  **Status:** zurückgestellt
 - **Anforderung:** Das System MUSS mehrere Server gleichzeitig starten und unabhängig voneinander verwalten können.
 - **Akzeptanzkriterien:**
   - AK1: GEGEBEN ein laufender Server, WENN ein zweites Preset mit anderem Port gestartet wird, DANN laufen beide und sind einzeln beendbar.
@@ -799,7 +802,7 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
 - **Quelle:** Spec NFR-02 · abgeleitet
 
 ### TERM-004 — Ausgabe je Server
-- **Priorität:** KANN  ·  **Phase:** 8  ·  **Engine-Bezug:** neutral  ·  **Status:** zurückgestellt
+- **Priorität:** KANN  ·  **Phase:** 9  ·  **Engine-Bezug:** neutral  ·  **Status:** zurückgestellt
 - **Anforderung:** WO mehrere Server laufen, MUSS die Oberfläche die Ausgabe jedes Servers getrennt führen.
 - **Akzeptanzkriterien:**
   - AK1: WENN zwischen Servern gewechselt wird, DANN zeigt die Ansicht nur die Ausgabe des gewählten.
@@ -1344,6 +1347,70 @@ Aufbau der Dokumentation, Ersteinrichtung und Systemprüfung stehen in [`spec/in
 - **Abhängigkeiten:** DEV-001, DEV-005
 - **Quelle:** Präzisierung (p) · Spec v1.3
 
+## Gestaltung der Oberfläche
+
+Aussehen und Farbschema nach [Spec v1.7](../spec/infvr-v1.7-oberflaechenstil.md) und Entwurf E1 (`design/leinwand/BentoDashboard.dc.html`). Die Anforderungen ändern keine Funktion; sie legen fest, wie vorhandene Inhalte dargestellt werden.
+
+### UI-001 — Helles und dunkles Farbschema
+- **Priorität:** MUSS  ·  **Phase:** 8  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Die Oberfläche MUSS ein helles und ein dunkles Farbschema bieten und in der Vorgabe dem Farbschema des Systems folgen.
+- **Akzeptanzkriterien:**
+  - AK1: Die Einstellungen bieten „Erscheinungsbild" mit den Werten System, Hell und Dunkel; die Vorgabe ist System.
+  - AK2: SOLANGE „System" gewählt ist, zeigt die Oberfläche das Farbschema, das das System meldet, und wechselt ohne Neuladen, WENN sich diese Meldung ändert.
+  - AK3: WENN der Benutzer das Erscheinungsbild ändert, DANN wechselt die Oberfläche sofort und ohne Neuladen; gewähltes Preset, ungespeicherte Eingaben und die Position im Terminal bleiben erhalten.
+  - AK4: Die Wahl bleibt über Neustarts erhalten und gilt für die Desktop-App und die Oberfläche im Browser desselben Dienstes gleichermaßen.
+  - AK5: GEGEBEN eine gespeicherte Wahl, DANN steht das Farbschema fest, bevor die Oberfläche zum ersten Mal zeichnet; das andere Schema blitzt beim Öffnen nicht auf.
+  - AK6: Jede Ansicht und jeder Dialog ist in beiden Schemata gestaltet. Farbwerte stehen nur in der Farbdefinition; ein Prüfskript findet in den Ansichten keinen festen Farbwert.
+  - AK7: Bedienelemente des Systems innerhalb der Oberfläche (Auswahllisten, Bildlaufleisten) folgen dem gewählten Schema.
+- **Details:** Die Terminalausgabe bleibt in beiden Schemata hell auf dunklem Grund. Ob die Web-Ansicht der Desktop-App das Farbschema des Systems meldet, ist bei der Umsetzung zu belegen; meldet sie es nicht, zeigt „System" dort das dunkle Schema, und die Einstellung sagt das.
+- **Quelle:** Präzisierung (t) · Spec v1.7 §5
+
+### UI-002 — Bedienelemente heben sich ab, Anzeigen sind flach
+- **Priorität:** MUSS  ·  **Phase:** 8  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Die Oberfläche MUSS Bedienelemente durch Tiefe von reinen Anzeigen unterscheiden.
+- **Akzeptanzkriterien:**
+  - AK1: Schaltflächen, Auswahllisten, Reiter, wählbare Listeneinträge und die Knöpfe von Schaltern sind erhaben dargestellt (Verlauf, Lichtkante, Rand, Schatten); Eingabefelder und die Spuren von Schaltern sind eingelassen (Rand, Innenschatten).
+  - AK2: Kacheln, Überschriften, Beschriftungen, Messwerte, Statusanzeigen, Balken- und Ringanzeigen sowie Ausgaben tragen weder Schatten noch Verlauf.
+  - AK3: Kein Element, das sich nicht bedienen lässt, trägt die Darstellung eines Bedienelements; ein Test prüft in jeder Ansicht, dass die Stile für „erhaben" und „eingelassen" nur an bedienbaren Elementen vorkommen.
+  - AK4: Jedes Bedienelement unterscheidet sichtbar die Zustände Ruhe, Zeiger darüber, gedrückt, gewählt, Fokus und deaktiviert; ein deaktiviertes Bedienelement ist flach.
+  - AK5: Ein gewählter Eintrag ist eingedrückt und getönt dargestellt und trägt seinen Zustand auch für Hilfstechnik (`aria-pressed`, `aria-current` oder `aria-selected`).
+- **Quelle:** Präzisierung (t) · Spec v1.7 §2, §4
+
+### UI-003 — Kacheln im Raster und drei Ebenen
+- **Priorität:** MUSS  ·  **Phase:** 8  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Das Dashboard MUSS seine Inhalte als Kacheln in einem Raster zeigen, und die Oberfläche MUSS mit drei Ebenen auskommen.
+- **Akzeptanzkriterien:**
+  - AK1: Das Dashboard zeigt je eine Kachel für Server, GPU-Speicher, Auslastung, Temperatur und Leistung, Terminal, Smoke-Test, aktive Parameter und Modell-Endpunkt, soweit die jeweilige Funktion im Produkt vorhanden ist; die Ersteinrichtung (START-003) bleibt als eigene Kachel sichtbar, solange sie nicht erledigt oder ausgeblendet ist.
+  - AK2: Das Raster hat ab 1100 px Breite vier Spalten, darunter zwei und unter 640 px eine; bei keiner Breite ab 360 px wird Inhalt abgeschnitten oder die Seite waagerecht verschoben.
+  - AK3: Es gibt genau drei Ebenen: Grund, flache Kacheln, erhabene Bedienelemente. Schwebend, also mit Schlagschatten über den Kacheln, sind nur die Leiste der Reiter, Dialoge und aufgeklappte Menüs.
+  - AK4: Keine Funktion und kein Inhalt einer Ansicht entfällt durch die Umgestaltung; die vorhandenen Tests der Ansichten bestehen weiter, geändert wird an ihnen nur, was am Aufbau hängt.
+  - AK5: Der Auftraggeber hat Bildschirmfotos jeder Ansicht und jedes Dialogs in beiden Farbschemata abgenommen.
+- **Details:** AK5 ist nicht automatisch prüfbar und wird als begründete Lücke geführt; das Skript, das die Bildschirmfotos erzeugt, gehört zur Umsetzung.
+- **Abhängigkeiten:** START-003, GW-012
+- **Quelle:** Präzisierung (t) · Spec v1.7 §2, §6
+
+### UI-004 — Lesbarkeit und Bedienbarkeit in beiden Schemata
+- **Priorität:** MUSS  ·  **Phase:** 8  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Die Oberfläche MUSS in beiden Farbschemata lesbar und mit der Tastatur bedienbar sein.
+- **Akzeptanzkriterien:**
+  - AK1: Jede Paarung von Textfarbe und Untergrund der Farbdefinition erreicht ein Kontrastverhältnis von mindestens 4,5 zu 1; ein Test rechnet das für beide Schemata nach.
+  - AK2: Ränder von Eingabefeldern, Spuren und Knöpfe von Schaltern, Füllungen von Balken- und Ringanzeigen, Statuspunkte und der Fokusrahmen erreichen mindestens 3 zu 1 gegen ihre Umgebung; derselbe Test rechnet das nach.
+  - AK3: Jedes Bedienelement ist mit der Tastatur erreichbar und zeigt den Fokus mit einem Rahmen.
+  - AK4: Ein Zustand wird nie nur durch Farbe gezeigt; „läuft", Warnungen, Fehler und geänderte Werte tragen zusätzlich Text oder ein Symbol.
+  - AK5: Bedienelemente sind mindestens 40 px hoch; Bedienelemente nur mit Symbol tragen eine Beschriftung für Hilfstechnik.
+  - AK6: FALLS das System verringerte Bewegung verlangt, DANN verzichtet die Oberfläche auf Übergänge und Bewegungen.
+- **Quelle:** Spec v1.7 §3, §4 (abgeleitet)
+
+### UI-005 — Gestaltung ohne Netz und ohne Mehrlast
+- **Priorität:** MUSS  ·  **Phase:** 8  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Die Gestaltung MUSS ohne Zugriff auf das Netz auskommen und DARF die Reaktionsfähigkeit der Oberfläche NICHT verschlechtern.
+- **Akzeptanzkriterien:**
+  - AK1: Schriften und Symbole liegen dem Paket bei oder stammen vom System; die Oberfläche lädt für ihre Gestaltung nichts aus dem Netz (DIST-005 AK2 bleibt erfüllt). Mitgelieferte Schriften tragen ihren Lizenztext.
+  - AK2: Die Unschärfe hinter schwebenden Flächen ist auf die Leiste der Reiter und auf Dialoge beschränkt; FALLS die Web-Ansicht sie nicht unterstützt, DANN ist die Fläche deckend und ihr Inhalt gleich gut lesbar.
+  - AK3: Die Leistungsprüfung des Projekts (`tools/leistung.ps1`) besteht mit dem neuen Stil wie zuvor.
+- **Abhängigkeiten:** DIST-005, RES-002
+- **Quelle:** CLAUDE.md (lokal und privat, sparsam) · Spec v1.7 §3, §7
+
 ## Entwicklungsmodus und Vorgehen
 
 ### DEV-001 — Entwicklungsmodus im Browser
@@ -1456,7 +1523,7 @@ Aufbau der Dokumentation, Ersteinrichtung und Systemprüfung stehen in [`spec/in
 - **Quelle:** CLAUDE.md („performant") · abgeleitet
 
 ### DIST-007 — macOS und Windows
-- **Priorität:** SOLL  ·  **Phase:** 8  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Priorität:** SOLL  ·  **Phase:** 9  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
 - **Anforderung:** Das System MUSS als installierbare, native Anwendung auch für macOS und Windows ausgeliefert werden.
 - **Akzeptanzkriterien:**
   - AK1: Je Betriebssystem existiert ein Installationspaket (macOS: `.dmg`, Windows: `.msi`).

@@ -37,7 +37,7 @@ Stand der Recherche: **2026-12-04**. Quellen der Referenz sind die offizielle LM
 | [15-runtimes-und-hardware.md](15-runtimes-und-hardware.md) | `RT`, `HW` | Engine-Pakete, Kompatibilität, Hardware-Erkennung |
 | [16-hub-und-geraeteverbund.md](16-hub-und-geraeteverbund.md) | `HUB`, `VMOD`, `LINK` | Teilen von Artefakten, virtuelle Modelle, entfernte Geräte |
 | [17-nichtfunktionale-anforderungen.md](17-nichtfunktionale-anforderungen.md) | `NFR` | Offline-Betrieb, Datenschutz, Sicherheit, Plattformen, Konsistenz |
-| [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) | `ENG`, `PROC`, `FLAG`, `CMD`, `TERM`, `RES`, `MDL`, `SMK`, `GW`, `START`, `DEV`, `DIST` | **Zielprodukt:** Engine-Anbindung und -Verwaltung, Prozesssteuerung, Parameter-Oberfläche, Presets, Terminalausgabe, Telemetrie, Modell-Cache und Modellkatalog, Smoke-Test, Modell-Endpunkt, Inbetriebnahme, Auslieferung und Installationswege |
+| [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) | `ENG`, `PROC`, `FLAG`, `CMD`, `TERM`, `RES`, `MDL`, `SMK`, `GW`, `START`, `UI`, `DEV`, `DIST` | **Zielprodukt:** Engine-Anbindung und -Verwaltung, Prozesssteuerung, Parameter-Oberfläche, Presets, Terminalausgabe, Telemetrie, Modell-Cache und Modellkatalog, Smoke-Test, Modell-Endpunkt, Inbetriebnahme, Auslieferung und Installationswege |
 | [19-zielabgleich.md](19-zielabgleich.md) | – | Zuordnung der Referenz (01–17) zum Zielprodukt |
 | [index.md](index.md) | – | Erzeugte Gesamtliste aller IDs mit Priorität, Engine-Bezug und Status |
 
@@ -95,7 +95,7 @@ Die Anforderungssätze folgen EARS (Easy Approach to Requirements Syntax):
 - **Priorität** in der Referenz (01–17) ist ein *Vorschlag* und spiegelt, wie zentral die Funktion in LM Studio ist:
   `MUSS` = Kernfunktion, ohne die das Produkt nicht als LM-Studio-Äquivalent gilt · `SOLL` = verbreitet genutzte Erweiterung · `KANN` = Rand- oder Ökosystemfunktion. Sie sagt nichts über die Geltung für das Zielprodukt; dafür ist Datei 19 maßgeblich.
   Im Zielprodukt (18) gilt: in Spec oder `CLAUDE.md` gefordert = `MUSS`, dort als optional bezeichnet = `SOLL`, Abgeleitetes nach Einschätzung.
-- **Phase** (nur Datei 18) nennt die Phase des Phasenplans der Spec (§7), in der die Anforderung vollständig nachweisbar wird: 1–3 bilden das MVP, 4 bis 7 sind Ausbaustufen (Modellkatalog, Installationswege und Inbetriebnahme, Engine-Verwaltung, Modell-Endpunkt), 8 folgt danach.
+- **Phase** (nur Datei 18) nennt die Phase des Phasenplans der Spec (§7), in der die Anforderung vollständig nachweisbar wird: 1–3 bilden das MVP, 4 bis 8 sind Ausbaustufen (Modellkatalog, Installationswege und Inbetriebnahme, Engine-Verwaltung, Modell-Endpunkt, Oberflächenstil), 9 folgt danach.
 - **Engine-Bezug** kennzeichnet, ob das Verhalten unabhängig von der Inference Engine ist (`neutral`) oder an eine konkrete Engine gebunden ist (Referenz: `llama.cpp`, `MLX`; Zielprodukt: `vLLM`, `Radiance`). Das Zielprodukt soll engine-neutral sein; ein Engine-Bezug dort ist die begründete Ausnahme.
 - **Status:** `Entwurf` → `abgestimmt` → `spezifiziert` → `umgesetzt` → `verifiziert`; daneben `verworfen` (gilt nicht mehr) und `zurückgestellt` (bewusst auf später verschoben, nicht Teil der laufenden Phasen).
 - **Quelle:** Fundstelle in der LM-Studio-Dokumentation. Angaben, die sich nicht aus offizieller Quelle belegen ließen, sind mit `(unbestätigt)` markiert.

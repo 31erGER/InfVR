@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Entwurf E1: Bento-Dashboard</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Manrope:wght@600;700;800&display=swap">
+<style>
+body{margin:0}
+a{color:#1F5A9C}a:hover{color:#174A82}
+button,select,input{font:inherit}
+input::placeholder{color:inherit;opacity:.7}
+.k{transition:transform .08s ease,filter .15s ease}
+.k:hover{filter:brightness(1.04)}
+.k:active{transform:translateY(1px);filter:brightness(.97)}
+.hell :focus-visible{outline:2px solid #1F5A9C;outline-offset:3px}
+.dunkel :focus-visible{outline:2px solid #7CC4F4;outline-offset:3px}
+@media (max-width:1100px){.bento{grid-template-columns:repeat(2,minmax(0,1fr)) !important}.bento>.w3{grid-column:span 2 !important}}
+@media (max-width:640px){.bento{grid-template-columns:minmax(0,1fr) !important}.bento>*{grid-column:auto !important;grid-row:auto !important}}
+</style>
+</helmet>
+<div class="{{themeClass}}" style="min-height: 1160px; box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; gap: 24px; background: {{t.ground}}; color: {{t.text}}; font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 1.45">
+
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px 20px">
+<div style="display: flex; align-items: center; gap: 12px">
+<span style="display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 12px; background: {{t.iconTint}}; color: {{t.accentText}}"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="10" rx="2.5"></rect><rect x="14" y="3" width="7" height="6" rx="2.5"></rect><rect x="14" y="12" width="7" height="9" rx="2.5"></rect><rect x="3" y="16" width="8" height="5" rx="2.5"></rect></svg></span>
+<span style="font-family: Manrope, Inter, sans-serif; font-size: 20px; font-weight: 800">InfVR</span>
+</div>
+<nav aria-label="Ansichten" style="display: flex; flex-wrap: wrap; gap: 4px; padding: 5px; border-radius: 22px; background: {{t.ornBg}}; border: {{t.ornBorder}}; box-shadow: {{t.ornShadow}}; backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px)">
+<a href="BentoDashboard.dc.html" aria-current="page" class="k" style="display: flex; align-items: center; box-sizing: border-box; min-height: 44px; padding: 0 18px; border-radius: 16px; background: {{t.btnBg}}; border: {{t.btnBorder}}; box-shadow: {{t.btnShadow}}; color: {{t.accentText}}; font-weight: 600; text-decoration: none">Dashboard</a>
+<a href="Editor.dc.html" class="k" style="display: flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 16px; color: {{t.text}}; font-weight: 500; text-decoration: none">Parameter</a>
+<a href="Engines.dc.html" class="k" style="display: flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 16px; color: {{t.text}}; font-weight: 500; text-decoration: none">Engines</a>
+<a href="Einstellungen.dc.html" class="k" style="display: flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 16px; color: {{t.text}}; font-weight: 500; text-decoration: none">Einstellungen</a>
+</nav>
+<span style="flex: 1 1 0"></span>
+<span style="font-size: 12px; color: {{t.muted}}">Beispieldaten</span>
+<label for="e1-engine" style="display: flex; align-items: center; gap: 10px; font-size: 13px; color: {{t.muted}}">Engine
+<span style="position: relative; display: inline-flex">
+<select id="e1-engine" class="k" style="-webkit-appearance: none; appearance: none; box-sizing: border-box; min-height: 44px; padding: 0 40px 0 16px; border-radius: 14px; background: {{t.btnBg}}; border: {{t.btnBorder}}; box-shadow: {{t.btnShadow}}; color: {{t.text}}; font-size: 14px; font-weight: 500; cursor: pointer">
+<option>vLLM 0.35.0 (ROCm)</option>
+<option>vLLM 0.35.0 (CUDA)</option>
+<option>Radiance</option>
+</select>
+<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="position: absolute; right: 14px; top: 15px; pointer-events: none; color: {{t.text}}"><path d="M6 9l6 6 6-6"></path></svg>
+</span>
+</label>
+</header>
+
+<div style="flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: stretch; gap: 24px">
+
+<nav aria-label="Presets" style="flex: 1 1 240px; max-width: 270px; min-width: 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px; padding: 22px 18px; border-radius: 24px; background: {{t.panel}}; border: {{t.panelLine}}">
+<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px">
+<h2 style="margin: 0; font-family: Manrope, Inter, sans-serif; font-size: 17px; font-weight: 800">Presets</h2>
+<span style="font-size: 12px; color: {{t.muted}}">je Modell</span>
+</div>
+<sc-for list="{{gruppen}}" as="g" hint-placeholder-count="3">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: {{g.muted}}">{{g.modell}}</span>
+<sc-for list="{{g.presets}}" as="pr" hint-placeholder-count="2">
+<button type="button" aria-pressed="{{pr.pressed}}" onClick="{{pr.pick}}" class="k" style="display: flex; flex-direction: column; align-items: flex-start; gap: 3px; box-sizing: border-box; min-height: 58px; padding: 9px 14px; border-radius: 14px; text-align: left; background: {{pr.bg}}; border: {{pr.border}}; box-shadow: {{pr.shadow}}; color: {{pr.color}}; cursor: pointer">
+<span style="font-weight: 600">{{pr.name}}</span>
+<span style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-height: 18px; font-size: 12px; color: {{pr.muted}}">
+<sc-if value="{{pr.laeuft}}" hint-placeholder-val="{{ false }}"><span style="display: flex; align-items: center; gap: 5px; color: {{pr.ok}}"><svg aria-hidden="true" width="8" height="8" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4" fill="{{pr.okDot}}"></circle></svg>läuft</span></sc-if>
+<sc-if value="{{pr.standard}}" hint-placeholder-val="{{ false }}"><span style="display: flex; align-items: center; gap: 4px"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"></path></svg>Standard</span></sc-if>
+</span>
+</button>
+</sc-for>
+</div>
+</sc-for>
+<span style="flex: 1 1 0"></span>
+<button type="button" class="k" style="display: flex; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; min-height: 46px; border-radius: 14px; background: {{t.btnBg}}; border: {{t.btnBorder}}; box-shadow: {{t.btnShadow}}; color: {{t.accentText}}; font-weight: 600; cursor: pointer"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>Neues Preset</button>
+</nav>
+
+<main class="bento" style="flex: 999 1 640px; min-width: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(168px, auto); gap: 24px">
+
+<section aria-label="Server" style="grid-column: span 2; grid-row: span 2; box-sizing: border-box; min-width: 0; display: flex; flex-direction: column; gap: 16px; padding: 24px 26px; border-radius: 24px; background: {{t.panel}}; border: {{t.panelLine}}">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px">
+<h2 style="margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.6px; text-transform: uppercase; color: {{t.muted}}">Server</h2>
+<button type="button" role="switch" aria-checked="{{haltenAria}}" onClick="{{toggleHalten}}" class="k" style="display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 2px; border: 0; background: transparent; color: {{t.text}}; font-weight: 500; cursor: pointer">Modell halten<span style="position: relative; display: block; box-sizing: border-box; width: 50px; height: 30px; border-radius: 999px; background: {{haltenTrack}}; border: {{haltenTrackBorder}}; box-shadow: {{t.trackShadow}}"><span style="position: absolute; top: 2px; left: {{haltenKnob}}; box-sizing: border-box; width: 24px; height: 24px; border-radius: 50%; background: {{t.knobBg}}; border: {{t.knobBorder}}; box-shadow: {{t.knobShadow}}"></span></span></button>
+</div>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; color: {{t.muted}}">org/modell-a</span>
+<span style="font-size: 16px; font-weight: 600">Langer Kontext</span>
+</div>
+<div style="display: flex; align-items: center; gap: 16px">
+<span aria-hidden="true" style="width: 14px; height: 14px; flex: 0 0 auto; border-radius: 50%; background: {{t.okDot}}; box-shadow: 0 0 0 6px {{t.okHalo}}"></span>
+<h1 style="margin: 0; font-family: Manrope, Inter, sans-serif; font-size: 46px; font-weight: 800; line-height: 1; color: {{t.ok}}">Bereit</h1>
+</div>
+<dl style="margin: 0; display: flex; flex-wrap: wrap; gap: 12px 32px; padding-top: 14px; border-top: 1px solid {{t.faint}}">
+<div style="display: flex; flex-direction: column; gap: 2px"><dt style="font-size: 12px; color: {{t.muted}}">Adresse</dt><dd style="margin: 0; font-family: 'JetBrains Mono', monospace; font-size: 13px">http://127.0.0.1:8000</dd></div>
+<div style="display: flex; flex-direction: column; gap: 2px"><dt style="font-size: 12px; color: {{t.muted}}">Läuft seit</dt><dd style="margin: 0; font-family: 'JetBrains Mono', monospace; font-size: 13px">2 h 14 min</dd></div>
+<div style="display: flex; flex-direction: column; gap: 2px"><dt style="font-size: 12px; color: {{t.muted}}">PID</dt><dd style="margin: 0; font-family: 'JetBrains Mono', monospace; font-size: 13px">48213</dd></div>
+</dl>
+<span style="flex: 1 1 0"></span>
+<div style="display: flex; flex-wrap: wrap; gap: 12px">
+<button type="button" class="k" style="box-sizing: border-box; min-height: 46px; padding: 0 22px; border-radius: 14px; background: {{t.btnBg}}; border: {{t.btnBorder}}; box-shadow: {{t.btnShadow}}; color: {{t.text}}; font-weight: 600; cursor: pointer">Neu starten</button>
+<button type="button" class="k" style="box-sizing: border-box; min-height: 46px; padding: 0 28px; border-radius: 14px; background: {{t.danBg}}; border: {{t.danBorder}}; box-shadow: {{t.danShadow}}; color: {{t.onDan}}; font-weight: 700; cursor: pointer">Stopp</button>
+</div>
+</section>
+
+<section aria-label="GPU-Speicher" style="grid-row: span 2; box-sizing: border-box; min-width: 0; display: flex; flex-direction: column; gap: 14px; padding: 22px; border-radius: 24px; background: {{t.panel}}; border: {{t.panelLine}}">
+<h2 style="margin: 0; font-size: 13px; font-weight: 600; color: {{t.muted}}">GPU-Speicher</h2>
+<div role="img" aria-label="27,1 von 32 GB belegt, 85 Prozent" style="position: relative; align-self: center; width: 148px; height: 148px; flex: 0 0 auto; display: flex; align-items: center; justify-content: center">
+<svg aria-hidden="true" width="148" height="148" viewBox="0 0 148 148" style="position: absolute; left: 0; top: 0"><circle cx="74" cy="74" r="62" fill="none" stroke="{{t.track}}" stroke-width="10"></circle><circle cx="74" cy="74" r="62" fill="none" stroke="{{t.warnFill}}" stroke-width="10" stroke-linecap="round" stroke-dasharray="331.1 389.56" transform="rotate(-90 74 74)"></circle></svg>
+<div style="position: relative; display: flex; flex-direction: column; align-items: center">
+<span style="font-family: Manrope, Inter, sans-serif; font-size: 28px; font-weight: 800; line-height: 1.1">27,1</span>
+<span style="font-size: 12px; color: {{t.muted}}">von 32 GB</span>
+</div>
+</div>
+<p style="margin: 0; text-align: center; font-size: 13px; font-weight: 600; color: {{t.warn}}">85 % belegt</p>
+<span style="flex: 1 1 0"></span>
+<div style="display: flex; flex-direction: column; gap: 2px; padding-top: 12px; border-top: 1px solid {{t.faint}}">
+<span style="font-size: 12px; color: {{t.muted}}">Schätzung vor dem Start</span>
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 13px">26,4 GB</span>
+</div>
+</section>
+
+<section aria-label="Auslastung" style="box-sizing: border-box; min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 22px; border-radius: 24px; background: {{t.panel}}; border: {{t.panelLine}}">
+<h2 style="margin: 0; font-size: 13px; font-weight: 600; color: {{t.muted}}">Auslastung</h2>
+<p style="margin: 0; font-family: Manrope, Inter, sans-serif; font-size: 34px; font-weight: 800; line-height: 1">64 <span style="font-size: 15px; font-weight: 600; color: {{t.muted}}">%</span></p>
+<span style="flex: 1 1 0"></span>
+<div role="img" aria-label="64 Prozent ausgelastet" style="height: 8px; border-radius: 999px; background: {{t.track}}; overflow: hidden"><div style="width: 64%; height: 100%; border-radius: 999px; background: {{t.accent}}"></div></div>
+<span style="font-size: 12px; color: {{t.muted}}">GPU 0</span>
+</section>
+
+<section aria-label="Temperatur und Leistung" style="box-sizing: border-box; min-width: 0; display: flex; flex-direction: column; gap: 12px; padding: 22px; border-radius: 24px; background: {{t.panel}}; border: {{t.panelLine}}">
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h2 style="margin: 0; font-size: 13px; font-weight: 600; color: {{t.muted}}">Temperatur</h2>
+<p style="margin: 0; font-family: Manrope, Inter, sans-serif; font-size: 28px; font-weight: 800; line-height: 1.1">71 <span style="font-size: 14px; font-weight: 600; color: {{t.muted}}">°C</span></p>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h2 style="margin: 0; font-size: 13px; font-weight: 600; color: {{t.muted}}">Leistung</h2>
+<p style="margin: 0; font-family: Manrope, Inter, sans-serif; font-size: 28px; font-weight: 800; line-height: 1.1">212 <span style="font-size: 14px; font-weight: 600; color: {{t.muted}}">W</span></p>
+</div>
+</div>
+<span style="flex: 1 1 0"></span>
+<span style="font-size: 12px; color: {{t.muted}}">GPU 0</span>
+</section>
+
+<section aria-label="Terminal" class="w3" style="grid-column: span 3; grid-row: span 2; box-sizing: border-box; min-width: 0; display: flex; flex-direction: column; gap: 14px; padding: 22px; border-radius: 24px; background: {{t.panel}}; border: {{t.panelLine}}">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+<h2 style="margin: 0; font-family: Manrope, Inter, sans-serif; font-size: 17px; font-weight: 800">Terminal</h2>
+<span style="font-size: 13px; color: {{t.muted}}">Verlauf 5 000 Zeilen · folgt der Ausgabe</span>
+<span style="flex: 1 1 0"></span>
+<label for="e1-suche" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap">In der Ausgabe suchen</label>
+<input id="e1-suche" type="search" placeholder="In der Ausgabe suchen" style="flex: 0 1 240px; min-width: 0; min-height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 12px; background: {{t.fieldBg}}; border: {{t.fieldBorder}}; box-shadow: {{t.fieldShadow}}; color: {{t.text}}">
+</div>
+<pre style="flex: 1 1 240px; margin: 0; padding: 18px 20px; border-radius: 16px; background: {{t.well}}; color: {{t.wellText}}; font-family: 'JetBrains Mono', monospace; font-size: 12.5px; line-height: 1.75; white-space: pre-wrap; word-break: break-word; overflow: auto">INFO  Modell wird geladen
+Gewichte laden: 100%|████████████████| 14/14
+INFO  KV-Cache angelegt
+INFO  Server gestartet
+<span style="color: #8BE3B0">INFO  GET /health 200 OK</span>
+INFO  POST /v1/chat/completions 200 OK
+<span style="color: #F5C27A">WARN  Anfrage gekürzt: Kontextlänge erreicht</span>
+INFO  POST /v1/chat/completions 200 OK</pre>
+</section>
+
+<section aria-label="Smoke-Test" style="grid-row: span 2; box-sizing: border-box; min-width: 0; display: flex; flex-direction: column; gap: 12px; padding: 22px; border-radius: 24px; background: {{t.panel}}; border: {{t.panelLine}}">
+<h2 style="margin: 0; font-family: Manrope, Inter, sans-serif; font-size: 17px; font-weight: 800">Smoke-Test</h2>
+<label for="e1-prompt" style="font-size: 13px; color: {{t.muted}}">Test-Prompt</label>
+<input id="e1-prompt" type="text" value="Sag Hallo in einem Satz." style="min-width: 0; min-height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 12px; background: {{t.fieldBg}}; border: {{t.fieldBorder}}; box-shadow: {{t.fieldShadow}}; color: {{t.text}}">
+<button type="button" class="k" style="box-sizing: border-box; min-height: 46px; border-radius: 14px; background: {{t.priBg}}; border: {{t.priBorder}}; box-shadow: {{t.priShadow}}; color: {{t.onPri}}; font-weight: 700; cursor: pointer">Senden</button>
+<dl style="margin: 4px 0 0; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; justify-content: space-between; gap: 8px"><dt style="font-size: 13px; color: {{t.muted}}">Erstes Token</dt><dd style="margin: 0; font-family: 'JetBrains Mono', monospace; font-size: 13px">184 ms</dd></div>
+<div style="display: flex; justify-content: space-between; gap: 8px"><dt style="font-size: 13px; color: {{t.muted}}">Je Token</dt><dd style="margin: 0; font-family: 'JetBrains Mono', monospace; font-size: 13px">11 ms</dd></div>
+<div style="display: flex; justify-content: space-between; gap: 8px"><dt style="font-size: 13px; color: {{t.muted}}">Tokens/s</dt><dd style="margin: 0; font-family: 'JetBrains Mono', monospace; font-size: 13px">91</dd></div>
+</dl>
+<span style="flex: 1 1 0"></span>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 12px; color: {{t.muted}}">Antwort</span>
+<p style="margin: 0; padding: 12px 14px; border-radius: 12px; background: {{t.outBg}}; font-size: 13px">Hallo, schön dich zu sehen.</p>
+</div>
+</section>
+
+<section aria-label="Aktive Parameter" style="grid-column: span 2; box-sizing: border-box; min-width: 0; display: flex; flex-direction: column; gap: 12px; padding: 22px 24px; border-radius: 24px; background: {{t.panel}}; border: {{t.panelLine}}">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+<h2 style="margin: 0; font-family: Manrope, Inter, sans-serif; font-size: 17px; font-weight: 800">Aktive Parameter</h2>
+<a href="Editor.dc.html" class="k" style="display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: 44px; padding: 0 16px; border-radius: 14px; background: {{t.btnBg}}; border: {{t.btnBorder}}; box-shadow: {{t.btnShadow}}; color: {{t.accentText}}; font-weight: 600; text-decoration: none">Im Editor öffnen<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>
+</div>
+<dl style="margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; font-family: 'JetBrains Mono', monospace; font-size: 13px">
+<dt style="padding: 8px 0; border-top: 1px solid {{t.faint}}; color: {{t.muted}}">--max-model-len</dt><dd style="margin: 0; padding: 8px 0; border-top: 1px solid {{t.faint}}; text-align: right">32768</dd>
+<dt style="padding: 8px 0; border-top: 1px solid {{t.faint}}; color: {{t.muted}}">--gpu-memory-utilization</dt><dd style="margin: 0; padding: 8px 0; border-top: 1px solid {{t.faint}}; text-align: right">0.92</dd>
+<dt style="padding: 8px 0; border-top: 1px solid {{t.faint}}; color: {{t.muted}}">--tensor-parallel-size</dt><dd style="margin: 0; padding: 8px 0; border-top: 1px solid {{t.faint}}; text-align: right">2</dd>
+<dt style="padding: 8px 0; border-top: 1px solid {{t.faint}}; color: {{t.muted}}">--enable-prefix-caching</dt><dd style="margin: 0; padding: 8px 0; border-top: 1px solid {{t.faint}}; text-align: right">an</dd>
+</dl>
+</section>
+
+<section aria-label="Modell-Endpunkt" style="grid-column: span 2; box-sizing: border-box; min-width: 0; display: flex; flex-direction: column; gap: 12px; padding: 22px 24px; border-radius: 24px; background: {{t.panel}}; border: {{t.panelLine}}">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+<h2 style="margin: 0; font-family: Manrope, Inter, sans-serif; font-size: 17px; font-weight: 800">Modell-Endpunkt</h2>
+<button type="button" role="switch" aria-checked="{{endpunktAria}}" onClick="{{toggleEndpunkt}}" class="k" style="display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 2px; border: 0; background: transparent; color: {{t.text}}; font-weight: 500; cursor: pointer">Eingeschaltet<span style="position: relative; display: block; box-sizing: border-box; width: 50px; height: 30px; border-radius: 999px; background: {{endpunktTrack}}; border: {{endpunktTrackBorder}}; box-shadow: {{t.trackShadow}}"><span style="position: absolute; top: 2px; left: {{endpunktKnob}}; box-sizing: border-box; width: 24px; height: 24px; border-radius: 50%; background: {{t.knobBg}}; border: {{t.knobBorder}}; box-shadow: {{t.knobShadow}}"></span></span></button>
+</div>
+<sc-if value="{{endpunktAn}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: center; gap: 12px; padding-top: 12px; border-top: 1px solid {{t.faint}}">
+<div style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 13px">http://127.0.0.1:8788/v1</span>
+<span style="font-size: 12px; color: {{t.muted}}">OpenAI-kompatibel · nur dieser Rechner</span>
+</div>
+<button type="button" aria-label="Adresse kopieren" class="k" style="display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 44px; height: 44px; flex: 0 0 auto; padding: 0; border-radius: 12px; background: {{t.btnBg}}; border: {{t.btnBorder}}; box-shadow: {{t.btnShadow}}; color: {{t.text}}; cursor: pointer"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.5"></rect><path d="M5 15V6a2 2 0 0 1 2-2h9"></path></svg></button>
+</div>
+<dl style="margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 16px; font-size: 13px">
+<dt style="color: {{t.muted}}">Geladen</dt><dd style="margin: 0">org/modell-a · Langer Kontext (Standard-Preset)</dd>
+<dt style="color: {{t.muted}}">Warteschlange</dt><dd style="margin: 0">0 Anfragen</dd>
+<dt style="color: {{t.muted}}">Wechsel</dt><dd style="margin: 0">{{wechselText}}</dd>
+</dl>
+</div>
+</sc-if>
+<sc-if value="{{endpunktAus}}" hint-placeholder-val="{{ false }}">
+<p style="margin: 0; padding-top: 12px; border-top: 1px solid {{t.faint}}; color: {{t.muted}}">Ausgeschaltet. Port 8788 ist geschlossen; Anfragen gehen nur direkt an den laufenden Server.</p>
+</sc-if>
+</section>
+
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"thema":{"editor":"enum","options":["hell","dunkel"],"default":"hell","section":"Stil"},"tiefe":{"editor":"enum","options":["flach","mittel","stark"],"default":"mittel","section":"Stil"},"$preview":{"width":1360,"height":1160}}'>
+class Component extends DCLogic {
+renderVals() {
+const st = this.state || {};
+const dunkel = (this.props.thema ?? 'hell') === 'dunkel';
+const tiefe = this.props.tiefe ?? 'mittel';
+const m = tiefe === 'flach' ? 0.5 : (tiefe === 'stark' ? 1.6 : 1);
+const n = (v) => Math.max(1, Math.round(v * m));
+const s = dunkel ? 'rgba(0,0,0,' : 'rgba(23,37,58,';
+const p = dunkel ? {
+ground: '#14181D', panel: '#1B2027', panelLine: '1px solid rgba(255,255,255,0.07)', faint: 'rgba(255,255,255,0.08)',
+text: '#E6EAEF', muted: '#A9B4C0', outBg: '#151A20', iconTint: '#1E3244',
+btnBg: 'linear-gradient(180deg, #363E49 0%, #2A313A 100%)', btnBorder: '1px solid rgba(0,0,0,0.6)', btnHi: 'rgba(255,255,255,0.10)',
+priBg: 'linear-gradient(180deg, #93D0F7 0%, #6CB6EA 100%)', priBorder: '1px solid #3F8FC6', priHi: 'rgba(255,255,255,0.40)', onPri: '#06202E',
+danBg: 'linear-gradient(180deg, #F58F89 0%, #E8665F 100%)', danBorder: '1px solid #B8443E', danHi: 'rgba(255,255,255,0.35)', onDan: '#1A0B0A',
+fieldBg: '#0F1216', fieldBorder: '1px solid #6F7A87', fieldShadow: 'inset 0 1px 3px rgba(0,0,0,0.6)',
+trackOff: 'linear-gradient(180deg, #1A1F25 0%, #232931 100%)', trackOn: 'linear-gradient(180deg, #2A6FA6 0%, #2F78B0 100%)',
+trackBorderOff: '1px solid #6F7A87', trackBorderOn: '1px solid #5FA5D6', trackShadow: 'inset 0 1px 3px rgba(0,0,0,0.7)',
+knobBg: 'linear-gradient(180deg, #F1F4F7 0%, #D5DCE4 100%)', knobBorder: '1px solid rgba(0,0,0,0.45)',
+selBg: 'linear-gradient(180deg, #1C3245 0%, #233B50 100%)', selBorder: '1px solid #3F7FAE', selShadow: 'inset 0 1px 3px rgba(0,0,0,0.45)', selText: '#CDEAFB',
+ornBg: 'rgba(40,46,55,0.78)', ornBorder: '1px solid rgba(255,255,255,0.08)',
+accent: '#7CC4F4', accentText: '#9CD3F7', ok: '#8BE3B0', okDot: '#5CC98B', okHalo: 'rgba(92,201,139,0.20)',
+warn: '#FFD79A', warnFill: '#F2A33A', track: '#2A313A', well: '#0E1115', wellText: '#C9D1DA'
+} : {
+ground: '#E8ECF1', panel: '#F7F9FB', panelLine: '1px solid rgba(23,37,58,0.08)', faint: 'rgba(23,37,58,0.10)',
+text: '#1E2935', muted: '#4F5D6E', outBg: '#EDF0F4', iconTint: '#DCE7F4',
+btnBg: 'linear-gradient(180deg, #FFFFFF 0%, #EEF2F6 100%)', btnBorder: '1px solid rgba(23,37,58,0.18)', btnHi: '#FFFFFF',
+priBg: 'linear-gradient(180deg, #3474BE 0%, #1F5A9C 100%)', priBorder: '1px solid #184C85', priHi: 'rgba(255,255,255,0.25)', onPri: '#FFFFFF',
+danBg: 'linear-gradient(180deg, #C9473F 0%, #A8322C 100%)', danBorder: '1px solid #8C2924', danHi: 'rgba(255,255,255,0.22)', onDan: '#FFFFFF',
+fieldBg: '#FFFFFF', fieldBorder: '1px solid #7F8B99', fieldShadow: 'inset 0 1px 2px rgba(23,37,58,0.12)',
+trackOff: 'linear-gradient(180deg, #74808D 0%, #7F8B99 100%)', trackOn: 'linear-gradient(180deg, #1F5A9C 0%, #3474BE 100%)',
+trackBorderOff: '1px solid #6B7683', trackBorderOn: '1px solid #184C85', trackShadow: 'inset 0 1px 3px rgba(23,37,58,0.28)',
+knobBg: 'linear-gradient(180deg, #FFFFFF 0%, #F1F4F7 100%)', knobBorder: '1px solid rgba(23,37,58,0.18)',
+selBg: 'linear-gradient(180deg, #D6E5F6 0%, #E4EEF9 100%)', selBorder: '1px solid #7FA8D8', selShadow: 'inset 0 1px 3px rgba(31,90,156,0.20)', selText: '#174A82',
+ornBg: 'rgba(255,255,255,0.72)', ornBorder: '1px solid rgba(255,255,255,0.95)',
+accent: '#2563A8', accentText: '#1F5A9C', ok: '#17693C', okDot: '#1E8A50', okHalo: 'rgba(30,138,80,0.18)',
+warn: '#8A5300', warnFill: '#B26A00', track: '#DDE3EA', well: '#1C232C', wellText: '#D5DCE4'
+};
+const hebung = (hi, a1, a2) => 'inset 0 1px 0 ' + hi + ', 0 1px 1px ' + s + a1 + '), 0 ' + n(4) + 'px ' + n(10) + 'px ' + s + a2 + ')';
+const t = Object.assign({}, p, {
+btnShadow: hebung(p.btnHi, dunkel ? 0.45 : 0.10, dunkel ? 0.40 : 0.12),
+priShadow: hebung(p.priHi, dunkel ? 0.45 : 0.15, dunkel ? 0.40 : 0.22),
+danShadow: hebung(p.danHi, dunkel ? 0.45 : 0.15, dunkel ? 0.40 : 0.22),
+knobShadow: '0 1px 2px ' + s + (dunkel ? 0.5 : 0.25) + '), 0 ' + n(2) + 'px ' + n(5) + 'px ' + s + (dunkel ? 0.35 : 0.15) + ')',
+ornShadow: '0 0 0 1px ' + s + (dunkel ? 0.4 : 0.06) + '), 0 ' + n(8) + 'px ' + n(24) + 'px ' + s + (dunkel ? 0.45 : 0.14) + ')'
+});
+const sel = st.sel || 'lk';
+const halten = st.halten === true;
+const endpunkt = st.endpunkt !== false;
+const daten = [
+{ modell: 'org/modell-a', presets: [
+{ id: 'lk', name: 'Langer Kontext', laeuft: true, standard: true },
+{ id: 'ks', name: 'Kurz und schnell', laeuft: false, standard: false }
+] },
+{ modell: 'org/modell-b', presets: [
+{ id: 'zg', name: 'Zwei GPUs', laeuft: false, standard: true }
+] },
+{ modell: 'org/modell-c', presets: [
+{ id: 'ex', name: 'Experimente', laeuft: false, standard: false }
+] }
+];
+const gruppen = daten.map((g) => ({
+modell: g.modell,
+muted: t.muted,
+presets: g.presets.map((pr) => {
+const an = pr.id === sel;
+return {
+name: pr.name, laeuft: pr.laeuft, standard: pr.standard,
+pressed: String(an),
+bg: an ? t.selBg : t.btnBg,
+border: an ? t.selBorder : t.btnBorder,
+shadow: an ? t.selShadow : t.btnShadow,
+color: an ? t.selText : t.text,
+muted: t.muted, ok: t.ok, okDot: t.okDot,
+pick: () => this.setState({ sel: pr.id })
+};
+})
+}));
+return {
+t: t,
+themeClass: dunkel ? 'dunkel' : 'hell',
+gruppen: gruppen,
+haltenAria: String(halten),
+haltenTrack: halten ? p.trackOn : p.trackOff,
+haltenTrackBorder: halten ? p.trackBorderOn : p.trackBorderOff,
+haltenKnob: halten ? '22px' : '2px',
+toggleHalten: () => this.setState({ halten: !halten }),
+endpunktAria: String(endpunkt),
+endpunktAn: endpunkt,
+endpunktAus: !endpunkt,
+endpunktTrack: endpunkt ? p.trackOn : p.trackOff,
+endpunktTrackBorder: endpunkt ? p.trackBorderOn : p.trackBorderOff,
+endpunktKnob: endpunkt ? '22px' : '2px',
+toggleEndpunkt: () => this.setState({ endpunkt: !endpunkt }),
+wechselText: halten ? 'gesperrt, solange „Modell halten“ an ist' : 'erlaubt · zuletzt vor 12 min, Dauer 41 s'
+};
+}
+}
+</script>
+</body>
+</html>

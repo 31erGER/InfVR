@@ -16,9 +16,10 @@ Der Mehrwert liegt in der Parameter-Oberfläche: **Alle** Einstellungen der Engi
 | `spec/infvr-v1.3-inbetriebnahme.md` + `spec/infvr-v1.4-installationswege.md` | Phase 5: Schnellstart, Ersteinrichtung, veröffentlichte Pakete, Container-Image mit Server-Modus. Entwurf. |
 | `spec/infvr-v1.5-engine-verwaltung.md` | Phase 6: Engine-Updates suchen und einspielen, Vorversion, Radiance beziehen. Entwurf. |
 | `spec/infvr-v1.6-modellwechsel.md` | Phase 7: Modell-Endpunkt, Modellwechsel auf Anfrage. Entwurf. |
+| `spec/infvr-v1.7-oberflaechenstil.md` | Phase 8: Oberflächenstil nach Entwurf E1, helles und dunkles Farbschema. Entwurf. |
 | `req/19-zielabgleich.md`, `req/00`–`17` | LM-Studio-Referenz und ihre Zuordnung zum Ziel. Nachschlagewerk, kein Auftrag. |
 | `REQUEST_TO_SPEC.md` | Ursprünglicher Wunsch: alle Einstellungen sichtbar. |
-| `design/` | Oberflächenentwürfe (gewählte Richtung: Reihe D). Vorlage für Aufbau und Gestaltung, nicht maßgeblich. |
+| `design/` | Oberflächenentwürfe (Aufbau: Reihe D; Stil: Entwurf E1). Vorlage für Aufbau und Gestaltung, nicht maßgeblich. |
 
 Bei Widerspruch gilt `req/18`. Wer dort etwas ändert, führt danach `pwsh req/_tools/build-index.ps1` aus; das Skript prüft IDs, Pflichtfelder und Verweise und erzeugt `req/index.md`.
 
