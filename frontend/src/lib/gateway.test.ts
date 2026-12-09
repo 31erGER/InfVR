@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest';
+import {
+  aliasesFromText,
+  aliasesText,
+  catalogStart,
+  deleteWarning,
+  durationText,
+  gatewayStateText,
+  resultText,
+} from './gateway';
+import type { GatewayStatus, ServerPreset } from './types';
+
+const base: GatewayStatus = {
+  enabled: true,
+  address: 'http://127.0.0.1:8788/v1',
+  error: null,
+  state: { kind: 'idle' },
+  locked: false,
+  running: 0,
+  waiting: 0,
+  models: [],
+  history: [],
+};
+
+function preset(name: string, standard = false): ServerPreset {
+  return {
+    id: name,
+    name,
+    engine_id: 'e',
+    settings: { model_ref: null, values: {}, env: {}, raw_extra: [], secret_env: {} },
+    schema_version_snapshot: '',
+    updated_at: '',
+    default_for_model: standard,
+  };
+}
+
+describe('Modell-Endpunkt', () => {
+  it('GW-012/AK1: Zustand aus, bereit, mit Modell, wechselt mit Stufe, gesperrt', () => {
+    expect(gatewayStateText({ ...base, enabled: false, address: null, state: { kind: 'off' } })).toBe('aus');
+    expect(gatewayStateText({ ...base, state: { kind: 'off' }, address: null, error: 'Port 8788 ist belegt' })).toBe(
+      'nicht verfügbar',
+    );
+    expect(gatewayStateText(base)).toBe('bereit, kein Modell geladen');
+    expect(gatewayStateText({ ...base, state: { kind: 'ready', preset: 'Qwen' } })).toBe('bereit mit „Qwen“');
+    expect(gatewayStateText({ ...base, state: { kind: 'switching', to: 'Qwen', stage: 'draining' } })).toBe(
+      'wechselt zu „Qwen“ – arbeitet laufende Anfragen ab',
+    );
+    expect(gatewayStateText({ ...base, state: { kind: 'switching', to: 'Qwen', stage: 'stopping' } })).toContain('beendet');
+    expect(gatewayStateText({ ...base, state: { kind: 'switching', to: 'Qwen', stage: 'starting' } })).toContain('lädt');
+    expect(gatewayStateText({ ...base, locked: true, state: { kind: 'ready', preset: 'Qwen' } })).toBe(
+      'bereit mit „Qwen“ · Wechsel gesperrt',
+    );
+  });
+
+  it('GW-012/AK2: Dauer und Ergebnis eines Wechsels lesbar', () => {
+    expect(durationText(null)).toBe('–');
+    expect(durationText(850)).toBe('0,9 s');
+    expect(durationText(83_000)).toBe('1 min 23 s');
+    expect(resultText({ kind: 'running' })).toBe('läuft');
+    expect(resultText({ kind: 'ok' })).toBe('erfolgreich');
+    expect(resultText({ kind: 'failed', message: 'Absturz' })).toBe('gescheitert: Absturz');
+  });
+
+  it('GW-003/AK1: Aliase als Text, getrennt durch Komma oder Leerraum, ohne Doppelte', () => {
+    expect(aliasesFromText(' schnell, coder  coder,,klein ')).toEqual(['schnell', 'coder', 'klein']);
+    expect(aliasesFromText('')).toEqual([]);
+    expect(aliasesText(['a', 'b'])).toBe('a, b');
+    expect(aliasesText(undefined)).toBe('');
+  });
+
+  it('CMD-008/AK3: „Starten“ im Katalog nimmt das Standard-Preset oder verlangt eines', () => {
+    const a = preset('A');
+    const b = preset('B', true);
+    expect(catalogStart([a, b])).toEqual({ kind: 'start', preset: b });
+    expect(catalogStart([a])).toEqual({ kind: 'choose', presets: [a] });
+    expect(catalogStart([])).toEqual({ kind: 'create' });
+  });
+
+  it('CMD-008/AK4: vor dem Löschen des Standard-Presets ein Hinweis', () => {
+    expect(deleteWarning(preset('A'))).toBe('Preset „A“ löschen?');
+    expect(deleteWarning(preset('B', true))).toContain('Standard-Preset');
+    expect(deleteWarning(preset('B', true))).toContain('kein Standard-Preset mehr');
+  });
+});

@@ -5,6 +5,7 @@
   import { setupSteps, setupView } from '../lib/setup';
   import { isRunning, stateLabel, store } from '../lib/store.svelte';
   import { transport } from '../lib/transport';
+  import Gateway from './Gateway.svelte';
   import Gpus from './Gpus.svelte';
   import Setup from './Setup.svelte';
   import Smoke from './Smoke.svelte';
@@ -114,6 +115,7 @@
       <p class="changed">{n}</p>
     {/each}
   </div>
+  <Gateway />
   <Gpus />
   <Smoke />
   <Terminal />

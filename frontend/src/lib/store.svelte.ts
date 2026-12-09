@@ -6,6 +6,7 @@ import type {
   CatalogList,
   DaemonInfo,
   EngineInstallation,
+  GatewayStatus,
   JobView,
   PresetGroup,
   PresetList,
@@ -63,12 +64,15 @@ class AppStore {
   updateSearch = $state<UpdateSearch>('unasked');
   /** zuletzt erfolgreich aktualisierte Installation, deren Folgen die Oberfläche zeigt (ENG-024/AK2) */
   lastUpgrade = $state<string | null>(null);
+  /** Modell-Endpunkt (GW-012); `null` bei einem Dienst ohne Endpunkt */
+  gateway = $state<GatewayStatus | null>(null);
 
   start() {
     transport.subscribe(
       (e) => this.onEvent(e),
       (c) => (this.connected = c),
     );
+    void this.refreshGateway().catch(() => {});
     void Promise.allSettled([this.refreshPresets(), this.refreshEngines(), this.refreshSetup()]).then(() => {
       this.loaded = true;
       // ENG-019/AK3, AK4: Gesucht wird beim Öffnen nur nach Zustimmung; der Dienst sucht
@@ -152,6 +156,9 @@ class AppStore {
       case 'foreign_daemon':
         this.foreignDaemon = e.daemon;
         break;
+      case 'gateway':
+        this.gateway = e.status;
+        break;
     }
   }
 
@@ -182,7 +189,26 @@ class AppStore {
       this.refreshSetup(),
       this.refreshCatalog(false),
       this.refreshStatus(),
+      this.refreshGateway(),
     ]);
+  }
+
+  /** Stand des Modell-Endpunkts (GW-012/AK1). */
+  async refreshGateway() {
+    const s = await transport.invoke<GatewayStatus | null>('gateway.status');
+    this.gateway = s && typeof s === 'object' && 'enabled' in s ? s : null;
+  }
+
+  /** Modell-Endpunkt ein- oder ausschalten (GW-001/AK1). */
+  async setGatewayEnabled(enabled: boolean) {
+    const r = await this.attempt(() => transport.invoke('settings.set', { key: 'gateway_enabled', value: enabled }));
+    if (r !== undefined) await this.attempt(() => this.refreshGateway());
+  }
+
+  /** „Modell halten“: Wechsel sperren oder freigeben (GW-011). */
+  async setGatewayLock(locked: boolean) {
+    const s = await this.attempt(() => transport.invoke<GatewayStatus>('gateway.lock', { locked }));
+    if (s) this.gateway = s;
   }
 
   async refreshStatus() {

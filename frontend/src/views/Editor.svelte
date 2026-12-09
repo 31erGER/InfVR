@@ -10,6 +10,7 @@
     validInstanceId,
     type InstanceRef,
   } from '../lib/params';
+  import { aliasesFromText, aliasesText, deleteWarning } from '../lib/gateway';
   import { isRunning, store } from '../lib/store.svelte';
   import { transport } from '../lib/transport';
   import type {
@@ -233,7 +234,8 @@
   }
 
   async function remove() {
-    if (!draft || !confirm(`Preset „${draft.name}" löschen?`)) return;
+    // CMD-008/AK4: beim Standard-Preset mit Hinweis auf die Folgen
+    if (!draft || !confirm(deleteWarning(draft))) return;
     await store.attempt(() => transport.invoke('presets.delete', { id: draft!.id }));
     store.selectedPresetId = null;
     await store.refreshPresets();
@@ -367,6 +369,26 @@
         <button onclick={() => draft && loadSchema(draft.engine_id, true)} disabled={loadingSchema}>
           {loadingSchema ? 'ermittelt …' : 'Nach neuen Parametern suchen'}
         </button>
+      </div>
+      <!-- CMD-008, GW-003, GW-013/AK2: Erreichbarkeit über den Modell-Endpunkt -->
+      <div class="row fields" data-testid="endpoint-fields">
+        <label class="row check">
+          <input type="checkbox" checked={draft.default_for_model ?? false} onchange={(e) => draft && (draft.default_for_model = (e.currentTarget as HTMLInputElement).checked)} />
+          Standard-Preset dieses Modells
+        </label>
+        <label class="grow">Weitere Modellnamen (Aliase)
+          <input
+            value={aliasesText(draft.aliases)}
+            placeholder="z. B. coder, schnell"
+            onchange={(e) => draft && (draft.aliases = aliasesFromText((e.currentTarget as HTMLInputElement).value))}
+          />
+        </label>
+        {#if schema?.own_model_switching}
+          <label class="row check" title="Die Engine hält nie zwei Modelle dieses Presets gleichzeitig und entlädt verdrängte Modelle">
+            <input type="checkbox" checked={draft.single_model ?? false} onchange={(e) => draft && (draft.single_model = (e.currentTarget as HTMLInputElement).checked)} />
+            Nur ein Modell gleichzeitig
+          </label>
+        {/if}
       </div>
       {#if modelMissing}
         <p class="changed" data-testid="model-missing">
@@ -561,6 +583,11 @@
     gap: 4px;
     color: var(--muted);
     font-size: 12px;
+  }
+  .fields label.check {
+    display: flex;
+    align-items: center;
+    gap: 6px;
   }
   .banner {
     border: 1px solid var(--amber);

@@ -19,6 +19,7 @@
       current = await transport.invoke<Response>('settings.set', { key, value });
       errors = { ...errors, [key]: '' };
       if (key === 'ring_lines') store.terminal.setMaxLines(Number(value));
+      if (key.startsWith('gateway_')) void store.refreshGateway().catch(() => {});
     } catch (e) {
       errors = { ...errors, [key]: (e as Error).message };
     }
@@ -27,6 +28,7 @@
   async function reset(key: string) {
     current = await transport.invoke<Response>('settings.reset', { key });
     errors = { ...errors, [key]: '' };
+    if (key.startsWith('gateway_')) void store.refreshGateway().catch(() => {});
   }
 
   void load();
@@ -101,6 +103,15 @@
       .then((m) => (menu = m ?? null))
       .catch(() => {});
   }
+  // GW-012/AK3: Fristen des Modell-Endpunkts in Sekunden; je Einstellung zurücksetzbar
+  const gatewayTimes = [
+    { key: 'gateway_drain_s', label: 'Abarbeitungsfrist vor einem Wechsel', hint: 'so lange laufen begonnene Anfragen weiter; 0 bricht sofort ab' },
+    { key: 'gateway_load_s', label: 'Ladefrist', hint: 'so lange warten Anfragen, bis das neue Modell bereit ist' },
+    { key: 'gateway_min_hold_s', label: 'Mindesthaltezeit', hint: 'so lange bleibt ein geladenes Modell mindestens, bevor gewechselt wird' },
+  ] as const;
+  // Der Start mit der Anmeldung gilt nur für die Desktop-App (GW-010/AK3).
+  let desktop = $derived(store.info?.mode === 'desktop' && !store.info?.container);
+
   async function setMenu(enabled: boolean) {
     const m = await store.attempt(() => transport.invoke<MenuStatus>('app.menu.set', { enabled }));
     if (m) menu = m;
@@ -162,6 +173,57 @@
         {#if secretError}<p class="error-text">{secretError}</p>{/if}
       </div>
     {/if}
+    <div class="card" data-testid="gateway-settings">
+      <h2>Modell-Endpunkt</h2>
+      <div class="setting">
+        <label for="gw-port">Port</label>
+        <input id="gw-port" type="number" value={current.settings.gateway_port} onchange={(e) => set('gateway_port', Number((e.currentTarget as HTMLInputElement).value))} />
+        <span class="muted">nur an 127.0.0.1; Clients verwenden http://127.0.0.1:{current.settings.gateway_port}/v1</span>
+        <button onclick={() => reset('gateway_port')}>Standard</button>
+        {#if errors.gateway_port}<p class="error-text">{errors.gateway_port}</p>{/if}
+      </div>
+      {#each gatewayTimes as t (t.key)}
+        <div class="setting">
+          <label for={t.key}>{t.label} (Sekunden)</label>
+          <input id={t.key} type="number" value={current.settings[t.key]} onchange={(e) => set(t.key, Number((e.currentTarget as HTMLInputElement).value))} />
+          <span class="muted">{t.hint}</span>
+          <button onclick={() => reset(t.key)}>Standard</button>
+          {#if errors[t.key]}<p class="error-text">{errors[t.key]}</p>{/if}
+        </div>
+      {/each}
+      <div class="setting">
+        <label for="gw-idle">Leerlaufzeit (Sekunden)</label>
+        <input id="gw-idle" type="number" placeholder="aus" value={current.settings.gateway_idle_s ?? ''} onchange={(e) => {
+          const v = (e.currentTarget as HTMLInputElement).value;
+          void set('gateway_idle_s', v === '' ? null : Number(v));
+        }} />
+        <span class="muted">leer: aus; sonst beendet der Endpunkt einen von ihm gestarteten Server nach so langer Zeit ohne Anfrage</span>
+        <button onclick={() => reset('gateway_idle_s')}>Standard</button>
+        {#if errors.gateway_idle_s}<p class="error-text">{errors.gateway_idle_s}</p>{/if}
+      </div>
+      <div class="setting">
+        <label for="gw-retry">Während des Wechsels sofort ablehnen</label>
+        <input id="gw-retry" type="checkbox" checked={current.settings.gateway_retry_after} onchange={(e) => set('gateway_retry_after', (e.currentTarget as HTMLInputElement).checked)} />
+        <span class="muted">aus: Anfragen warten bis zur Ladefrist; ein: Antwort 503 mit „Retry-After“, für Clients, die selbst wiederholen</span>
+        <button onclick={() => reset('gateway_retry_after')}>Standard</button>
+      </div>
+      <div class="setting">
+        <label for="gw-body">Größter Körper einer Anfrage (MiB)</label>
+        <input id="gw-body" type="number" value={current.settings.gateway_max_body_mib} onchange={(e) => set('gateway_max_body_mib', Number((e.currentTarget as HTMLInputElement).value))} />
+        <span class="muted">größere Anfragen werden mit 413 abgelehnt</span>
+        <button onclick={() => reset('gateway_max_body_mib')}>Standard</button>
+        {#if errors.gateway_max_body_mib}<p class="error-text">{errors.gateway_max_body_mib}</p>{/if}
+      </div>
+      {#if desktop}
+        <div class="setting">
+          <label for="gw-autostart">Mit der Anmeldung starten</label>
+          <input id="gw-autostart" type="checkbox" checked={current.settings.gateway_autostart} onchange={(e) => set('gateway_autostart', (e.currentTarget as HTMLInputElement).checked)} />
+          <span class="muted">der Dienst startet als Benutzerdienst von systemd, sodass der Endpunkt ohne geöffnete Oberfläche erreichbar ist</span>
+          <button onclick={() => reset('gateway_autostart')}>Standard</button>
+          {#if errors.gateway_autostart}<p class="error-text">{errors.gateway_autostart}</p>{/if}
+        </div>
+      {/if}
+    </div>
     <div class="card">
       <h2>Terminalverlauf</h2>
       <div class="setting">

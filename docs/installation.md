@@ -68,6 +68,16 @@ Gesetzt in der Umgebung oder in einer Datei `.env` neben der Compose-Datei. Ordn
 
 Außerdem reicht die Compose-Datei `HF_TOKEN` und den Zugangsschlüssel aus der Tabelle der [Variablen der Programme](#variablen-der-programme) an den Container durch, wenn sie gesetzt sind.
 
+## Modell-Endpunkt
+
+Der Modell-Endpunkt ist eine feste Adresse für OpenAI-kompatible Clients, über die jedes Modell mit einem Standard-Preset erreichbar ist. Er ist in der Vorgabe aus und wird auf dem Dashboard eingeschaltet.
+
+1. Im Parameter-Editor je Modell ein Preset als **Standard-Preset dieses Modells** markieren. Seine Modellnamen am Endpunkt sind die der Engine (bei vLLM `--served-model-name`, ohne Angabe die Modellangabe; bei Radiance die Schlüssel unter `models`) und die eingetragenen **Aliase**.
+2. Auf dem Dashboard „Modell-Endpunkt“ einschalten und die Adresse in den Client übernehmen, z. B. `http://127.0.0.1:8788/v1`. `GET /v1/models` nennt alle erreichbaren Namen.
+3. Eine Anfrage mit einem anderen Modellnamen lässt laufende Anfragen innerhalb der Abarbeitungsfrist zu Ende laufen, beendet den Server und startet das Standard-Preset des angefragten Modells; Anfragen warten so lange, höchstens bis zur Ladefrist.
+
+Der Endpunkt lauscht nur an `127.0.0.1` und leitet Anfragen und Antworten unverändert durch; er speichert keine Inhalte. „Modell halten“ sperrt Wechsel. Port, Fristen, Mindesthaltezeit, Leerlaufzeit und das Verhalten während eines Wechsels stehen unter „Einstellungen“. Solange der Endpunkt eingeschaltet ist, bleibt der Hintergrunddienst auch ohne Oberfläche bestehen; in der Desktop-App startet ihn „Mit der Anmeldung starten“ als Benutzerdienst von systemd (`~/.config/systemd/user/infvr-daemon.service`). Im Container läuft der Dienst ohnehin durchgehend, die Compose-Datei veröffentlicht den Port nur am eigenen Rechner (`INFVR_MODELL_PORT`).
+
 ## Orte der Daten
 
 `.deb` und AppImage verwenden dieselben Verzeichnisse des Benutzers; wer den Weg wechselt, findet seine Daten vor. Keiner der Wege löscht sie beim Aktualisieren oder Entfernen.

@@ -43,6 +43,7 @@
         {#each group.presets as p (p.id)}
           <button class="preset" class:active={store.selectedPresetId === p.id} onclick={() => open(p.id)}>
             {p.name}
+            {#if p.default_for_model}<span class="standard" title="Standard-Preset des Modells (CMD-008)">Standard</span>{/if}
             {#if store.run?.preset_id === p.id && isRunning(store.state)}<span class="running">● {stateLabel(store.state)}</span>{/if}
           </button>
         {/each}
@@ -110,6 +111,14 @@
     text-align: left;
     background: none;
     border-color: transparent;
+  }
+  .standard {
+    margin-left: 6px;
+    font-size: 11px;
+    color: var(--muted);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 0 4px;
   }
   .preset.active {
     border-color: var(--blue);

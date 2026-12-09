@@ -6,10 +6,11 @@
   import { untrack } from 'svelte';
   import { emptyFilter, filterCatalog, formatsOf, formatTitle, locationText, usableFor, type CatalogFilter } from '../lib/catalog';
   import { formatBytes } from '../lib/format';
+  import { catalogStart, type CatalogStart } from '../lib/gateway';
   import { mountHint } from '../lib/setup';
-  import { store } from '../lib/store.svelte';
+  import { isRunning, store } from '../lib/store.svelte';
   import { transport } from '../lib/transport';
-  import type { CatalogItem, CatalogProbe, ReassignCheck, RemoveCheck, VramResponse } from '../lib/types';
+  import type { CatalogItem, CatalogProbe, ReassignCheck, RemoveCheck, ServerPreset, StartResponse, VramResponse } from '../lib/types';
   import PathPicker from './PathPicker.svelte';
 
   interface Props {
@@ -175,6 +176,34 @@
     store.selectedPresetId = id;
     store.navigate = { tab: 'editor' };
   }
+  // CMD-008/AK3: „Starten“ nimmt das Standard-Preset; ohne eines wird eines verlangt.
+  let startChoice = $state<CatalogStart | null>(null);
+  $effect(() => {
+    void selected;
+    untrack(() => (startChoice = null));
+  });
+  async function startEntry() {
+    const choice = catalogStart(presetsOf);
+    if (choice.kind !== 'start') {
+      startChoice = choice;
+      return;
+    }
+    await startPreset(choice.preset);
+  }
+  async function startPreset(p: ServerPreset) {
+    startChoice = null;
+    const r = await store.attempt(() =>
+      transport.invoke<StartResponse>(isRunning(store.state) ? 'server.restart' : 'server.start', { preset: p }),
+    );
+    if (r?.warnings.length) store.notices = [...store.notices, ...r.warnings];
+    if (r) store.navigate = { tab: 'dashboard' };
+  }
+  async function markAndStart(p: ServerPreset) {
+    const marked = { ...$state.snapshot(p), default_for_model: true } as ServerPreset;
+    if ((await store.attempt(() => transport.invoke('presets.save', { preset: marked }))) === undefined) return;
+    await store.refreshPresets();
+    await startPreset(marked);
+  }
   let estimate = $state<VramResponse | null>(null);
   async function estimateFor() {
     if (!selected || !engineForNew) return;
@@ -326,7 +355,8 @@
               <option value={e.id}>{e.name}{usableFor(selected, e.id) ? '' : ' (nicht verwendbar)'}</option>
             {/each}
           </select>
-          <button class="primary" onclick={newPreset} disabled={!engineForNew}>Preset anlegen</button>
+          <button class="primary" onclick={startEntry} disabled={store.state.state === 'stopping'}>Starten</button>
+          <button onclick={newPreset} disabled={!engineForNew}>Preset anlegen</button>
           <button onclick={estimateFor} disabled={!engineForNew}>Speicher schätzen</button>
         </div>
         {#if estimate}
@@ -340,9 +370,19 @@
             {/if}
           </div>
         {/if}
+        {#if startChoice?.kind === 'choose'}
+          <div class="changed" data-testid="choose-standard">
+            <p class="small">Für dieses Modell ist kein Standard-Preset markiert. Welches soll es sein?</p>
+            {#each startChoice.presets as p (p.id)}
+              <button onclick={() => markAndStart(p)}>„{p.name}“ als Standard markieren und starten</button>
+            {/each}
+          </div>
+        {:else if startChoice?.kind === 'create'}
+          <p class="changed small" data-testid="choose-standard">Für dieses Modell gibt es noch kein Preset. Erst eines anlegen und im Editor als Standard-Preset markieren.</p>
+        {/if}
         <p class="small">Presets: {selected.preset_count}</p>
         <ul class="presets">
-          {#each presetsOf as p (p.id)}<li><button onclick={() => openPreset(p.id)}>{p.name}</button></li>{/each}
+          {#each presetsOf as p (p.id)}<li><button onclick={() => openPreset(p.id)}>{p.name}</button>{#if p.default_for_model}<span class="muted small standard">Standard</span>{/if}</li>{/each}
         </ul>
 
         <div class="row actions">
@@ -568,6 +608,9 @@
     gap: 2px;
     font-size: 12px;
     color: var(--muted);
+  }
+  .standard {
+    margin-left: 6px;
   }
   .presets {
     margin: 0;

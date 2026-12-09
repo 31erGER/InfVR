@@ -9,10 +9,13 @@
   let result = $state<SmokeResult | null>(null);
   let busy = $state(false);
   let ready = $derived(store.state.state === 'ready');
+  // GW-012/AK5: wahlweise über den Modell-Endpunkt
+  let viaGateway = $state(false);
+  let gatewayOn = $derived(!!store.gateway?.address);
 
   async function send() {
     busy = true;
-    result = (await store.attempt(() => transport.invoke<SmokeResult>('smoke.run', { prompt }))) ?? null;
+    result = (await store.attempt(() => transport.invoke<SmokeResult>('smoke.run', { prompt, via_gateway: viaGateway && gatewayOn }))) ?? null;
     busy = false;
   }
 
@@ -23,6 +26,10 @@
   <div class="row">
     <strong>Smoke-Test</strong>
     <span class="muted">{ready ? 'ein einzelner Prompt an /v1/chat/completions' : 'erst verfügbar, wenn der Server bereit ist'}</span>
+    {#if gatewayOn}
+      <span class="grow"></span>
+      <label class="row"><input type="checkbox" bind:checked={viaGateway} /> über den Modell-Endpunkt</label>
+    {/if}
   </div>
   <div class="row">
     <input class="grow" bind:value={prompt} disabled={!ready} aria-label="Test-Prompt" />

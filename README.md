@@ -54,9 +54,10 @@ Dann http://127.0.0.1:8787 im Browser öffnen.
 - **GPU-Telemetrie** (AMD über sysfs, NVIDIA über `nvidia-smi`) und **Abschätzung des GPU-Speicherbedarfs** vor dem Start: Gewichte, KV-Cache und Grundbedarf, eingeordnet als unkritisch, knapp oder voraussichtlich zu groß.
 - **Engines beziehen und aktualisieren** nach anpassbaren Rezepten – mit Ausgabe wie im Terminal, abbrechbar; scheitert eine Aktualisierung, bleibt die bisherige Installation nutzbar. Nach Updates sucht die App auf Knopfdruck, selbsttätig nur nach einmaliger Zustimmung; installiert wird nur auf ausdrückliche Aktion. Die vorherige Version bleibt vorgehalten, ein Klick geht zu ihr zurück; wo das Rezept es vorsieht, lässt sich eine bestimmte Version beziehen.
 - **Systemprüfung** – zeigt in der Oberfläche und als Befehl, ob GPU, Engines, Voraussetzungen, Verzeichnisse, Ports und Schlüsselbund betriebsbereit sind, und nennt bei einem Mangel die Abhilfe.
+- **Modell-Endpunkt mit Modellwechsel auf Anfrage** – auf Wunsch eine feste Adresse (`http://127.0.0.1:8788/v1`) für alle Modelle: Fragt ein Client ein anderes Modell an, beendet die App den laufenden Server und startet das Standard-Preset des angefragten Modells. Anfragen und Antworten gehen unverändert durch; es ist immer höchstens ein Modell geladen. In der Vorgabe aus und nur am eigenen Rechner erreichbar.
 - **Smoke-Test** mit einem einzelnen Prompt: Zeit bis zum ersten Token, Zeit je Token, Tokens pro Sekunde.
 - **Geheimnisse im Schlüsselbund des Betriebssystems**, nie in Presets oder Exporten; Export als Shell-Skript, systemd-Dienst oder vLLM-Konfigurationsdatei.
-- **Lokal und privat** – keine Telemetrie, ohne Zustimmung keine selbsttätigen Netzwerkzugriffe, kein Port, der außerhalb des eigenen Rechners erreichbar ist.
+- **Lokal und privat** – keine Telemetrie, ohne Zustimmung keine selbsttätigen Netzwerkzugriffe, kein Port, der außerhalb des eigenen Rechners erreichbar ist; in der Vorgabe gar keiner.
 
 Bewusst **nicht** enthalten: Chat, RAG, Agenten, Modellsuche und Modell-Download.
 

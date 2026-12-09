@@ -6,6 +6,15 @@
 // sind, und die Typprüfung der Oberfläche, wenn diese nicht mehr dazu passt.
 
 export type { AdapterProfile } from './generated/AdapterProfile';
+export type { GatewayState } from './generated/GatewayState';
+export type { GatewayStatus } from './generated/GatewayStatus';
+export type { ModelName } from './generated/ModelName';
+export type { ModelNames } from './generated/ModelNames';
+export type { NameConflict } from './generated/NameConflict';
+export type { Stage } from './generated/Stage';
+export type { StopReason } from './generated/StopReason';
+export type { SwitchRecord } from './generated/SwitchRecord';
+export type { SwitchResult } from './generated/SwitchResult';
 export type { AppSettings } from './generated/AppSettings';
 export type { Deviation } from './generated/Deviation';
 export type { EngineInstallation } from './generated/EngineInstallation';

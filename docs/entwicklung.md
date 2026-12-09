@@ -16,9 +16,9 @@ Der Befehl startet den Dienst als lokalen Server und die Oberfläche mit Neulade
 | `tools/dev.sh --hf-cache <ordner>` | Hugging-Face-Cache nur lesend einhängen; ohne Angabe `~/.cache/huggingface`, falls vorhanden |
 | `tools/dev.sh --hintergrund` | nach dem Start zurückkehren, statt der Ausgabe zu folgen |
 | `tools/dev.sh stop` | Dienst und Oberfläche beenden |
-| `tools/dev.sh --port <n> --dienst-port <n>` | andere Ports auf dem Rechner |
+| `tools/dev.sh --port <n> --dienst-port <n> --modell-port <n>` | andere Ports auf dem Rechner (Vorgaben 5173, 8787, 8788) |
 
-- Beide Ports sind nur an `127.0.0.1` veröffentlicht.
+- Alle Ports sind nur an `127.0.0.1` veröffentlicht; der Modell-Endpunkt lauscht erst, wenn er eingeschaltet ist.
 - Die simulierte Engine ist im Entwicklungsmodus unter `/work/target/debug/mock-engine` registrierbar; die GPU-Telemetrie ist simuliert, geheime Werte liegen nur im Speicher.
 - Presets, Register und Katalog liegen im Volume `infvr-devdata` und überdauern Neustarts. Zurücksetzen: `docker volume rm infvr-devdata`.
 - Nach Änderungen am Rust-Code den Entwicklungsmodus neu starten; Änderungen an der Oberfläche erscheinen sofort.
