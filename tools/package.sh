@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Paketbau im Container (DIST-002/AK1) in zwei Läufen, aufgerufen von tools/package.ps1:
+# Paketbau im Container (DIST-002/AK1) in zwei Läufen, aufgerufen von tools/pakete.sh:
 #
 #   package.sh build   .deb und AppImage bauen (mit Netz: Abhängigkeiten, AppImage-Werkzeug)
 #   package.sh e2e     Ende-zu-Ende-Prüfung der gebauten App unter Xvfb mit Fenstermanager;
@@ -25,6 +25,9 @@ build() {
         || fail "Build des Dienstes" 40
     # Simulierte Engine und Testprogramm für den Lauf ohne Netz vorab übersetzen
     cargo build -p mock-engine --quiet >"$log" 2>&1 || fail "Build der simulierten Engine" 40
+    # Werkzeug der Prüfung auf frischen Distributionen (tools/fresh-start.sh): gebaut auf
+    # der ältesten unterstützten, damit es auf allen läuft
+    cargo build -p infvr-daemon --bin infvr-ctl --quiet >"$log" 2>&1 || fail "Build von infvr-ctl" 40
     cargo test -p infvr-app --test e2e --no-run --quiet >"$log" 2>&1 || fail "Build der Ende-zu-Ende-Prüfung" 40
 
     # Das Dienstprogramm kommt neben die Anwendung (/usr/bin), in beiden Formaten.
@@ -43,9 +46,9 @@ EOF
     appimage=$(ls "$bundle"/appimage/*.AppImage 2>/dev/null | head -n1)
     [ -n "$deb" ] && [ -n "$appimage" ] || fail "Pakete fehlen in $bundle" 20
     # Ergebnis auf den Rechner: dist/ im Quellverzeichnis (nicht eingecheckt)
-    mkdir -p dist
-    rm -f dist/*.deb dist/*.AppImage
-    cp "$deb" "$appimage" dist/
+    {
+        mkdir -p dist/pruefung && rm -f dist/*.deb dist/*.AppImage && cp "$deb" "$appimage" dist/             && cp /work/target/debug/infvr-ctl /work/target/debug/mock-engine dist/pruefung/
+    } >"$log" 2>&1 || fail "Ablage der Pakete in dist/ (Schreibrechte im Quellverzeichnis?)" 10
     printf 'OK: %s (%s), %s (%s)\n' \
         "$(basename "$deb")" "$(du -h "$deb" | cut -f1)" \
         "$(basename "$appimage")" "$(du -h "$appimage" | cut -f1)"

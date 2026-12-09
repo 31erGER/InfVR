@@ -255,10 +255,7 @@ async fn proc_005_ak1_exit_code_nach_geschlossenen_standardkanaelen() {
     let spec = CommandSpec {
         env: BTreeMap::new(),
         program: "sh".into(),
-        args: vec![
-            "-c".into(),
-            "exec 0<&- 1>&- 2>&-; sleep 0.3; exit 7".into(),
-        ],
+        args: vec!["-c".into(), "exec 0<&- 1>&- 2>&-; sleep 0.3; exit 7".into()],
         segments: Vec::new(),
     };
     let mut proc = spawn_in_pty(&spec).unwrap();

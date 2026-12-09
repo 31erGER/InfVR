@@ -5,12 +5,16 @@ import { svelteTesting } from '@testing-library/svelte/vite';
 // Entwicklungsmodus (DEV-001): Die Oberfläche läuft in Vite, Anfragen gehen an den
 // Entwicklungsserver auf der Loopback-Adresse.
 const backend = process.env.INFVR_DEV ?? 'http://127.0.0.1:8787';
+// Unter Docker Desktop erreichen Änderungen an eingehängten Quellen den Container nicht als
+// Ereignis; tools/dev.sh lässt Vite dort regelmäßig nachsehen.
+const poll = process.env.INFVR_DEV_ABFRAGEN === '1';
 
 export default defineConfig({
   plugins: [svelte(), svelteTesting()],
   server: {
     host: '127.0.0.1',
     port: 5173,
+    ...(poll ? { watch: { usePolling: true, interval: 400 } } : {}),
     proxy: {
       '/api/events': { target: backend.replace(/^http/, 'ws'), ws: true },
       '/api': backend,

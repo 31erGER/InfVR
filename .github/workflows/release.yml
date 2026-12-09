@@ -1,0 +1,47 @@
+# Veröffentlichung einer Version (DIST-008). Startet, wenn eine Versionsmarke der Form
+# v<Version> in das Repository gelangt; die Version muss der in Cargo.toml entsprechen.
+#
+# Aus demselben Quellstand entstehen .deb, AppImage, Compose-Datei, Prüfsummen und
+# Container-Image. Der erste Schritt ist der Ablauf, der auch lokal als Trockenlauf läuft:
+# Er prüft die Versionsmarke, führt die Gesamtprüfung samt Ende-zu-Ende-Prüfung der Pakete
+# aus, baut und benennt alle Ergebnisse und prüft Namen und Prüfsummen. Erst danach wird
+# hochgeladen. Einrichtung und Vorgehen: docs/entwicklung.md, Abschnitt „Veröffentlichung“.
+name: Veröffentlichung
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: veroeffentlichung
+  cancel-in-progress: false
+
+jobs:
+  veroeffentlichen:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Prüfen, bauen und benennen (Trockenlauf)
+        run: bash tools/release.sh "$GITHUB_REF_NAME"
+
+      - name: Image hochladen
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "ghcr.io/31erger/infvr:$version"
+          docker push ghcr.io/31erger/infvr:latest
+
+      - name: Dateien veröffentlichen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/release/* \
+            --verify-tag --title "InfVR ${GITHUB_REF_NAME#v}" --generate-notes

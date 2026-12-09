@@ -1,0 +1,97 @@
+# Entwicklungsmodus (DEV-001, START-006): Dienst und Oberfläche in Containern.
+# Gestartet von tools/dev.sh, das die Variablen setzt; nicht für den Betrieb gedacht
+# (dafür: compose.yaml im Wurzelverzeichnis).
+#
+#   INFVR_SRC        Quellen aus Sicht des Docker-Dienstes
+#   INFVR_BESITZER   Benutzer, dem die Quellen gehören (uid:gid)
+#   INFVR_DEV_PORT, INFVR_DEV_DIENST_PORT   Ports auf dem Rechner
+#   INFVR_DEV_ABFRAGEN   1: Vite sieht regelmäßig nach Änderungen (Docker Desktop)
+name: infvr-dev
+
+services:
+  # Der Dienst als lokaler Server (infvr-dev), gebaut aus den Quellen. Der Port wird nur an
+  # die Loopback-Adresse des Rechners veröffentlicht (DEV-001/AK2); im Container muss der
+  # Server dafür an 0.0.0.0 lauschen. Erlaubte Namen sind die Adresse der Oberfläche im
+  # Browser (Origin) und der Name, unter dem Vite die Anfragen weiterreicht (Host).
+  # Geheime Werte liegen nur im Speicher. Die simulierte Engine ist unter
+  # /work/target/debug/mock-engine registrierbar.
+  dienst:
+    image: infvr-test:stage1
+    init: true
+    command:
+      - bash
+      - -c
+      - >-
+        cargo build -q --workspace --bins &&
+        exec /work/target/debug/infvr-dev --listen 0.0.0.0:8787
+        --allow-host 127.0.0.1:${INFVR_DEV_PORT:-5173} --allow-host localhost:${INFVR_DEV_PORT:-5173}
+        --allow-host dienst:8787
+        --config-dir /home/infvr/.local/config --cache-dir /home/infvr/.local/cache
+        --data-dir /home/infvr/.local/data --runtime-dir /home/infvr/.local/run
+        --state-dir /home/infvr/.local/state --secret-store memory --telemetry simulated
+    environment:
+      - INFVR_VEROEFFENTLICHT_AN=127.0.0.1
+    ports:
+      - "127.0.0.1:${INFVR_DEV_DIENST_PORT:-8787}:8787"
+    volumes:
+      - ${INFVR_SRC:?von tools/dev.sh gesetzt}:/work/src
+      - target:/work/target
+      - cargo:/cargo-home
+      - daten:/home/infvr/.local
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8787/api/bereit"]
+      interval: 2s
+      timeout: 3s
+      retries: 5
+      # der erste Build dauert einige Minuten
+      start_period: 900s
+      start_interval: 2s
+
+  # Die Oberfläche in Vite mit Neuladen bei Änderungen; Anfragen gehen an den Dienst.
+  oberflaeche:
+    image: node:26-trixie-slim
+    init: true
+    user: ${INFVR_BESITZER:-0:0}
+    working_dir: /work/src/frontend
+    environment:
+      - INFVR_DEV=http://dienst:8787
+      - INFVR_DEV_ABFRAGEN=${INFVR_DEV_ABFRAGEN:-}
+      - HOME=/tmp
+      - npm_config_cache=/work/src/frontend/node_modules/.npm-cache
+    command:
+      - sh
+      - -c
+      - >-
+        if ! cmp -s package-lock.json node_modules/.infvr-stand; then
+        npm ci --no-audit --no-fund && cp package-lock.json node_modules/.infvr-stand; fi &&
+        exec npx vite --host 0.0.0.0 --port 5173 --strictPort
+    ports:
+      - "127.0.0.1:${INFVR_DEV_PORT:-5173}:5173"
+    volumes:
+      - ${INFVR_SRC:?von tools/dev.sh gesetzt}:/work/src
+      - node-modules:/work/src/frontend/node_modules
+    depends_on:
+      dienst:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5173/').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 2s
+      timeout: 5s
+      retries: 5
+      start_period: 300s
+      start_interval: 2s
+
+# Dieselben Volumes wie die Gesamtprüfung (tools/lib.sh), damit nichts doppelt gebaut wird.
+volumes:
+  target:
+    name: infvr-target
+    external: true
+  cargo:
+    name: infvr-cargo
+    external: true
+  node-modules:
+    name: infvr-node-modules
+    external: true
+  daten:
+    name: ${INFVR_DEV_DATEN:-infvr-devdata}
+    external: true

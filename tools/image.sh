@@ -309,7 +309,8 @@ pruefe_compose() {
         jq -e '.volumes[] | select(.target == "/modelle") | .read_only == true' >/dev/null <<<"$dienst" \
             || fehler "DIST-013/AK4: /modelle ist in Profil $profil nicht nur lesend"
     done
-    # GPU-Zugriff je Profil, wie in den Anleitungen der Engines belegt (DIST-013/AK7 offen)
+    # GPU-Zugriff je Profil, wie in den Anleitungen der Engines belegt; der Nachweis auf
+    # Zielhardware steht aus (begründete Lücke in tools/ak-luecken.txt).
     compose_json amd | jq -e '.services.amd
         | ([.devices[] | if type == "object" then .source else split(":")[0] end] | sort == ["/dev/dri", "/dev/kfd"])
         and (.security_opt | index("seccomp=unconfined") != null)' >/dev/null \

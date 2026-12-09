@@ -47,6 +47,15 @@ werkzeug() {
 
 log=$(mktemp)
 
+# uebergib <Pfad…>: Was die Werkzeug-Umgebung (root) im Quellbaum anlegt, gehört danach dem
+# Eigentümer der Quellen. Unter Docker Desktop erscheinen eingebundene Ordner als Eigentum
+# dessen, der zugreift; dort entfällt der Schritt – ein ausdrücklich gesetzter Eigentümer
+# sperrte die Bau-Container sonst aus.
+uebergib() {
+    [ "${BESITZER%%:*}" = 0 ] || chown -R "$BESITZER" "$@" 2>/dev/null
+    return 0
+}
+
 fehler() {
     echo "FEHLER: $1"
     [ -s "$log" ] && tail -n "${2:-60}" "$log"
