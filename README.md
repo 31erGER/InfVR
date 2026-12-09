@@ -1,10 +1,48 @@
 # InfVR
 
-**Eine schlanke Desktop-Oberfläche für lokale Inferenz-Engines – alle Parameter sichtbar, ohne sie auswendig zu kennen.**
+**Eine schlanke Oberfläche für lokale Inferenz-Engines – alle Parameter sichtbar, ohne sie auswendig zu kennen.**
 
-InfVR startet, überwacht und beendet eine installierte Engine wie [vLLM](https://github.com/vllm-project/vllm) und zeigt ihre Terminalausgabe – ähnlich wie LM Studio für llama.cpp, aber ohne die Engine selbst mitzubringen. Der Mehrwert liegt in der Parameter-Oberfläche: Die App liest **alle** Einstellungen zur Laufzeit aus der installierten Engine, gruppiert sie, macht sie durchsuchbar und über Bedienelemente setzbar und speichert sie je Modell als Preset.
+InfVR startet, überwacht und beendet eine installierte Engine wie [vLLM](https://github.com/vllm-project/vllm) und zeigt ihre Terminalausgabe – ähnlich wie LM Studio für llama.cpp, aber ohne die Engine selbst mitzubringen. Die App liest **alle** Einstellungen zur Laufzeit aus der installierten Engine, gruppiert sie, macht sie durchsuchbar und über Bedienelemente setzbar und speichert sie je Modell als Preset.
 
-> **Stand:** in Entwicklung (Phase 3 von 4). Kernfunktionen sind fertig und getestet – gegen eine simulierte Engine und gegen ein echtes vLLM im Container, aber **noch nicht auf echter GPU-Hardware abgenommen**. Linux zuerst; macOS und Windows folgen später.
+> **Stand:** in Entwicklung. Die Funktionen sind gegen eine simulierte Engine und gegen ein echtes vLLM im Container getestet, aber **noch nicht auf echter GPU-Hardware abgenommen**. Eine erste Version ist noch nicht veröffentlicht; bis dahin entstehen die Pakete mit dem Paketbau aus [docs/entwicklung.md](docs/entwicklung.md). Linux (x86_64) zuerst; macOS und Windows folgen später.
+
+## Schnellstart
+
+Drei Wege unter Linux (x86_64). Die Engine bringt InfVR nicht mit: Nach dem ersten Start führt die Ersteinrichtung durch Engine, Modelle und erstes Preset. Optionen, Sonderfälle, Aktualisieren und Entfernen stehen in der [Installationsanleitung](docs/installation.md), Hilfe bei Störungen in der [Fehlersuche](docs/fehlersuche.md).
+
+### Paket `.deb`
+
+Voraussetzung: Debian 13, Ubuntu 24.04 oder neuer mit Desktop, `curl` und Administratorrechten.
+
+```sh
+curl -fLO https://github.com/31erGER/InfVR/releases/latest/download/infvr_amd64.deb
+sudo apt install ./infvr_amd64.deb
+```
+
+Danach InfVR im Anwendungsmenü öffnen oder `infvr` im Terminal starten.
+
+### AppImage
+
+Voraussetzung: eine Desktop-Installation mit GTK 3 und `curl`; Administratorrechte sind nicht nötig.
+
+```sh
+curl -fLO https://github.com/31erGER/InfVR/releases/latest/download/InfVR-x86_64.AppImage
+chmod +x InfVR-x86_64.AppImage
+./InfVR-x86_64.AppImage
+```
+
+Danach führt die Ersteinrichtung im geöffneten Fenster weiter.
+
+### Container
+
+Voraussetzung: Docker mit Compose und `curl`; für die GPU die Container-Unterstützung des Herstellers.
+
+```sh
+curl -fLO https://github.com/31erGER/InfVR/releases/latest/download/compose.yaml
+docker compose --profile amd up -d     # oder: nvidia, cpu
+```
+
+Dann http://127.0.0.1:8787 im Browser öffnen.
 
 ## Funktionen
 
@@ -15,9 +53,10 @@ InfVR startet, überwacht und beendet eine installierte Engine wie [vLLM](https:
 - **Terminal wie im Terminal** – Farben, Fortschrittsbalken, Suche; der Verlauf ist begrenzt, damit lange Sitzungen den Arbeitsspeicher nicht füllen.
 - **GPU-Telemetrie** (AMD über sysfs, NVIDIA über `nvidia-smi`) und **Abschätzung des GPU-Speicherbedarfs** vor dem Start: Gewichte, KV-Cache und Grundbedarf, eingeordnet als unkritisch, knapp oder voraussichtlich zu groß.
 - **Engines beziehen und aktualisieren** nach anpassbaren Rezepten – mit Ausgabe wie im Terminal, abbrechbar; scheitert eine Aktualisierung, bleibt die bisherige Installation nutzbar.
+- **Systemprüfung** – zeigt in der Oberfläche und als Befehl, ob GPU, Engines, Voraussetzungen, Verzeichnisse, Ports und Schlüsselbund betriebsbereit sind, und nennt bei einem Mangel die Abhilfe.
 - **Smoke-Test** mit einem einzelnen Prompt: Zeit bis zum ersten Token, Zeit je Token, Tokens pro Sekunde.
 - **Geheimnisse im Schlüsselbund des Betriebssystems**, nie in Presets oder Exporten; Export als Shell-Skript, systemd-Dienst oder vLLM-Konfigurationsdatei.
-- **Lokal und privat** – keine Telemetrie, keine selbsttätigen Netzwerkzugriffe, kein offener Netzwerkport.
+- **Lokal und privat** – keine Telemetrie, keine selbsttätigen Netzwerkzugriffe, kein Port, der außerhalb des eigenen Rechners erreichbar ist.
 
 Bewusst **nicht** enthalten: Chat, RAG, Agenten, Modellsuche und Modell-Download.
 
@@ -30,78 +69,27 @@ Bewusst **nicht** enthalten: Chat, RAG, Agenten, Modellsuche und Modell-Download
 
 Unterschiedliche Rechen-Backends (CUDA, ROCm, CPU) werden als getrennte Installationen geführt.
 
-## Installation
+Die Engine kommt auf einem von zwei Wegen dazu:
 
-Pakete für Linux (x86_64) entstehen mit dem Paketbau (siehe unten):
-
-- **`.deb`** für Debian 13 und Ubuntu 24.04 oder neuer – nutzt die WebKitGTK-Bibliothek des Systems.
-- **AppImage** – läuft ohne Installation auf einer Desktop-Installation mit GTK 3.
-
-Die Engine bringt die App nicht mit. Zwei Wege:
-
-- **Über die App beziehen:** Unter „Engines“ eine Variante wählen (vLLM für CUDA, ROCm oder nur CPU). Die App prüft die Voraussetzungen, zeigt die Schritte, wie sie ausgeführt werden, und installiert in ein eigenes Verzeichnis, das sich später vollständig entfernen lässt. Voraussetzung ist [uv](https://docs.astral.sh/uv/); Systempakete und Treiber installiert die App nie. Die Schritte stehen in einem Rezept, das du in der App anpassen kannst.
+- **Über die App beziehen:** Unter „Engines“ eine Variante wählen. Die App prüft die Voraussetzungen, zeigt die Schritte, wie sie ausgeführt werden, und installiert in ein eigenes Verzeichnis, das sich später vollständig entfernen lässt. Systempakete und Treiber installiert die App nie. Die Schritte stehen in einem Rezept, das sich in der App anpassen lässt.
 - **Selbst installieren** und in der App über den Pfad zum Programm registrieren (z. B. `~/venvs/vllm/bin/vllm`).
 
 ## Aufbau
 
 ```
-Oberfläche (Svelte, System-Web-Ansicht über Tauri v2)
-        │  lokaler Unix-Socket, nur für den eigenen Benutzer
+Oberfläche (Svelte) – im Fenster der Desktop-App oder im Browser
+        │  Desktop: lokaler Unix-Socket, nur für den eigenen Benutzer
+        │  Container: HTTP an der Loopback-Adresse des Rechners
 Hintergrunddienst (Rust) ── besitzt Engine-Prozess, Pseudo-Terminal, Ausgabepuffer
         │
 Adapter je Engine ── Erkennung, Schema-Ermittlung, Befehlsbau
 ```
 
-| Paket | Inhalt |
-|---|---|
-| `crates/core` | reine Kernlogik ohne Betriebssystem-Abhängigkeit: Schema, Presets, Befehlsbau, Zustandsmaschine, VRAM-Schätzung |
-| `crates/adapters` | Engine-Adapter, Prozesse im Pseudo-Terminal, Ablagen, Telemetrie |
-| `crates/daemon` | Hintergrunddienst und gemeinsame Anwendungslogik |
-| `crates/dev-server` | dieselbe Logik über HTTP/WebSocket für den Entwicklungsmodus |
-| `crates/app-tauri` | Desktop-Hülle: dünner Client des Dienstes |
-| `crates/mock-engine` | simulierte Engine für Tests ohne GPU |
-| `frontend` | Oberfläche (Svelte 5, TypeScript) |
+## Mitentwickeln
 
-## Entwicklung
+Für den Entwicklungsmodus und die Gesamtprüfung braucht es auf dem Rechner nur Docker; beides startet mit je einem Befehl. Alles Weitere – Aufbau der Quellen, Vorgehen, Paketbau, Veröffentlichung – steht in [docs/entwicklung.md](docs/entwicklung.md).
 
-Gebraucht werden **Docker** und **PowerShell 7** (`pwsh`); für die Oberfläche zusätzlich **Node.js**. Rust ist auf dem Rechner nicht nötig – gebaut und getestet wird im Container, auch von Windows aus.
-
-```sh
-# Gesamtprüfung: Formatierung, Clippy, Build, alle Tests, Abdeckung der Akzeptanzkriterien
-pwsh tools/test-container.ps1
-
-# Einzelner Befehl im Container
-pwsh tools/test-container.ps1 cargo test -p infvr-core
-
-# Tests gegen ein echtes vLLM (ohne GPU)
-pwsh tools/test-vllm.ps1
-
-# Echter Bezug von vLLM nach der mitgelieferten Vorlage (lädt aus dem Netz)
-pwsh tools/test-vllm.ps1 bezug
-
-# Desktop-Pakete bauen und Ende zu Ende prüfen (Ergebnis in dist/)
-pwsh tools/package.ps1
-```
-
-**Entwicklungsmodus:** Der Dienst läuft im Container, die Oberfläche in einem beliebigen Browser.
-
-```sh
-pwsh tools/dev-server.ps1          # Dienst auf 127.0.0.1:8787, mit simulierter GPU
-pwsh tools/dev-server.ps1 -Modelle /daten/modelle   # Modellordner nur lesend unter /modelle/<name> einhängen
-cd frontend && npm install && npm run dev
-# dann http://127.0.0.1:5173 öffnen; die simulierte Engine liegt unter /work/target/debug/mock-engine
-# Der Hugging-Face-Cache des Rechners (~/.cache/huggingface) wird, falls vorhanden, nur lesend eingehängt.
-```
-
-### Vorgehen
-
-Das Projekt ist **spec-getrieben und testgetrieben**:
-
-- Maßgeblich sind die Requirements in [`req/18-zielprodukt-engine-launcher.md`](req/18-zielprodukt-engine-launcher.md), jedes mit Akzeptanzkriterien und Phase. Die Architektur steht in [`spec/`](spec/), die Oberflächenentwürfe in [`design/`](design/).
-- Jeder Test trägt die Kennung seines Akzeptanzkriteriums (z. B. `PROC-013/AK2`); `tools/check-ak.ps1` prüft, dass jedes Kriterium der umgesetzten Phasen einen Test hat oder als Lücke begründet ist.
-- Die Schnittstellentypen der Oberfläche werden aus den Rust-Typen erzeugt (`frontend/src/lib/generated`, nie von Hand ändern).
-
-Projektdokumente sind auf Deutsch.
+Das Projekt ist spec-getrieben und testgetrieben: Maßgeblich sind die Requirements in [`req/18-zielprodukt-engine-launcher.md`](req/18-zielprodukt-engine-launcher.md), die Architektur steht in [`spec/`](spec/), die Oberflächenentwürfe in [`design/`](design/). Projektdokumente sind auf Deutsch.
 
 ## Lizenz
 

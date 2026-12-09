@@ -1296,7 +1296,7 @@ Aufbau der Dokumentation, Ersteinrichtung und Systemprüfung stehen in [`spec/in
 - **Akzeptanzkriterien:**
   - AK1: Ein Prüfskript liest die Befehle je Weg aus der README, führt sie in einer frischen Umgebung aus und stellt fest, dass die Anwendung danach läuft.
   - AK2: FALLS ein Befehl der README scheitert oder die Form aus START-001 AK1 verletzt ist, DANN schlägt die Gesamtprüfung fehl.
-  - AK3: Vor einer Veröffentlichung richtet die Prüfung die Download-Adressen auf lokal bereitgestellte Dateien; sie verändert die Befehle sonst nicht.
+  - AK3: Vor einer Veröffentlichung richtet die Prüfung die Download-Adressen auf lokal bereitgestellte Dateien; auf einem Rechner ohne GPU wählt sie beim Container-Weg das Profil `cpu`. Sie verändert die Befehle sonst nicht.
 - **Abhängigkeiten:** START-001
 - **Quelle:** Spec v1.3 (abgeleitet)
 

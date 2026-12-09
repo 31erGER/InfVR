@@ -1,0 +1,47 @@
+# Fehlersuche
+
+Erster Schritt bei jeder Störung ist die **Systemprüfung**: in der Oberfläche unter Einstellungen → Systemprüfung, im Terminal mit
+
+```sh
+infvr-ctl check
+```
+
+Sie zeigt je Punkt ein Ergebnis – GPU, Engines, Voraussetzungen, Verzeichnisse, Ports, Schlüsselbund, im Container zusätzlich die durchgereichten Geräte – und nennt bei einem Mangel in einem Satz die Abhilfe. Oberfläche und Befehl liefern dasselbe Ergebnis; es lässt sich als Text kopieren und enthält keine Geheimnisse. Im Container: `docker compose exec <profil> infvr-ctl check`.
+
+## Start der Anwendung
+
+**Das AppImage startet nicht und meldet fehlendes FUSE.** Ohne FUSE startet die Anwendung mit `./InfVR-x86_64.AppImage --appimage-extract-and-run`.
+
+**Das AppImage startet nicht, die Meldung nennt eine fehlende Bibliothek.** Das AppImage bringt die Web-Ansicht mit, nimmt aber GTK 3 und die Grafiktreiber vom System. Auf einer Installation ohne Desktop fehlen sie; dort ist der [Container-Weg](installation.md#container) der passende.
+
+**`apt install ./infvr_amd64.deb` meldet nicht erfüllbare Abhängigkeiten.** Das Paket setzt Debian 13, Ubuntu 24.04 oder neuer voraus. Auf älteren Distributionen fehlt die benötigte Version der Web-Ansicht; dort das AppImage verwenden.
+
+**Die Oberfläche meldet einen Dienst einer anderen Version.** Nach einer Aktualisierung läuft der Hintergrunddienst der alten Version weiter, solange er einen Server hält. Die Oberfläche bietet an, ihn zu ersetzen; läuft ein Server, wird er dabei nur nach Bestätigung beendet. Wer ablehnt, behält den alten Dienst, bis der Server gestoppt ist.
+
+**Das Fenster wurde geschlossen, der Server läuft weiter.** Das ist beabsichtigt: Der Hintergrunddienst besitzt den Engine-Prozess. Die Anwendung erneut öffnen zeigt dieselbe Instanz mit ihrer Ausgabe; `infvr-ctl status` zeigt den Stand, `infvr-ctl stop` beendet den Server.
+
+## Container
+
+**Die Oberfläche antwortet mit „Anfrage abgewiesen: Host …“.** Der Server nimmt nur Anfragen unter den erlaubten Namen an, in der Vorgabe `127.0.0.1:<Port>` und `localhost:<Port>`. Wer die Oberfläche unter einem anderen Namen anspricht, nennt ihn in `INFVR_ERLAUBTE_NAMEN`.
+
+**Der Container startet nicht und verlangt einen Zugangsschlüssel.** Sobald ein Port nicht nur am eigenen Rechner veröffentlicht ist, verweigert der Server den Start ohne `INFVR_ZUGANG`. Entweder den Schlüssel setzen oder den Port wieder nur an `127.0.0.1` veröffentlichen.
+
+**Der Port ist belegt.** `INFVR_PORT` (Oberfläche) und `INFVR_MODELL_PORT` (Modell-Endpunkt) wählen andere Ports auf dem Rechner, siehe [Variablen der Compose-Datei](installation.md#variablen-der-compose-datei).
+
+**Die Engine sieht keine GPU.** Die Systemprüfung nennt je Gerät, ob es durchgereicht und für den Benutzer des Dienstes zugänglich ist. Fehlt es: das passende Profil verwenden (`amd` oder `nvidia`) und prüfen, ob die Treiber und – bei NVIDIA – das NVIDIA Container Toolkit auf dem Rechner eingerichtet sind. Treiber und GPU-Laufzeiten installiert InfVR nie selbst.
+
+**Ein eingegebenes Geheimnis ist nach dem Neustart weg.** Im Container gibt es keinen Schlüsselbund; eingegebene Werte gelten nur bis zum Neustart. Dauerhaft kommen sie als Umgebungsvariable oder als Datei unter `/run/secrets/<name>` in den Container, siehe [Installation](installation.md#container).
+
+**Dateien im Ordner aus `INFVR_DATEN` gehören dem falschen Benutzer.** Der Dienst läuft als Eigentümer des eingehängten Ordners. Den Ordner vor dem ersten Start mit dem gewünschten Benutzer anlegen; legt Docker ihn selbst an, gehört er root und wird dem Benutzer des Image übergeben.
+
+## Engines und Modelle
+
+**Der Bezug einer Engine scheitert.** Die Ausgabe des Bezugs steht wie im Terminal in der Oberfläche; die Voraussetzungen (etwa `uv` oder Python) nennt die Ansicht „Engines“ vor dem Start samt Installationshinweis. Scheitert eine Aktualisierung, bleibt die bisherige Installation nutzbar.
+
+**Ein Modell fehlt im Katalog.** Der Katalog zeigt nur, was unter den hinterlegten Quellen liegt. Im Container müssen die Ordner eingehängt sein (`INFVR_MODELLE`, `INFVR_HF_CACHE`); in der Oberfläche unter „Modelle“ die Quelle `/modelle` hinterlegen und neu einlesen.
+
+**Der Server startet nicht.** Die Terminalausgabe der Engine steht im Dashboard; der Absturzbericht und die Sitzungsprotokolle liegen im Verzeichnis für den Zustand, siehe [Orte der Daten](installation.md#orte-der-daten).
+
+## Angaben für eine Fehlermeldung
+
+Hilfreich sind: der Text der Systemprüfung, die Version (`infvr --version`), der Installationsweg und die letzten Zeilen der Terminalausgabe. Geheimnisse enthält keine dieser Angaben; Pfade und Modellnamen vor dem Weitergeben bei Bedarf entfernen.
