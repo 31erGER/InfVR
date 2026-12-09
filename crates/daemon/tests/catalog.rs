@@ -740,7 +740,8 @@ async fn mdl_014_ak2_mdl_007_ak5_fortschritt_abbruch_groessen() {
     for i in 0..3 {
         model(&env.models().join(format!("m{i}")));
     }
-    for i in 0..60 {
+    // genug Ordner, dass der Abbruch auch unter Last vor dem Ende ankommt (200 × 40 ms)
+    for i in 0..200 {
         std::fs::create_dir_all(env.models().join(format!("leer/{i}"))).unwrap();
     }
     let _: Value = c
@@ -780,7 +781,7 @@ async fn mdl_014_ak2_mdl_007_ak5_fortschritt_abbruch_groessen() {
     };
     assert_eq!(list["scan"]["cancelled"], true, "{}", list["scan"]);
     assert!(
-        list["scan"]["visited"].as_u64().unwrap() < 60,
+        list["scan"]["visited"].as_u64().unwrap() < 200,
         "{}",
         list["scan"]
     );
