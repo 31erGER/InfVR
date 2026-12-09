@@ -1,4 +1,5 @@
 usage: mock-engine serve [-h] [--host HOST] [--port PORT]
+                         [--served-model-name SERVED_MODEL_NAME [SERVED_MODEL_NAME ...]]
                          [--mock-memory-fraction MOCK_MEMORY_FRACTION]
                          [--mock-cache | --no-mock-cache] [--mock-eager]
                          [--mock-precision {auto,half,full}]
@@ -18,6 +19,9 @@ options:
   --host HOST           Adresse, an die der Server bindet. (default:
                         127.0.0.1)
   --port PORT           Port des Servers. (default: 8000)
+  --served-model-name SERVED_MODEL_NAME [SERVED_MODEL_NAME ...]
+                        Modellnamen der API; ohne Angabe die Modellangabe.
+                        (default: None)
 
 Speicher:
   Einstellungen des simulierten Speichers.

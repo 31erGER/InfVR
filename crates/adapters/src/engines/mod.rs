@@ -74,6 +74,15 @@ pub trait EngineAdapter: Send + Sync {
     }
     /// Modellformate, die die Engine laden kann (MDL-006/AK2, MDL-008/AK1); ein Format
     /// wird erst gemeldet, wenn es an Dokumentation oder Installation belegt ist.
+    /// Einstellungen der Engine für „Nur ein Modell gleichzeitig“ (GW-013/AK2, AK3); leer,
+    /// wo die Engine keine mehreren Modelle selbst verwaltet.
+    fn single_model_values(
+        &self,
+        _settings: &infvr_core::settings::LaunchSettings,
+    ) -> std::collections::BTreeMap<infvr_core::settings::ParamPath, serde_json::Value> {
+        std::collections::BTreeMap::new()
+    }
+
     fn model_formats(&self) -> Vec<ModelFormat> {
         Vec::new()
     }

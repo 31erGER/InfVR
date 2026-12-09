@@ -11,8 +11,9 @@ use std::time::Duration;
 
 use infvr_core::catalog::{FormatMatcher, ModelFormat, hf_folder_format};
 use infvr_core::engine::{AdapterProfile, Delivery, EngineInstallation};
+use infvr_core::gateway::ModelNames;
 use infvr_core::schema::{ParamDef, ParamSchema, SchemaSource, SectionDef, ValueType};
-use infvr_core::settings::ParamPath;
+use infvr_core::settings::{LaunchSettings, ParamPath};
 
 use super::{DetectError, Detection, EngineAdapter, SchemaReadError};
 use crate::run::{Fingerprint, run_capture};
@@ -53,7 +54,44 @@ impl EngineAdapter for RadianceAdapter {
                 ParamPath::section("server", "api-key"),
                 ParamPath::section("server", "api-key-env"),
             )],
+            // --help 2.7.0: „models: NAME: the model id requests name“, „aliases: [NAME, ...]
+            // more ids for this model“ (GW-013/AK1)
+            model_names: ModelNames::Instances {
+                section: "models".into(),
+                aliases: Some("aliases".into()),
+            },
+            own_model_switching: true,
         }
+    }
+
+    /// GW-013/AK2: --help 2.7.0: „groups: NAME: {exclusive: [A, B, ...]} never resident at
+    /// the same time“ und je Modell „park: ram|disk|unload“. Einträge ohne Modelldatei
+    /// (`pool:`) laden nichts und bleiben außen vor.
+    fn single_model_values(
+        &self,
+        settings: &LaunchSettings,
+    ) -> BTreeMap<ParamPath, serde_json::Value> {
+        let models: Vec<String> = settings
+            .values
+            .keys()
+            .filter(|p| p.section == "models" && p.name == "model")
+            .filter_map(|p| p.instance.clone())
+            .collect();
+        let mut out = BTreeMap::new();
+        if models.len() < 2 {
+            return out;
+        }
+        for m in &models {
+            out.insert(
+                ParamPath::instance("models", m.clone(), "park"),
+                serde_json::Value::String("unload".into()),
+            );
+        }
+        out.insert(
+            ParamPath::instance("groups", "infvr", "exclusive"),
+            serde_json::Value::Array(models.into_iter().map(serde_json::Value::String).collect()),
+        );
+        out
     }
 
     /// Erkennt Radiance an seiner Hilfeausgabe. Radiance selbst kennt kein `--version`;

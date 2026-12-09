@@ -257,3 +257,72 @@ fn eng_023_ak1_ak4_ak5_eng_016_ak1_vorlage() {
     );
     assert!(plan.steps.iter().any(|s| s.line.contains("v2.7.0")));
 }
+
+/// GW-013/AK1, AK2, AK3: Radiance wechselt Modelle selbst. Namen sind die Einträge unter
+/// `models` mit ihren `aliases`; „Nur ein Modell gleichzeitig“ liefert der Adapter als
+/// Gruppe `exclusive` und `park: unload` je Modell, beide am Schema von 2.7.0 belegt.
+#[test]
+fn gw_013_ak1_ak2_ak3_eigener_modellwechsel() {
+    use infvr_core::config_file::{ConfigParseError, parse_config_yaml};
+    use infvr_core::gateway::ModelNames;
+    let profile = RadianceAdapter.profile();
+    assert!(profile.own_model_switching);
+    assert_eq!(
+        profile.model_names,
+        ModelNames::Instances {
+            section: "models".into(),
+            aliases: Some("aliases".into()),
+        }
+    );
+    let s = schema();
+    assert_eq!(type_of(&s, "models", "aliases"), ValueType::StringList);
+    assert_eq!(type_of(&s, "groups", "exclusive"), ValueType::StringList);
+    assert!(s.find("models", "park").is_some());
+    assert!(HELP.contains("park: ram|disk|unload"));
+    assert!(HELP.contains("{exclusive: [A, B, ...]}       never resident at the same time"));
+
+    let mut settings = LaunchSettings::default();
+    let v = &mut settings.values;
+    v.insert(
+        ParamPath::instance("models", "qwen", "model"),
+        json!("/m/q.rad"),
+    );
+    v.insert(
+        ParamPath::instance("models", "glm", "model"),
+        json!("/m/g.rad"),
+    );
+    v.insert(ParamPath::instance("models", "glm", "park"), json!("ram"));
+    // ein virtueller Eintrag ohne Modelldatei lädt nichts und gehört nicht in die Gruppe
+    v.insert(
+        ParamPath::instance("models", "alle", "pool"),
+        json!(["qwen", "glm"]),
+    );
+    let extra = RadianceAdapter.single_model_values(&settings);
+    assert_eq!(
+        extra.get(&ParamPath::instance("groups", "infvr", "exclusive")),
+        Some(&json!(["glm", "qwen"]))
+    );
+    assert_eq!(
+        extra.get(&ParamPath::instance("models", "glm", "park")),
+        Some(&json!("unload"))
+    );
+    assert_eq!(
+        extra.get(&ParamPath::instance("models", "qwen", "park")),
+        Some(&json!("unload"))
+    );
+    assert!(!extra.keys().any(|p| p.instance.as_deref() == Some("alle")));
+    // die erzeugte Konfiguration ist für das Schema gültig
+    let mut all = settings.clone();
+    all.values.extend(extra);
+    let yaml = build_config_yaml(&all, &s).unwrap();
+    let parsed: Result<LaunchSettings, ConfigParseError> = parse_config_yaml(&yaml, &s);
+    assert!(parsed.is_ok(), "{yaml}\n{parsed:?}");
+    assert!(yaml.contains("exclusive"), "{yaml}");
+    // ein einzelnes Modell braucht keine Gruppe
+    let mut one = LaunchSettings::default();
+    one.values.insert(
+        ParamPath::instance("models", "qwen", "model"),
+        json!("/m/q.rad"),
+    );
+    assert!(RadianceAdapter.single_model_values(&one).is_empty());
+}

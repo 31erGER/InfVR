@@ -113,6 +113,15 @@ pub struct AdapterProfile {
     #[serde(default)]
     #[ts(as = "Vec<(String, String)>")]
     pub secret_env_params: Vec<(ParamPath, ParamPath)>,
+    /// Wie die Engine Modellnamen annimmt (GW-003)
+    #[serde(default)]
+    #[ts(as = "Option<crate::gateway::ModelNames>", optional)]
+    pub model_names: crate::gateway::ModelNames,
+    /// Die Engine lädt und entlädt mehrere Modelle eines Servers selbst; „Nur ein Modell
+    /// gleichzeitig“ ist wählbar (GW-013)
+    #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
+    pub own_model_switching: bool,
 }
 
 /// Alles, was der Dienst zum Starten braucht.

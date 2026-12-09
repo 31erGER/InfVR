@@ -9,4 +9,17 @@ schema_version_snapshot: string,
 /**
  * Änderungszeitpunkt nach RFC 3339; gesetzt von der Ablage
  */
-updated_at: string, };
+updated_at: string, 
+/**
+ * Standard-Preset seines Modells (CMD-008): startet, wenn kein Preset gewählt ist, und
+ * ist über den Modell-Endpunkt erreichbar (GW-002).
+ */
+default_for_model?: boolean, 
+/**
+ * weitere Modellnamen am Modell-Endpunkt (GW-003/AK1)
+ */
+aliases?: Array<string>, 
+/**
+ * „Nur ein Modell gleichzeitig“ bei Engines mit eigenem Modellwechsel (GW-013/AK2)
+ */
+single_model?: boolean, };

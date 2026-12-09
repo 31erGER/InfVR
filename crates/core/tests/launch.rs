@@ -20,6 +20,8 @@ use serde_json::json;
 
 fn cli_profile() -> AdapterProfile {
     AdapterProfile {
+        model_names: Default::default(),
+        own_model_switching: false,
         kind: "test".into(),
         title: "Test-Engine".into(),
         launcher_args: vec!["serve".into()],

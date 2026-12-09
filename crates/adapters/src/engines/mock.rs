@@ -9,6 +9,7 @@ use std::time::Duration;
 use infvr_core::catalog::{FormatMatcher, ModelFormat, hf_folder_format};
 use infvr_core::cmdline::ModelArg;
 use infvr_core::engine::{AdapterProfile, Delivery, EngineInstallation};
+use infvr_core::gateway::ModelNames;
 use infvr_core::help_parser::parse_argparse_help;
 use infvr_core::schema::{ParamSchema, SchemaSource};
 use infvr_core::settings::ParamPath;
@@ -66,6 +67,10 @@ impl EngineAdapter for MockAdapter {
             check_args: vec![],
             config_export: None,
             secret_env_params: vec![],
+            model_names: ModelNames::Param {
+                param: ParamPath::top("--served-model-name"),
+            },
+            own_model_switching: false,
         }
     }
 
@@ -167,6 +172,12 @@ impl EngineAdapter for MockConfigAdapter {
             check_args: vec!["--check".into()],
             config_export: None,
             secret_env_params: vec![],
+            // wie Radiance: jedes Exemplar von `models` ist ein Modell mit seinem Schlüssel
+            model_names: ModelNames::Instances {
+                section: "models".into(),
+                aliases: None,
+            },
+            own_model_switching: false,
         }
     }
 

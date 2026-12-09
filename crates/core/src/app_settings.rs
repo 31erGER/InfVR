@@ -30,6 +30,26 @@ pub struct AppSettings {
     pub setup_guide: SetupGuide,
     /// Darf beim Öffnen der Oberfläche nach Engine-Updates gesucht werden (ENG-019)?
     pub update_search: UpdateSearch,
+    /// Modell-Endpunkt eingeschaltet (GW-001/AK1: Vorgabe aus)
+    pub gateway_enabled: bool,
+    /// Port des Modell-Endpunkts an 127.0.0.1 (GW-001/AK2)
+    pub gateway_port: u16,
+    /// Abarbeitungsfrist laufender Anfragen vor einem Wechsel (GW-006/AK3)
+    pub gateway_drain_s: u64,
+    /// Ladefrist des angefragten Modells (GW-008/AK2)
+    pub gateway_load_s: u64,
+    /// Mindesthaltezeit eines geladenen Modells (GW-009/AK1)
+    pub gateway_min_hold_s: u64,
+    /// Leerlaufzeit bis zum Beenden; ohne Angabe aus (GW-009/AK2)
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gateway_idle_s: Option<u64>,
+    /// während eines Wechsels sofort 503 mit `Retry-After` statt zu warten (GW-008/AK4)
+    pub gateway_retry_after: bool,
+    /// Dienst mit der Anmeldung starten (GW-010/AK3)
+    pub gateway_autostart: bool,
+    /// Höchstgröße eines Anfragekörpers (GW-007/AK7)
+    pub gateway_max_body_mib: u64,
 }
 
 /// Entscheidung zur selbsttätigen Suche nach Engine-Updates (ENG-019/AK2, AK6). Ohne
@@ -70,6 +90,15 @@ impl Default for AppSettings {
             stop_grace_ms: None,
             setup_guide: SetupGuide::default(),
             update_search: UpdateSearch::default(),
+            gateway_enabled: false,
+            gateway_port: 8788,
+            gateway_drain_s: 60,
+            gateway_load_s: 600,
+            gateway_min_hold_s: 0,
+            gateway_idle_s: None,
+            gateway_retry_after: false,
+            gateway_autostart: false,
+            gateway_max_body_mib: 256,
         }
     }
 }
@@ -83,16 +112,34 @@ pub enum Setting {
     StopGraceMs,
     SetupGuide,
     UpdateSearch,
+    GatewayEnabled,
+    GatewayPort,
+    GatewayDrainS,
+    GatewayLoadS,
+    GatewayMinHoldS,
+    GatewayIdleS,
+    GatewayRetryAfter,
+    GatewayAutostart,
+    GatewayMaxBodyMib,
 }
 
 impl Setting {
-    pub const ALL: [Setting; 6] = [
+    pub const ALL: [Setting; 15] = [
         Setting::RingLines,
         Setting::SessionLogs,
         Setting::LogSessionsKept,
         Setting::StopGraceMs,
         Setting::SetupGuide,
         Setting::UpdateSearch,
+        Setting::GatewayEnabled,
+        Setting::GatewayPort,
+        Setting::GatewayDrainS,
+        Setting::GatewayLoadS,
+        Setting::GatewayMinHoldS,
+        Setting::GatewayIdleS,
+        Setting::GatewayRetryAfter,
+        Setting::GatewayAutostart,
+        Setting::GatewayMaxBodyMib,
     ];
 
     pub fn key(self) -> &'static str {
@@ -103,6 +150,15 @@ impl Setting {
             Setting::StopGraceMs => "stop_grace_ms",
             Setting::SetupGuide => "setup_guide",
             Setting::UpdateSearch => "update_search",
+            Setting::GatewayEnabled => "gateway_enabled",
+            Setting::GatewayPort => "gateway_port",
+            Setting::GatewayDrainS => "gateway_drain_s",
+            Setting::GatewayLoadS => "gateway_load_s",
+            Setting::GatewayMinHoldS => "gateway_min_hold_s",
+            Setting::GatewayIdleS => "gateway_idle_s",
+            Setting::GatewayRetryAfter => "gateway_retry_after",
+            Setting::GatewayAutostart => "gateway_autostart",
+            Setting::GatewayMaxBodyMib => "gateway_max_body_mib",
         }
     }
 
@@ -112,7 +168,17 @@ impl Setting {
             Setting::RingLines => Some((100, 1_000_000)),
             Setting::LogSessionsKept => Some((1, 1_000)),
             Setting::StopGraceMs => Some((1_000, 600_000)),
-            Setting::SessionLogs | Setting::SetupGuide | Setting::UpdateSearch => None,
+            Setting::GatewayPort => Some((1_024, 65_535)),
+            Setting::GatewayDrainS | Setting::GatewayMinHoldS => Some((0, 3_600)),
+            Setting::GatewayLoadS => Some((10, 7_200)),
+            Setting::GatewayIdleS => Some((10, 86_400)),
+            Setting::GatewayMaxBodyMib => Some((1, 4_096)),
+            Setting::SessionLogs
+            | Setting::SetupGuide
+            | Setting::UpdateSearch
+            | Setting::GatewayEnabled
+            | Setting::GatewayRetryAfter
+            | Setting::GatewayAutostart => None,
         }
     }
 
@@ -157,6 +223,13 @@ impl Estimate {
     }
 }
 
+fn flag(setting: Setting, value: &Value) -> Result<bool, SettingError> {
+    value.as_bool().ok_or(SettingError::WrongType {
+        key: setting.key(),
+        expected: "Wahrheitswert",
+    })
+}
+
 fn check_range(setting: Setting, n: u64) -> Result<u64, SettingError> {
     match setting.range() {
         Some((min, max)) if n < min || n > max => Err(SettingError::OutOfRange {
@@ -187,11 +260,25 @@ impl AppSettings {
                     _ => Some(check_range(setting, number()?)?),
                 }
             }
-            Setting::SessionLogs => {
-                self.session_logs = value.as_bool().ok_or(SettingError::WrongType {
-                    key: setting.key(),
-                    expected: "Wahrheitswert",
-                })?
+            Setting::SessionLogs => self.session_logs = flag(setting, value)?,
+            Setting::GatewayEnabled => self.gateway_enabled = flag(setting, value)?,
+            Setting::GatewayRetryAfter => self.gateway_retry_after = flag(setting, value)?,
+            Setting::GatewayAutostart => self.gateway_autostart = flag(setting, value)?,
+            Setting::GatewayPort => {
+                let n = check_range(setting, number()?)?;
+                self.gateway_port = u16::try_from(n).unwrap_or(self.gateway_port)
+            }
+            Setting::GatewayDrainS => self.gateway_drain_s = check_range(setting, number()?)?,
+            Setting::GatewayLoadS => self.gateway_load_s = check_range(setting, number()?)?,
+            Setting::GatewayMinHoldS => self.gateway_min_hold_s = check_range(setting, number()?)?,
+            Setting::GatewayMaxBodyMib => {
+                self.gateway_max_body_mib = check_range(setting, number()?)?
+            }
+            Setting::GatewayIdleS => {
+                self.gateway_idle_s = match value {
+                    Value::Null => None,
+                    _ => Some(check_range(setting, number()?)?),
+                }
             }
             Setting::SetupGuide => {
                 self.setup_guide =
@@ -221,6 +308,15 @@ impl AppSettings {
             Setting::StopGraceMs => self.stop_grace_ms = d.stop_grace_ms,
             Setting::SetupGuide => self.setup_guide = d.setup_guide,
             Setting::UpdateSearch => self.update_search = d.update_search,
+            Setting::GatewayEnabled => self.gateway_enabled = d.gateway_enabled,
+            Setting::GatewayPort => self.gateway_port = d.gateway_port,
+            Setting::GatewayDrainS => self.gateway_drain_s = d.gateway_drain_s,
+            Setting::GatewayLoadS => self.gateway_load_s = d.gateway_load_s,
+            Setting::GatewayMinHoldS => self.gateway_min_hold_s = d.gateway_min_hold_s,
+            Setting::GatewayIdleS => self.gateway_idle_s = d.gateway_idle_s,
+            Setting::GatewayRetryAfter => self.gateway_retry_after = d.gateway_retry_after,
+            Setting::GatewayAutostart => self.gateway_autostart = d.gateway_autostart,
+            Setting::GatewayMaxBodyMib => self.gateway_max_body_mib = d.gateway_max_body_mib,
         }
     }
 
@@ -236,6 +332,14 @@ impl AppSettings {
         check_range(Setting::LogSessionsKept, self.log_sessions_kept)?;
         if let Some(g) = self.stop_grace_ms {
             check_range(Setting::StopGraceMs, g)?;
+        }
+        check_range(Setting::GatewayPort, u64::from(self.gateway_port))?;
+        check_range(Setting::GatewayDrainS, self.gateway_drain_s)?;
+        check_range(Setting::GatewayLoadS, self.gateway_load_s)?;
+        check_range(Setting::GatewayMinHoldS, self.gateway_min_hold_s)?;
+        check_range(Setting::GatewayMaxBodyMib, self.gateway_max_body_mib)?;
+        if let Some(i) = self.gateway_idle_s {
+            check_range(Setting::GatewayIdleS, i)?;
         }
         Ok(())
     }

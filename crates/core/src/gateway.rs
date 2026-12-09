@@ -1,0 +1,853 @@
+//! Modell-Endpunkt (Spec v1.6): Standard-Preset und Modellnamen, Lesen und Ersetzen des
+//! Felds `model`, Steuerung der Wechsel.
+//!
+//! Ohne E/A: Die Zeit kommt als Millisekunden von außen, Anfragen tragen nur ihre Kennung.
+//! Der Dienst führt die Aktionen aus und meldet den beobachteten Zustand des Servers zurück.
+
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use uuid::Uuid;
+
+use crate::app_settings::AppSettings;
+use crate::preset::ServerPreset;
+use crate::settings::{LaunchSettings, ParamPath};
+
+// --- Standard-Preset (CMD-008) ------------------------------------------------------------
+
+/// Schlüssel des Modells eines Presets: Katalogeintrag, sonst Modellangabe.
+pub fn model_key(settings: &LaunchSettings) -> Option<String> {
+    settings
+        .model_entry
+        .map(|id| format!("eintrag:{id}"))
+        .or_else(|| settings.model_ref.clone().map(|m| format!("ort:{m}")))
+}
+
+/// Presets, deren Markierung als Standard aufzuheben ist, wenn `marked` gespeichert wird
+/// (CMD-008/AK1): dasselbe Modell, markiert, ein anderes Preset.
+pub fn defaults_to_clear(presets: &[ServerPreset], marked: &ServerPreset) -> Vec<Uuid> {
+    if !marked.default_for_model {
+        return Vec::new();
+    }
+    let Some(key) = model_key(&marked.settings) else {
+        return Vec::new();
+    };
+    presets
+        .iter()
+        .filter(|p| p.id != marked.id && p.default_for_model)
+        .filter(|p| model_key(&p.settings).as_deref() == Some(key.as_str()))
+        .map(|p| p.id)
+        .collect()
+}
+
+// --- Modellnamen (GW-003) -----------------------------------------------------------------
+
+/// Wie die Engine Modellnamen annimmt; liefert der Adapter (GW-003, GW-013/AK3).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[ts(export)]
+pub enum ModelNames {
+    /// Die Engine bietet das Modell unter der Modellangabe an und nimmt keine weiteren Namen.
+    #[default]
+    ModelRef,
+    /// Parameter mit dem Namen des Modells; ohne Wert gilt die Modellangabe. Nimmt er eine
+    /// Liste, versteht die Engine jeden Namen daraus.
+    Param {
+        #[ts(as = "String")]
+        param: ParamPath,
+    },
+    /// Jedes Exemplar eines wiederholbaren Abschnitts ist ein Modell mit seinem Schlüssel als
+    /// Namen; `aliases` nennt den Parameter mit weiteren Namen (GW-013).
+    Instances {
+        section: String,
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        aliases: Option<String>,
+    },
+}
+
+/// Ein Name am Modell-Endpunkt und, wo die Engine ihn nicht kennt, der Name, durch den das
+/// Feld `model` ersetzt wird (GW-003/AK4).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct ModelName {
+    pub name: String,
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rewrite_to: Option<String>,
+}
+
+fn text_list(value: Option<&Value>) -> Vec<String> {
+    match value {
+        Some(Value::String(s)) if !s.is_empty() => vec![s.clone()],
+        Some(Value::Array(items)) => items
+            .iter()
+            .filter_map(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Namen, unter denen die Engine das Modell von sich aus anbietet.
+fn engine_names(preset: &ServerPreset, names: &ModelNames) -> Vec<String> {
+    let model_ref = || {
+        preset
+            .settings
+            .model_ref
+            .clone()
+            .filter(|m| !m.is_empty())
+            .into_iter()
+            .collect::<Vec<_>>()
+    };
+    match names {
+        ModelNames::ModelRef => model_ref(),
+        ModelNames::Param { param } => {
+            let set = text_list(preset.settings.values.get(param));
+            if set.is_empty() { model_ref() } else { set }
+        }
+        ModelNames::Instances { section, aliases } => {
+            let mut instances: Vec<&String> = preset
+                .settings
+                .values
+                .keys()
+                .filter(|p| &p.section == section)
+                .filter_map(|p| p.instance.as_ref())
+                .collect();
+            instances.dedup();
+            let mut out = Vec::new();
+            for instance in &instances {
+                out.push((*instance).clone());
+            }
+            if let Some(key) = aliases {
+                for instance in instances {
+                    let path = ParamPath::instance(section.clone(), instance.clone(), key.clone());
+                    out.extend(text_list(preset.settings.values.get(&path)));
+                }
+            }
+            out
+        }
+    }
+}
+
+/// Alle Namen eines Presets am Modell-Endpunkt, zuerst die der Engine, dann die Aliase,
+/// ohne Doppelte (GW-003/AK1). `list_param`: Der Namensparameter nimmt mehrere Werte; dann
+/// übergibt der Start die Aliase an die Engine ([`with_model_names`]), sonst wird ersetzt.
+pub fn preset_names(preset: &ServerPreset, names: &ModelNames, list_param: bool) -> Vec<ModelName> {
+    let own = engine_names(preset, names);
+    let primary = own.first().cloned();
+    let alias_known = match names {
+        ModelNames::ModelRef => false,
+        ModelNames::Param { .. } => list_param,
+        ModelNames::Instances { .. } => false,
+    };
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::new();
+    for name in own {
+        if seen.insert(name.clone()) {
+            out.push(ModelName {
+                name,
+                rewrite_to: None,
+            });
+        }
+    }
+    for alias in &preset.aliases {
+        if alias.is_empty() || !seen.insert(alias.clone()) {
+            continue;
+        }
+        out.push(ModelName {
+            name: alias.clone(),
+            rewrite_to: if alias_known { None } else { primary.clone() },
+        });
+    }
+    out
+}
+
+/// Starteinstellungen mit allen Namen des Presets für die Engine (GW-003/AK3), wo der
+/// Namensparameter mehrere Werte nimmt; sonst unverändert.
+pub fn with_model_names(
+    preset: &ServerPreset,
+    names: &ModelNames,
+    list_param: bool,
+) -> LaunchSettings {
+    let mut settings = preset.settings.clone();
+    let ModelNames::Param { param } = names else {
+        return settings;
+    };
+    if !list_param || preset.aliases.iter().all(String::is_empty) {
+        return settings;
+    }
+    let all: Vec<Value> = preset_names(preset, names, true)
+        .into_iter()
+        .map(|n| Value::String(n.name))
+        .collect();
+    settings.values.insert(param.clone(), Value::Array(all));
+    settings
+}
+
+/// Ein Name, der in mehreren erreichbaren Presets vorkommt (GW-003/AK2).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct NameConflict {
+    pub name: String,
+    /// Namen der Presets
+    pub presets: Vec<String>,
+}
+
+/// Doppelte Namen unter den erreichbaren Presets; verglichen wird genau (GW-003/AK5).
+pub fn name_conflicts(entries: &[(&ServerPreset, Vec<ModelName>)]) -> Vec<NameConflict> {
+    let mut by_name: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    for (preset, names) in entries {
+        for n in names {
+            let list = by_name.entry(n.name.as_str()).or_default();
+            if !list.contains(&preset.name) {
+                list.push(preset.name.clone());
+            }
+        }
+    }
+    by_name
+        .into_iter()
+        .filter(|(_, presets)| presets.len() > 1)
+        .map(|(name, presets)| NameConflict {
+            name: name.to_string(),
+            presets,
+        })
+        .collect()
+}
+
+/// Ziel eines Namens am Modell-Endpunkt.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Route {
+    pub preset: Uuid,
+    pub rewrite_to: Option<String>,
+}
+
+/// Zuordnung Name → Preset; bei doppelten Namen gilt der erste (die Oberfläche verhindert
+/// das Speichern, GW-003/AK2).
+pub fn routes(entries: &[(&ServerPreset, Vec<ModelName>)]) -> BTreeMap<String, Route> {
+    let mut out = BTreeMap::new();
+    for (preset, names) in entries {
+        for n in names {
+            out.entry(n.name.clone()).or_insert_with(|| Route {
+                preset: preset.id,
+                rewrite_to: n.rewrite_to.clone(),
+            });
+        }
+    }
+    out
+}
+
+// --- Feld `model` im Körper (GW-007/AK4, GW-003/AK4) -------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ModelField {
+    /// kein JSON-Objekt oder kein Feld `model` mit Text auf oberster Ebene
+    Absent,
+    Name(String),
+}
+
+fn skip_ws(b: &[u8], mut i: usize) -> usize {
+    while matches!(b.get(i), Some(b' ' | b'\t' | b'\n' | b'\r')) {
+        i += 1;
+    }
+    i
+}
+
+/// Ende einer Zeichenkette, die bei `i` mit `"` beginnt (Index nach dem schließenden `"`).
+fn string_end(b: &[u8], i: usize) -> Option<usize> {
+    let mut j = i + 1;
+    loop {
+        match b.get(j)? {
+            b'\\' => j += 2,
+            b'"' => return Some(j + 1),
+            _ => j += 1,
+        }
+    }
+}
+
+/// Ende eines JSON-Werts, der bei `i` beginnt.
+fn value_end(b: &[u8], i: usize) -> Option<usize> {
+    match b.get(i)? {
+        b'"' => string_end(b, i),
+        b'{' | b'[' => {
+            let mut depth = 0usize;
+            let mut j = i;
+            loop {
+                match b.get(j)? {
+                    b'"' => {
+                        j = string_end(b, j)?;
+                        continue;
+                    }
+                    b'{' | b'[' => depth += 1,
+                    b'}' | b']' => {
+                        depth = depth.checked_sub(1)?;
+                        if depth == 0 {
+                            return Some(j + 1);
+                        }
+                    }
+                    _ => {}
+                }
+                j += 1;
+            }
+        }
+        _ => {
+            let mut j = i;
+            while let Some(c) = b.get(j) {
+                if matches!(c, b',' | b'}' | b']' | b' ' | b'\t' | b'\n' | b'\r') {
+                    break;
+                }
+                j += 1;
+            }
+            (j > i).then_some(j)
+        }
+    }
+}
+
+/// Lage des Werts von `model` auf oberster Ebene, ohne den Körper sonst zu deuten.
+fn model_span(b: &[u8]) -> Option<(usize, usize)> {
+    let mut i = skip_ws(b, 0);
+    if b.get(i) != Some(&b'{') {
+        return None;
+    }
+    i += 1;
+    loop {
+        i = skip_ws(b, i);
+        match b.get(i)? {
+            b'}' => return None,
+            b',' => {
+                i += 1;
+                continue;
+            }
+            b'"' => {}
+            _ => return None,
+        }
+        let key_end = string_end(b, i)?;
+        let key: String = serde_json::from_slice(b.get(i..key_end)?).ok()?;
+        i = skip_ws(b, key_end);
+        if b.get(i) != Some(&b':') {
+            return None;
+        }
+        let start = skip_ws(b, i + 1);
+        let end = value_end(b, start)?;
+        if key == "model" {
+            return Some((start, end));
+        }
+        i = end;
+    }
+}
+
+/// Liest das Feld `model` auf oberster Ebene des JSON-Körpers (GW-007/AK4).
+pub fn read_model(body: &[u8]) -> ModelField {
+    model_span(body)
+        .and_then(|(s, e)| body.get(s..e))
+        .and_then(|v| serde_json::from_slice::<String>(v).ok())
+        .map_or(ModelField::Absent, ModelField::Name)
+}
+
+/// Ersetzt ausschließlich den Wert von `model`; alle übrigen Bytes bleiben gleich
+/// (GW-003/AK4, GW-007/AK1). `None`, wo es kein solches Feld gibt.
+pub fn replace_model(body: &[u8], name: &str) -> Option<Vec<u8>> {
+    let (start, end) = model_span(body)?;
+    serde_json::from_slice::<String>(body.get(start..end)?).ok()?;
+    let encoded = serde_json::to_string(name).ok()?;
+    let mut out = Vec::with_capacity(body.len() + encoded.len());
+    out.extend_from_slice(body.get(..start)?);
+    out.extend_from_slice(encoded.as_bytes());
+    out.extend_from_slice(body.get(end..)?);
+    Some(out)
+}
+
+// --- Steuerung der Wechsel (GW-004 bis GW-006, GW-008, GW-009, GW-011) --------------------
+
+pub type ReqId = u64;
+
+/// Fristen in Millisekunden.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SchedConfig {
+    pub drain_ms: u64,
+    pub load_ms: u64,
+    pub min_hold_ms: u64,
+    pub idle_ms: Option<u64>,
+    /// während eines Wechsels sofort 503 mit `Retry-After` (GW-008/AK4)
+    pub retry_after: bool,
+}
+
+impl SchedConfig {
+    pub fn from_settings(s: &AppSettings) -> SchedConfig {
+        SchedConfig {
+            drain_ms: s.gateway_drain_s.saturating_mul(1_000),
+            load_ms: s.gateway_load_s.saturating_mul(1_000),
+            min_hold_ms: s.gateway_min_hold_s.saturating_mul(1_000),
+            idle_ms: s.gateway_idle_s.map(|i| i.saturating_mul(1_000)),
+            retry_after: s.gateway_retry_after,
+        }
+    }
+}
+
+/// Beobachteter Zustand des Servers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Observed {
+    /// kein Prozess
+    Down,
+    /// Prozess lebt; `ready` ab der Bereitschaft
+    Up { preset: Option<Uuid>, ready: bool },
+    /// wird beendet
+    Stopping,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum StopReason {
+    /// für einen Wechsel
+    Switch,
+    /// nach der Leerlaufzeit (GW-009/AK2)
+    Idle,
+}
+
+/// Grund, eine Anfrage nicht zu vermitteln (GW-008).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Rejection {
+    /// ohne Modellangabe und ohne laufenden Server (GW-007/AK5)
+    NoServer,
+    /// gesperrt (GW-011/AK1)
+    Locked,
+    /// nicht innerhalb der Ladefrist bereit (GW-008/AK2)
+    LoadTimeout,
+    /// Start gescheitert, mit der letzten Meldung der Engine (GW-008/AK3)
+    StartFailed(String),
+    /// Wechsel läuft; später wiederholen (GW-008/AK4)
+    Switching,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Action {
+    /// Anfrage an die Engine weitergeben
+    Forward(ReqId),
+    Reject(ReqId, Rejection),
+    /// laufende Anfrage abbrechen, weil gewechselt wird (GW-006/AK2)
+    Abort(ReqId),
+    Stop(StopReason),
+    Start(Uuid),
+    SwitchBegan {
+        from: Option<Uuid>,
+        to: Uuid,
+    },
+    /// Wechsel beendet; `error` bei Fehlschlag oder abgelaufener Ladefrist
+    SwitchEnded {
+        to: Uuid,
+        error: Option<String>,
+    },
+}
+
+/// Stufe eines Wechsels (GW-012/AK1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum Stage {
+    /// laufende Anfragen antworten zu Ende
+    Draining,
+    /// der bisherige Server endet
+    Stopping,
+    /// das angefragte Modell lädt
+    Starting,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Switch {
+    to: Uuid,
+    stage: Stage,
+    deadline: Option<u64>,
+    /// Prozess des Ziels gesehen (danach gilt „aus“ als Fehlschlag)
+    saw_up: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Waiting {
+    id: ReqId,
+    target: Uuid,
+}
+
+/// Stand für die Oberfläche.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SchedView {
+    pub running: usize,
+    pub waiting: usize,
+    pub locked: bool,
+    /// bereites Preset
+    pub current: Option<Uuid>,
+    pub switching: Option<(Uuid, Stage)>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Scheduler {
+    config: SchedConfig,
+    obs: Observed,
+    queue: VecDeque<Waiting>,
+    inflight: BTreeSet<ReqId>,
+    switch: Option<Switch>,
+    locked: bool,
+    /// bereit seit
+    ready_since: u64,
+    /// zuletzt vom Endpunkt gestartetes Preset
+    started_by_us: Option<Uuid>,
+    /// der laufende Server stammt vom Endpunkt (GW-009/AK3)
+    by_gateway: bool,
+    last_activity: u64,
+    idle_stop_sent: bool,
+}
+
+impl Scheduler {
+    pub fn new(config: SchedConfig) -> Scheduler {
+        Scheduler {
+            config,
+            obs: Observed::Down,
+            queue: VecDeque::new(),
+            inflight: BTreeSet::new(),
+            switch: None,
+            locked: false,
+            ready_since: 0,
+            started_by_us: None,
+            by_gateway: false,
+            last_activity: 0,
+            idle_stop_sent: false,
+        }
+    }
+
+    pub fn set_config(&mut self, config: SchedConfig) {
+        self.config = config;
+    }
+
+    pub fn view(&self) -> SchedView {
+        SchedView {
+            running: self.inflight.len(),
+            waiting: self.queue.len(),
+            locked: self.locked,
+            current: match self.obs {
+                Observed::Up {
+                    preset,
+                    ready: true,
+                } => preset,
+                _ => None,
+            },
+            switching: self.switch.as_ref().map(|s| (s.to, s.stage)),
+        }
+    }
+
+    fn ready_preset(&self) -> Option<Uuid> {
+        match self.obs {
+            Observed::Up {
+                preset: Some(p),
+                ready: true,
+            } => Some(p),
+            _ => None,
+        }
+    }
+
+    /// Neue Anfrage; `target` ist das Preset des genannten Modells, `None` ohne Modellangabe.
+    pub fn request(&mut self, id: ReqId, target: Option<Uuid>, now: u64) -> Vec<Action> {
+        self.last_activity = now;
+        let mut acts = Vec::new();
+        match target {
+            None => {
+                if matches!(self.obs, Observed::Up { ready: true, .. }) {
+                    self.inflight.insert(id);
+                    acts.push(Action::Forward(id));
+                } else {
+                    acts.push(Action::Reject(id, Rejection::NoServer));
+                }
+            }
+            Some(target) => {
+                self.queue.push_back(Waiting { id, target });
+                self.pump(now, &mut acts);
+            }
+        }
+        acts
+    }
+
+    /// Eine weitergegebene Anfrage ist beendet.
+    pub fn finished(&mut self, id: ReqId, now: u64) -> Vec<Action> {
+        let mut acts = Vec::new();
+        if self.inflight.remove(&id) {
+            self.last_activity = now;
+            self.pump(now, &mut acts);
+        }
+        acts
+    }
+
+    /// Der Client einer wartenden Anfrage ist gegangen.
+    pub fn cancel(&mut self, id: ReqId, now: u64) -> Vec<Action> {
+        self.queue.retain(|w| w.id != id);
+        self.finished(id, now)
+    }
+
+    /// Sperre ein- oder ausschalten (GW-011).
+    pub fn set_locked(&mut self, locked: bool, now: u64) -> Vec<Action> {
+        self.locked = locked;
+        let mut acts = Vec::new();
+        self.pump(now, &mut acts);
+        acts
+    }
+
+    /// Der Startaufruf selbst ist gescheitert (GW-008/AK3).
+    pub fn start_failed(&mut self, error: String, now: u64) -> Vec<Action> {
+        let mut acts = Vec::new();
+        if let Some(sw) = self.switch.take() {
+            self.fail_waiting(sw.to, Rejection::StartFailed(error.clone()), &mut acts);
+            acts.push(Action::SwitchEnded {
+                to: sw.to,
+                error: Some(error),
+            });
+        }
+        self.started_by_us = None;
+        self.pump(now, &mut acts);
+        acts
+    }
+
+    /// Beobachteter Zustand des Servers; `error` ist die letzte Meldung bei einem Absturz.
+    pub fn observe(&mut self, obs: Observed, error: Option<String>, now: u64) -> Vec<Action> {
+        let mut acts = Vec::new();
+        let was_ready = self.ready_preset();
+        match &obs {
+            Observed::Up { preset, ready } => {
+                if let Some(sw) = &mut self.switch
+                    && *preset == Some(sw.to)
+                {
+                    sw.saw_up = true;
+                }
+                if *ready && was_ready != *preset {
+                    self.ready_since = now;
+                    self.idle_stop_sent = false;
+                    self.by_gateway = preset.is_some() && self.started_by_us == *preset;
+                    self.last_activity = now;
+                }
+            }
+            Observed::Down => {
+                let failed = self
+                    .switch
+                    .as_ref()
+                    .is_some_and(|sw| sw.stage == Stage::Starting && sw.saw_up);
+                if failed && let Some(sw) = self.switch.take() {
+                    let msg = error
+                        .clone()
+                        .unwrap_or_else(|| "die Engine hat sich beendet".to_string());
+                    self.fail_waiting(sw.to, Rejection::StartFailed(msg.clone()), &mut acts);
+                    acts.push(Action::SwitchEnded {
+                        to: sw.to,
+                        error: Some(msg),
+                    });
+                    self.started_by_us = None;
+                }
+                if self.switch.is_none() {
+                    self.started_by_us = None;
+                }
+                self.by_gateway = false;
+            }
+            Observed::Stopping => {}
+        }
+        self.obs = obs;
+        self.pump(now, &mut acts);
+        acts
+    }
+
+    /// Fristen prüfen.
+    pub fn tick(&mut self, now: u64) -> Vec<Action> {
+        let mut acts = Vec::new();
+        if let Some(sw) = &self.switch
+            && let Some(deadline) = sw.deadline
+            && now >= deadline
+        {
+            match sw.stage {
+                Stage::Draining => {
+                    // GW-006/AK2: Frist abgelaufen, noch laufende Anfragen abbrechen
+                    for id in std::mem::take(&mut self.inflight) {
+                        acts.push(Action::Abort(id));
+                    }
+                }
+                Stage::Starting => {
+                    // GW-008/AK2: Ladefrist abgelaufen
+                    let to = sw.to;
+                    self.switch = None;
+                    self.fail_waiting(to, Rejection::LoadTimeout, &mut acts);
+                    acts.push(Action::SwitchEnded {
+                        to,
+                        error: Some("nicht innerhalb der Ladefrist bereit".into()),
+                    });
+                }
+                Stage::Stopping => {}
+            }
+        }
+        self.pump(now, &mut acts);
+        self.check_idle(now, &mut acts);
+        acts
+    }
+
+    fn fail_waiting(&mut self, target: Uuid, why: Rejection, acts: &mut Vec<Action>) {
+        let (failed, keep): (VecDeque<_>, VecDeque<_>) = std::mem::take(&mut self.queue)
+            .into_iter()
+            .partition(|w| w.target == target);
+        self.queue = keep;
+        for w in failed {
+            acts.push(Action::Reject(w.id, why.clone()));
+        }
+    }
+
+    fn forward(&mut self, id: ReqId, acts: &mut Vec<Action>) {
+        self.inflight.insert(id);
+        acts.push(Action::Forward(id));
+    }
+
+    /// Wechsel vorantreiben und wartende Anfragen in Reihenfolge bedienen.
+    fn pump(&mut self, now: u64, acts: &mut Vec<Action>) {
+        for _ in 0..1_000 {
+            if !self.step(now, acts) {
+                break;
+            }
+        }
+    }
+
+    /// Ein Schritt; wahr, wenn sich etwas geändert hat.
+    fn step(&mut self, now: u64, acts: &mut Vec<Action>) -> bool {
+        // Wechsel voranbringen
+        if let Some(sw) = self.switch.clone() {
+            match sw.stage {
+                Stage::Draining if self.obs == Observed::Down => {
+                    self.begin_start(sw.to, now, acts);
+                    return true;
+                }
+                Stage::Draining if self.inflight.is_empty() => {
+                    acts.push(Action::Stop(StopReason::Switch));
+                    self.set_stage(Stage::Stopping, None);
+                    return true;
+                }
+                Stage::Stopping if self.obs == Observed::Down => {
+                    self.begin_start(sw.to, now, acts);
+                    return true;
+                }
+                Stage::Starting if self.ready_preset() == Some(sw.to) => {
+                    // GW-005/AK3: alle Wartenden für das Ziel gemeinsam
+                    self.switch = None;
+                    let (go, keep): (VecDeque<_>, VecDeque<_>) = std::mem::take(&mut self.queue)
+                        .into_iter()
+                        .partition(|w| w.target == sw.to);
+                    self.queue = keep;
+                    for w in go {
+                        self.forward(w.id, acts);
+                    }
+                    acts.push(Action::SwitchEnded {
+                        to: sw.to,
+                        error: None,
+                    });
+                    return true;
+                }
+                _ => {}
+            }
+        }
+        let Some(front) = self.queue.front().cloned() else {
+            return false;
+        };
+        // GW-004/AK4, GW-005/AK1: das laufende Modell
+        if self.switch.is_none() && self.ready_preset() == Some(front.target) {
+            self.queue.pop_front();
+            self.forward(front.id, acts);
+            return true;
+        }
+        if self.switch.is_some() {
+            if self.config.retry_after {
+                self.queue.pop_front();
+                acts.push(Action::Reject(front.id, Rejection::Switching));
+                return true;
+            }
+            return false;
+        }
+        // Prozess des Ziels lebt schon, ist aber nicht bereit: auf ihn warten
+        if let Observed::Up {
+            preset: Some(p),
+            ready: false,
+        } = self.obs
+            && p == front.target
+        {
+            self.switch = Some(Switch {
+                to: p,
+                stage: Stage::Starting,
+                deadline: Some(now.saturating_add(self.config.load_ms)),
+                saw_up: true,
+            });
+            return true;
+        }
+        // GW-011/AK1: Sperre hält das laufende Modell
+        if self.locked && self.obs != Observed::Down {
+            self.queue.pop_front();
+            acts.push(Action::Reject(front.id, Rejection::Locked));
+            return true;
+        }
+        // GW-009/AK1: Mindesthaltezeit
+        if self.ready_preset().is_some()
+            && now < self.ready_since.saturating_add(self.config.min_hold_ms)
+        {
+            if self.config.retry_after {
+                self.queue.pop_front();
+                acts.push(Action::Reject(front.id, Rejection::Switching));
+                return true;
+            }
+            return false;
+        }
+        // Wechsel beginnen: erst abarbeiten, dann beenden, dann starten (GW-004/AK2)
+        let from = match self.obs {
+            Observed::Up { preset, .. } => preset,
+            _ => None,
+        };
+        acts.push(Action::SwitchBegan {
+            from,
+            to: front.target,
+        });
+        let stage = if self.obs == Observed::Down {
+            Stage::Stopping
+        } else {
+            Stage::Draining
+        };
+        self.switch = Some(Switch {
+            to: front.target,
+            stage,
+            deadline: (stage == Stage::Draining).then(|| now.saturating_add(self.config.drain_ms)),
+            saw_up: false,
+        });
+        true
+    }
+
+    fn set_stage(&mut self, stage: Stage, deadline: Option<u64>) {
+        if let Some(sw) = &mut self.switch {
+            sw.stage = stage;
+            sw.deadline = deadline;
+        }
+    }
+
+    fn begin_start(&mut self, to: Uuid, now: u64, acts: &mut Vec<Action>) {
+        acts.push(Action::Start(to));
+        self.started_by_us = Some(to);
+        self.set_stage(
+            Stage::Starting,
+            Some(now.saturating_add(self.config.load_ms)),
+        );
+    }
+
+    /// GW-009/AK2, AK3: Leerlauf beendet nur einen vom Endpunkt gestarteten Server.
+    fn check_idle(&mut self, now: u64, acts: &mut Vec<Action>) {
+        let Some(idle) = self.config.idle_ms else {
+            return;
+        };
+        if self.by_gateway
+            && !self.idle_stop_sent
+            && self.ready_preset().is_some()
+            && self.queue.is_empty()
+            && self.inflight.is_empty()
+            && self.switch.is_none()
+            && now >= self.last_activity.saturating_add(idle)
+        {
+            self.idle_stop_sent = true;
+            acts.push(Action::Stop(StopReason::Idle));
+        }
+    }
+}

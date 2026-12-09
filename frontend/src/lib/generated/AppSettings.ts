@@ -26,4 +26,40 @@ setup_guide: SetupGuide,
 /**
  * Darf beim Öffnen der Oberfläche nach Engine-Updates gesucht werden (ENG-019)?
  */
-update_search: UpdateSearch, };
+update_search: UpdateSearch, 
+/**
+ * Modell-Endpunkt eingeschaltet (GW-001/AK1: Vorgabe aus)
+ */
+gateway_enabled: boolean, 
+/**
+ * Port des Modell-Endpunkts an 127.0.0.1 (GW-001/AK2)
+ */
+gateway_port: number, 
+/**
+ * Abarbeitungsfrist laufender Anfragen vor einem Wechsel (GW-006/AK3)
+ */
+gateway_drain_s: number, 
+/**
+ * Ladefrist des angefragten Modells (GW-008/AK2)
+ */
+gateway_load_s: number, 
+/**
+ * Mindesthaltezeit eines geladenen Modells (GW-009/AK1)
+ */
+gateway_min_hold_s: number, 
+/**
+ * Leerlaufzeit bis zum Beenden; ohne Angabe aus (GW-009/AK2)
+ */
+gateway_idle_s?: number, 
+/**
+ * während eines Wechsels sofort 503 mit `Retry-After` statt zu warten (GW-008/AK4)
+ */
+gateway_retry_after: boolean, 
+/**
+ * Dienst mit der Anmeldung starten (GW-010/AK3)
+ */
+gateway_autostart: boolean, 
+/**
+ * Höchstgröße eines Anfragekörpers (GW-007/AK7)
+ */
+gateway_max_body_mib: number, };

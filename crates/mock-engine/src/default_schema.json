@@ -7,6 +7,7 @@
       "params": [
         {"name": "--host", "type": "string", "default": "127.0.0.1", "help": "Adresse, an die der Server bindet."},
         {"name": "--port", "type": "integer", "default": 8000, "help": "Port des Servers."},
+        {"name": "--served-model-name", "type": "string_list", "help": "Modellnamen der API; ohne Angabe die Modellangabe."},
         {"name": "--mock-memory-fraction", "type": "float", "default": 0.9, "help": "Anteil des simulierten GPU-Speichers."},
         {"name": "--mock-cache", "type": "bool", "negation": "--no-mock-cache", "help": "Simulierten Cache einschalten."},
         {"name": "--mock-eager", "type": "bool", "help": "Simulierten Eager-Modus einschalten."},

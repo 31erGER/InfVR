@@ -20,6 +20,11 @@
 //!   --simulate-download <dateien>     Download-Fortschritt vor dem Start ausgeben
 //!   --simulate-ticker-ms <n>          alle n ms eine Zeile „tick i"
 //!   --print-env <name>                Wert einer Umgebungsvariable ausgeben
+//!   --served-model-name <n> [<n> …]   Modellnamen der API; ohne Angabe die Modellangabe,
+//!                                     im Konfigurationsmodus die Einträge unter `models:`
+//!   --simulate-response-ms <n>        Antwortdauer vor dem ersten Token (MOCK_RESPONSE_MS)
+//!   /echo…                            gibt Körper unverändert zurück, Methode, Pfad und
+//!                                     Kopfzeilen in x-echo-*; /echo/status/<n> mit Status n
 //!   introspect --sections            gegliedertes Schema (MOCK_SECTIONS)
 //!   MOCK_INTROSPECT_DELAY_MS          Schema-Ausgabe verzögern
 //!   MOCK_VERSION                      ausgegebene Version (Standard 1.0.0)
@@ -30,6 +35,7 @@
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, IsTerminal, Write};
 use std::net::{TcpListener, TcpStream};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use std::{env, fs, process, thread};
@@ -66,6 +72,43 @@ impl Opts {
     fn number(&self, name: &str) -> Option<u64> {
         self.value(name).and_then(|v| v.parse().ok())
     }
+
+    /// Alle Werte nach `name` bis zum nächsten Flag (`nargs="+"`).
+    fn values(&self, name: &str) -> Vec<String> {
+        let mut it = self.args.iter().skip_while(|a| *a != name);
+        if it.next().is_none() {
+            return Vec::new();
+        }
+        it.take_while(|a| !a.starts_with("--")).cloned().collect()
+    }
+}
+
+/// Was die simulierte Engine anbietet.
+struct Served {
+    /// Modellnamen der API
+    names: Vec<String>,
+    /// Antwortdauer vor dem ersten Token
+    response_ms: u64,
+}
+
+/// Einträge unter `models:` im einfachen YAML der Konfigurationsdatei.
+fn yaml_model_keys(text: &str) -> Vec<String> {
+    let mut inside = false;
+    let mut out = Vec::new();
+    for line in text.lines() {
+        if !line.starts_with(' ') {
+            inside = line.trim_end() == "models:";
+            continue;
+        }
+        if inside
+            && let Some(key) = line.strip_prefix("  ")
+            && !key.starts_with(' ')
+            && let Some(key) = key.trim_end().strip_suffix(':')
+        {
+            out.push(key.trim_matches('"').to_string());
+        }
+    }
+    out
 }
 
 fn main() {
@@ -179,6 +222,7 @@ fn serve(opts: &Opts) {
         if tty { "yes" } else { "no" }
     );
 
+    let mut names = opts.values("--served-model-name");
     let (host, port) = match opts.value("--config") {
         Some(path) => {
             let text = match fs::read_to_string(&path) {
@@ -197,6 +241,9 @@ fn serve(opts: &Opts) {
                 process::exit(3);
             }
             println!("Konfiguration:\n{text}");
+            if names.is_empty() {
+                names = yaml_model_keys(&text);
+            }
             (
                 yaml_scalar(&text, "host").unwrap_or_else(|| "127.0.0.1".into()),
                 yaml_scalar(&text, "port")
@@ -210,6 +257,9 @@ fn serve(opts: &Opts) {
                 .get(1)
                 .filter(|_| opts.args.first().map(String::as_str) == Some("serve"));
             println!("INFO Modell: {}", model.map_or("(keins)", String::as_str));
+            if names.is_empty() {
+                names.extend(model.cloned());
+            }
             (
                 opts.value("--host").unwrap_or_else(|| "127.0.0.1".into()),
                 opts.number("--port").unwrap_or(8000) as u16,
@@ -234,6 +284,21 @@ fn serve(opts: &Opts) {
     if let Some(files) = opts.number("--simulate-download") {
         download(files);
     }
+    if names.is_empty() {
+        names.push("mock".into());
+    }
+    println!("INFO Modellnamen: {}", names.join(", "));
+    let served = Arc::new(Served {
+        names,
+        response_ms: opts
+            .number("--simulate-response-ms")
+            .or_else(|| {
+                env::var("MOCK_RESPONSE_MS")
+                    .ok()
+                    .and_then(|v| v.parse().ok())
+            })
+            .unwrap_or(0),
+    });
     let startup = Duration::from_millis(opts.number("--simulate-startup-ms").unwrap_or(0));
     let started = Instant::now();
     let listener = match TcpListener::bind((host.as_str(), port)) {
@@ -247,7 +312,8 @@ fn serve(opts: &Opts) {
     thread::spawn(move || {
         for stream in listener.incoming().flatten() {
             let ready = started.elapsed() >= startup;
-            thread::spawn(move || handle(stream, ready));
+            let served = Arc::clone(&served);
+            thread::spawn(move || handle(stream, ready, &served));
         }
     });
 
@@ -330,7 +396,7 @@ fn yaml_scalar(text: &str, key: &str) -> Option<String> {
     })
 }
 
-fn handle(mut stream: TcpStream, ready: bool) {
+fn handle(mut stream: TcpStream, ready: bool, served: &Served) {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
     let mut reader = BufReader::new(match stream.try_clone() {
         Ok(s) => s,
@@ -343,9 +409,13 @@ fn handle(mut stream: TcpStream, ready: bool) {
     // Kopf lesen, Länge des Körpers merken
     let mut line = String::new();
     let mut length = 0usize;
+    let mut headers = BTreeMap::new();
     while reader.read_line(&mut line).map(|n| n > 2).unwrap_or(false) {
         if let Some(v) = line.to_ascii_lowercase().strip_prefix("content-length:") {
             length = v.trim().parse().unwrap_or(0);
+        }
+        if let Some((k, v)) = line.split_once(':') {
+            headers.insert(k.trim().to_ascii_lowercase(), v.trim().to_string());
         }
         line.clear();
     }
@@ -364,17 +434,22 @@ fn handle(mut stream: TcpStream, ready: bool) {
             );
         }
     }
-    if path == "/v1/chat/completions" && request_line.starts_with("POST") {
-        stream_completion(stream, &body_in);
+    if path.starts_with("/echo") {
+        echo(stream, &request_line, path, &headers, &body_in);
         return;
     }
+    if path == "/v1/chat/completions" && request_line.starts_with("POST") {
+        stream_completion(stream, &body_in, served);
+        return;
+    }
+    let models = serde_json::json!({
+        "object": "list",
+        "data": served.names.iter().map(|n| serde_json::json!({"id": n, "object": "model"})).collect::<Vec<_>>()
+    });
     let (status, body) = match path {
         "/health" if ready => ("200 OK", String::new()),
         "/health" => ("503 Service Unavailable", "loading".into()),
-        "/v1/models" => (
-            "200 OK",
-            r#"{"object":"list","data":[{"id":"mock"}]}"#.into(),
-        ),
+        "/v1/models" => ("200 OK", models.to_string()),
         _ => ("404 Not Found", String::new()),
     };
     let _ = write!(
@@ -406,9 +481,31 @@ fn download(files: u64) {
 /// Gestreamte Antwort im Format der OpenAI-kompatiblen API (SSE, `data: …`, `[DONE]`),
 /// übertragen in Stücken (Transfer-Encoding: chunked) wie bei uvicorn. Fünf Tokens im
 /// Abstand von 30 ms, danach die Zählung, wenn `stream_options.include_usage` gesetzt ist.
-fn stream_completion(mut stream: TcpStream, body: &[u8]) {
+fn stream_completion(mut stream: TcpStream, body: &[u8], served: &Served) {
     let request: serde_json::Value = serde_json::from_slice(body).unwrap_or_default();
     let usage = request["stream_options"]["include_usage"] == true;
+    // wie vLLM: ein unbekannter Modellname wird abgewiesen
+    let model = match request["model"].as_str() {
+        Some(m) if !served.names.iter().any(|n| n == m) => {
+            let error = serde_json::json!({"error": {
+                "message": format!("The model `{m}` does not exist."),
+                "type": "NotFoundError",
+                "param": "model",
+                "code": 404
+            }})
+            .to_string();
+            let _ = write!(
+                stream,
+                "HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{error}",
+                error.len()
+            );
+            let _ = stream.flush();
+            return;
+        }
+        Some(m) => m.to_string(),
+        None => served.names.first().cloned().unwrap_or_default(),
+    };
+    thread::sleep(Duration::from_millis(served.response_ms));
     let _ = write!(
         stream,
         "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n"
@@ -421,7 +518,7 @@ fn stream_completion(mut stream: TcpStream, body: &[u8]) {
     thread::sleep(Duration::from_millis(40));
     let tokens = ["Hallo", " aus", " der", " Mock", "-Engine."];
     for t in tokens {
-        send(serde_json::json!({"object": "chat.completion.chunk", "choices": [{"index": 0, "delta": {"content": t}}]}).to_string());
+        send(serde_json::json!({"object": "chat.completion.chunk", "model": model, "choices": [{"index": 0, "delta": {"content": t}}]}).to_string());
         thread::sleep(Duration::from_millis(30));
     }
     if usage {
@@ -429,6 +526,31 @@ fn stream_completion(mut stream: TcpStream, body: &[u8]) {
     }
     send("[DONE]".into());
     let _ = write!(stream, "0\r\n\r\n");
+    let _ = stream.flush();
+    let _ = stream.shutdown(std::net::Shutdown::Write);
+}
+
+/// Gibt den Körper unverändert zurück; Methode, Pfad und Kopfzeilen stehen in `x-echo-*`.
+/// `/echo/status/<n>` antwortet mit Status n.
+fn echo(
+    mut stream: TcpStream,
+    request_line: &str,
+    path: &str,
+    headers: &BTreeMap<String, String>,
+    body: &[u8],
+) {
+    let status = path
+        .strip_prefix("/echo/status/")
+        .and_then(|c| c.parse::<u16>().ok())
+        .unwrap_or(200);
+    let method = request_line.split_whitespace().next().unwrap_or_default();
+    let head = serde_json::to_string(headers).unwrap_or_default();
+    let _ = write!(
+        stream,
+        "HTTP/1.1 {status} Echo\r\nContent-Type: application/octet-stream\r\nX-Echo-Method: {method}\r\nX-Echo-Path: {path}\r\nX-Echo-Headers: {head}\r\nX-Mock-Custom: ja\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        body.len()
+    );
+    let _ = stream.write_all(body);
     let _ = stream.flush();
     let _ = stream.shutdown(std::net::Shutdown::Write);
 }

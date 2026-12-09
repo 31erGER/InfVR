@@ -20,6 +20,19 @@ pub struct ServerPreset {
     pub schema_version_snapshot: String,
     /// Änderungszeitpunkt nach RFC 3339; gesetzt von der Ablage
     pub updated_at: String,
+    /// Standard-Preset seines Modells (CMD-008): startet, wenn kein Preset gewählt ist, und
+    /// ist über den Modell-Endpunkt erreichbar (GW-002).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub default_for_model: bool,
+    /// weitere Modellnamen am Modell-Endpunkt (GW-003/AK1)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub aliases: Vec<String>,
+    /// „Nur ein Modell gleichzeitig“ bei Engines mit eigenem Modellwechsel (GW-013/AK2)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub single_model: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -42,6 +55,12 @@ struct PresetFile {
     engine_id: Uuid,
     schema_version_snapshot: String,
     updated_at: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    default_for_model: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    aliases: Vec<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    single_model: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     model_ref: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -65,6 +84,9 @@ impl ServerPreset {
             settings: LaunchSettings::default(),
             schema_version_snapshot: String::new(),
             updated_at: String::new(),
+            default_for_model: false,
+            aliases: Vec::new(),
+            single_model: false,
         }
     }
 
@@ -76,6 +98,9 @@ impl ServerPreset {
             engine_id: self.engine_id,
             schema_version_snapshot: self.schema_version_snapshot.clone(),
             updated_at: self.updated_at.clone(),
+            default_for_model: self.default_for_model,
+            aliases: self.aliases.clone(),
+            single_model: self.single_model,
             model_ref: self.settings.model_ref.clone(),
             model_entry: self.settings.model_entry,
             raw_extra: self.settings.raw_extra.clone(),
@@ -101,6 +126,9 @@ impl ServerPreset {
             engine_id: file.engine_id,
             schema_version_snapshot: file.schema_version_snapshot,
             updated_at: file.updated_at,
+            default_for_model: file.default_for_model,
+            aliases: file.aliases,
+            single_model: file.single_model,
             settings: LaunchSettings {
                 model_ref: file.model_ref,
                 model_entry: file.model_entry,
@@ -131,6 +159,9 @@ impl ServerPreset {
             || self.engine_id != other.engine_id
             || self.settings != other.settings
             || self.schema_version_snapshot != other.schema_version_snapshot
+            || self.default_for_model != other.default_for_model
+            || self.aliases != other.aliases
+            || self.single_model != other.single_model
     }
 }
 

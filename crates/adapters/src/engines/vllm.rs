@@ -15,6 +15,7 @@ use std::time::Duration;
 use infvr_core::catalog::{ModelFormat, hf_folder_format};
 use infvr_core::cmdline::ModelArg;
 use infvr_core::engine::{AdapterProfile, Delivery, EngineInstallation};
+use infvr_core::gateway::ModelNames;
 use infvr_core::help_parser::parse_argparse_help;
 use infvr_core::schema::{ParamSchema, SchemaSource};
 use infvr_core::secrets::secret_ref;
@@ -164,6 +165,11 @@ impl EngineAdapter for VllmAdapter {
             // geprüft an vLLM 0.34.0: `vllm serve --config <datei.yaml>` (load_config_file)
             config_export: Some("model".into()),
             secret_env_params: vec![],
+            // Schema 0.34.0: `--served-model-name` nimmt mehrere Namen (GW-003)
+            model_names: ModelNames::Param {
+                param: ParamPath::top("--served-model-name"),
+            },
+            own_model_switching: false,
         }
     }
 

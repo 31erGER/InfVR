@@ -164,3 +164,26 @@ fn eng_018_ak1_eng_022_ak2_vorlage_fuer_vllm() {
             .contains("vllm==0.18.0 --extra-index-url https://wheels.vllm.ai/rocm/0.18.0/rocm700")
     );
 }
+
+/// GW-003 (Details, Spec v1.6 §13.1): vLLM nimmt Modellnamen über `--served-model-name`;
+/// am Schema von 0.34.0 belegt: Der Parameter nimmt mehrere Werte („If multiple names are
+/// provided, the server will respond to any of the provided names“).
+#[test]
+fn gw_003_namensparameter_von_vllm() {
+    use infvr_core::gateway::ModelNames;
+    use infvr_core::settings::ParamPath;
+    let profile = VllmAdapter.profile();
+    let ModelNames::Param { param } = &profile.model_names else {
+        panic!("{:?}", profile.model_names)
+    };
+    assert_eq!(param, &ParamPath::top("--served-model-name"));
+    let def = schema().find("", "--served-model-name").unwrap().clone();
+    assert_eq!(def.value_type, ValueType::StringList);
+    assert!(def.help.contains("multiple names"));
+    assert!(!profile.own_model_switching);
+    assert!(
+        VllmAdapter
+            .single_model_values(&Default::default())
+            .is_empty()
+    );
+}

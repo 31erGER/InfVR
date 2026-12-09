@@ -14,6 +14,7 @@ pub mod config_file;
 pub mod engine;
 pub mod error;
 pub mod export;
+pub mod gateway;
 pub mod help_parser;
 pub mod migration;
 pub mod output;
