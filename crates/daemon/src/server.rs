@@ -162,6 +162,8 @@ pub async fn run(opts: DaemonOptions) -> io::Result<RunOutcome> {
     if let Some(source) = infvr_adapters::telemetry::source_by_name(&opts.telemetry) {
         app.set_telemetry_source(source);
     }
+    // GW-010/AK2: ein eingeschalteter Modell-Endpunkt lauscht ab dem Start des Dienstes
+    app.apply_gateway().await;
     let clients = Arc::new(AtomicUsize::new(0));
     let last_change = Arc::new(std::sync::Mutex::new(Instant::now()));
     let mut sigterm = signal(SignalKind::terminate())?;
@@ -184,9 +186,11 @@ pub async fn run(opts: DaemonOptions) -> io::Result<RunOutcome> {
                 let idle_since = last_change.lock().map(|t| *t).unwrap_or_else(|_| Instant::now());
                 // Ein laufender Bezug gehört dem Dienst wie ein Server; mit ihm endete
                 // sonst auch der Auftrag.
+                // GW-010/AK1: Mit eingeschaltetem Modell-Endpunkt bleibt der Dienst bereit.
                 if clients.load(Ordering::SeqCst) == 0
                     && !supervisor.has_process()
                     && !supervisor.job_running()
+                    && !app.gateway_enabled()
                     && idle_since.elapsed() >= opts.idle_timeout
                 {
                     break;

@@ -14,6 +14,7 @@
 #   --hintergrund        nach dem Start zurückkehren, statt der Ausgabe zu folgen
 #   --port <n>           Port der Oberfläche auf dem Rechner (Vorgabe 5173)
 #   --dienst-port <n>    Port des Dienstes auf dem Rechner (Vorgabe 8787)
+#   --modell-port <n>    Port des Modell-Endpunkts auf dem Rechner (Vorgabe 8788, GW-001)
 #
 # Ohne --hintergrund folgt der Befehl der Ausgabe; Strg+C beendet Dienst und Oberfläche.
 # Daten (Presets, Register, Katalog) liegen im Volume infvr-devdata. Die simulierte Engine
@@ -51,6 +52,7 @@ werkzeug "$0" "$@"
 projekt=infvr-dev
 port=5173
 dienst_port=8787
+modell_port=8788
 daten=infvr-devdata
 hintergrund=""
 befehl=start
@@ -58,12 +60,13 @@ modelle=()
 hf=""
 while [ $# -gt 0 ]; do
     case "$1" in
-        --modelle | --hf-cache | --port | --dienst-port)
+        --modelle | --hf-cache | --port | --dienst-port | --modell-port)
             [ -n "${2:-}" ] || { echo "FEHLER: $1 braucht einen Wert"; exit 2; } ;;&
         --modelle) modelle+=("$2"); shift 2 ;;
         --hf-cache) hf=$2; shift 2 ;;
         --port) port=$2; shift 2 ;;
         --dienst-port) dienst_port=$2; shift 2 ;;
+        --modell-port) modell_port=$2; shift 2 ;;
         --hintergrund) hintergrund=1; shift ;;
         stop | pruefen) befehl=$1; shift ;;
         "") shift ;;
@@ -79,7 +82,7 @@ case "$(docker info --format '{{.OperatingSystem}}' 2>/dev/null)" in
     *"Docker Desktop"*) abfragen=1 ;;
 esac
 compose() {
-    INFVR_SRC="$SRC" INFVR_BESITZER="$BESITZER" INFVR_DEV_PORT="$port" INFVR_DEV_DIENST_PORT="$dienst_port" \
+    INFVR_SRC="$SRC" INFVR_BESITZER="$BESITZER" INFVR_DEV_PORT="$port" INFVR_DEV_DIENST_PORT="$dienst_port"         INFVR_DEV_MODELL_PORT="$modell_port" \
         INFVR_DEV_DATEN="$daten" INFVR_DEV_ABFRAGEN="$abfragen" \
         docker compose -p "$projekt" -f container/dev.compose.yaml -f "$zusatz" "$@"
 }
@@ -152,6 +155,7 @@ case "$befehl" in
         projekt=infvr-dev-pruefung
         port=$(( 20000 + RANDOM % 20000 ))
         dienst_port=$(( port + 1 ))
+        modell_port=$(( port + 2 ))
         daten=infvr-devdata-pruefung
         modelle=("$SRC/design")
         hf=""
@@ -165,6 +169,7 @@ case "$befehl" in
         [ -n "$ui" ] && [ -n "$dienst" ] || fehler "START-006/AK1: Dienst oder Oberfläche läuft nicht"
         docker port "$ui" 5173/tcp | grep -qx "127.0.0.1:$port" || fehler "DEV-001/AK2: Oberfläche nicht nur an 127.0.0.1 veröffentlicht"
         docker port "$dienst" 8787/tcp | grep -qx "127.0.0.1:$dienst_port" || fehler "DEV-001/AK2: Dienst nicht nur an 127.0.0.1 veröffentlicht"
+        docker port "$dienst" 8788/tcp | grep -qx "127.0.0.1:$modell_port" || fehler "GW-001/AK2: Modell-Endpunkt nicht nur an 127.0.0.1 veröffentlicht"
         # wie der Browser: Seite laden, dann die Schnittstelle über die Oberfläche ansprechen
         abruf() { docker run --rm --network "container:$ui" "$TOOLS_IMAGE" curl -fsS -H "Host: 127.0.0.1:$port" "$@"; }
         abruf http://127.0.0.1:5173/ 2>"$log" | grep -qi '<!doctype html' || fehler "START-006/AK1: Oberfläche antwortet nicht" 10

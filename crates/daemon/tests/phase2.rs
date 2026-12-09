@@ -597,7 +597,8 @@ async fn smk_001_smoke_test() {
         .call("smoke.run", json!({ "prompt": "Wer bist du?" }))
         .await
         .unwrap();
-    assert_eq!(r["model"], "mock");
+    // Ohne `--served-model-name` heißt das Modell wie die Modellangabe (wie bei vLLM).
+    assert_eq!(r["model"], "org/model");
     assert_eq!(
         r["text"], "Hallo aus der Mock-Engine.",
         "Antwort unaufbereitet (AK4)"

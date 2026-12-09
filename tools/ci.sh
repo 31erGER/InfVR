@@ -40,7 +40,9 @@ fi
 # Programme des Rezepts (z. B. uv), nicht über eigenen Code. Eigene Verbindungen gibt es nur
 # zum lokalen Server (Bereitschaft, Smoke-Test), im Entwicklungsserver und in der
 # simulierten Engine; jede weitere Fundstelle ist zu prüfen und hier zu begründen.
-allowed='crates/adapters/src/(health|smoke)\.rs|crates/dev-server/src/|crates/mock-engine/src/'
+# Der Modell-Endpunkt (GW-001, GW-014/AK3) lauscht an der Loopback-Adresse und verbindet sich
+# nur mit dem Port der laufenden Engine.
+allowed='crates/adapters/src/(health|smoke)\.rs|crates/dev-server/src/|crates/mock-engine/src/|crates/daemon/src/app/gateway\.rs'
 if grep -rlE 'TcpStream|TcpListener|UdpSocket|ToSocketAddrs|reqwest|ureq|hyper::' crates/*/src \
     | grep -vE "^($allowed)" >"$log"; then
     fail "Netzwerkzugriff außerhalb der erlaubten Stellen (ENG-014/AK8)" 10

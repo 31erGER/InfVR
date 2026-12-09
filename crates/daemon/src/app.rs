@@ -61,6 +61,9 @@ use crate::supervisor::Supervisor;
 use crate::updates::{self, UpdateState};
 use tokio::sync::watch;
 
+mod gateway;
+pub use gateway::{autostart_unit, autostart_unit_path};
+
 #[derive(Clone)]
 pub struct App {
     inner: Arc<AppInner>,
@@ -89,6 +92,8 @@ struct AppInner {
     retire: watch::Sender<bool>,
     /// der Rechner, wie ihn die Systemprüfung betrachtet (START-005)
     system: Mutex<SystemEnv>,
+    /// Modell-Endpunkt (GW-001)
+    gateway: gateway::Gateway,
 }
 
 /// Quelle und letzter Stand der Telemetrie.
@@ -250,6 +255,7 @@ impl App {
                 mode: Mutex::new(RunMode::Desktop),
                 retire: watch::channel(false).0,
                 system: Mutex::new(SystemEnv::detect()),
+                gateway: gateway::Gateway::new(),
             }),
         }
     }
@@ -2033,6 +2039,22 @@ impl App {
         if let Some((location, _)) = settings.model_entry.and_then(|id| self.entry_location(id)) {
             settings.model_ref = Some(adapter.model_argument(&location));
         }
+        // GW-003/AK3: alle Namen des Presets an die Engine, wo ihr Parameter mehrere nimmt
+        if let infvr_core::gateway::ModelNames::Param { param } = &profile.model_names {
+            let list = schema
+                .find(&param.section, &param.name)
+                .is_some_and(|d| d.value_type == infvr_core::schema::ValueType::StringList);
+            let named = ServerPreset {
+                settings: settings.clone(),
+                ..preset.clone()
+            };
+            settings = infvr_core::gateway::with_model_names(&named, &profile.model_names, list);
+        }
+        // GW-013/AK2: Einstellungen der Engine für „Nur ein Modell gleichzeitig“
+        if preset.single_model && profile.own_model_switching {
+            let extra = adapter.single_model_values(&settings);
+            settings.values.extend(extra);
+        }
         let plan = plan_launch(
             &settings,
             &schema,
@@ -2048,6 +2070,15 @@ impl App {
     /// Startet ein Preset (CMD-003/AK2). Abweichungen vom Schema verhindern den Start
     /// (FLAG-009/AK4); ein belegter Port ebenso (PROC-007/AK2).
     async fn start_preset(&self, preset: ServerPreset) -> Result<Value, RemoteError> {
+        self.start_preset_with(preset, None).await
+    }
+
+    /// Wie [`App::start_preset`], mit einer ersten Zeile im Terminal (GW-012/AK4).
+    async fn start_preset_with(
+        &self,
+        preset: ServerPreset,
+        banner: Option<String>,
+    ) -> Result<Value, RemoteError> {
         let app = self.clone();
         let p = preset.clone();
         let (plan, check_args, display, mask) = blocking(move || {
@@ -2058,8 +2089,13 @@ impl App {
                 return Err(err(
                     ErrorKind::NotAllowed,
                     format!(
-                        "Preset passt nicht zum Schema der Engine ({} Abweichungen); erst entscheiden",
-                        deviations.len()
+                        "Preset passt nicht zum Schema der Engine ({} Abweichungen: {}); erst entscheiden",
+                        deviations.len(),
+                        deviations
+                            .iter()
+                            .map(|d| format!("{} {:?}", d.path, d.kind))
+                            .collect::<Vec<_>>()
+                            .join(", ")
                     ),
                 ));
             }
@@ -2125,6 +2161,7 @@ impl App {
             }),
             display: Some(display.command),
             mask,
+            banner,
         };
         let state = self.inner.supervisor.start(req).await?;
         if let Ok(mut last) = self.inner.last_preset.lock() {
@@ -2389,12 +2426,56 @@ impl App {
                 let PresetParam { mut preset } = params(p)?;
                 self.associate(&mut preset.settings);
                 let app = self.clone();
-                blocking(move || app.presets().save(&preset).map_err(io).and_then(to_value)).await
+                let saved = blocking(move || {
+                    let store = app.presets();
+                    let listing = store.list();
+                    // CMD-008/AK1: höchstens ein Standard je Modell
+                    let cleared = infvr_core::gateway::defaults_to_clear(&listing.presets, &preset);
+                    // GW-003/AK2: doppelte Namen erreichbarer Presets
+                    if preset.default_for_model {
+                        let conflicts = app.name_conflicts_with(&listing.presets, &preset, &cleared);
+                        if !conflicts.is_empty() {
+                            let text: Vec<String> = conflicts
+                                .iter()
+                                .map(|c| format!("„{}“ ({})", c.name, c.presets.join(", ")))
+                                .collect();
+                            return Err(err(
+                                ErrorKind::NotAllowed,
+                                format!(
+                                    "Modellname schon vergeben: {}. Namen am Modell-Endpunkt müssen eindeutig sein.",
+                                    text.join("; ")
+                                ),
+                            ));
+                        }
+                    }
+                    for id in cleared {
+                        if let Some(mut other) = listing.presets.iter().find(|p| p.id == id).cloned() {
+                            other.default_for_model = false;
+                            store.save(&other).map_err(io)?;
+                        }
+                    }
+                    store.save(&preset).map_err(io).and_then(to_value)
+                })
+                .await;
+                self.gw_invalidate();
+                saved
             }
             "presets.delete" => {
                 let IdParam { id } = params(p)?;
                 let app = self.clone();
-                blocking(move || app.presets().delete(id).map_err(io).and_then(to_value)).await
+                let deleted =
+                    blocking(move || app.presets().delete(id).map_err(io).and_then(to_value)).await;
+                self.gw_invalidate();
+                deleted
+            }
+            "gateway.status" => to_value(self.gw_status()),
+            "gateway.lock" => {
+                #[derive(Deserialize)]
+                struct P {
+                    locked: bool,
+                }
+                let P { locked } = params(p)?;
+                to_value(self.gw_lock(locked))
             }
             "presets.check" => {
                 let PresetParam { preset } = params(p)?;
@@ -2430,19 +2511,44 @@ impl App {
                     prompt: String,
                     #[serde(default = "default_max_tokens")]
                     max_tokens: u32,
+                    /// GW-012/AK5: über den Modell-Endpunkt
+                    #[serde(default)]
+                    via_gateway: bool,
                 }
                 fn default_max_tokens() -> u32 {
                     128
                 }
-                let P { prompt, max_tokens } = params(p)?;
+                let P {
+                    prompt,
+                    max_tokens,
+                    via_gateway,
+                } = params(p)?;
                 let ServerState::Ready { endpoint_url, .. } = sup.state() else {
                     return Err(err(
                         ErrorKind::NotAllowed,
                         "Der Smoke-Test braucht einen bereiten Server",
                     ));
                 };
+                let (endpoint_url, model) = if via_gateway {
+                    let address = self.gw_address().ok_or_else(|| {
+                        err(
+                            ErrorKind::NotAllowed,
+                            "Der Modell-Endpunkt ist ausgeschaltet",
+                        )
+                    })?;
+                    let model = self.gw_running_name().await.ok_or_else(|| {
+                        err(
+                            ErrorKind::NotAllowed,
+                            "Das laufende Preset ist über den Modell-Endpunkt nicht erreichbar (kein Standard-Preset)",
+                        )
+                    })?;
+                    (address.trim_end_matches("/v1").to_string(), Some(model))
+                } else {
+                    (endpoint_url, None)
+                };
                 let result = infvr_adapters::smoke::run_smoke(
                     &endpoint_url,
+                    model.as_deref(),
                     &prompt,
                     max_tokens,
                     std::time::Duration::from_secs(120),
@@ -2847,6 +2953,15 @@ impl App {
                     text.as_bytes(),
                 )
                 .map_err(io)?;
+                if key.starts_with("gateway_") {
+                    // GW-010/AK3: Start mit der Anmeldung nur im Desktop-Paket
+                    if setting == Setting::GatewayAutostart && self.mode() == RunMode::Desktop {
+                        let app = self.clone();
+                        let on = updated.gateway_autostart;
+                        blocking(move || app.apply_autostart(on)).await?;
+                    }
+                    self.apply_gateway().await;
+                }
                 to_value(settings_response(updated))
             }
 
@@ -2916,6 +3031,7 @@ impl App {
             version: outcome.version,
             changes: outcome.changes,
             grouping,
+            own_model_switching: adapter.profile().own_model_switching,
         })
     }
 }

@@ -225,6 +225,13 @@ impl Supervisor {
         let _ = self.shared.events.send(Event::Notice { message });
     }
 
+    /// Hinweis im Terminal und an alle Clients, z. B. vom Modell-Endpunkt (GW-012/AK4).
+    pub fn announce(&self, message: String) {
+        let mut inner = self.lock();
+        self.flush(&mut inner);
+        self.notice(&mut inner, message);
+    }
+
     /// Verschickt ein Ereignis an alle Clients, z. B. vom Modellkatalog.
     pub fn emit(&self, event: Event) {
         let _ = self.shared.events.send(event);
@@ -419,6 +426,12 @@ impl Supervisor {
                 preset_id: req.preset_id.clone(),
                 session_log: inner.log.as_ref().map(|l| l.path.display().to_string()),
             });
+            // GW-012/AK4: abgesetzte Zeile vor der Ausgabe des neuen Servers
+            if let Some(banner) = &req.banner {
+                inner.ring.push(format!("{banner}\n").as_bytes());
+                let text = format!("{banner}\r\n");
+                let _ = self.shared.events.send(Event::Output { text });
+            }
             inner.generation += 1;
             inner.generation
         };

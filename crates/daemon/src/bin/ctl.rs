@@ -231,6 +231,7 @@ mod unix {
             precheck: None,
             display: None,
             mask: vec![],
+            banner: None,
         })
     }
 }

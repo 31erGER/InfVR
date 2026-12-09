@@ -206,6 +206,7 @@ impl EventSink for Collect {
             Event::CatalogChanged => "catalog_changed",
             Event::CatalogProgress { .. } => "catalog_progress",
             Event::ForeignDaemon { .. } => "foreign_daemon",
+            Event::Gateway { .. } => "gateway",
         };
         self.seen.lock().unwrap().push(kind.into());
     }

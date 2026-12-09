@@ -197,6 +197,10 @@ pub fn run(setup: Setup) -> ExitCode {
             app.set_telemetry_source(source);
         }
 
+        // GW-001/AK2: Der Modell-Endpunkt lauscht an derselben Adresse wie die Oberfläche;
+        // im Container veröffentlicht die Compose-Datei ihn nur an 127.0.0.1 (DIST-013/AK3).
+        app.set_gateway_host(config.listen.ip());
+        app.apply_gateway().await;
         let listener = tokio::net::TcpListener::bind(config.listen).await?;
         eprintln!("{name} lauscht auf http://{}", config.listen);
         eprintln!("{name}: {}", config.policy.describe());

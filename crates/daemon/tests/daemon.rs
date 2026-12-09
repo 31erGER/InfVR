@@ -153,6 +153,7 @@ fn launch(args: &[&str], port: u16, grace_ms: u64) -> LaunchRequest {
         precheck: None,
         display: None,
         mask: vec![],
+        banner: None,
     }
 }
 

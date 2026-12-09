@@ -88,6 +88,10 @@ pub enum Event {
     Resync {
         snapshot: Box<Snapshot>,
     },
+    /// Stand des Modell-Endpunkts (GW-012)
+    Gateway {
+        status: Box<GatewayStatus>,
+    },
     /// Eskalation beim Beenden u. Ä.
     Notice {
         message: String,
@@ -355,6 +359,9 @@ pub struct LaunchRequest {
     /// Geheime Werte, die in Ausgabe und Protokollen maskiert werden (FLAG-011/AK3).
     #[serde(default)]
     pub mask: Vec<String>,
+    /// erste Zeile im Terminal des neuen Servers, z. B. ein Modellwechsel (GW-012/AK4)
+    #[serde(default)]
+    pub banner: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -425,6 +432,10 @@ pub struct SchemaResponse {
     pub version: String,
     pub changes: Option<infvr_adapters::schema_cache::SchemaChange>,
     pub grouping: infvr_core::overlay::Grouping,
+    /// Die Engine wechselt selbst zwischen mehreren Modellen; dann bietet der Editor
+    /// „Nur ein Modell gleichzeitig“ an (GW-013/AK2).
+    #[serde(default)]
+    pub own_model_switching: bool,
 }
 
 /// Antwort auf `command.preview` (FLAG-006).
@@ -631,4 +642,68 @@ pub struct SystemInfo {
     /// Bezeichnung der Ablage geheimer Werte
     pub secret_store: String,
     pub secrets_persistent: bool,
+}
+
+// --- Modell-Endpunkt (GW-012) ---------------------------------------------------------------
+
+/// Stand des Modell-Endpunkts für die Oberfläche (GW-012/AK1, AK2).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct GatewayStatus {
+    pub enabled: bool,
+    /// Basisadresse für Clients, z. B. `http://127.0.0.1:8788/v1`; ohne lauschenden Port leer
+    pub address: Option<String>,
+    /// Grund, warum er nicht lauscht (GW-001/AK5)
+    pub error: Option<String>,
+    pub state: GatewayState,
+    /// Wechsel gesperrt (GW-011)
+    pub locked: bool,
+    /// an die Engine weitergegebene, noch laufende Anfragen
+    pub running: u32,
+    /// wartende Anfragen
+    pub waiting: u32,
+    /// erreichbare Modellnamen (GW-002)
+    pub models: Vec<String>,
+    /// die letzten Wechsel, ältester zuerst
+    pub history: Vec<SwitchRecord>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[ts(export)]
+pub enum GatewayState {
+    /// ausgeschaltet oder Port nicht verfügbar
+    Off,
+    /// bereit, kein Modell geladen
+    Idle,
+    /// bereit mit diesem Preset
+    Ready { preset: String },
+    /// wechselt zu diesem Preset
+    Switching {
+        to: String,
+        stage: infvr_core::gateway::Stage,
+    },
+}
+
+/// Ein Wechsel (GW-012/AK2).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct SwitchRecord {
+    /// Beginn nach RFC 3339
+    pub at: String,
+    /// angefragter Modellname
+    pub trigger: String,
+    pub from: Option<String>,
+    pub to: String,
+    pub duration_ms: Option<u64>,
+    pub result: SwitchResult,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[ts(export)]
+pub enum SwitchResult {
+    Running,
+    Ok,
+    Failed { message: String },
 }

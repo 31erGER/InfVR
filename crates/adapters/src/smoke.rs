@@ -110,18 +110,22 @@ async fn get_json(host: &str, port: u16, path: &str) -> Result<Value, SmokeError
 /// Sendet einen einzelnen Prompt gestreamt und misst die Leistungswerte (SMK-001/AK1–AK3).
 pub async fn run_smoke(
     endpoint_url: &str,
+    model: Option<&str>,
     prompt: &str,
     max_tokens: u32,
     timeout: Duration,
 ) -> Result<SmokeResult, SmokeError> {
     let work = async {
         let (host, port) = target(endpoint_url)?;
-        let models = get_json(&host, port, "/v1/models").await?;
-        let model = models
-            .pointer("/data/0/id")
-            .and_then(Value::as_str)
-            .ok_or_else(|| SmokeError::Response("/v1/models nennt kein Modell".into()))?
-            .to_string();
+        let model = match model {
+            Some(m) => m.to_string(),
+            None => get_json(&host, port, "/v1/models")
+                .await?
+                .pointer("/data/0/id")
+                .and_then(Value::as_str)
+                .ok_or_else(|| SmokeError::Response("/v1/models nennt kein Modell".into()))?
+                .to_string(),
+        };
         let body = json!({
             "model": model,
             "messages": [{"role": "user", "content": prompt}],

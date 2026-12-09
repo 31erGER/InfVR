@@ -6,4 +6,9 @@ import type { SchemaChange } from "./SchemaChange";
 /**
  * Antwort auf `engines.schema`.
  */
-export type SchemaResponse = { schema: ParamSchema, from_cache: boolean, version: string, changes: SchemaChange | null, grouping: Grouping, };
+export type SchemaResponse = { schema: ParamSchema, from_cache: boolean, version: string, changes: SchemaChange | null, grouping: Grouping, 
+/**
+ * Die Engine wechselt selbst zwischen mehreren Modellen; dann bietet der Editor
+ * „Nur ein Modell gleichzeitig“ an (GW-013/AK2).
+ */
+own_model_switching: boolean, };

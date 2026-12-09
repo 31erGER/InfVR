@@ -1913,6 +1913,10 @@ dependencies = [
 name = "infvr-daemon"
 version = "0.1.0"
 dependencies = [
+ "bytes",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "infvr-adapters",
  "infvr-core",
  "libc",
