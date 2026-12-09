@@ -7,7 +7,9 @@
     clippy::indexing_slicing
 )]
 
-use infvr_core::app_settings::{AppSettings, Setting, SettingError, SetupGuide, UpdateSearch};
+use infvr_core::app_settings::{
+    Appearance, AppSettings, Setting, SettingError, SetupGuide, UpdateSearch,
+};
 
 /// RES-001/AK1: Standard 5 000 Zeilen. RES-006/AK1: alle geforderten Einstellungen.
 #[test]
@@ -39,7 +41,9 @@ fn res_006_ak1_res_001_ak1_einstellungen_und_standard() {
             "gateway_idle_s",
             "gateway_retry_after",
             "gateway_autostart",
-            "gateway_max_body_mib"
+            "gateway_max_body_mib",
+            // Erscheinungsbild (UI-001/AK1)
+            "appearance"
         ]
     );
 }
@@ -188,4 +192,39 @@ fn start_003_ak3_ersteinrichtung_ueberspringen_und_ausblenden() {
             .setup_guide,
         SetupGuide::Guide
     );
+}
+
+/// UI-001/AK1: „Erscheinungsbild" mit System, Hell und Dunkel; Vorgabe System.
+/// UI-001/AK4: Die Wahl liegt beim Dienst und überdauert das Speichern; unbekannte Werte
+/// werden abgelehnt und ändern nichts.
+#[test]
+fn ui_001_ak1_ak4_erscheinungsbild_ist_eine_einstellung() {
+    let mut s = AppSettings::default();
+    assert_eq!(s.appearance, Appearance::System);
+    for (value, expected) in [
+        ("light", Appearance::Light),
+        ("dark", Appearance::Dark),
+        ("system", Appearance::System),
+        ("dark", Appearance::Dark),
+    ] {
+        s.set(Setting::Appearance, &serde_json::json!(value))
+            .unwrap();
+        assert_eq!(s.appearance, expected);
+    }
+    let again = AppSettings::from_toml(&s.to_toml().unwrap()).unwrap();
+    assert_eq!(again.appearance, Appearance::Dark, "AK4: überdauert das Speichern");
+    for bad in [serde_json::json!("sepia"), serde_json::json!(true)] {
+        let err = s.set(Setting::Appearance, &bad).unwrap_err();
+        assert!(matches!(err, SettingError::WrongType { .. }), "{err}");
+        assert!(err.to_string().contains("system, light oder dark"), "{err}");
+    }
+    assert_eq!(s.appearance, Appearance::Dark, "unverändert");
+    s.reset(Setting::Appearance);
+    assert_eq!(s.appearance, Appearance::System);
+    // Einstellungsdateien aus früheren Versionen kennen die Angabe nicht.
+    let old = AppSettings::from_toml("ring_lines = 5000
+").unwrap();
+    assert_eq!(old.appearance, Appearance::System);
+    assert_eq!(Setting::from_key("appearance"), Some(Setting::Appearance));
+    assert_eq!(Setting::Appearance.range(), None);
 }

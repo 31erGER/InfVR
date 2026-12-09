@@ -1,7 +1,9 @@
 // Gemeinsamer Zustand der Oberfläche: Verbindung, Serverzustand, Terminal, Presets.
 import { TerminalModel } from './terminal';
+import { browserThemeController, isAppearance, type ThemeController } from './theme';
 import { inDesktopApp, transport } from './transport';
 import type {
+  Appearance,
   AutoSearch,
   CatalogList,
   DaemonInfo,
@@ -66,8 +68,42 @@ class AppStore {
   lastUpgrade = $state<string | null>(null);
   /** Modell-Endpunkt (GW-012); `null` bei einem Dienst ohne Endpunkt */
   gateway = $state<GatewayStatus | null>(null);
+  /** Erscheinungsbild (UI-001/AK1); maßgeblich ist die Wahl beim Dienst (AK4) */
+  appearance = $state<Appearance>('system');
+  /** Meldet das System ein Farbschema? Sonst zeigt „System“ dunkel (UI-001 Details). */
+  themeReported = $state(true);
+  private themeCtl: ThemeController | null = null;
+
+  /** Farbschema anwenden (UI-001/AK3: setzt nur das Attribut am Wurzelelement). */
+  applyAppearance(choice: Appearance) {
+    this.appearance = choice;
+    if (!this.themeCtl) {
+      this.themeCtl = browserThemeController();
+      if (this.themeCtl) this.themeCtl.onApply = (c) => (this.themeReported = c.reported);
+    }
+    this.themeCtl?.setChoice(choice);
+  }
+
+  /** Erscheinungsbild wählen: wirkt sofort und wird beim Dienst gespeichert (UI-001/AK3, AK4). */
+  async setAppearance(value: Appearance) {
+    const before = this.appearance;
+    this.applyAppearance(value);
+    const r = await this.attempt(() =>
+      transport.invoke<SettingsResponse | null>('settings.set', { key: 'appearance', value }),
+    );
+    if (r === undefined) this.applyAppearance(before);
+  }
 
   start() {
+    // Bis die Wahl des Dienstes vorliegt, gilt die zuletzt gemerkte (UI-001/AK5).
+    if (!this.themeCtl) {
+      this.themeCtl = browserThemeController();
+      if (this.themeCtl) {
+        this.themeCtl.onApply = (c) => (this.themeReported = c.reported);
+        this.appearance = this.themeCtl.choice;
+        this.themeReported = this.themeCtl.reported;
+      }
+    }
     transport.subscribe(
       (e) => this.onEvent(e),
       (c) => (this.connected = c),
@@ -170,6 +206,9 @@ class AppStore {
     ]);
     this.setupGuide = settings?.settings?.setup_guide ?? 'guide';
     this.updateSearch = settings?.settings?.update_search ?? 'unasked';
+    // Ein Dienst älteren Stands kennt die Einstellung nicht; dann bleibt die gemerkte Wahl.
+    const appearance = settings?.settings?.appearance;
+    if (isAppearance(appearance)) this.applyAppearance(appearance);
     this.info = info ?? null;
   }
 

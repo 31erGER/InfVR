@@ -5,7 +5,13 @@
   // AppImage – der Eintrag im Anwendungsmenü (DIST-010/AK4).
   import { store } from '../lib/store.svelte';
   import { inDesktopApp, transport } from '../lib/transport';
-  import type { CheckItem, MenuStatus, SecretList, SettingsResponse as Response, SystemReport } from '../lib/types';
+  import type { Appearance, CheckItem, MenuStatus, SecretList, SettingsResponse as Response, SystemReport } from '../lib/types';
+
+  const appearances: Array<[Appearance, string]> = [
+    ['system', 'System'],
+    ['light', 'Hell'],
+    ['dark', 'Dunkel'],
+  ];
 
   let current = $state<Response | null>(null);
   let errors = $state<Record<string, string>>({});
@@ -120,6 +126,21 @@
 
 {#if current}
   <section class="settings">
+    <!-- UI-001/AK1: an erster Stelle; die Wahl liegt beim Dienst (AK4) und wirkt sofort (AK3) -->
+    <div class="card" data-testid="appearance">
+      <h2>Erscheinungsbild</h2>
+      <div class="setting">
+        <span class="muted wide">
+          „System“ folgt dem Farbschema der Arbeitsumgebung.{#if store.appearance === 'system' && !store.themeReported}
+            Das System meldet kein Farbschema; „System“ zeigt deshalb das dunkle Schema.{/if}
+        </span>
+        <div class="segmented" role="group" aria-label="Erscheinungsbild">
+          {#each appearances as [value, label] (value)}
+            <button class="choice" aria-pressed={store.appearance === value} onclick={() => store.setAppearance(value)}>{label}</button>
+          {/each}
+        </div>
+      </div>
+    </div>
     <div class="card" data-testid="system-check">
       <div class="row">
         <h2>Systemprüfung</h2>

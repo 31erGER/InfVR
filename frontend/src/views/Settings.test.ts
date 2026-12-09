@@ -21,7 +21,13 @@ const backend = installBackend((method, params: { key?: string; value?: unknown 
     case 'settings.set':
     case 'settings.reset':
       return {
-        settings: { ring_lines: 5000, session_logs: false, log_sessions_kept: 20, setup_guide: params?.key === 'setup_guide' ? params.value : 'guide' },
+        settings: {
+          ring_lines: 5000,
+          session_logs: false,
+          log_sessions_kept: 20,
+          setup_guide: params?.key === 'setup_guide' ? params.value : 'guide',
+          appearance: params?.key === 'appearance' ? params.value : 'system',
+        },
         describe_ring: 'etwa 1,0 MB',
         estimate: { ring_typical_bytes: 1, ring_max_bytes: 2 },
       };
@@ -97,6 +103,44 @@ describe('Einstellungen', () => {
     await fireEvent.click(box);
     await waitFor(() => expect(called('settings.set').at(-1)?.params).toEqual({ key: 'setup_guide', value: 'guide' }));
     await waitFor(() => expect(store.setupGuide).toBe('guide'));
+  });
+
+  it('UI-001/AK1: „Erscheinungsbild“ steht an erster Stelle mit System, Hell und Dunkel; Vorgabe System', async () => {
+    store.applyAppearance('system');
+    render(Settings);
+    const card = await waitFor(() => screen.getByTestId('appearance'));
+    expect(card.parentElement?.firstElementChild).toBe(card);
+    expect(within(card).getByRole('heading', { level: 2 }).textContent).toBe('Erscheinungsbild');
+    const choices = within(card).getAllByRole('button');
+    expect(choices.map((b) => b.textContent?.trim())).toEqual(['System', 'Hell', 'Dunkel']);
+    expect(choices.map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
+    await fireEvent.click(choices[1]);
+    expect(document.documentElement.dataset.theme).toBe('light');
+    await waitFor(() => expect(called('settings.set').at(-1)?.params).toEqual({ key: 'appearance', value: 'light' }));
+    expect(choices.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false']);
+    expect(store.appearance).toBe('light');
+  });
+
+  it('UI-001/AK3: ein Wechsel lässt ungespeicherte Eingaben und die Ansicht stehen', async () => {
+    store.applyAppearance('dark');
+    render(Settings);
+    const value = (await waitFor(() => screen.getByLabelText('Geheimer Wert'))) as HTMLInputElement;
+    await fireEvent.input(value, { target: { value: 'noch nicht gespeichert' } });
+    await fireEvent.click(within(screen.getByTestId('appearance')).getByRole('button', { name: 'Hell' }));
+    expect(document.documentElement.dataset.theme).toBe('light');
+    expect(screen.getByLabelText('Geheimer Wert')).toBe(value);
+    expect(value.value).toBe('noch nicht gespeichert');
+  });
+
+  it('UI-001 Details: meldet das System kein Farbschema, sagt „System“, dass es dunkel zeigt', async () => {
+    // jsdom meldet kein Farbschema
+    store.applyAppearance('system');
+    render(Settings);
+    const card = await waitFor(() => screen.getByTestId('appearance'));
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(card.textContent).toContain('meldet kein Farbschema');
+    await fireEvent.click(within(card).getByRole('button', { name: 'Hell' }));
+    expect(card.textContent).not.toContain('meldet kein Farbschema');
   });
 
   it('DIST-010/AK4: ohne AppImage gibt es keinen Menüeintrag zu wählen', async () => {

@@ -1,4 +1,5 @@
-//! Einstellungen für Grenzen von Verlauf und Protokollen (RES-006).
+//! Einstellungen für Grenzen von Verlauf und Protokollen (RES-006), Modell-Endpunkt
+//! (GW-012) und Erscheinungsbild (UI-001).
 //!
 //! Grenzen werden in greifbaren Größen geführt (Zeilen, Sitzungen, Sekunden); den daraus
 //! zu erwartenden Bedarf rechnet [`AppSettings::estimate`] aus (RES-006/AK2, RES-001/AK5).
@@ -50,6 +51,21 @@ pub struct AppSettings {
     pub gateway_autostart: bool,
     /// Höchstgröße eines Anfragekörpers (GW-007/AK7)
     pub gateway_max_body_mib: u64,
+    /// Erscheinungsbild der Oberfläche (UI-001/AK1, AK4)
+    pub appearance: Appearance,
+}
+
+/// Erscheinungsbild der Oberfläche (UI-001/AK1). Es liegt beim Dienst, damit Desktop-App
+/// und Oberfläche im Browser dasselbe zeigen (UI-001/AK4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum Appearance {
+    /// folgt dem Farbschema, das das System meldet (UI-001/AK2)
+    #[default]
+    System,
+    Light,
+    Dark,
 }
 
 /// Entscheidung zur selbsttätigen Suche nach Engine-Updates (ENG-019/AK2, AK6). Ohne
@@ -99,6 +115,7 @@ impl Default for AppSettings {
             gateway_retry_after: false,
             gateway_autostart: false,
             gateway_max_body_mib: 256,
+            appearance: Appearance::default(),
         }
     }
 }
@@ -121,10 +138,11 @@ pub enum Setting {
     GatewayRetryAfter,
     GatewayAutostart,
     GatewayMaxBodyMib,
+    Appearance,
 }
 
 impl Setting {
-    pub const ALL: [Setting; 15] = [
+    pub const ALL: [Setting; 16] = [
         Setting::RingLines,
         Setting::SessionLogs,
         Setting::LogSessionsKept,
@@ -140,6 +158,7 @@ impl Setting {
         Setting::GatewayRetryAfter,
         Setting::GatewayAutostart,
         Setting::GatewayMaxBodyMib,
+        Setting::Appearance,
     ];
 
     pub fn key(self) -> &'static str {
@@ -159,6 +178,7 @@ impl Setting {
             Setting::GatewayRetryAfter => "gateway_retry_after",
             Setting::GatewayAutostart => "gateway_autostart",
             Setting::GatewayMaxBodyMib => "gateway_max_body_mib",
+            Setting::Appearance => "appearance",
         }
     }
 
@@ -178,7 +198,8 @@ impl Setting {
             | Setting::UpdateSearch
             | Setting::GatewayEnabled
             | Setting::GatewayRetryAfter
-            | Setting::GatewayAutostart => None,
+            | Setting::GatewayAutostart
+            | Setting::Appearance => None,
         }
     }
 
@@ -294,6 +315,13 @@ impl AppSettings {
                         expected: "unasked, allowed oder denied",
                     })?
             }
+            Setting::Appearance => {
+                self.appearance =
+                    serde_json::from_value(value.clone()).map_err(|_| SettingError::WrongType {
+                        key: setting.key(),
+                        expected: "system, light oder dark",
+                    })?
+            }
         }
         Ok(())
     }
@@ -317,6 +345,7 @@ impl AppSettings {
             Setting::GatewayRetryAfter => self.gateway_retry_after = d.gateway_retry_after,
             Setting::GatewayAutostart => self.gateway_autostart = d.gateway_autostart,
             Setting::GatewayMaxBodyMib => self.gateway_max_body_mib = d.gateway_max_body_mib,
+            Setting::Appearance => self.appearance = d.appearance,
         }
     }
 

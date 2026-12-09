@@ -101,4 +101,5 @@ export type { PreviousVersion } from './generated/PreviousVersion';
 export type { SchemaChange } from './generated/SchemaChange';
 export type { UpdateInfo } from './generated/UpdateInfo';
 export type { UpdateSearch } from './generated/UpdateSearch';
+export type { Appearance } from './generated/Appearance';
 export type { UpdateSource } from './generated/UpdateSource';

@@ -336,6 +336,52 @@ async fn res_006_ak3_ak4_ak6_einstellungen_wirken() {
     assert_eq!(reset["settings"]["ring_lines"], 5000);
 }
 
+/// UI-001/AK4: Das Erscheinungsbild liegt beim Dienst: Jeder Client desselben Dienstes
+/// (Desktop-App, Browser) liest dieselbe Wahl, und sie überdauert einen Neustart des
+/// Dienstes. UI-001/AK1: Vorgabe System; unbekannte Werte werden abgelehnt.
+#[tokio::test]
+async fn ui_001_ak1_ak4_erscheinungsbild_beim_dienst() {
+    let mut env = Env::new("appearance");
+    let mut c = env.client().await;
+    let got: Value = c.call("settings.get", Value::Null).await.unwrap();
+    assert_eq!(got["settings"]["appearance"], "system");
+    let err = c
+        .call::<Value>(
+            "settings.set",
+            json!({ "key": "appearance", "value": "sepia" }),
+        )
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("system, light oder dark"), "{err}");
+    let set: Value = c
+        .call(
+            "settings.set",
+            json!({ "key": "appearance", "value": "light" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(set["settings"]["appearance"], "light");
+    // ein zweiter Client desselben Dienstes sieht dieselbe Wahl
+    let mut other = env.client().await;
+    let got: Value = other.call("settings.get", Value::Null).await.unwrap();
+    assert_eq!(got["settings"]["appearance"], "light");
+    drop(other);
+
+    // neuer Dienst liest die gespeicherte Wahl
+    let old = env.pid.unwrap();
+    let _ = Command::new("kill").arg(old.to_string()).status();
+    drop(c);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Path::new(&format!("/proc/{old}")).exists() && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let mut c = env.client().await;
+    assert_ne!(c.welcome.daemon_pid, old);
+    let got: Value = c.call("settings.get", Value::Null).await.unwrap();
+    assert_eq!(got["settings"]["appearance"], "light");
+}
+
 /// TERM-005/AK1, AK2: Die vollständige Ausgabe liegt als Datei vor, auch wenn der Verlauf
 /// im Speicher Zeilen verworfen hat; ältere Protokolle werden entfernt.
 #[tokio::test]
