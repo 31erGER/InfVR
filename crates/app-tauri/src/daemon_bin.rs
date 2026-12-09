@@ -52,14 +52,5 @@ pub fn locate(exe: &Path, from_appimage: bool, data_dir: &Path) -> io::Result<Pa
 /// Schalter, mit denen ein neu gestarteter Dienst dieselben Verzeichnisse verwendet wie
 /// die Oberfläche (DIST-016/AK1).
 pub fn dir_args(locations: &Locations) -> Vec<String> {
-    [
-        ("--config-dir", &locations.dirs.config),
-        ("--data-dir", &locations.dirs.data),
-        ("--cache-dir", &locations.dirs.cache),
-        ("--state-dir", &locations.paths.state_dir),
-        ("--runtime-dir", &locations.paths.runtime_dir),
-    ]
-    .into_iter()
-    .flat_map(|(flag, dir)| [flag.to_string(), dir.display().to_string()])
-    .collect()
+    locations.dir_args()
 }

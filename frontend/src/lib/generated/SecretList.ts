@@ -8,4 +8,9 @@ export type SecretList = {
 /**
  * Art der Ablage, z. B. „Schlüsselbund des Betriebssystems"
  */
-store: string, secrets: Array<SecretInfo>, };
+store: string, 
+/**
+ * eingegebene Werte überdauern einen Neustart; sonst sagt es die Oberfläche bei der
+ * Eingabe (DIST-014/AK5)
+ */
+persistent: boolean, secrets: Array<SecretInfo>, };

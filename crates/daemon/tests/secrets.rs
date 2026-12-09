@@ -65,6 +65,11 @@ impl Env {
     }
 
     async fn client(&mut self, store: &str) -> Client {
+        self.client_with(store, &[]).await
+    }
+
+    /// Wie [`Env::client`], mit zusätzlichen Schaltern des Dienstes.
+    async fn client_with(&mut self, store: &str, extra: &[&str]) -> Client {
         let args: Vec<String> = [
             "--idle-timeout-ms",
             "500",
@@ -76,6 +81,7 @@ impl Env {
             &self.root.join("cache").display().to_string(),
         ]
         .iter()
+        .chain(extra)
         .map(|s| s.to_string())
         .collect();
         let c = Client::connect_or_spawn_with(&self.paths, Path::new(DAEMON), &args)
@@ -100,6 +106,19 @@ impl Env {
         let mut out = String::new();
         walk(&self.root, &mut out);
         out
+    }
+}
+
+impl Env {
+    /// Beendet den Dienst, wie es ein Neustart des Containers tut.
+    fn stop_daemon(&mut self) {
+        if let Some(pid) = self.pid.take() {
+            let _ = Command::new("kill").arg(pid.to_string()).status();
+            let deadline = Instant::now() + Duration::from_secs(15);
+            while Path::new(&format!("/proc/{pid}")).exists() && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
     }
 }
 
@@ -178,7 +197,10 @@ async fn flag_011_mdl_002_geheime_werte_von_ende_zu_ende() {
     let listed: Value = c.call("secrets.list", Value::Null).await.unwrap();
     assert_eq!(
         listed["secrets"],
-        json!([{"name": "api_key", "stored": true}, {"name": "hf_token", "stored": true}])
+        json!([
+            {"name": "api_key", "stored": true, "external": false},
+            {"name": "hf_token", "stored": true, "external": false}
+        ])
     );
 
     let p = preset(engine, free_port());
@@ -338,4 +360,118 @@ async fn cmd_006_ak1_ak3_exportiertes_skript_laeuft() {
     assert_eq!(&argv[1..], &expected[..]);
     assert_eq!(dumped["env"]["PLAIN"], "a b $c");
     assert_eq!(dumped["env"]["HF_TOKEN"], TOKEN);
+}
+
+/// DIST-014/AK3: Ein Geheimnis aus einer Umgebungsvariable oder einer eingehängten
+/// Geheimnis-Datei erreicht die Umgebung des Engine-Prozesses. DIST-014/AK4: Es steht
+/// danach in keiner Datei des Produkts, weder in Presets, Einstellungen noch Protokollen,
+/// und nicht im Klartext in der Ausgabe.
+#[tokio::test]
+async fn dist_014_ak3_ak4_geheimnis_von_aussen_erreicht_die_engine() {
+    let mut env = Env::new("aussen");
+    // eingehängte Geheimnis-Datei, außerhalb der Verzeichnisse des Produkts
+    let mounted =
+        std::env::temp_dir().join(format!("infvr-sec-{}-run-secrets", std::process::id()));
+    let _ = std::fs::remove_dir_all(&mounted);
+    std::fs::create_dir_all(&mounted).unwrap();
+    std::fs::write(mounted.join("api_key"), format!("{KEY}\n")).unwrap();
+    let mut c = env
+        .client_with(
+            "environment",
+            &[
+                "--set-env",
+                &format!("HF_TOKEN={TOKEN}"),
+                "--set-env",
+                &format!("INFVR_SECRETS_DIR={}", mounted.display()),
+            ],
+        )
+        .await;
+    let engine = register(&mut c).await;
+    let _: Value = c
+        .call(
+            "settings.set",
+            json!({ "key": "session_logs", "value": true }),
+        )
+        .await
+        .unwrap();
+
+    // Die Oberfläche sieht, was von außen kommt, aber keine Werte.
+    let listed: Value = c.call("secrets.list", Value::Null).await.unwrap();
+    assert_eq!(listed["persistent"], json!(false));
+    assert_eq!(
+        listed["secrets"],
+        json!([
+            {"name": "api_key", "stored": true, "external": true},
+            {"name": "hf_token", "stored": true, "external": true}
+        ])
+    );
+    assert!(!listed.to_string().contains(TOKEN) && !listed.to_string().contains(KEY));
+
+    let p = preset(engine, free_port());
+    let _: Value = c
+        .call("presets.save", json!({ "preset": p }))
+        .await
+        .unwrap();
+    let _: Value = c
+        .call("server.start", json!({ "preset": p }))
+        .await
+        .unwrap();
+    let snap = wait_ready(&mut c).await;
+    let pid = snap.state.pid().unwrap();
+    let environ = std::fs::read(format!("/proc/{pid}/environ")).unwrap();
+    assert!(String::from_utf8_lossy(&environ).contains(&format!("HF_TOKEN={TOKEN}")));
+    let cmdline = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap();
+    assert!(
+        String::from_utf8_lossy(&cmdline).contains(KEY),
+        "Geheimnis aus der Datei erreicht die Engine nicht"
+    );
+    assert!(
+        snap.lines
+            .iter()
+            .any(|l| l.contains("ENV HF_TOKEN=‹geheim›")),
+        "{:?}",
+        snap.lines
+    );
+    assert!(!snap.lines.iter().any(|l| l.contains(TOKEN)));
+    c.stop().await.unwrap();
+
+    let files = env.all_files();
+    assert!(
+        files.contains("ENV HF_TOKEN=‹geheim›"),
+        "Sitzungsprotokoll wurde geschrieben"
+    );
+    assert!(
+        !files.contains(TOKEN) && !files.contains(KEY),
+        "Klartext in einer Datei"
+    );
+    let _ = std::fs::remove_dir_all(&mounted);
+}
+
+/// DIST-014/AK5: Ein in der Oberfläche eingegebenes Geheimnis gilt nur, solange der Dienst
+/// läuft, und wird nirgends gespeichert; die Antwort sagt der Oberfläche, dass es so ist.
+#[tokio::test]
+async fn dist_014_ak5_eingegebenes_geheimnis_gilt_bis_zum_neustart() {
+    let mut env = Env::new("eingabe");
+    let mut c = env.client("environment").await;
+    let _: Value = c
+        .call("secrets.set", json!({ "name": "hf_token", "value": TOKEN }))
+        .await
+        .unwrap();
+    let listed: Value = c.call("secrets.list", Value::Null).await.unwrap();
+    assert_eq!(listed["persistent"], json!(false));
+    assert_eq!(
+        listed["secrets"],
+        json!([{"name": "hf_token", "stored": true, "external": false}])
+    );
+    assert!(!env.all_files().contains(TOKEN), "Klartext in einer Datei");
+
+    drop(c);
+    env.stop_daemon();
+    let mut c = env.client("environment").await;
+    let listed: Value = c.call("secrets.list", Value::Null).await.unwrap();
+    assert_eq!(
+        listed["secrets"],
+        json!([{"name": "hf_token", "stored": false, "external": false}]),
+        "das Geheimnis hat den Neustart überdauert"
+    );
 }

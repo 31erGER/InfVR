@@ -18,7 +18,7 @@ fn main() -> ExitCode {
         }
     };
     match runtime.block_on(unix::run(std::env::args().skip(1).collect())) {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(code) => ExitCode::from(code),
         Err(e) => {
             eprintln!("FEHLER: {e}");
             ExitCode::FAILURE
@@ -39,6 +39,7 @@ mod unix {
     use std::time::Duration;
 
     use infvr_core::cmdline::{CommandSpec, Segment, SegmentKind};
+    use infvr_core::syscheck::SystemReport;
     use infvr_daemon::cli::{Args, DIR_OPTS, Locations, Opt, Program, answer};
     use infvr_daemon::client::{Client, ClientError};
     use infvr_daemon::protocol::LaunchRequest;
@@ -76,7 +77,8 @@ mod unix {
         }],
     };
 
-    pub async fn run(mut args: Vec<String>) -> Result<(), ClientError> {
+    /// Führt den Befehl aus und liefert den Exit-Code.
+    pub async fn run(mut args: Vec<String>) -> Result<u8, ClientError> {
         // Schalter stehen vor dem Befehl; dahinter können Argumente der Engine folgen.
         let split = {
             let mut i = 0;
@@ -94,18 +96,31 @@ mod unix {
         let mut args = rest;
         if let Some(text) = answer(&PROGRAM, &leading) {
             print!("{text}");
-            return Ok(());
+            return Ok(0);
         }
-        let paths = Locations::resolve(&leading).paths;
+        let locations = Locations::resolve(&leading);
         let command = if args.is_empty() {
             String::new()
         } else {
             args.remove(0)
         };
-        let mut client = Client::connect_or_spawn(&paths, &daemon_program()).await?;
+        // Ein bei Bedarf gestarteter Dienst verwendet dieselben Verzeichnisse (DIST-016/AK1).
+        let mut client = Client::connect_or_spawn_with(
+            &locations.paths,
+            &daemon_program(),
+            &locations.dir_args(),
+        )
+        .await?;
 
         match command.as_str() {
             "status" => print(&client.status().await?),
+            "check" => {
+                // START-005/AK4: derselbe Bericht wie in der Oberfläche.
+                let report: SystemReport =
+                    client.call("system.check", serde_json::Value::Null).await?;
+                print!("{}", report.text);
+                return Ok(u8::from(report.has_errors()));
+            }
             "attach" | "hold" => {
                 let snapshot = client.attach().await?;
                 if command == "attach" {
@@ -131,11 +146,11 @@ mod unix {
             "ack" => print(&client.acknowledge().await?),
             other => {
                 return Err(ClientError::Protocol(format!(
-                    "unbekannter Befehl {other:?} (status, attach, hold, start, stop, ack)"
+                    "unbekannter Befehl {other:?} (status, check, attach, hold, start, stop, ack)"
                 )));
             }
         }
-        Ok(())
+        Ok(0)
     }
 
     fn parse_start(args: &[String]) -> Option<LaunchRequest> {

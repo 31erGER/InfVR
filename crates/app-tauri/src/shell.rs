@@ -17,7 +17,9 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use infvr_daemon::cli::{Args, Locations, Program, answer};
+use infvr_core::syscheck::SystemReport;
+use infvr_daemon::cli::{Args, DIR_OPTS, Locations, Program, answer};
+use infvr_daemon::client::Client;
 use infvr_daemon::protocol::{Event, RemoteError};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, WindowEvent};
@@ -135,6 +137,28 @@ const PROGRAM: Program = Program {
     opts: &[],
 };
 
+/// `infvr check`: Systemprüfung als Text, ohne Fenster. Derselbe Bericht wie in der
+/// Oberfläche und bei `infvr-ctl check` (START-005/AK4); Exit-Code 1 bei einem Fehler.
+fn check(locations: &Locations, daemon: &std::path::Path) -> ExitCode {
+    let report = tauri::async_runtime::block_on(async {
+        let mut client =
+            Client::connect_or_spawn_with(&locations.paths, daemon, &locations.dir_args()).await?;
+        client
+            .call::<SystemReport>("system.check", Value::Null)
+            .await
+    });
+    match report {
+        Ok(report) => {
+            print!("{}", report.text);
+            ExitCode::from(u8::from(report.has_errors()))
+        }
+        Err(e) => {
+            eprintln!("infvr: Systemprüfung nicht möglich: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 /// Startet die Anwendung. Ein zweiter Start holt das bestehende Fenster nach vorn und
 /// endet sofort (PROC-011/AK6).
 pub fn run() -> ExitCode {
@@ -157,6 +181,14 @@ pub fn run() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    match args.command(DIR_OPTS) {
+        None => {}
+        Some("check") => return check(&locations, &daemon),
+        Some(other) => {
+            eprintln!("infvr: unbekannter Befehl {other:?}; siehe infvr --help");
+            return ExitCode::from(2);
+        }
+    }
     // Der Dienst verwendet dieselben Verzeichnisse wie die Oberfläche (DIST-016/AK1).
     let daemon_args = daemon_bin::dir_args(&locations);
     let paths = locations.paths.clone();

@@ -137,6 +137,21 @@ impl Args {
         Args(std::env::args().skip(1).collect())
     }
 
+    /// Erstes Argument, das weder Schalter noch Wert eines der Schalter `with_value` ist:
+    /// der Befehl, z. B. `check`.
+    pub fn command(&self, with_value: &[Opt]) -> Option<&str> {
+        let mut it = self.0.iter();
+        while let Some(arg) = it.next() {
+            if !arg.starts_with('-') {
+                return Some(arg);
+            }
+            if with_value.iter().any(|o| o.flag == arg) {
+                it.next();
+            }
+        }
+        None
+    }
+
     pub fn has(&self, flag: &str) -> bool {
         self.0.iter().any(|a| a == flag)
     }
@@ -194,6 +209,21 @@ impl Locations {
         apply("--state-dir", &mut paths.state_dir);
         apply("--runtime-dir", &mut paths.runtime_dir);
         Locations { dirs, paths }
+    }
+
+    /// Schalter, mit denen ein neu gestarteter Dienst dieselben Verzeichnisse verwendet wie
+    /// das aufrufende Programm (DIST-016/AK1).
+    pub fn dir_args(&self) -> Vec<String> {
+        [
+            ("--config-dir", &self.dirs.config),
+            ("--data-dir", &self.dirs.data),
+            ("--cache-dir", &self.dirs.cache),
+            ("--state-dir", &self.paths.state_dir),
+            ("--runtime-dir", &self.paths.runtime_dir),
+        ]
+        .into_iter()
+        .flat_map(|(flag, dir)| [flag.to_string(), dir.display().to_string()])
+        .collect()
     }
 
     /// Ausgabe von `--dirs`: je Zeile Variable und Verzeichnis.

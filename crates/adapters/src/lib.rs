@@ -21,4 +21,5 @@ pub mod run;
 pub mod schema_cache;
 pub mod secrets;
 pub mod smoke;
+pub mod syscheck;
 pub mod telemetry;

@@ -62,6 +62,18 @@ pub const OPTS: &[Opt] = &[
         env: "INFVR_TELEMETRY",
         help: "GPU-Telemetrie: system, simulated, none",
     },
+    Opt {
+        flag: "",
+        arg: "",
+        env: "INFVR_SECRETS_DIR",
+        help: "Ordner eingehängter Geheimnis-Dateien für die Ablage environment; Vorgabe /run/secrets",
+    },
+    Opt {
+        flag: "",
+        arg: "",
+        env: "INFVR_CONTAINER",
+        help: "1 im Container-Image: Die Systemprüfung betrachtet zusätzlich die durchgereichten GPU-Geräte",
+    },
 ];
 
 /// Was die beiden Programme unterscheidet.

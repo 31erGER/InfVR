@@ -7,11 +7,12 @@ use std::sync::{Arc, Mutex};
 use infvr_adapters::engines::{self, EngineAdapter};
 use infvr_adapters::files::{DataDirs, now_rfc3339, write_atomic};
 use infvr_adapters::overlay_file::group_with_file;
-use infvr_adapters::prereq_check::{check_recipe, check_recipe_for};
+use infvr_adapters::prereq_check::{check_recipe, check_recipe_for, distros, run_check};
 use infvr_adapters::preset_store::PresetStore;
 use infvr_adapters::registry::InstallationStore;
 use infvr_adapters::schema_cache::SchemaCache;
 use infvr_adapters::secrets::{KeyringStore, SecretStore};
+use infvr_adapters::syscheck::{SystemEnv, device_facts, dir_fact, model_mounts, port_fact};
 use infvr_adapters::telemetry::{SystemSource, TelemetrySource};
 use infvr_core::app_settings::{AppSettings, Setting};
 use infvr_core::catalog::{
@@ -22,7 +23,7 @@ use infvr_core::engine::{Delivery, EngineInstallation, InstallOrigin, LaunchPlan
 use infvr_core::export::{ExportKind, export_engine_config, export_shell, export_systemd};
 use infvr_core::migration::{Resolution, check_settings, resolve};
 use infvr_core::overlay::group;
-use infvr_core::prereq::Recipe;
+use infvr_core::prereq::{Recipe, evaluate};
 use infvr_core::preset::ServerPreset;
 use infvr_core::recipe::{InstallPlan, Purpose, plan as plan_recipe};
 use infvr_core::schema::ParamSchema;
@@ -31,6 +32,9 @@ use infvr_core::secrets::{
 };
 use infvr_core::settings::{LaunchSettings, ParamPath};
 use infvr_core::state::ServerState;
+use infvr_core::syscheck::{
+    EngineFact, PrereqCheck, PrereqFact, SecretStoreFact, SystemFacts, SystemReport, report,
+};
 use infvr_core::telemetry::{Telemetry, Throttle};
 use infvr_core::vram::{GpuBudget, ModelArch, estimate};
 use serde::Deserialize;
@@ -45,7 +49,7 @@ use crate::protocol::{
     ErrorKind, InstallPreview, JobKind, JobState, JobView, LaunchRequest, Precheck, PresetGroup,
     PresetList, Preview, ReassignCheck, RecipeDoc, RegisterResponse, RemoteError, RemoveCheck,
     RunMode, SchemaResponse, SecretInfo, SecretList, SessionLogSpec, SettingsResponse,
-    StartResponse, VramResponse,
+    StartResponse, SystemInfo, VramResponse,
 };
 use crate::supervisor::Supervisor;
 use tokio::sync::watch;
@@ -76,6 +80,8 @@ struct AppInner {
     mode: Mutex<RunMode>,
     /// Aufforderung, den Dienst zu beenden (Ablösung, DIST-017)
     retire: watch::Sender<bool>,
+    /// der Rechner, wie ihn die Systemprüfung betrachtet (START-005)
+    system: Mutex<SystemEnv>,
 }
 
 /// Quelle und letzter Stand der Telemetrie.
@@ -214,6 +220,7 @@ impl App {
                 last_used: Mutex::new(std::collections::BTreeMap::new()),
                 mode: Mutex::new(RunMode::Desktop),
                 retire: watch::channel(false).0,
+                system: Mutex::new(SystemEnv::detect()),
             }),
         }
     }
@@ -242,6 +249,156 @@ impl App {
             if rx.changed().await.is_err() {
                 std::future::pending::<()>().await;
             }
+        }
+    }
+
+    /// Ersetzt die Sicht der Systemprüfung auf den Rechner (nachgebildete Umgebung,
+    /// START-005/AK5).
+    pub fn set_system_env(&self, env: SystemEnv) {
+        if let Ok(mut s) = self.inner.system.lock() {
+            *s = env;
+        }
+    }
+
+    fn system_env(&self) -> SystemEnv {
+        self.inner
+            .system
+            .lock()
+            .map_or_else(|_| SystemEnv::detect(), |s| s.clone())
+    }
+
+    /// Erhebt, was die Systemprüfung bewertet (START-005). Enthält keine geheimen Werte.
+    fn system_facts(&self) -> SystemFacts {
+        let env = self.system_env();
+        let telemetry = self.telemetry();
+        let installations = self.installations().list().unwrap_or_default();
+        let adapters = engines::all();
+        let cache = self.cache();
+        let engines = installations
+            .iter()
+            .map(|inst| EngineFact {
+                name: inst.name.clone(),
+                kind: adapters
+                    .iter()
+                    .map(|a| a.profile())
+                    .find(|p| p.kind == inst.kind)
+                    .map_or_else(|| inst.kind.clone(), |p| p.title),
+                version: inst.detected_version.clone(),
+                program: inst.program.clone(),
+                program_found: Path::new(&inst.program).is_file(),
+                schema_params: cache.cached_param_count(inst),
+            })
+            .collect();
+
+        // Voraussetzungen und Vorgabe-Ports der Engines, die registriert oder beziehbar sind.
+        let distros = distros();
+        let mut prerequisites = Vec::new();
+        let mut default_ports: std::collections::BTreeMap<u16, Vec<String>> = Default::default();
+        for adapter in &adapters {
+            let profile = adapter.profile();
+            let recipe = self.recipe(adapter.as_ref());
+            let registered = installations.iter().any(|i| i.kind == profile.kind);
+            if !registered && recipe.is_none() {
+                continue;
+            }
+            default_ports
+                .entry(profile.default_port)
+                .or_default()
+                .push(profile.title.clone());
+            if let Some(recipe) = recipe.filter(|r| !r.prerequisites.is_empty()) {
+                prerequisites.push(PrereqFact {
+                    engine: profile.title,
+                    results: recipe
+                        .prerequisites
+                        .iter()
+                        .map(|p| PrereqCheck {
+                            result: evaluate(p, &run_check(&p.check), &distros),
+                            needed_for: p.needed_for.clone(),
+                        })
+                        .collect(),
+                });
+            }
+        }
+        let snapshot = self.inner.supervisor.snapshot();
+        let own_port = snapshot
+            .state
+            .has_process()
+            .then_some(snapshot.run)
+            .flatten()
+            .and_then(|run| {
+                let (_, port) = run.endpoint_url.rsplit_once(':')?;
+                port.trim_end_matches('/').parse::<u16>().ok()
+            });
+        let mut ports: Vec<_> = default_ports
+            .iter()
+            .map(|(port, titles)| {
+                port_fact(
+                    &format!("Vorgabe von {}", titles.join(", ")),
+                    *port,
+                    own_port == Some(*port),
+                )
+            })
+            .collect();
+        if let Some(port) = own_port.filter(|p| !default_ports.contains_key(p)) {
+            ports.push(port_fact("laufender Server", port, true));
+        }
+
+        let (dirs, paths) = (&self.inner.dirs, &self.inner.paths);
+        let probe = self.inner.secrets.get("infvr_pruefung");
+        SystemFacts {
+            mode: match self.mode() {
+                RunMode::Desktop => "Desktop-Paket",
+                RunMode::Server => "Server-Modus",
+                RunMode::Dev => "Entwicklungsmodus",
+            }
+            .into(),
+            version: crate::protocol::VERSION.into(),
+            container: env.container,
+            gpus: telemetry.gpus,
+            gpu_notes: telemetry.notes,
+            devices: if env.container {
+                device_facts(&env.dev_root)
+            } else {
+                Vec::new()
+            },
+            engines,
+            prerequisites,
+            dirs: vec![
+                dir_fact("Konfiguration", "INFVR_CONFIG_DIR", &dirs.config),
+                dir_fact("Engines", "INFVR_DATA_DIR", &dirs.data),
+                dir_fact("Zwischenspeicher", "INFVR_CACHE_DIR", &dirs.cache),
+                dir_fact("Protokolle", "INFVR_STATE_DIR", &paths.state_dir),
+                dir_fact("Laufzeit", "INFVR_RUNTIME_DIR", &paths.runtime_dir),
+            ],
+            ports,
+            secrets: SecretStoreFact {
+                description: self.inner.secrets.describe().into(),
+                available: probe.is_ok(),
+                persistent: self.inner.secrets.persistent(),
+                error: probe.err().map(|e| e.to_string()),
+            },
+        }
+    }
+
+    /// Bericht der Systemprüfung; Oberfläche und Befehl erhalten denselben (START-005/AK4).
+    fn system_check(&self) -> SystemReport {
+        report(&self.system_facts())
+    }
+
+    fn system_info(&self) -> SystemInfo {
+        let env = self.system_env();
+        SystemInfo {
+            mode: self.mode(),
+            version: crate::protocol::VERSION.into(),
+            container: env.container,
+            model_root: env.model_root.display().to_string(),
+            model_mounts: if env.container {
+                model_mounts(&env)
+            } else {
+                Vec::new()
+            },
+            secret_store: self.inner.secrets.describe().into(),
+            secrets_persistent: self.inner.secrets.persistent(),
         }
     }
 
@@ -1389,10 +1546,12 @@ impl App {
         reveal: Reveal,
     ) -> Result<(LaunchSettings, Vec<String>), RemoteError> {
         let mut settings = settings.clone();
-        // MDL-002/AK2: ein hinterlegtes Zugangstoken erhält jeder Start als HF_TOKEN.
+        // MDL-002/AK2: ein hinterlegtes Zugangstoken erhält jeder Start als HF_TOKEN;
+        // DIST-014/AK3: ebenso eines, das von außen mitgegeben wurde.
         if !settings.env.contains_key("HF_TOKEN")
             && !settings.secret_env.contains_key("HF_TOKEN")
-            && self.secret_names().iter().any(|n| n == HF_TOKEN_SECRET)
+            && (self.secret_names().iter().any(|n| n == HF_TOKEN_SECRET)
+                || self.inner.secrets.external(HF_TOKEN_SECRET))
         {
             settings
                 .secret_env
@@ -2003,16 +2162,27 @@ impl App {
                 // Namen und ob ein Wert hinterlegt ist; Werte verlassen den Dienst nicht.
                 let app = self.clone();
                 blocking(move || {
-                    let names = app.secret_names();
+                    let secrets = &app.inner.secrets;
+                    // dazu, was von außen mitgegeben wurde (DIST-014/AK3)
+                    let mut names = app.secret_names();
+                    names.extend(secrets.external_names());
+                    if secrets.external(HF_TOKEN_SECRET) {
+                        names.push(HF_TOKEN_SECRET.into());
+                    }
+                    names.retain(|n| valid_secret_name(n));
+                    names.sort();
+                    names.dedup();
                     let list: Vec<SecretInfo> = names
                         .into_iter()
-                        .map(|name| {
-                            let stored = matches!(app.inner.secrets.get(&name), Ok(Some(_)));
-                            SecretInfo { name, stored }
+                        .map(|name| SecretInfo {
+                            stored: matches!(secrets.get(&name), Ok(Some(_))),
+                            external: secrets.external(&name),
+                            name,
                         })
                         .collect();
                     to_value(SecretList {
-                        store: app.inner.secrets.describe().to_string(),
+                        store: secrets.describe().to_string(),
+                        persistent: secrets.persistent(),
                         secrets: list,
                     })
                 })
@@ -2131,6 +2301,15 @@ impl App {
                     sup.stop().await?;
                 }
                 self.start_preset(preset).await
+            }
+
+            "system.check" => {
+                let app = self.clone();
+                blocking(move || to_value(app.system_check())).await
+            }
+            "system.info" => {
+                let app = self.clone();
+                blocking(move || to_value(app.system_info())).await
             }
 
             "settings.get" => to_value(settings_response(self.settings())),

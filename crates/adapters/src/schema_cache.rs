@@ -52,6 +52,16 @@ impl SchemaCache {
         self.dir.join(format!("{}.json", inst.id))
     }
 
+    /// Zahl der Parameter des zwischengespeicherten Schemas, ohne die Engine zu fragen
+    /// (Systemprüfung, START-005); `None`, wenn noch keines ermittelt oder es beschädigt ist.
+    pub fn cached_param_count(&self, inst: &EngineInstallation) -> Option<usize> {
+        std::fs::read_to_string(self.path(inst))
+            .ok()
+            .and_then(|t| serde_json::from_str::<Entry>(&t).ok())
+            .filter(|e| e.schema.validate().is_ok())
+            .map(|e| e.schema.param_count())
+    }
+
     /// Liefert das Schema: aus dem Zwischenspeicher, solange der Fingerabdruck stimmt und
     /// `refresh` nicht gesetzt ist; sonst neu ermittelt und mit dem alten verglichen.
     /// Ein beschädigter Eintrag wird verworfen (ENG-011/AK3).

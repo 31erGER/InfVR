@@ -37,6 +37,18 @@ const PROGRAM: infvr_daemon::cli::Program = infvr_daemon::cli::Program {
             help: "GPU-Telemetrie: system, simulated, none",
         },
         infvr_daemon::cli::Opt {
+            flag: "",
+            arg: "",
+            env: "INFVR_SECRETS_DIR",
+            help: "Ordner eingehängter Geheimnis-Dateien für die Ablage environment; Vorgabe /run/secrets",
+        },
+        infvr_daemon::cli::Opt {
+            flag: "",
+            arg: "",
+            env: "INFVR_CONTAINER",
+            help: "1 im Container-Image: Die Systemprüfung betrachtet zusätzlich die durchgereichten GPU-Geräte",
+        },
+        infvr_daemon::cli::Opt {
             flag: "--set-env",
             arg: "NAME=WERT",
             env: "",

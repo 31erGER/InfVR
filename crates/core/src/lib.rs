@@ -28,5 +28,6 @@ pub mod settings;
 pub mod shell;
 pub mod smoke;
 pub mod state;
+pub mod syscheck;
 pub mod telemetry;
 pub mod vram;

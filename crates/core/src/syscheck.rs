@@ -1,0 +1,679 @@
+//! Systemprüfung (START-005): beantwortet „Warum geht es nicht?".
+//!
+//! Die Kernlogik bewertet erhobene Fakten und formuliert je Punkt ein Ergebnis und bei
+//! einem Mangel einen Satz zur Abhilfe (AK1). Die Fakten erhebt der Dienst; weil sie hier
+//! als Daten hereinkommen, ist die Prüfung gegen eine simulierte Umgebung testbar (AK5).
+//! Oberfläche und Befehl zeigen denselben Bericht (AK4); sein Text enthält keine
+//! Geheimnisse, weil die Fakten keine enthalten (AK3).
+
+use serde::{Deserialize, Serialize};
+
+use crate::prereq::{PrereqResult, PrereqStatus};
+use crate::recipe::Purpose;
+use crate::telemetry::{GpuSample, GpuVendor};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum CheckStatus {
+    Ok,
+    /// Hinweis ohne Mangel
+    Info,
+    /// eingeschränkt nutzbar
+    Warning,
+    /// verhindert den Betrieb
+    Error,
+}
+
+/// Ein geprüfter Punkt.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct CheckItem {
+    /// Bereich: GPU, Engines, Voraussetzungen, Verzeichnisse, Ports, Schlüsselbund, Betriebsart
+    pub area: String,
+    pub title: String,
+    pub status: CheckStatus,
+    pub detail: String,
+    /// ein Satz zur Abhilfe, bei jedem Mangel (AK1)
+    pub remedy: Option<String>,
+}
+
+/// Bericht der Systemprüfung; `text` ist die kopierbare Fassung (AK3).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct SystemReport {
+    pub items: Vec<CheckItem>,
+    pub text: String,
+}
+
+impl SystemReport {
+    /// Gibt es einen Punkt, der den Betrieb verhindert?
+    pub fn has_errors(&self) -> bool {
+        self.items.iter().any(|i| i.status == CheckStatus::Error)
+    }
+}
+
+/// Eine Gerätedatei der GPU im Container (AK2).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeviceFact {
+    pub path: String,
+    /// für den Benutzer des Dienstes les- und schreibbar
+    pub accessible: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EngineFact {
+    pub name: String,
+    /// Bezeichnung des Adapters
+    pub kind: String,
+    pub version: String,
+    pub program: String,
+    pub program_found: bool,
+    /// Zahl der Parameter des zwischengespeicherten Schemas; `None`: noch nicht ermittelt
+    pub schema_params: Option<usize>,
+}
+
+/// Voraussetzungen einer Engine-Art laut ihrem Rezept (ENG-015), auch ohne Installation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PrereqFact {
+    /// Bezeichnung des Adapters
+    pub engine: String,
+    pub results: Vec<PrereqCheck>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PrereqCheck {
+    pub result: PrereqResult,
+    /// wofür die Voraussetzung gilt; leer heißt für Registrieren und Bezug
+    pub needed_for: Vec<Purpose>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DirFact {
+    pub title: String,
+    /// Variable, mit der das Verzeichnis verlegt wird
+    pub variable: String,
+    pub path: String,
+    pub writable: bool,
+    /// Meldung des Betriebssystems, falls nicht beschreibbar
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PortFact {
+    /// wofür der Port gebraucht wird
+    pub title: String,
+    pub port: u16,
+    /// wer dort lauscht; `None`: frei
+    pub occupied_by: Option<String>,
+    /// belegt vom eigenen laufenden Server
+    pub own: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SecretStoreFact {
+    pub description: String,
+    pub available: bool,
+    /// Werte überdauern einen Neustart
+    pub persistent: bool,
+    pub error: Option<String>,
+}
+
+/// Alles, was die Systemprüfung über den Rechner wissen muss.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SystemFacts {
+    /// z. B. „Desktop-Paket"
+    pub mode: String,
+    pub version: String,
+    pub container: bool,
+    pub gpus: Vec<GpuSample>,
+    /// Hinweise der Telemetrie, z. B. warum eine Quelle fehlt
+    pub gpu_notes: Vec<String>,
+    /// Gerätedateien der GPU, nur im Container erhoben
+    pub devices: Vec<DeviceFact>,
+    pub engines: Vec<EngineFact>,
+    pub prerequisites: Vec<PrereqFact>,
+    pub dirs: Vec<DirFact>,
+    pub ports: Vec<PortFact>,
+    pub secrets: SecretStoreFact,
+}
+
+fn item(
+    area: &str,
+    title: impl Into<String>,
+    status: CheckStatus,
+    detail: impl Into<String>,
+    remedy: Option<String>,
+) -> CheckItem {
+    CheckItem {
+        area: area.into(),
+        title: title.into(),
+        status,
+        detail: detail.into(),
+        remedy,
+    }
+}
+
+fn gib(bytes: u64) -> String {
+    let tenths = bytes.saturating_mul(10) / (1024 * 1024 * 1024);
+    format!("{},{} GiB", tenths / 10, tenths % 10)
+}
+
+fn vendor(v: GpuVendor) -> &'static str {
+    match v {
+        GpuVendor::Amd => "AMD",
+        GpuVendor::Nvidia => "NVIDIA",
+        GpuVendor::Simulated => "simuliert",
+    }
+}
+
+fn gpu_items(facts: &SystemFacts, out: &mut Vec<CheckItem>) {
+    const AREA: &str = "GPU";
+    for gpu in &facts.gpus {
+        let memory = gpu
+            .vram_total_bytes
+            .map_or_else(|| "Speicher nicht verfügbar".to_string(), gib);
+        out.push(item(
+            AREA,
+            format!("GPU {}", gpu.index),
+            CheckStatus::Ok,
+            format!("{} · {} · {memory}", gpu.name, vendor(gpu.vendor)),
+            None,
+        ));
+    }
+    if facts.gpus.is_empty() {
+        let mut detail = "keine GPU erkannt".to_string();
+        for note in &facts.gpu_notes {
+            detail.push_str(&format!(" ({note})"));
+        }
+        let remedy = if facts.container {
+            "Den Container mit dem Profil der GPU starten (--profile amd oder --profile nvidia); mit dem Profil cpu gibt es keine GPU."
+        } else {
+            "Treiber der GPU prüfen; ohne GPU laufen nur Engines und Modelle, die auf der CPU rechnen."
+        };
+        out.push(item(
+            AREA,
+            "Erkennung",
+            CheckStatus::Warning,
+            detail,
+            Some(remedy.into()),
+        ));
+    }
+    if !facts.container {
+        return;
+    }
+    // AK2: Im Container müssen die Geräte durchgereicht und zugänglich sein.
+    if facts.devices.is_empty() {
+        out.push(item(
+            AREA,
+            "Geräte im Container",
+            CheckStatus::Warning,
+            "keine GPU-Geräte durchgereicht",
+            Some("Mit --profile amd oder --profile nvidia starten; das Profil cpu reicht keine Geräte durch.".into()),
+        ));
+    }
+    for device in &facts.devices {
+        if device.accessible {
+            out.push(item(
+                AREA,
+                device.path.clone(),
+                CheckStatus::Ok,
+                "durchgereicht und für den Benutzer des Dienstes zugänglich",
+                None,
+            ));
+        } else {
+            out.push(item(
+                AREA,
+                device.path.clone(),
+                CheckStatus::Error,
+                "durchgereicht, aber für den Benutzer des Dienstes nicht zugänglich",
+                Some("Den Container neu starten; der Startschritt übernimmt die Gruppen der Geräte. Bleibt es dabei, siehe docs/fehlersuche.md, Abschnitt GPU.".into()),
+            ));
+        }
+    }
+}
+
+fn engine_items(facts: &SystemFacts, out: &mut Vec<CheckItem>) {
+    if facts.engines.is_empty() {
+        out.push(item(
+            "Engines",
+            "Installationen",
+            CheckStatus::Info,
+            "noch keine Engine registriert",
+            Some("Unter „Engines“ eine Engine beziehen oder eine vorhandene registrieren.".into()),
+        ));
+    }
+    for engine in &facts.engines {
+        let title = format!("{} ({})", engine.name, engine.kind);
+        if !engine.program_found {
+            out.push(item(
+                "Engines",
+                title.clone(),
+                CheckStatus::Error,
+                format!("Programm {} nicht gefunden", engine.program),
+                Some("Die Installation unter „Engines“ entfernen und neu registrieren oder die Engine neu beziehen.".into()),
+            ));
+        } else {
+            let schema = engine.schema_params.map_or_else(
+                || "Schema noch nicht ermittelt".to_string(),
+                |n| format!("Schema lesbar ({n} Parameter)"),
+            );
+            out.push(item(
+                "Engines",
+                title.clone(),
+                CheckStatus::Ok,
+                format!("Version {} · {schema}", engine.version),
+                None,
+            ));
+        }
+    }
+}
+
+fn prereq_items(facts: &SystemFacts, out: &mut Vec<CheckItem>) {
+    for group in &facts.prerequisites {
+        for check in &group.results {
+            let p = &check.result;
+            // Eine fehlende Voraussetzung schränkt ein (kein Bezug, kein Registrieren), eine
+            // bereits registrierte Engine läuft trotzdem: Warnung, kein Fehler.
+            let (status, word) = match p.status {
+                PrereqStatus::Present => (CheckStatus::Ok, "vorhanden"),
+                PrereqStatus::Missing => (CheckStatus::Warning, "fehlt"),
+                PrereqStatus::Outdated => (CheckStatus::Warning, "passt nicht"),
+                PrereqStatus::Unverifiable => (CheckStatus::Info, "nicht prüfbar"),
+            };
+            let mut detail = word.to_string();
+            if let Some(found) = &p.found {
+                detail.push_str(&format!(", gefunden {found}"));
+            }
+            if let Some(required) = &p.required {
+                detail.push_str(&format!(", verlangt {required}"));
+            }
+            detail.push_str(match check.needed_for.as_slice() {
+                [Purpose::Install] => " · nötig für den Bezug über InfVR",
+                [Purpose::Register] => " · nötig für eine selbst installierte Engine",
+                _ => "",
+            });
+            let remedy = p.status.blocks().then(|| {
+                p.hint.clone().unwrap_or_else(|| {
+                    format!(
+                        "{} installieren bzw. aktualisieren; siehe Rezept der Engine.",
+                        p.title
+                    )
+                })
+            });
+            out.push(item(
+                "Voraussetzungen",
+                format!("{} · {}", group.engine, p.title),
+                status,
+                detail,
+                remedy,
+            ));
+        }
+    }
+}
+
+fn dir_items(facts: &SystemFacts, out: &mut Vec<CheckItem>) {
+    for dir in &facts.dirs {
+        if dir.writable {
+            out.push(item(
+                "Verzeichnisse",
+                dir.title.clone(),
+                CheckStatus::Ok,
+                format!("{} · beschreibbar", dir.path),
+                None,
+            ));
+        } else {
+            let cause = dir.error.as_deref().unwrap_or("nicht beschreibbar");
+            out.push(item(
+                "Verzeichnisse",
+                dir.title.clone(),
+                CheckStatus::Error,
+                format!("{} · {cause}", dir.path),
+                Some(format!(
+                    "Schreibrechte für {} geben oder {} auf einen beschreibbaren Ordner setzen.",
+                    dir.path, dir.variable
+                )),
+            ));
+        }
+    }
+}
+
+fn port_items(facts: &SystemFacts, out: &mut Vec<CheckItem>) {
+    for port in &facts.ports {
+        let title = format!("{} ({})", port.port, port.title);
+        match &port.occupied_by {
+            None => out.push(item("Ports", title, CheckStatus::Ok, "frei", None)),
+            Some(_) if port.own => out.push(item(
+                "Ports",
+                title,
+                CheckStatus::Ok,
+                "belegt vom laufenden Server dieser Anwendung",
+                None,
+            )),
+            Some(owner) => out.push(item(
+                "Ports",
+                title,
+                CheckStatus::Warning,
+                format!("belegt von {owner}"),
+                Some(format!(
+                    "Das andere Programm beenden oder in InfVR einen anderen Port als {} wählen.",
+                    port.port
+                )),
+            )),
+        }
+    }
+}
+
+fn secret_items(facts: &SystemFacts, out: &mut Vec<CheckItem>) {
+    let s = &facts.secrets;
+    if !s.available {
+        let cause = s.error.as_deref().unwrap_or("nicht verfügbar");
+        out.push(item(
+            "Schlüsselbund",
+            s.description.clone(),
+            CheckStatus::Warning,
+            format!("{cause}; geheime Werte wie ein Zugangstoken lassen sich nicht hinterlegen"),
+            Some("Einen Schlüsselbund-Dienst einrichten (z. B. gnome-keyring oder KWallet) und neu anmelden; nichts wird ersatzweise im Klartext gespeichert.".into()),
+        ));
+    } else if !s.persistent {
+        out.push(item(
+            "Schlüsselbund",
+            s.description.clone(),
+            CheckStatus::Info,
+            "kein Schlüsselbund; in der Oberfläche eingegebene geheime Werte gelten nur bis zum Neustart",
+            Some("Geheime Werte von außen mitgeben, z. B. HF_TOKEN als Umgebungsvariable oder als Geheimnis-Datei (docs/installation.md).".into()),
+        ));
+    } else {
+        out.push(item(
+            "Schlüsselbund",
+            s.description.clone(),
+            CheckStatus::Ok,
+            "verfügbar",
+            None,
+        ));
+    }
+}
+
+fn symbol(status: CheckStatus) -> &'static str {
+    match status {
+        CheckStatus::Ok => "[ok]     ",
+        CheckStatus::Info => "[Hinweis]",
+        CheckStatus::Warning => "[Warnung]",
+        CheckStatus::Error => "[FEHLER] ",
+    }
+}
+
+fn render(facts: &SystemFacts, items: &[CheckItem]) -> String {
+    let mut text = format!("InfVR {} – Systemprüfung\n", facts.version);
+    let mut area = "";
+    for i in items {
+        if i.area != area {
+            area = &i.area;
+            text.push_str(&format!("\n{area}\n"));
+        }
+        text.push_str(&format!(
+            "  {} {}: {}\n",
+            symbol(i.status),
+            i.title,
+            i.detail
+        ));
+        if let Some(remedy) = &i.remedy {
+            text.push_str(&format!("            Abhilfe: {remedy}\n"));
+        }
+    }
+    let count = |s| items.iter().filter(|i| i.status == s).count();
+    text.push_str(&format!(
+        "\nErgebnis: {} Fehler, {} Warnungen\n",
+        count(CheckStatus::Error),
+        count(CheckStatus::Warning)
+    ));
+    text
+}
+
+/// Bewertet die Fakten und formuliert den Bericht.
+pub fn report(facts: &SystemFacts) -> SystemReport {
+    let mut items = vec![item(
+        "Betriebsart",
+        facts.mode.clone(),
+        CheckStatus::Ok,
+        format!(
+            "InfVR {}{}",
+            facts.version,
+            if facts.container {
+                " · im Container"
+            } else {
+                ""
+            }
+        ),
+        None,
+    )];
+    gpu_items(facts, &mut items);
+    engine_items(facts, &mut items);
+    prereq_items(facts, &mut items);
+    dir_items(facts, &mut items);
+    port_items(facts, &mut items);
+    secret_items(facts, &mut items);
+    let text = render(facts, &items);
+    SystemReport { items, text }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
+    use super::*;
+
+    fn healthy() -> SystemFacts {
+        SystemFacts {
+            mode: "Desktop-Paket".into(),
+            version: "0.1.0".into(),
+            container: false,
+            gpus: vec![GpuSample {
+                index: 0,
+                vendor: GpuVendor::Amd,
+                name: "Radeon AI PRO R9700".into(),
+                vram_used_bytes: Some(0),
+                vram_total_bytes: Some(32 * 1024 * 1024 * 1024),
+                utilization_pct: None,
+                temperature_c: None,
+                power_w: None,
+            }],
+            gpu_notes: vec![],
+            devices: vec![],
+            engines: vec![EngineFact {
+                name: "vLLM".into(),
+                kind: "vLLM".into(),
+                version: "0.34.0".into(),
+                program: "/opt/vllm/bin/vllm".into(),
+                program_found: true,
+                schema_params: Some(212),
+            }],
+            prerequisites: vec![PrereqFact {
+                engine: "vLLM".into(),
+                results: vec![PrereqCheck {
+                    result: PrereqResult {
+                        id: "python".into(),
+                        title: "Python".into(),
+                        status: PrereqStatus::Present,
+                        found: Some("3.12.3".into()),
+                        required: Some(">= 3.10".into()),
+                        hint: None,
+                    },
+                    needed_for: vec![Purpose::Register],
+                }],
+            }],
+            dirs: vec![DirFact {
+                title: "Konfiguration".into(),
+                variable: "INFVR_CONFIG_DIR".into(),
+                path: "/home/a/.config/infvr".into(),
+                writable: true,
+                error: None,
+            }],
+            ports: vec![PortFact {
+                title: "Vorgabe von vLLM".into(),
+                port: 8000,
+                occupied_by: None,
+                own: false,
+            }],
+            secrets: SecretStoreFact {
+                description: "Schlüsselbund des Betriebssystems".into(),
+                available: true,
+                persistent: true,
+                error: None,
+            },
+        }
+    }
+
+    fn find<'a>(r: &'a SystemReport, area: &str) -> Vec<&'a CheckItem> {
+        r.items.iter().filter(|i| i.area == area).collect()
+    }
+
+    /// START-005/AK1: Je geprüftem Punkt steht ein Ergebnis; ohne Mangel gibt es keine
+    /// Abhilfe, bei jedem Mangel genau einen Satz dazu.
+    #[test]
+    fn start_005_ak1_ergebnis_je_punkt_und_abhilfe_bei_mangel() {
+        let ok = report(&healthy());
+        for area in [
+            "Betriebsart",
+            "GPU",
+            "Engines",
+            "Voraussetzungen",
+            "Verzeichnisse",
+            "Ports",
+            "Schlüsselbund",
+        ] {
+            assert!(!find(&ok, area).is_empty(), "Bereich {area} fehlt");
+        }
+        assert!(ok.items.iter().all(|i| i.status == CheckStatus::Ok));
+        assert!(ok.items.iter().all(|i| i.remedy.is_none()));
+        assert!(!ok.has_errors());
+        assert!(ok.text.contains("Radeon AI PRO R9700 · AMD · 32,0 GiB"));
+        assert!(
+            ok.text
+                .contains("Version 0.34.0 · Schema lesbar (212 Parameter)")
+        );
+        assert!(ok.text.contains("Ergebnis: 0 Fehler, 0 Warnungen"));
+
+        let mut broken = healthy();
+        broken.prerequisites[0].results[0].result.status = PrereqStatus::Outdated;
+        broken.prerequisites[0].results[0].result.hint = Some("sudo apt install python3.12".into());
+        broken.secrets.available = false;
+        broken.secrets.error = Some("kein Secret Service".into());
+        broken.engines[0].program_found = false;
+        let r = report(&broken);
+        for i in &r.items {
+            let needs = matches!(i.status, CheckStatus::Warning | CheckStatus::Error);
+            assert_eq!(i.remedy.is_some(), needs, "{i:?}");
+        }
+        assert!(r.has_errors());
+        assert!(
+            r.text
+                .contains("Programm /opt/vllm/bin/vllm nicht gefunden")
+        );
+        assert!(
+            r.text
+                .contains("passt nicht, gefunden 3.12.3, verlangt >= 3.10")
+        );
+        assert!(r.text.contains("nötig für eine selbst installierte Engine"));
+        assert!(r.text.contains("Abhilfe: sudo apt install python3.12"));
+        assert!(r.text.contains("Ergebnis: 1 Fehler, 2 Warnungen"));
+    }
+
+    /// START-005/AK5: simulierte Umgebung ohne GPU, mit nicht beschreibbarem Verzeichnis
+    /// und belegtem Port.
+    #[test]
+    fn start_005_ak5_simulierte_umgebung() {
+        let mut facts = healthy();
+        facts.gpus.clear();
+        facts.gpu_notes = vec!["nvidia-smi nicht gefunden".into()];
+        facts.dirs[0].writable = false;
+        facts.dirs[0].error = Some("Permission denied (os error 13)".into());
+        facts.ports[0].occupied_by = Some("python3 (PID 4711)".into());
+        let r = report(&facts);
+
+        let gpu = find(&r, "GPU");
+        assert_eq!(gpu[0].status, CheckStatus::Warning);
+        assert!(gpu[0].detail.contains("keine GPU erkannt"));
+        assert!(gpu[0].remedy.as_deref().unwrap().contains("Treiber"));
+
+        let dir = find(&r, "Verzeichnisse");
+        assert_eq!(dir[0].status, CheckStatus::Error);
+        assert!(dir[0].detail.contains("Permission denied"));
+        assert!(
+            dir[0]
+                .remedy
+                .as_deref()
+                .unwrap()
+                .contains("INFVR_CONFIG_DIR")
+        );
+
+        let port = find(&r, "Ports");
+        assert_eq!(port[0].status, CheckStatus::Warning);
+        assert!(port[0].detail.contains("python3 (PID 4711)"));
+        assert!(port[0].remedy.as_deref().unwrap().contains("8000"));
+
+        // Der eigene laufende Server ist kein Mangel.
+        facts.ports[0].own = true;
+        assert_eq!(find(&report(&facts), "Ports")[0].status, CheckStatus::Ok);
+    }
+
+    /// START-005/AK2: Im Container wird zusätzlich geprüft, ob die GPU-Geräte durchgereicht
+    /// und für den Benutzer des Dienstes zugänglich sind.
+    #[test]
+    fn start_005_ak2_geraete_im_container() {
+        let mut facts = healthy();
+        facts.container = true;
+        facts.mode = "Container (Server-Modus)".into();
+        // nichts durchgereicht
+        let r = report(&facts);
+        let missing = r
+            .items
+            .iter()
+            .find(|i| i.title == "Geräte im Container")
+            .unwrap();
+        assert_eq!(missing.status, CheckStatus::Warning);
+        assert!(missing.remedy.as_deref().unwrap().contains("--profile amd"));
+
+        facts.devices = vec![
+            DeviceFact {
+                path: "/dev/kfd".into(),
+                accessible: true,
+            },
+            DeviceFact {
+                path: "/dev/dri/renderD128".into(),
+                accessible: false,
+            },
+        ];
+        let r = report(&facts);
+        let kfd = r.items.iter().find(|i| i.title == "/dev/kfd").unwrap();
+        assert_eq!(kfd.status, CheckStatus::Ok);
+        let render = r
+            .items
+            .iter()
+            .find(|i| i.title == "/dev/dri/renderD128")
+            .unwrap();
+        assert_eq!(render.status, CheckStatus::Error);
+        assert!(render.remedy.is_some());
+        // Außerhalb des Containers spielen Gerätedateien keine Rolle.
+        facts.container = false;
+        assert!(!report(&facts).items.iter().any(|i| i.title == "/dev/kfd"));
+    }
+
+    /// START-005/AK3: Der Bericht ist reiner Text mit allen Punkten und ihrer Abhilfe.
+    #[test]
+    fn start_005_ak3_bericht_als_text() {
+        let mut facts = healthy();
+        facts.engines.clear();
+        facts.secrets.persistent = false;
+        let r = report(&facts);
+        for i in &r.items {
+            assert!(r.text.contains(&i.title), "{} fehlt im Text", i.title);
+            assert!(r.text.contains(&i.detail));
+            if let Some(remedy) = &i.remedy {
+                assert!(r.text.contains(remedy));
+            }
+        }
+        assert!(r.text.starts_with("InfVR 0.1.0 – Systemprüfung\n"));
+        assert!(r.text.contains("noch keine Engine registriert"));
+        assert!(r.text.contains("gelten nur bis zum Neustart"));
+    }
+}

@@ -409,3 +409,67 @@ fn dist_001_ak1_ort_des_dienstprogramms() {
     assert!(err.to_string().contains(daemon_bin::DAEMON_NAME), "{err}");
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// START-005/AK4: `infvr check` gibt ohne Fenster denselben Bericht aus, den die Oberfläche
+/// über die Schnittstelle erhält.
+#[tokio::test]
+async fn start_005_ak4_befehl_der_anwendung() {
+    let root = std::env::temp_dir().join(format!("infvr-shell-{}-check", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let dir = |name: &str| root.join(name).display().to_string();
+    let args = [
+        "--runtime-dir",
+        &dir("run"),
+        "--state-dir",
+        &dir("state"),
+        "--config-dir",
+        &dir("config"),
+        "--cache-dir",
+        &dir("cache"),
+        "--data-dir",
+        &dir("data"),
+    ];
+    let run = |extra: &[&str]| {
+        std::process::Command::new(built("infvr"))
+            .args(args)
+            .args(extra)
+            .env("INFVR_SECRET_STORE", "memory")
+            .env("INFVR_TELEMETRY", "none")
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .output()
+            .unwrap()
+    };
+    let out = run(&["check"]);
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(
+        out.status.success(),
+        "{text}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(text.contains("Systemprüfung") && text.contains("Desktop-Paket"));
+    assert!(text.contains(&dir("config")) && text.contains(&dir("data")));
+
+    // Der dabei gestartete Dienst liefert über die Schnittstelle denselben Text.
+    let paths = Paths {
+        runtime_dir: root.join("run"),
+        state_dir: root.join("state"),
+    };
+    let mut client = infvr_daemon::client::Client::connect(&paths).await.unwrap();
+    let report: infvr_core::syscheck::SystemReport =
+        client.call("system.check", Value::Null).await.unwrap();
+    assert_eq!(report.text, text);
+
+    assert_eq!(run(&["unbekannt"]).status.code(), Some(2));
+
+    let pid = client.welcome.daemon_pid;
+    drop(client);
+    let _ = std::process::Command::new("kill")
+        .arg(pid.to_string())
+        .status();
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while std::path::Path::new(&format!("/proc/{pid}")).exists() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}

@@ -470,6 +470,9 @@ pub struct RegisterResponse {
 pub struct SecretInfo {
     pub name: String,
     pub stored: bool,
+    /// von außen mitgegeben (Umgebungsvariable oder Geheimnis-Datei, DIST-014/AK3)
+    #[serde(default)]
+    pub external: bool,
 }
 
 /// Antwort auf `vram.estimate` (RES-004): Schätzung oder Begründung, warum keine
@@ -517,5 +520,29 @@ pub struct InstallPreview {
 pub struct SecretList {
     /// Art der Ablage, z. B. „Schlüsselbund des Betriebssystems"
     pub store: String,
+    /// eingegebene Werte überdauern einen Neustart; sonst sagt es die Oberfläche bei der
+    /// Eingabe (DIST-014/AK5)
+    #[serde(default = "yes")]
+    pub persistent: bool,
     pub secrets: Vec<SecretInfo>,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// Antwort auf `system.info`: wo und wie die Anwendung läuft (START-003/AK5, DIST-014/AK5).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct SystemInfo {
+    pub mode: RunMode,
+    pub version: String,
+    pub container: bool,
+    /// Ort, unter dem Modellordner in den Container eingehängt werden
+    pub model_root: String,
+    /// eingehängte Modellordner; außerhalb eines Containers leer
+    pub model_mounts: Vec<infvr_adapters::syscheck::ModelMount>,
+    /// Bezeichnung der Ablage geheimer Werte
+    pub secret_store: String,
+    pub secrets_persistent: bool,
 }

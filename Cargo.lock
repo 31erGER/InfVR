@@ -1932,6 +1932,7 @@ dependencies = [
  "axum",
  "http-body-util",
  "infvr-adapters",
+ "infvr-core",
  "infvr-daemon",
  "serde",
  "serde_json",

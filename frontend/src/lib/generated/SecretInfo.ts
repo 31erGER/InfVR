@@ -3,4 +3,8 @@
 /**
  * Ein geheimer Wert: nur Name und ob er hinterlegt ist (MDL-002).
  */
-export type SecretInfo = { name: string, stored: boolean, };
+export type SecretInfo = { name: string, stored: boolean, 
+/**
+ * von außen mitgegeben (Umgebungsvariable oder Geheimnis-Datei, DIST-014/AK3)
+ */
+external: boolean, };
