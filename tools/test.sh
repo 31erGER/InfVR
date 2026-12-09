@@ -20,6 +20,8 @@ PHASE=7
 
 # Oberfläche: Typprüfung und Tests
 oberflaeche() {
+    # UI-001/AK6: Farbwerte nur in der Farbdefinition
+    bash tools/check-farben.sh || exit 1
     knoten_pakete
     knoten npm run --silent check >"$log" 2>&1 || fehler "Typprüfung der Oberfläche" 30
     knoten npm run --silent test >"$log" 2>&1 || fehler "Tests der Oberfläche" 60

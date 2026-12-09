@@ -51,8 +51,10 @@ Alle Werte stehen als CSS-Variablen an einer Stelle (`frontend/src/app.css`), ei
 | `--well` | Grund des Terminals | `#1C232C` | `#0E1115` |
 | `--well-text` | Text im Terminal | `#D5DCE4` | `#C9D1DA` |
 | `--term-ok`, `--term-warn` | hervorgehobene Zeilen im Terminal | `#8BE3B0`, `#F5C27A` | wie hell |
+| `--term-red`, `--term-blue`, `--term-magenta`, `--term-cyan`, `--term-dim` | übrige ANSI-Farben der Engine-Ausgabe | `#F58F89`, `#9CD3F7`, `#D9A6F5`, `#7FDADA`, `#9AA5B1` | wie hell |
+| `--term-hit` | Fundstelle der Suche im Terminal (über `--well`) | `rgba(245,194,122,0.14)` | wie hell |
 
-Das Terminal bleibt in beiden Schemata hell auf dunklem Grund.
+Das Terminal bleibt in beiden Schemata hell auf dunklem Grund. Die ANSI-Farben sind am 09.12.2026 bei der Umsetzung ergänzt worden, weil das Terminal sie heute schon zeigt.
 
 ### 3.2 Bedeutungsfarben
 
@@ -63,7 +65,7 @@ Je Bedeutung gibt es eine Füllfarbe (Balken, Punkte, Flächen) und eine Textfar
 | `--blue` | Akzent: Füllung, Balken | `#2563A8` | `#7CC4F4` |
 | `--blue-text` | Akzent als Text, Links | `#1F5A9C` | `#9CD3F7` |
 | `--blue-tint` | getönte Fläche hinter einem Symbol | `#DCE7F4` | `#1E3244` |
-| `--amber` | Warnung, geändert: Füllung | `#B26A00` | `#F2A33A` |
+| `--amber` | Warnung, geändert: Füllung | `#AA6500` | `#F2A33A` |
 | `--amber-text` | Warnung, geändert: Text | `#8A5300` | `#FFD79A` |
 | `--on-amber` | Text auf `--amber` (Zähler am Reiter) | `#FFFFFF` | `#1A1206` |
 | `--green` | läuft, bereit: Punkt, Füllung | `#1E8A50` | `#5CC98B` |
@@ -100,6 +102,13 @@ Das heutige `--red` und `--green` wird an mehreren Stellen als Textfarbe benutzt
 | `--float-bg` | schwebende Fläche | `rgba(255,255,255,0.72)` | `rgba(40,46,55,0.78)` |
 | `--float-border` | Rand dazu | `rgba(255,255,255,0.95)` | `rgba(255,255,255,0.08)` |
 | `--float-shadow` | Schlagschatten dazu | `0 0 0 1px rgba(23,37,58,0.06), 0 8px 24px rgba(23,37,58,0.14)` | `0 0 0 1px rgba(0,0,0,0.40), 0 8px 24px rgba(0,0,0,0.45)` |
+| `--primary-shadow`, `--danger-shadow` | Lichtkante und Schatten der Haupt- und der zerstörenden Aktion | `inset 0 1px 0 rgba(255,255,255,0.25), 0 1px 1px rgba(23,37,58,0.15), 0 4px 10px rgba(23,37,58,0.22)`; zerstörend mit Lichtkante `0.22` | `inset 0 1px 0 rgba(255,255,255,0.40), 0 1px 1px rgba(0,0,0,0.45), 0 4px 10px rgba(0,0,0,0.40)`; zerstörend mit Lichtkante `0.35` |
+| `--track-shadow` | Innenschatten der Schalterspur | `inset 0 1px 3px rgba(23,37,58,0.28)` | `inset 0 1px 3px rgba(0,0,0,0.70)` |
+| `--knob-border`, `--knob-shadow` | Rand und Schatten des Knopfs | `rgba(23,37,58,0.18)`, `0 1px 2px rgba(23,37,58,0.25), 0 2px 5px rgba(23,37,58,0.15)` | `rgba(0,0,0,0.45)`, `0 1px 2px rgba(0,0,0,0.50), 0 2px 5px rgba(0,0,0,0.35)` |
+| `--ok-halo` | Hof um den Zustandspunkt „läuft" | `rgba(30,138,80,0.18)` | `rgba(92,201,139,0.20)` |
+| `--scrim` | abgedunkelter Grund hinter Dialogen | `rgba(23,37,58,0.32)` | `rgba(0,0,0,0.55)` |
+
+Die Zeilen ab `--primary-shadow` stammen aus dem Entwurf E1 (Stufe „mittel") und sind bei der Umsetzung am 09.12.2026 ergänzt worden; die Spec nannte sie nicht.
 
 Schwebende Flächen bekommen `backdrop-filter: blur(20px)`. Unterstützt die Web-Ansicht das nicht, ist ihre Fläche `--surface` (UI-005 AK2).
 
@@ -114,12 +123,15 @@ Am 09.12.2026 für die Werte oben berechnet (Verfahren nach WCAG 2.x). Die Zahle
 | `--blue-text`, `--selected-text` auf ihrem Untergrund | 5,9 | 6,7 | 4,5 |
 | `--green-text`, `--amber-text`, `--red-text` auf Kachel | 6,0 | 7,2 | 4,5 |
 | Text auf Hauptaktion und zerstörender Aktion | 4,7 | 5,9 | 4,5 |
-| Text im Terminal, auch hervorgehobene Zeilen | 9,7 | 11,6 | 4,5 |
+| Text auf `--amber` (Zähler am Reiter) | 4,6 | 8,9 | 4,5 |
+| Text im Terminal, auch hervorgehobene Zeilen, ANSI-Farben und Fundstellen | 4,6 | 5,7 | 4,5 |
 | Rand des Eingabefelds gegen Kachel und Feld | 3,3 | 3,8 | 3 |
 | Füllung gegen Spur bei Balken und Ring | 3,3 | 6,3 | 3 |
 | Knopf des Schalters gegen Spur, an und aus | 3,1 | 3,4 | 3 |
 | Statuspunkt gegen seinen Untergrund | 3,4 | 5,2 | 3 |
 | Fokusrahmen gegen Grund, Kachel und Schaltfläche | 5,9 | 5,7 | 3 |
+
+**Korrektur bei der Umsetzung (09.12.2026):** Das Paar „Text auf `--amber`" stand nicht in der Tabelle und erreichte mit dem ursprünglichen Wert `#B26A00` im hellen Schema nur 4,2. `--amber` hell ist deshalb `#AA6500`; die Füllung gegen die Spur steigt dabei von 3,3 auf 3,6, die übrigen Werte der Tabelle bleiben. Die Zeile zum Terminal nennt seither das schwächste Paar einschließlich der ANSI-Farben.
 
 Der Rand gewöhnlicher Schaltflächen liegt unter 3 zu 1 (hell rund 1,4). Das ist beabsichtigt: Eine Schaltfläche ist an ihrer Beschriftung und ihrem Schatten zu erkennen, und ihr Text erfüllt 4,5 zu 1. Eingabefelder und Schalter haben kein solches zweites Merkmal und tragen deshalb den kräftigen Rand.
 
@@ -161,7 +173,7 @@ Die drei Schriften liegen dem Paket als Dateien bei (nur der lateinische Zeichen
 Für alle gilt:
 
 - Der Fokus ist ein Rahmen nach §3.6 und nie nur ein Farbwechsel des Rands (UI-004 AK3).
-- Echte Elemente: `<button>`, `<a href>`, `<input>` mit `<label>`, `<select>`. Ein Schalter ist ein `<button role="switch" aria-checked>` mit sichtbarer Beschriftung. Gewählte Einträge tragen `aria-pressed`, `aria-current` oder `aria-selected` (UI-002 AK5).
+- Echte Elemente: `<button>`, `<a href>`, `<input>` mit `<label>`, `<select>`. Ein Schalter ist ein `<button role="switch" aria-checked>` oder ein `<input type="checkbox" role="switch">`, jeweils mit sichtbarer Beschriftung. Das Eingabefeld als Schalter erlaubt, die heutigen Ankreuzfelder umzugestalten, ohne ihr Verhalten zu ändern (Ergänzung bei der Umsetzung, 09.12.2026). Gewählte Einträge tragen `aria-pressed`, `aria-current` oder `aria-selected` (UI-002 AK5).
 - Übergänge dauern höchstens 150 ms und entfallen bei `prefers-reduced-motion: reduce` (UI-004 AK6).
 - Die Stile liegen als wenige Klassen oder Elementregeln in `app.css` (erhaben, Hauptaktion, zerstörend, eingelassen, gewählt, schwebend). Ansichten setzen sie ein und definieren Tiefe nicht selbst. Das macht UI-002 AK3 prüfbar: Ein Test sucht in jeder Ansicht nach Elementen mit diesen Stilen und verlangt, dass jedes davon bedienbar ist.
 

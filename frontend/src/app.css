@@ -1,21 +1,162 @@
-/* Gestaltung nach design/README.md (Reihe D). Schriften nur lokal, kein Abruf aus dem Netz. */
+/*
+ * Farbdefinition und gemeinsame Stile (Spec v1.7, Entwurf E1).
+ *
+ * Alle Farbwerte stehen nur hier, je Schema ein Block (UI-001/AK6). Ansichten verwenden
+ * nur die Variablen und definieren Tiefe nicht selbst: erhaben, Hauptaktion, zerstörend,
+ * eingelassen, gewählt und schwebend sind Regeln dieser Datei (Spec §4, UI-002/AK3).
+ * Schriften liegen bei (fonts.css), aus dem Netz wird nichts geladen (UI-005/AK1).
+ */
+
+/* Maße und Schriften, gleich in beiden Schemata (Spec §3.5, §3.6) */
 :root {
-  --bg: #101418;
-  --surface: #161b21;
-  --surface-2: #1d242c;
-  --line: #2a333d;
-  --text: #e4e8ec;
-  --muted: #a3adb8;
+  --font-ui: Inter, 'Segoe UI', system-ui, sans-serif;
+  --font-head: Manrope, Inter, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Mono', ui-monospace, monospace;
+  --radius-tile: 24px;
+  --radius-control: 14px;
+  --radius-field: 12px;
+  --radius-float: 22px;
+  --gap: 24px;
+  --pad-tile: 22px;
+  /* 44 px auf dem Dashboard und in Dialogen, 40 px in dichten Listen */
+  --control-h: 40px;
+  --dur: 150ms;
+}
+
+/* Dunkles Schema; gilt auch ohne Attribut (Spec §5.2 Punkt 5) */
+:root,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #14181d;
+  --surface: #1b2027;
+  --surface-2: #151a20;
+  --line: rgba(255, 255, 255, 0.08);
+  --text: #e6eaef;
+  --muted: #a9b4c0;
+  --well: #0e1115;
+  --well-text: #c9d1da;
+  --term-ok: #8be3b0;
+  --term-warn: #f5c27a;
+  --term-red: #f58f89;
+  --term-blue: #9cd3f7;
+  --term-magenta: #d9a6f5;
+  --term-cyan: #7fdada;
+  --term-dim: #9aa5b1;
+  --term-hit: rgba(245, 194, 122, 0.14);
+
   --blue: #7cc4f4;
+  --blue-text: #9cd3f7;
+  --blue-tint: #1e3244;
   --amber: #f2a33a;
   --amber-text: #ffd79a;
-  --green: #5fd38d;
-  --red: #f2727f;
-  --font-ui: Inter, 'Segoe UI', system-ui, sans-serif;
-  --font-head: 'Space Grotesk', Inter, system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', 'Cascadia Mono', ui-monospace, monospace;
-  color-scheme: dark;
+  --on-amber: #1a1206;
+  --green: #5cc98b;
+  --green-text: #8be3b0;
+  --red: #f0706a;
+  --red-text: #f58f89;
+  --meter-track: #2a313a;
+  --focus: #7cc4f4;
+  --ok-halo: rgba(92, 201, 139, 0.2);
+
+  --control-bg: linear-gradient(180deg, #363e49, #2a313a);
+  --control-border: rgba(0, 0, 0, 0.6);
+  --control-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 1px 1px rgba(0, 0, 0, 0.45), 0 4px 10px rgba(0, 0, 0, 0.4);
+  --primary-bg: linear-gradient(180deg, #93d0f7, #6cb6ea);
+  --primary-border: #3f8fc6;
+  --on-primary: #06202e;
+  --primary-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 1px 1px rgba(0, 0, 0, 0.45), 0 4px 10px rgba(0, 0, 0, 0.4);
+  --danger-bg: linear-gradient(180deg, #f58f89, #e8665f);
+  --danger-border: #b8443e;
+  --on-danger: #1a0b0a;
+  --danger-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 1px 1px rgba(0, 0, 0, 0.45), 0 4px 10px rgba(0, 0, 0, 0.4);
+  --field-bg: #0f1216;
+  --field-border: #6f7a87;
+  --field-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6);
+  --track-off: linear-gradient(180deg, #1a1f25, #232931);
+  --track-off-border: #6f7a87;
+  --track-on: linear-gradient(180deg, #2a6fa6, #2f78b0);
+  --track-on-border: #5fa5d6;
+  --track-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.7);
+  --knob-bg: linear-gradient(180deg, #f1f4f7, #d5dce4);
+  --knob-border: rgba(0, 0, 0, 0.45);
+  --knob-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 2px 5px rgba(0, 0, 0, 0.35);
+  --selected-bg: linear-gradient(180deg, #1c3245, #233b50);
+  --selected-border: #3f7fae;
+  --selected-text: #cdeafb;
+  --selected-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45);
+  --float-bg: rgba(40, 46, 55, 0.78);
+  --float-border: rgba(255, 255, 255, 0.08);
+  --float-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.45);
+  --scrim: rgba(0, 0, 0, 0.55);
 }
+
+/* Helles Schema */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #e8ecf1;
+  --surface: #f7f9fb;
+  --surface-2: #edf0f4;
+  --line: rgba(23, 37, 58, 0.1);
+  --text: #1e2935;
+  --muted: #4f5d6e;
+  --well: #1c232c;
+  --well-text: #d5dce4;
+  --term-ok: #8be3b0;
+  --term-warn: #f5c27a;
+  --term-red: #f58f89;
+  --term-blue: #9cd3f7;
+  --term-magenta: #d9a6f5;
+  --term-cyan: #7fdada;
+  --term-dim: #9aa5b1;
+  --term-hit: rgba(245, 194, 122, 0.14);
+
+  --blue: #2563a8;
+  --blue-text: #1f5a9c;
+  --blue-tint: #dce7f4;
+  --amber: #aa6500;
+  --amber-text: #8a5300;
+  --on-amber: #ffffff;
+  --green: #1e8a50;
+  --green-text: #17693c;
+  --red: #b83a35;
+  --red-text: #a8322c;
+  --meter-track: #dde3ea;
+  --focus: #1f5a9c;
+  --ok-halo: rgba(30, 138, 80, 0.18);
+
+  --control-bg: linear-gradient(180deg, #ffffff, #eef2f6);
+  --control-border: rgba(23, 37, 58, 0.18);
+  --control-shadow: inset 0 1px 0 #ffffff, 0 1px 1px rgba(23, 37, 58, 0.1), 0 4px 10px rgba(23, 37, 58, 0.12);
+  --primary-bg: linear-gradient(180deg, #3474be, #1f5a9c);
+  --primary-border: #184c85;
+  --on-primary: #ffffff;
+  --primary-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 1px 1px rgba(23, 37, 58, 0.15), 0 4px 10px rgba(23, 37, 58, 0.22);
+  --danger-bg: linear-gradient(180deg, #c9473f, #a8322c);
+  --danger-border: #8c2924;
+  --on-danger: #ffffff;
+  --danger-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 1px 1px rgba(23, 37, 58, 0.15), 0 4px 10px rgba(23, 37, 58, 0.22);
+  --field-bg: #ffffff;
+  --field-border: #7f8b99;
+  --field-shadow: inset 0 1px 2px rgba(23, 37, 58, 0.12);
+  --track-off: linear-gradient(180deg, #74808d, #7f8b99);
+  --track-off-border: #6b7683;
+  --track-on: linear-gradient(180deg, #1f5a9c, #3474be);
+  --track-on-border: #184c85;
+  --track-shadow: inset 0 1px 3px rgba(23, 37, 58, 0.28);
+  --knob-bg: linear-gradient(180deg, #ffffff, #f1f4f7);
+  --knob-border: rgba(23, 37, 58, 0.18);
+  --knob-shadow: 0 1px 2px rgba(23, 37, 58, 0.25), 0 2px 5px rgba(23, 37, 58, 0.15);
+  --selected-bg: linear-gradient(180deg, #d6e5f6, #e4eef9);
+  --selected-border: #7fa8d8;
+  --selected-text: #174a82;
+  --selected-shadow: inset 0 1px 3px rgba(31, 90, 156, 0.2);
+  --float-bg: rgba(255, 255, 255, 0.72);
+  --float-border: rgba(255, 255, 255, 0.95);
+  --float-shadow: 0 0 0 1px rgba(23, 37, 58, 0.06), 0 8px 24px rgba(23, 37, 58, 0.14);
+  --scrim: rgba(23, 37, 58, 0.32);
+}
+
+/* ---------- Grund ---------- */
 
 * {
   box-sizing: border-box;
@@ -38,81 +179,437 @@ h1,
 h2,
 h3 {
   font-family: var(--font-head);
-  font-weight: 600;
+  font-weight: 800;
   margin: 0;
 }
 
-button {
-  font: inherit;
-  color: var(--text);
+h2 {
+  font-size: 17px;
+}
+
+h3 {
+  font-size: 13px;
+  font-family: var(--font-ui);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+a {
+  color: var(--blue-text);
+}
+
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+/* ---------- Ebene 1: Kachel, flach (Spec §2) ---------- */
+
+.card,
+.tile {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-tile);
+  padding: var(--pad-tile);
+  min-width: 0;
+}
+
+/* Ausgabe, die man als Block liest: getönt, ohne Rand und Schatten */
+.output {
   background: var(--surface-2);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  padding: 6px 12px;
-  cursor: pointer;
+  border-radius: var(--radius-field);
+  padding: 12px 14px;
 }
 
-button:hover:not(:disabled) {
-  border-color: var(--blue);
+/* Terminal und Ausgaben eines Bezugs: hell auf dunklem Grund in beiden Schemata */
+.well {
+  background: var(--well);
+  color: var(--well-text);
+  border-radius: 16px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.75;
 }
 
-button:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-button.primary {
-  background: var(--blue);
-  color: #0b1a26;
-  border-color: var(--blue);
-}
-
-button.danger {
-  border-color: var(--red);
-  color: var(--red);
-}
-
-input,
-select,
-textarea {
-  font: inherit;
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  padding: 5px 8px;
-}
-
-input:focus,
-select:focus,
-textarea:focus {
-  outline: none;
-  border-color: var(--blue);
+/* Beschriftung über einem Wert */
+.label {
+  font-size: 12px;
+  color: var(--muted);
 }
 
 .mono {
   font-family: var(--font-mono);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .muted {
   color: var(--muted);
 }
 
-.changed {
+.changed,
+.warn-text {
   color: var(--amber-text);
 }
 
-.error-text {
-  color: var(--red);
+.ok-text {
+  color: var(--green-text);
 }
 
-.card {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 14px 16px;
+.error-text {
+  color: var(--red-text);
 }
+
+.accent-text {
+  color: var(--blue-text);
+}
+
+/* Zustandspunkt; der Zustand steht immer auch als Text daneben (UI-004/AK4) */
+.dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.dot.ok {
+  background: var(--green);
+}
+.dot.warn {
+  background: var(--amber);
+}
+.dot.error {
+  background: var(--red);
+}
+.dot.info {
+  background: var(--blue);
+}
+
+/* Balkenanzeige */
+.meter {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--meter-track);
+  overflow: hidden;
+}
+.meter > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--blue);
+}
+.meter.warn > span {
+  background: var(--amber);
+}
+.meter.error > span {
+  background: var(--red);
+}
+
+/* Marke an einem Wert (z. B. „geändert“): flach, Text immer dabei */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.badge.changed {
+  color: var(--amber-text);
+}
+.badge.changed::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--amber);
+}
+
+/* Zähler am Reiter */
+.count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--amber);
+  color: var(--on-amber);
+}
+
+/* ---------- Ebene 2: Bedienelemente (Spec §4) ---------- */
+
+/* erhaben: Schaltfläche, Auswahlliste, wählbarer Eintrag, Link als Schaltfläche */
+button,
+select,
+a.button {
+  font: inherit;
+  font-weight: 600;
+  color: var(--text);
+  min-height: var(--control-h);
+  padding: 0 16px;
+  border-radius: var(--radius-control);
+  background: var(--control-bg);
+  border: 1px solid var(--control-border);
+  box-shadow: var(--control-shadow);
+  cursor: pointer;
+  transition:
+    filter var(--dur) ease,
+    transform 80ms ease;
+}
+
+button,
+a.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-decoration: none;
+}
+
+/* Auswahlliste: erhaben, mit Pfeil; die Liste selbst zeichnet das System (UI-001/AK7) */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 38px;
+  background:
+    linear-gradient(45deg, transparent 50%, currentColor 50%) right 19px top 50% / 5px 5px no-repeat,
+    linear-gradient(135deg, currentColor 50%, transparent 50%) right 14px top 50% / 5px 5px no-repeat,
+    var(--control-bg);
+}
+
+button:hover:not(:disabled),
+select:hover:not(:disabled),
+a.button:hover {
+  filter: brightness(1.04);
+}
+
+button:active:not(:disabled),
+a.button:active {
+  transform: translateY(1px);
+  filter: brightness(0.97);
+}
+
+/* Hauptaktion und zerstörende Aktion */
+button.primary,
+a.button.primary {
+  background: var(--primary-bg);
+  border-color: var(--primary-border);
+  box-shadow: var(--primary-shadow);
+  color: var(--on-primary);
+  font-weight: 700;
+}
+
+button.danger {
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
+  box-shadow: var(--danger-shadow);
+  color: var(--on-danger);
+  font-weight: 700;
+}
+
+/* gewählter Eintrag: eingedrückt und getönt; nur über sein Attribut (UI-002/AK5) */
+button[aria-pressed='true'],
+button[aria-current='page'],
+button[aria-current='true'],
+button[aria-selected='true'] {
+  background: var(--selected-bg);
+  border-color: var(--selected-border);
+  box-shadow: var(--selected-shadow);
+  color: var(--selected-text);
+}
+
+/* deaktiviert: flach (UI-002/AK4) */
+button:disabled,
+select:disabled,
+button.primary:disabled,
+button.danger:disabled {
+  background: var(--surface-2);
+  border-color: var(--line);
+  box-shadow: none;
+  color: var(--muted);
+  cursor: default;
+  filter: none;
+  transform: none;
+}
+select:disabled {
+  background:
+    linear-gradient(45deg, transparent 50%, currentColor 50%) right 19px top 50% / 5px 5px no-repeat,
+    linear-gradient(135deg, currentColor 50%, transparent 50%) right 14px top 50% / 5px 5px no-repeat,
+    var(--surface-2);
+}
+
+/* Schaltfläche, die im Text als Verweis steht: ohne Tiefe, wie ein Link */
+button.link {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  box-shadow: none;
+  color: var(--blue-text);
+  font-weight: inherit;
+  text-align: left;
+}
+button.link:hover:not(:disabled) {
+  filter: none;
+  text-decoration: underline;
+}
+button.link:active:not(:disabled) {
+  transform: none;
+}
+button.link:disabled {
+  background: none;
+  color: var(--muted);
+}
+
+/* eingelassen: Eingabefeld, Textfeld */
+input:not([type='checkbox']):not([type='radio']):not([type='range']),
+textarea {
+  font: inherit;
+  color: var(--text);
+  min-height: var(--control-h);
+  min-width: 0;
+  padding: 0 12px;
+  border-radius: var(--radius-field);
+  background: var(--field-bg);
+  border: 1px solid var(--field-border);
+  box-shadow: var(--field-shadow);
+  transition: border-color var(--dur) ease;
+}
+textarea {
+  padding: 10px 12px;
+}
+input:not([type='checkbox']):not([type='radio']):not([type='range']):hover:not(:disabled),
+textarea:hover:not(:disabled) {
+  border-color: var(--text);
+}
+input:not([type='checkbox']):not([type='radio']):not([type='range']):disabled,
+textarea:disabled {
+  background: var(--surface-2);
+  color: var(--muted);
+  box-shadow: none;
+}
+/* nur lesbar: eine Ausgabe, kein Eingabefeld (Spec §2) */
+input:not([type='checkbox']):not([type='radio']):not([type='range']):read-only:not(:disabled),
+textarea:read-only:not(:disabled) {
+  background: var(--surface-2);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* Schalter: Spur eingelassen, Knopf erhaben (Spec §3.6: 50 × 30 px, Knopf 24 px) */
+input[type='checkbox'] {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  flex: 0 0 auto;
+  width: 50px;
+  height: 30px;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--track-off);
+  border: 1px solid var(--track-off-border);
+  box-shadow: var(--track-shadow);
+  cursor: pointer;
+  transition: filter var(--dur) ease;
+}
+input[type='checkbox']::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--knob-bg);
+  border: 1px solid var(--knob-border);
+  box-shadow: var(--knob-shadow);
+  transition: left var(--dur) ease;
+}
+input[type='checkbox']:checked {
+  background: var(--track-on);
+  border-color: var(--track-on-border);
+}
+input[type='checkbox']:checked::before {
+  left: 22px;
+}
+input[type='checkbox']:hover:not(:disabled) {
+  filter: brightness(1.04);
+}
+input[type='checkbox']:disabled {
+  background: var(--meter-track);
+  border-color: var(--line);
+  box-shadow: none;
+  cursor: default;
+}
+input[type='checkbox']:disabled::before {
+  box-shadow: none;
+}
+
+/* Fokus: ein Rahmen, nie nur ein Farbwechsel (UI-004/AK3) */
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+/* ---------- schwebend: Leiste der Reiter, Dialoge, Menüs (Spec §2, §7) ---------- */
+
+.float {
+  background: var(--float-bg);
+  border: 1px solid var(--float-border);
+  box-shadow: var(--float-shadow);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+}
+
+/* ohne Unschärfe deckend (UI-005/AK2) */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .float {
+    background: var(--surface);
+  }
+}
+
+/* Dialog: schwebende Fläche über abgedunkeltem Grund; Hauptaktion rechts */
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: var(--gap);
+  background: var(--scrim);
+}
+
+.dialog {
+  --control-h: 44px;
+  width: min(560px, 100%);
+  max-height: calc(100vh - 2 * var(--gap));
+  overflow: auto;
+  display: grid;
+  gap: 14px;
+  padding: 24px;
+  border-radius: var(--radius-tile);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+/* ---------- Hilfsklassen ---------- */
 
 .row {
   display: flex;
@@ -122,4 +619,28 @@ textarea:focus {
 
 .grow {
   flex: 1;
+}
+
+/* nur für Hilfstechnik */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* verringerte Bewegung: keine Übergänge (UI-004/AK6) */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+  button:active:not(:disabled),
+  a.button:active {
+    transform: none;
+  }
 }
