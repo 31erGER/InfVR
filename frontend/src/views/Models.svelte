@@ -277,7 +277,7 @@
   <div class="split">
     <div class="list card">
       {#each items as i (i.entry.id)}
-        <button class="item" class:active={i.entry.id === selectedId} data-testid="entry-{i.name}" onclick={() => (selectedId = i.entry.id)}>
+        <button class="item" aria-pressed={i.entry.id === selectedId} data-testid="entry-{i.name}" onclick={() => (selectedId = i.entry.id)}>
           <span class="name">{#if i.running}<span class="run" title="Modell des laufenden Servers">●</span> {/if}{i.name}</span>
           <span class="muted small">{formatsOf(i).map(ft).join(', ')}</span>
           <span class="mono small">{i.facts?.size_bytes != null ? formatBytes(i.facts.size_bytes) : '…'}</span>
@@ -421,8 +421,8 @@
 {/if}
 
 {#if probe}
-  <div class="backdrop">
-    <div class="dialog card" role="dialog" aria-modal="true" aria-label="Erkannt">
+  <div class="scrim">
+    <div class="dialog float" role="dialog" aria-modal="true" aria-label="Erkannt">
       <h2>Erkannt: {probe.name}</h2>
       <p class="mono small">{locationText(probe.location)}</p>
       {#if probe.state !== 'present'}
@@ -437,8 +437,7 @@
         {#if probe.existing}<p class="changed">Dieser Ort ist schon im Katalog; es entsteht kein zweiter Eintrag.</p>{/if}
         <p class="muted small">Aufgenommen wird nur ein Verweis; am Ort wird nichts angelegt oder verändert.</p>
       {/if}
-      <div class="row">
-        <span class="grow"></span>
+      <div class="actions">
         <button onclick={() => (probe = null)}>Abbrechen</button>
         <button class="primary" onclick={add} disabled={busy || probe.state !== 'present'}>{probe.existing ? 'Vorhandenen zeigen' : 'Aufnehmen'}</button>
       </div>
@@ -447,8 +446,8 @@
 {/if}
 
 {#if reassign}
-  <div class="backdrop">
-    <div class="dialog card" role="dialog" aria-modal="true" aria-label="Pfad neu zuweisen">
+  <div class="scrim">
+    <div class="dialog float" role="dialog" aria-modal="true" aria-label="Pfad neu zuweisen">
       <h2>Pfad neu zuweisen</h2>
       <p class="mono small">{reassignPath}</p>
       {#if reassign.differences.length}
@@ -458,8 +457,7 @@
         <p>Am neuen Ort liegt ein Modell im gleichen Format.</p>
       {/if}
       <p class="muted small">Name, eigene Angaben und alle zugeordneten Presets bleiben; sie starten danach mit dem neuen Pfad.</p>
-      <div class="row">
-        <span class="grow"></span>
+      <div class="actions">
         <button onclick={() => (reassign = null)}>Abbrechen</button>
         <button class="primary" onclick={applyReassign}>Übernehmen</button>
       </div>
@@ -468,15 +466,14 @@
 {/if}
 
 {#if removal}
-  <div class="backdrop">
-    <div class="dialog card" role="alertdialog" aria-modal="true" aria-label="Aus dem Katalog entfernen">
+  <div class="scrim">
+    <div class="dialog float" role="alertdialog" aria-modal="true" aria-label="Aus dem Katalog entfernen">
       <h2>Aus dem Katalog entfernen</h2>
       <p>Entfernt wird nur der Verweis im Katalog. <strong>Die Modelldateien bleiben unverändert auf dem Datenträger.</strong></p>
       {#if removal.presets.length}
         <p class="changed">Zugeordnete Presets bleiben mit ihrer Modellangabe erhalten: {removal.presets.join(', ')}</p>
       {/if}
-      <div class="row">
-        <span class="grow"></span>
+      <div class="actions">
         <button onclick={() => (removal = null)}>Abbrechen</button>
         <button class="danger" onclick={confirmRemove}>Verweis entfernen</button>
       </div>
@@ -487,7 +484,7 @@
 <style>
   .empty {
     display: grid;
-    gap: 8px;
+    gap: 10px;
     padding: 8px 4px;
   }
   .empty p {
@@ -495,28 +492,26 @@
   }
   .models {
     display: grid;
-    gap: 10px;
-    grid-template-rows: auto auto auto 1fr auto;
+    gap: 16px;
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
     height: 100%;
     min-height: 0;
-  }
-  .head h2 {
-    margin: 0;
   }
   .head,
   .filters {
     flex-wrap: wrap;
+    gap: 10px;
   }
   .filters input {
     min-width: 200px;
   }
   .filters select {
-    max-width: 200px;
+    max-width: 220px;
   }
   .split {
     display: grid;
     grid-template-columns: minmax(0, 1.4fr) minmax(280px, 1fr);
-    gap: 10px;
+    gap: var(--gap);
     min-height: 0;
   }
   /* schmales Fenster: Einzelheiten unter der Liste */
@@ -541,24 +536,19 @@
   }
   .list {
     overflow: auto;
-    padding: 4px;
     display: grid;
+    gap: 8px;
     align-content: start;
   }
+  /* wählbare Zeile: ein Bedienelement; die gewählte ist eingedrückt (Spec §2, §6.3) */
   .item {
     display: grid;
     grid-template-columns: minmax(120px, 2fr) 1.2fr 0.8fr 0.9fr 1.2fr 0.7fr 0.9fr;
     gap: 8px;
     align-items: center;
     text-align: left;
-    background: none;
-    border: none;
-    border-bottom: 1px solid var(--line);
-    border-radius: 0;
-    padding: 6px 8px;
-  }
-  .item.active {
-    background: var(--surface-2);
+    font-weight: 400;
+    padding: 8px 14px;
   }
   .name {
     font-weight: 600;
@@ -566,27 +556,39 @@
     text-overflow: ellipsis;
   }
   .run {
-    color: var(--green);
+    color: var(--green-text);
   }
   .state {
     font-size: 12px;
+    font-weight: 600;
   }
   .state.present {
-    color: var(--green);
+    color: var(--green-text);
   }
   .state.missing,
   .state.unreadable {
-    color: var(--red);
+    color: var(--red-text);
   }
   .detail {
     overflow: auto;
     display: grid;
-    gap: 6px;
+    gap: 8px;
     align-content: start;
   }
   .detail h3,
   .detail h4 {
-    margin: 6px 0 2px;
+    margin: 10px 0 2px;
+  }
+  .detail h3 {
+    font: 800 17px var(--font-head);
+    color: var(--text);
+  }
+  .detail h4 {
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .path {
+    flex-wrap: wrap;
   }
   .path span {
     word-break: break-all;
@@ -594,18 +596,21 @@
   .facts {
     display: grid;
     grid-template-columns: auto 1fr;
-    gap: 2px 12px;
+    gap: 0 12px;
     margin: 0;
+  }
+  .facts dt,
+  .facts dd {
+    margin: 0;
+    padding: 6px 0;
+    border-top: 1px solid var(--line);
   }
   .facts dt {
     color: var(--muted);
   }
-  .facts dd {
-    margin: 0;
-  }
   .field {
     display: grid;
-    gap: 2px;
+    gap: 4px;
     font-size: 12px;
     color: var(--muted);
   }
@@ -615,6 +620,8 @@
   .presets {
     margin: 0;
     padding-left: 18px;
+    display: grid;
+    gap: 6px;
   }
   .small {
     font-size: 12px;
@@ -623,27 +630,21 @@
     cursor: pointer;
   }
   .source {
-    padding: 4px 0;
+    flex-wrap: wrap;
+    padding: 8px 0;
     border-top: 1px solid var(--line);
   }
   .skipped ul {
     margin: 4px 0;
   }
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    background: rgba(5, 8, 11, 0.6);
-    display: grid;
-    place-items: center;
+  .scrim {
     z-index: 90;
   }
   .dialog {
-    width: min(620px, calc(100vw - 32px));
-    display: grid;
-    gap: 8px;
+    width: min(620px, 100%);
   }
-  .dialog h2 {
+  .dialog p,
+  .dialog ul {
     margin: 0;
-    font-size: 17px;
   }
 </style>

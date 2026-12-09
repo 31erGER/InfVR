@@ -42,7 +42,7 @@
     <nav class="tabs float" aria-label="Ansichten">
       {#each [['dashboard', 'Dashboard'], ['editor', 'Parameter'], ['models', 'Modelle'], ['engines', 'Engines'], ['settings', 'Einstellungen']] as [id, label]}
         <button class="tab" aria-current={tab === id ? 'page' : undefined} onclick={() => (tab = id as Tab)}>
-          {label}{#if id === 'engines' && store.updateCount()}<span class="count" title="Engine-Updates verfügbar">{store.updateCount()}</span>{/if}
+          {label}{#if id === 'engines' && store.updateCount()}<span class="counter" title="Engine-Updates verfügbar">{store.updateCount()}</span>{/if}
         </button>
       {/each}
     </nav>

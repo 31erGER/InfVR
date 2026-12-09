@@ -162,7 +162,7 @@
           <td class="status {p.status}">{statusText[p.status]}</td>
           <td class="mono">{p.found ?? '–'}</td>
           <td class="mono muted">{p.required ?? ''}</td>
-          <td>{#if p.hint}<code class="mono hint">{p.hint}</code> <button onclick={() => navigator.clipboard.writeText(p.hint ?? '')}>Kopieren</button>{/if}</td>
+          <td>{#if p.hint}<code class="mono hint output">{p.hint}</code> <button onclick={() => navigator.clipboard.writeText(p.hint ?? '')}>Kopieren</button>{/if}</td>
         </tr>
       {/each}
     </tbody>
@@ -208,7 +208,7 @@
       <div class="offer" data-testid="offer-{r.kind}">
         <div class="row">
           <strong>{r.title}</strong>
-          {#if r.customized}<span class="badge custom">Rezept angepasst</span>{/if}
+          {#if r.customized}<span class="badge changed">Rezept angepasst</span>{/if}
           <span class="grow"></span>
           <button onclick={() => (editing = editing === r.kind ? null : r.kind)}>{editing === r.kind ? 'Rezept schließen' : 'Rezept bearbeiten'}</button>
         </div>
@@ -310,27 +310,30 @@
 
   <div class="card">
     <h2>Modelle</h2>
-    <p class="muted">Modelle auf dem Datenträger und im Hugging-Face-Cache verwaltet der Reiter <button onclick={() => (store.navigate = { tab: 'models' })}>Modelle</button>.</p>
+    <p class="muted">Modelle auf dem Datenträger und im Hugging-Face-Cache verwaltet der Reiter <button class="link" onclick={() => (store.navigate = { tab: 'models' })}>Modelle</button>.</p>
   </div>
 </section>
 
 <style>
   .engines {
     display: grid;
-    gap: 12px;
+    gap: 16px;
     align-content: start;
     overflow: auto;
     height: 100%;
   }
   .card {
     display: grid;
-    gap: 8px;
+    gap: 10px;
   }
-  .empty p {
+  .card .row {
+    flex-wrap: wrap;
+  }
+  p {
     margin: 0;
   }
   .title {
-    font: 600 16px var(--font-head);
+    font: 700 16px var(--font-head);
   }
   .env {
     display: grid;
@@ -340,49 +343,44 @@
   }
   table {
     border-collapse: collapse;
+    width: 100%;
   }
   td {
-    padding: 4px 10px 4px 0;
+    padding: 8px 10px 8px 0;
+    border-top: 1px solid var(--line);
+    vertical-align: middle;
+  }
+  .status {
+    font-weight: 600;
   }
   .status.present {
-    color: var(--green);
+    color: var(--green-text);
   }
   .status.missing,
   .status.outdated {
-    color: var(--red);
+    color: var(--red-text);
   }
   .status.unverifiable {
     color: var(--muted);
   }
   .hint {
-    background: var(--bg);
-    padding: 2px 6px;
-    border-radius: 4px;
+    display: inline-block;
+    padding: 4px 8px;
+    word-break: break-all;
   }
   .offer {
     display: grid;
-    gap: 6px;
-    padding: 8px 0;
+    gap: 8px;
+    padding: 12px 0 4px;
     border-top: 1px solid var(--line);
   }
   .variant {
     padding-left: 12px;
   }
-  .badge {
-    font-size: 12px;
-    border: 1px solid var(--line);
-    border-radius: 4px;
-    padding: 1px 6px;
-  }
-  .badge.custom {
-    border-color: var(--amber);
-    color: var(--amber-text);
-  }
   .small {
     font-size: 12px;
   }
   .versions {
-    margin: 0;
     display: flex;
     flex-wrap: wrap;
     gap: 4px;
@@ -391,7 +389,7 @@
     color: var(--amber-text);
   }
   .version {
-    width: 90px;
+    width: 110px;
   }
   .consent ul {
     margin: 0;
@@ -399,6 +397,6 @@
   .offer-stop,
   .previous {
     border-top: 1px solid var(--line);
-    padding-top: 6px;
+    padding-top: 10px;
   }
 </style>

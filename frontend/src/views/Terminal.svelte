@@ -10,8 +10,10 @@
     version?: number;
     title?: string;
     dropped?: number;
+    /** ohne eigene Kachel, z. B. in der Kachel eines Bezugs */
+    plain?: boolean;
   }
-  let { model, version, title = 'Terminal', dropped }: Props = $props();
+  let { model, version, title = 'Terminal', dropped, plain = false }: Props = $props();
   let source = $derived(model ?? store.terminal);
   let tick = $derived(version ?? store.terminalVersion);
   let droppedLines = $derived(dropped ?? (model ? 0 : store.dropped));
@@ -57,7 +59,7 @@
   }
 </script>
 
-<section class="terminal card" aria-label={title}>
+<section class="terminal" class:card={!plain} aria-label={title}>
   <div class="row bar">
     <h2>{title}</h2>
     {#if droppedLines > 0}

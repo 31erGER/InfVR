@@ -36,8 +36,8 @@
 </script>
 
 {#if open && daemon}
-  <div class="backdrop">
-    <div class="dialog card" role="alertdialog" aria-modal="true" aria-labelledby="daemon-title" aria-describedby="daemon-text">
+  <div class="scrim">
+    <div class="dialog float" role="alertdialog" aria-modal="true" aria-labelledby="daemon-title" aria-describedby="daemon-text">
       <h2 id="daemon-title">Der Hintergrunddienst ist von einer anderen Version</h2>
       <p id="daemon-text">
         Es läuft noch der Dienst der Version <span class="mono">{daemon.version}</span>{store.info ? `, diese Oberfläche ist Version ${store.info.version}` : ''}.
@@ -50,35 +50,22 @@
         </p>
       {/if}
       {#if error}<p class="error-text">Ersetzen fehlgeschlagen: {error}</p>{/if}
-      <div class="row actions">
+      <!-- Hauptaktion rechts (Spec v1.7 §6.3) -->
+      <div class="actions">
+        <button bind:this={later} disabled={busy} onclick={() => (dismissed = daemon?.daemon_pid ?? null)}>Später</button>
         <button class={daemon.server_running ? 'danger' : 'primary'} disabled={busy} onclick={replace}>
           {busy ? 'ersetzt …' : daemon.server_running ? 'Server beenden und Dienst ersetzen' : 'Dienst ersetzen'}
         </button>
-        <span class="grow"></span>
-        <button bind:this={later} disabled={busy} onclick={() => (dismissed = daemon?.daemon_pid ?? null)}>Später</button>
       </div>
     </div>
   </div>
 {/if}
 
 <style>
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.45);
-    display: grid;
-    place-items: center;
+  .scrim {
     z-index: 20;
-  }
-  .dialog {
-    width: min(560px, calc(100vw - 32px));
-    display: grid;
-    gap: 10px;
   }
   p {
     margin: 0;
-  }
-  .actions {
-    margin-top: 6px;
   }
 </style>

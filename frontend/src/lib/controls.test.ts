@@ -101,7 +101,7 @@ describe('Gemeinsame Stile der Bedienelemente', () => {
   });
 
   it('UI-005/AK2: Unschärfe nur an schwebenden Flächen; ohne Unterstützung deckend', () => {
-    const blurred = rules.filter((r) => Object.keys(r.declarations).some((k) => k.endsWith('backdrop-filter')));
+    const blurred = rules.filter((r) => Object.entries(r.declarations).some(([k, v]) => k.endsWith('backdrop-filter') && v !== 'none'));
     expect(blurred.flatMap(selectors)).toEqual(['.float']);
     const fallback = rules.find((r) => r.at.some((a) => a.startsWith('@supports not')) && selectors(r).includes('.float'));
     expect(fallback?.declarations.background).toBe('var(--surface)');

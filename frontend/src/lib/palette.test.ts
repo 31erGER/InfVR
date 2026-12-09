@@ -25,6 +25,7 @@ const PAIRS: Pair[] = [
   { group: '--text auf Grund, Kachel, Ausgabe, Schaltfläche', fg: ['--text'], bg: ['--bg', '--surface', '--surface-2', '--control-bg', '--field-bg'], min: TEXT },
   { group: '--muted auf Grund, Kachel, Ausgabe, Schaltfläche, gewähltem Eintrag', fg: ['--muted'], bg: ['--bg', '--surface', '--surface-2', '--control-bg', '--selected-bg', '--field-bg'], min: TEXT },
   { group: '--blue-text auf Grund, Kachel, Schaltfläche', fg: ['--blue-text'], bg: ['--bg', '--surface', '--control-bg'], min: TEXT },
+  { group: 'Farbiger Text in einer Ausgabe (Befehlsvorschau)', fg: ['--blue-text', '--green-text', '--amber-text'], bg: ['--surface-2'], min: TEXT },
   { group: '--selected-text auf gewähltem Eintrag', fg: ['--selected-text'], bg: ['--selected-bg'], min: TEXT },
   { group: 'Zustandstexte auf Kachel und Grund', fg: ['--green-text', '--amber-text', '--red-text'], bg: ['--surface', '--bg'], min: TEXT },
   { group: 'Text auf Hauptaktion', fg: ['--on-primary'], bg: ['--primary-bg'], min: TEXT },

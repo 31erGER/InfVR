@@ -1,0 +1,16 @@
+Schriften der Oberfläche (Spec v1.7 §3.5, UI-005/AK1)
+
+Nur der lateinische Zeichensatz, als variable Schrift (woff2). Bezogen aus den Paketen
+von Fontsource in der npm-Registry; die Lizenz ist an der Quelle jeder Schrift geprüft
+(09.12.2026). Alle drei stehen unter der SIL Open Font License 1.1 und erklären keinen
+„Reserved Font Name“; Lizenztext je Schrift in OFL-<schrift>.txt.
+
+  inter-latin-wght-normal.woff2           Inter           @fontsource-variable/inter 5.3.1
+                                          Quelle: https://github.com/rsms/inter
+  manrope-latin-wght-normal.woff2         Manrope         @fontsource-variable/manrope 5.3.2
+                                          Quelle: https://github.com/googlefonts/manrope
+  jetbrains-mono-latin-wght-normal.woff2  JetBrains Mono  @fontsource-variable/jetbrains-mono 5.3.1
+                                          Quelle: https://github.com/JetBrains/JetBrainsMono
+
+Zeichen außerhalb des lateinischen Satzes (etwa der Pfeil →) zeichnet
+die Schrift des Systems.

@@ -500,7 +500,7 @@
         <div class="card">
           <h3>Befehl</h3>
           {#if preview && !editingCommand}
-            <p class="mono preview">
+            <p class="mono preview output" data-testid="command-preview">
               {#each preview.segments as seg}<span class="seg {seg.kind}">{seg.text}</span>{' '}{/each}
             </p>
           {/if}
@@ -560,7 +560,7 @@
   .editor {
     display: grid;
     grid-template-rows: auto 1fr;
-    gap: 12px;
+    gap: var(--gap);
     height: 100%;
     min-height: 0;
   }
@@ -591,7 +591,7 @@
   }
   .banner {
     border: 1px solid var(--amber);
-    border-radius: 8px;
+    border-radius: var(--radius-field);
     padding: 8px 12px;
     color: var(--amber-text);
     display: grid;
@@ -603,29 +603,29 @@
   .body {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 380px;
-    gap: 12px;
+    gap: var(--gap);
     min-height: 0;
   }
   .params {
     overflow: auto;
-    padding: 0;
+    padding: 0 0 8px;
   }
   .filters {
     position: sticky;
     top: 0;
     background: var(--surface);
-    padding: 10px 12px;
+    padding: 14px var(--pad-tile);
     border-bottom: 1px solid var(--line);
     z-index: 1;
   }
   .count {
-    padding: 0 12px;
+    padding: 0 var(--pad-tile);
   }
   summary {
     display: flex;
     gap: 8px;
     align-items: baseline;
-    padding: 10px 12px;
+    padding: 12px var(--pad-tile);
     cursor: pointer;
   }
   summary h3 {
@@ -633,7 +633,7 @@
   }
   .side {
     display: grid;
-    gap: 12px;
+    gap: var(--gap);
     align-content: start;
     overflow: auto;
   }
@@ -646,19 +646,20 @@
     word-break: break-all;
   }
   .seg.env {
-    color: #6fd6d6;
+    color: var(--text);
+    font-style: italic;
   }
   .seg.program {
     color: var(--muted);
   }
   .seg.model {
-    color: var(--green);
+    color: var(--green-text);
   }
   .seg.flag {
-    color: var(--blue);
+    color: var(--blue-text);
   }
   .seg.raw {
-    color: var(--amber);
+    color: var(--amber-text);
     text-decoration: underline dotted;
   }
   .cmd,

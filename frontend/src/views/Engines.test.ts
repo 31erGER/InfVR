@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/sve
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EngineInstallation, JobView, RecipeDoc } from '../lib/types';
 import { installBackend, RpcFailure } from '../test/backend';
+import { expectDepthOnlyOnControls } from '../test/depth';
 
 const recipe: RecipeDoc = {
   kind: 'vllm',
@@ -274,5 +275,28 @@ describe('Rezepte bearbeiten', () => {
     window.confirm = vi.fn(() => true);
     await fireEvent.click(await waitFor(() => within(editor).getByRole('button', { name: 'Auf Vorlage zurücksetzen' })));
     await waitFor(() => expect(called('recipes.reset').length).toBe(1));
+  });
+});
+
+describe('Gestaltung', () => {
+  it('UI-002/AK3, UI-003/AK4: Liste flach, Bezug als schwebender Dialog, Ausgabe im Terminalgrund', async () => {
+    render(Engines);
+    const offer = await waitFor(() => screen.getByTestId('offer-vllm'));
+    expectDepthOnlyOnControls();
+    await fireEvent.click(within(offer).getAllByRole('button', { name: 'Beziehen …' })[0]);
+    const dialog = await waitFor(() => screen.getByRole('dialog'));
+    expect(dialog.classList.contains('float')).toBe(true);
+    await waitFor(() => expect(dialog.textContent).toContain('uv venv'));
+    expectDepthOnlyOnControls();
+  });
+
+  it('UI-002/AK3, UI-003/AK4: Fortschritt eines Bezugs flach, Ausgabe in --well', async () => {
+    store.start();
+    render(Engines);
+    await waitFor(() => expect(store.connected).toBe(true));
+    await backend.emit({ kind: 'job', job: job({ state: 'running', step: 1, step_count: 2, step_title: 'Umgebung anlegen' }) });
+    const panel = await waitFor(() => screen.getByTestId('job'));
+    expect(panel.querySelector('.well')).toBeTruthy();
+    expectDepthOnlyOnControls();
   });
 });

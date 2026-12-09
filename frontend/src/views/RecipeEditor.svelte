@@ -65,7 +65,7 @@
   <div class="editor" data-testid="recipe-{kind}">
     <div class="row">
       <h3>Rezept {doc.title}</h3>
-      {#if doc.customized}<span class="badge custom">vom Benutzer angepasst</span>{:else}<span class="badge">Vorlage</span>{/if}
+      {#if doc.customized}<span class="badge changed">vom Benutzer angepasst</span>{:else}<span class="badge">Vorlage</span>{/if}
       <span class="grow"></span>
       {#if doc.customized && doc.has_template}<button onclick={reset}>Auf Vorlage zurücksetzen</button>{/if}
     </div>
@@ -133,32 +133,42 @@
 <style>
   .editor {
     display: grid;
-    gap: 8px;
+    gap: 10px;
     border-top: 1px solid var(--line);
-    padding-top: 8px;
+    padding-top: 12px;
   }
-  h3,
+  .editor .row {
+    flex-wrap: wrap;
+  }
+  h3 {
+    font: 800 15px var(--font-head);
+    color: var(--text);
+  }
   h4 {
     margin: 0;
-  }
-  h4 {
     font-size: 14px;
+    font-family: var(--font-ui);
+    font-weight: 600;
   }
   .overview {
     display: grid;
-    gap: 10px;
+    gap: 12px;
   }
   .overview p {
     margin: 2px 0;
+  }
+  .variant {
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
   }
   .variant ol {
     margin: 4px 0;
     padding-left: 20px;
   }
   code {
-    background: var(--bg);
+    background: var(--surface-2);
     padding: 1px 5px;
-    border-radius: 4px;
+    border-radius: 6px;
     word-break: break-all;
   }
   .text {
@@ -167,15 +177,8 @@
     color: var(--muted);
     font-size: 12px;
   }
-  .badge {
-    font-size: 12px;
-    border: 1px solid var(--line);
-    border-radius: 4px;
-    padding: 1px 6px;
-  }
-  .badge.custom {
-    border-color: var(--amber);
-    color: var(--amber-text);
+  .text textarea {
+    color: var(--text);
   }
   .small {
     font-size: 12px;

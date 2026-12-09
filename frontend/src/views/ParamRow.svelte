@@ -64,14 +64,15 @@
 
 <div class="param" class:set>
   <div class="head row">
-    <button class="name mono" title="Namen kopieren" onclick={copyName}>{def.name}</button>
+    <button class="name link mono" title="Namen kopieren" onclick={copyName}>{def.name}</button>
     {#each def.aliases as a}<span class="mono muted">{a}</span>{/each}
-    {#if isNew}<span class="badge new">NEU</span>{/if}
-    {#if def.deprecated}<span class="badge old">veraltet</span>{/if}
-    {#if set && differsFromDefault(def, value)}<span class="badge changed-badge">geändert</span>{/if}
+    {#if isNew}<span class="badge accent-text">NEU</span>{/if}
+    {#if def.deprecated}<span class="badge error-text">veraltet</span>{/if}
+    <!-- geänderter Wert: Marke in --amber und Text (Spec v1.7 §6.3, UI-004/AK4) -->
+    {#if set && differsFromDefault(def, value)}<span class="badge changed">geändert</span>{/if}
     <span class="grow"></span>
     <span class="muted default">Standard: <span class="mono">{def.default === null || def.default === undefined ? '–' : text(def.default)}</span></span>
-    <button class="reset" disabled={!set} onclick={onreset} title="auf Standard zurücksetzen">↺</button>
+    <button class="reset" disabled={!set} onclick={onreset} title="auf Standard zurücksetzen" aria-label="auf Standard zurücksetzen">↺</button>
   </div>
   {#if def.help}<p class="help">{def.help}</p>{/if}
   <div class="control">
@@ -122,54 +123,35 @@
 </div>
 
 <style>
+  /* Zeile flach; nur ihr Bedienelement hat Tiefe (Spec v1.7 §6.3) */
   .param {
-    padding: 10px 12px;
+    padding: 12px 4px;
     border-top: 1px solid var(--line);
   }
-  .param.set {
-    background: rgba(242, 163, 58, 0.05);
+  .head {
+    flex-wrap: wrap;
   }
   .name {
-    background: none;
-    border: none;
-    padding: 0;
-    color: var(--blue);
     font-weight: 600;
   }
   .set .name {
     color: var(--amber-text);
   }
   .help {
-    margin: 4px 0 6px;
+    margin: 4px 0 8px;
     color: var(--muted);
     white-space: pre-line;
-  }
-  .badge {
-    font-size: 11px;
-    border-radius: 4px;
-    padding: 1px 6px;
-    border: 1px solid var(--line);
-  }
-  .new {
-    border-color: var(--blue);
-    color: var(--blue);
-  }
-  .old {
-    border-color: var(--red);
-    color: var(--red);
-  }
-  .changed-badge {
-    border-color: var(--amber);
-    color: var(--amber-text);
   }
   .default {
     font-size: 12px;
   }
   .reset {
-    padding: 2px 8px;
+    min-width: 40px;
+    padding: 0 10px;
   }
   .control {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     align-items: center;
   }
@@ -177,7 +159,6 @@
     color: var(--amber-text);
   }
   .secret-btn {
-    padding: 2px 8px;
     font-size: 12px;
   }
   .control input,

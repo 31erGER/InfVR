@@ -98,11 +98,11 @@
   }
   li.next .mark {
     border-color: var(--blue);
-    color: var(--blue);
+    color: var(--blue-text);
   }
   li.done .mark {
     border-color: var(--green);
-    color: var(--green);
+    color: var(--green-text);
   }
   .state {
     margin-left: 8px;
@@ -110,7 +110,7 @@
     color: var(--muted);
   }
   li.done .state {
-    color: var(--green);
+    color: var(--green-text);
   }
   p {
     margin: 2px 0 0;

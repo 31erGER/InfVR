@@ -29,7 +29,7 @@
       {/if}
     </div>
     {#if job.state.state === 'succeeded'}
-      <p class="ok">Abgeschlossen – die Installation ist geprüft und registriert.</p>
+      <p class="ok-text">Abgeschlossen – die Installation ist geprüft und registriert.</p>
     {:else if job.state.state === 'failed'}
       <p class="error-text">Gescheitert: {job.state.message}</p>
       <p class="muted small">
@@ -41,7 +41,7 @@
       <p class="changed">Abgebrochen – es bleibt keine halbe Installation zurück.</p>
     {/if}
     <div class="out">
-      <Terminal model={store.jobTerminal} version={store.jobVersion} title="Ausgabe" />
+      <Terminal model={store.jobTerminal} version={store.jobVersion} title="Ausgabe" plain />
     </div>
   </div>
 {/if}
@@ -49,23 +49,19 @@
 <style>
   .job {
     display: grid;
-    gap: 8px;
-    border-color: var(--blue);
+    gap: 10px;
   }
-  h2 {
+  .job .row {
+    flex-wrap: wrap;
+  }
+  p {
     margin: 0;
-    font-size: 16px;
   }
   .out {
-    height: 280px;
+    height: 300px;
     display: grid;
-  }
-  .ok {
-    color: var(--green);
-    margin: 0;
   }
   .small {
     font-size: 12px;
-    margin: 0;
   }
 </style>

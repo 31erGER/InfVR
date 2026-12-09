@@ -96,12 +96,10 @@
 <style>
   .result {
     display: grid;
-    gap: 6px;
-    border-color: var(--amber);
+    gap: 8px;
   }
-  h2 {
-    font-size: 16px;
-    margin: 0;
+  .result .row {
+    flex-wrap: wrap;
   }
   p,
   ul {
@@ -109,12 +107,5 @@
   }
   .small {
     font-size: 12px;
-  }
-  .link {
-    background: none;
-    border: none;
-    padding: 0;
-    color: var(--blue);
-    text-decoration: underline;
   }
 </style>

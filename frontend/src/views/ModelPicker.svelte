@@ -51,7 +51,7 @@
     {#if current && current.name !== modelRef}<span class="muted small">{modelRef}</span>{/if}
   </button>
   {#if open}
-    <div class="menu card" role="listbox" aria-label="Modelle aus dem Katalog">
+    <div class="menu float" role="listbox" aria-label="Modelle aus dem Katalog">
       <!-- svelte-ignore a11y_autofocus -->
       <input
         placeholder="Suchen oder Pfad bzw. Bezeichner eingeben"
@@ -66,11 +66,11 @@
           <span class="name">{i.name}</span>
           <span class="mono small">{i.facts?.size_bytes != null ? formatBytes(i.facts.size_bytes) : ''}</span>
           <span class="mono small">{i.facts?.max_context != null ? `${i.facts.max_context.toLocaleString('de-DE')} Tok.` : ''}</span>
-          {#if !usable}<span class="tag">nicht verwendbar</span>{/if}
-          {#if i.state !== 'present'}<span class="tag missing">nicht gefunden</span>{/if}
+          {#if !usable}<span class="tag muted">nicht verwendbar</span>{/if}
+          {#if i.state !== 'present'}<span class="tag error-text">nicht gefunden</span>{/if}
         </button>
       {/each}
-      <button class="option free" role="option" aria-selected="false" onclick={free}>
+      <button class="option free accent-text" role="option" aria-selected="false" onclick={free}>
         {query.trim() ? `Freie Eingabe übernehmen: ${query.trim()}` : 'Freie Eingabe: Pfad oder Bezeichner oben eintippen'}
       </button>
     </div>
@@ -83,54 +83,48 @@
   }
   .current {
     width: 100%;
-    text-align: left;
-    display: flex;
-    gap: 8px;
+    justify-content: flex-start;
     align-items: baseline;
+    padding-top: 9px;
+    padding-bottom: 9px;
+    text-align: left;
+    font-weight: 500;
+    overflow-wrap: anywhere;
   }
   .menu {
     position: absolute;
     z-index: 20;
     left: 0;
     right: 0;
-    top: calc(100% + 4px);
-    max-height: 360px;
+    top: calc(100% + 6px);
+    max-height: 380px;
     overflow: auto;
     display: grid;
-    gap: 2px;
-    padding: 6px;
+    gap: 8px;
+    padding: 10px;
+    border-radius: 18px;
   }
   .option {
     display: grid;
-    grid-template-columns: 1fr auto auto auto;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
     gap: 8px;
     text-align: left;
-    background: none;
-    border: none;
-    border-radius: 4px;
-    padding: 4px 6px;
+    font-weight: 500;
+    padding-top: 6px;
+    padding-bottom: 6px;
   }
-  .option:hover {
-    background: var(--surface-2);
+  .option .name {
+    overflow-wrap: anywhere;
   }
   .option.unusable .name {
     color: var(--muted);
   }
   .option.free {
-    grid-template-columns: 1fr;
-    border-top: 1px solid var(--line);
-    color: var(--blue);
+    grid-template-columns: minmax(0, 1fr);
   }
   .tag {
-    font-size: 11px;
-    border: 1px solid var(--line);
-    border-radius: 4px;
-    padding: 0 6px;
-    color: var(--muted);
-  }
-  .tag.missing {
-    border-color: var(--red);
-    color: var(--red);
+    font-size: 12px;
+    font-weight: 600;
   }
   .small {
     font-size: 12px;

@@ -4,7 +4,7 @@
  * Alle Farbwerte stehen nur hier, je Schema ein Block (UI-001/AK6). Ansichten verwenden
  * nur die Variablen und definieren Tiefe nicht selbst: erhaben, Hauptaktion, zerstörend,
  * eingelassen, gewählt und schwebend sind Regeln dieser Datei (Spec §4, UI-002/AK3).
- * Schriften liegen bei (fonts.css), aus dem Netz wird nichts geladen (UI-005/AK1).
+ * Schriften liegen bei (fonts.css, public/fonts), aus dem Netz wird nichts geladen (UI-005/AK1).
  */
 
 /* Maße und Schriften, gleich in beiden Schemata (Spec §3.5, §3.6) */
@@ -326,7 +326,7 @@ a {
 }
 
 /* Zähler am Reiter */
-.count {
+.counter {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -571,6 +571,13 @@ select:focus-visible {
   box-shadow: var(--float-shadow);
   -webkit-backdrop-filter: blur(20px);
   backdrop-filter: blur(20px);
+}
+
+/* aufgeklappte Menüs schweben ohne Unschärfe; sie liegen auch über dem Terminal (Spec §7) */
+.float.menu {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: var(--surface);
 }
 
 /* ohne Unschärfe deckend (UI-005/AK2) */

@@ -38,8 +38,8 @@
   const join = (dir: string, name: string) => (dir.endsWith('/') ? dir + name : `${dir}/${name}`);
 </script>
 
-<div class="backdrop">
-  <div class="dialog card" role="dialog" aria-modal="true" aria-label={title}>
+<div class="scrim">
+  <div class="dialog float" role="dialog" aria-modal="true" aria-label={title}>
     <h2>{title}</h2>
     <div class="row">
       <input
@@ -50,7 +50,7 @@
         placeholder="/modelle"
       />
       <button onclick={() => go(typed)}>Öffnen</button>
-      <button onclick={() => view?.parent && go(view.parent)} disabled={!view?.parent} title="übergeordneter Ordner">↑</button>
+      <button onclick={() => view?.parent && go(view.parent)} disabled={!view?.parent} title="übergeordneter Ordner" aria-label="übergeordneter Ordner">↑</button>
     </div>
     {#if error}<p class="error-text">{error}</p>{/if}
     {#if view}
@@ -58,7 +58,7 @@
         {#each view.dirs as d (d.name)}
           <li>
             <button class="entry" onclick={() => go(join(view!.path, d.name))}>📁 {d.name}</button>
-            {#if d.model}<span class="badge">Modell</span>
+            {#if d.model}<span class="badge ok-text">Modell</span>
               <button onclick={() => onpick(join(view!.path, d.name))}>wählen</button>{/if}
           </li>
         {/each}
@@ -73,7 +73,7 @@
         {#if !view.dirs.length && !(files && view.files.length)}<li class="muted">leer</li>{/if}
       </ul>
     {/if}
-    <div class="row">
+    <div class="actions">
       <span class="muted small grow">Gewählt wird ein Ort, an dem der Dienst liest; im Container sind das die eingehängten Ordner.</span>
       <button onclick={onclose}>Abbrechen</button>
       <button class="primary" onclick={() => view && onpick(view.path)} disabled={!view}>Diesen Ordner wählen</button>
@@ -82,53 +82,38 @@
 </div>
 
 <style>
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    background: rgba(5, 8, 11, 0.6);
-    display: grid;
-    place-items: center;
+  .scrim {
     z-index: 95;
   }
   .dialog {
-    width: min(720px, calc(100vw - 32px));
-    max-height: calc(100vh - 48px);
-    display: grid;
-    gap: 8px;
-    grid-template-rows: auto auto auto 1fr auto;
+    width: min(720px, 100%);
+    gap: 10px;
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
   }
-  h2 {
-    margin: 0;
-    font-size: 17px;
+  .actions {
+    align-items: center;
   }
   .entries {
     list-style: none;
     margin: 0;
-    padding: 0;
+    padding: 2px;
     overflow: auto;
     max-height: 50vh;
-    border: 1px solid var(--line);
-    border-radius: 6px;
+    display: grid;
+    gap: 8px;
   }
   .entries li {
     display: flex;
-    gap: 8px;
+    gap: 10px;
     align-items: center;
-    padding: 2px 8px;
   }
   .entry {
-    background: none;
-    border: none;
-    text-align: left;
     flex: 1;
-    padding: 4px 0;
-  }
-  .badge {
-    font-size: 11px;
-    border: 1px solid var(--green);
-    color: var(--green);
-    border-radius: 4px;
-    padding: 0 6px;
+    justify-content: flex-start;
+    min-width: 0;
+    text-align: left;
+    font-weight: 500;
+    overflow-wrap: anywhere;
   }
   .small {
     font-size: 12px;

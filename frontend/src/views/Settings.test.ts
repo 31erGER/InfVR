@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/sve
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SecretList, SystemReport } from '../lib/types';
 import { installBackend } from '../test/backend';
+import { expectDepthOnlyOnControls } from '../test/depth';
 
 const report: SystemReport = {
   items: [
@@ -147,5 +148,16 @@ describe('Einstellungen', () => {
     render(Settings);
     await waitFor(() => screen.getByTestId('system-check'));
     expect(screen.queryByTestId('menu-entry')).toBeNull();
+  });
+});
+
+describe('Gestaltung', () => {
+  it('UI-002/AK3, UI-002/AK5, UI-003/AK4: Gruppen als Kacheln, gewählte Stufe über das Attribut', async () => {
+    render(Settings);
+    const card = await waitFor(() => screen.getByTestId('system-check'));
+    await fireEvent.click(within(card).getByRole('button', { name: 'Prüfen' }));
+    await waitFor(() => expect(card.textContent).toContain('Grafikkarten'));
+    expect(screen.getByTestId('appearance').classList.contains('card')).toBe(true);
+    expectDepthOnlyOnControls();
   });
 });

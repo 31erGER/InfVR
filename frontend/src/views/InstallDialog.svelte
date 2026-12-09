@@ -54,11 +54,11 @@
   }
 </script>
 
-<div class="backdrop">
-  <div class="dialog card" role="dialog" aria-modal="true" aria-labelledby="install-title">
+<div class="scrim">
+  <div class="dialog float" role="dialog" aria-modal="true" aria-labelledby="install-title">
     <div class="row">
       <h2 id="install-title">Beziehen: {preview?.plan.variant_title ?? variant}</h2>
-      {#if preview?.customized}<span class="badge custom">vom Benutzer angepasst</span>{/if}
+      {#if preview?.customized}<span class="badge changed">vom Benutzer angepasst</span>{/if}
     </div>
     {#if error}<p class="error-text">{error}</p>{/if}
     {#if preview}
@@ -91,7 +91,7 @@
           <span>{p.title}</span>
           <span class="status {p.status}">{statusText[p.status]}</span>
           {#if p.found}<span class="mono muted">{p.found}</span>{/if}
-          {#if p.hint && blocks(p)}<code class="mono hint">{p.hint}</code>{/if}
+          {#if p.hint && blocks(p)}<code class="mono hint output">{p.hint}</code>{/if}
         </div>
       {:else}
         <p class="muted">keine</p>
@@ -99,7 +99,7 @@
       <h3>Schritte, wie sie ausgeführt werden</h3>
       <ol class="steps">
         {#each preview.plan.steps as s}
-          <li><span>{s.title}</span><code class="mono">{s.line}</code></li>
+          <li><span>{s.title}</span><code class="mono output">{s.line}</code></li>
         {/each}
       </ol>
       <h3>Quelle</h3>
@@ -107,8 +107,7 @@
       <p class="muted small">Der Bezug lädt aus dem Netz; das ist neben der Aktualisierung die einzige Funktion mit Netzzugriff.</p>
       <p class="muted small">Ziel: <span class="mono">{preview.plan.dir}</span> – lässt sich später vollständig entfernen.</p>
     {/if}
-    <div class="row">
-      <span class="grow"></span>
+    <div class="actions">
       <button onclick={onclose}>Abbrechen</button>
       <button class="primary" disabled={!preview || blocked} onclick={start}>Bezug starten</button>
     </div>
@@ -117,63 +116,43 @@
 </div>
 
 <style>
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    background: rgba(5, 8, 11, 0.6);
-    display: grid;
-    place-items: center;
+  .scrim {
     z-index: 90;
   }
   .dialog {
-    width: min(760px, calc(100vw - 32px));
-    max-height: calc(100vh - 48px);
-    overflow: auto;
-    display: grid;
-    gap: 6px;
-  }
-  h2 {
-    margin: 0;
-    font-size: 17px;
+    width: min(760px, 100%);
+    gap: 8px;
   }
   h3 {
-    margin: 8px 0 2px;
-    font-size: 13px;
-    color: var(--muted);
+    margin: 10px 0 2px;
   }
   .steps {
     margin: 0;
     padding-left: 20px;
     display: grid;
-    gap: 6px;
+    gap: 8px;
   }
   .steps li {
     display: grid;
-    gap: 2px;
+    gap: 4px;
   }
   .steps code,
   .hint {
-    background: var(--bg);
-    padding: 3px 6px;
-    border-radius: 4px;
+    padding: 6px 10px;
     word-break: break-all;
   }
+  .prereq {
+    flex-wrap: wrap;
+  }
   .status.present {
-    color: var(--green);
+    color: var(--green-text);
   }
   .status.missing,
   .status.outdated {
-    color: var(--red);
+    color: var(--red-text);
   }
   .status.unverifiable {
     color: var(--muted);
-  }
-  .badge.custom {
-    font-size: 12px;
-    border: 1px solid var(--amber);
-    color: var(--amber-text);
-    border-radius: 4px;
-    padding: 1px 6px;
   }
   .small {
     font-size: 12px;
@@ -181,11 +160,17 @@
   }
   .source {
     margin: 0;
+    overflow-wrap: anywhere;
   }
   .field {
     display: grid;
     grid-template-columns: 140px 220px 1fr;
     gap: 8px;
     align-items: center;
+  }
+  @media (max-width: 639.98px) {
+    .field {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 </style>

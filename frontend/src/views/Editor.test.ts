@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/sve
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ServerPreset } from '../lib/types';
 import { installBackend, RpcFailure } from '../test/backend';
+import { expectDepthOnlyOnControls } from '../test/depth';
 
 const previews: unknown[] = [];
 // Engine mit Konfigurationsdatei (FLAG-010/AK5)
@@ -270,5 +271,14 @@ describe('VRAM-Schätzung im Editor', () => {
     await waitFor(() => expect(screen.getByTestId('vram-rating').textContent).toBe('voraussichtlich zu groß'));
     const start = screen.getByRole('button', { name: 'Starten' }) as HTMLButtonElement;
     expect(start.disabled).toBe(false);
+  });
+});
+
+describe('Gestaltung', () => {
+  it('UI-002/AK3, UI-003/AK4: Zeilen flach, nur Bedienelemente mit Tiefe; Befehlsvorschau als Ausgabe', async () => {
+    render(Editor);
+    await waitFor(() => expect(screen.getAllByText('engine serve m --port 8001').length).toBeGreaterThan(0));
+    expect(screen.getByTestId('command-preview').classList.contains('output')).toBe(true);
+    expectDepthOnlyOnControls();
   });
 });

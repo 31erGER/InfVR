@@ -56,8 +56,8 @@
 </script>
 
 {#if label !== null}
-  <div class="backdrop">
-    <div class="dialog card" role="alertdialog" aria-modal="true" aria-labelledby="close-title" aria-describedby="close-text">
+  <div class="scrim">
+    <div class="dialog float" role="alertdialog" aria-modal="true" aria-labelledby="close-title" aria-describedby="close-text">
       <h2 id="close-title">Der Server läuft noch</h2>
       <p class="mono server">{[model, label].filter(Boolean).join(' · ')}</p>
       {#if endpoint || since}
@@ -68,42 +68,29 @@
         beim nächsten Öffnen siehst du denselben Server mit seiner Ausgabe.
       </p>
       {#if error}<p class="error-text">Beenden fehlgeschlagen: {error}</p>{/if}
-      <div class="row actions">
-        <button class="primary" bind:this={keepButton} disabled={busy} onclick={keepRunning}>Server weiterlaufen lassen</button>
-        <button class="danger" disabled={busy} onclick={stopAndExit}>Server beenden</button>
-        <span class="grow"></span>
+      <!-- Hauptaktion rechts (Spec v1.7 §6.3) -->
+      <div class="actions">
         <button disabled={busy} onclick={cancel}>Abbrechen</button>
+        <span class="grow"></span>
+        <button class="danger" disabled={busy} onclick={stopAndExit}>Server beenden</button>
+        <button class="primary" bind:this={keepButton} disabled={busy} onclick={keepRunning}>Server weiterlaufen lassen</button>
       </div>
     </div>
   </div>
 {/if}
 
 <style>
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    background: rgba(5, 8, 11, 0.6);
-    display: grid;
-    place-items: center;
+  .scrim {
     z-index: 100;
   }
-  .dialog {
-    width: min(520px, calc(100vw - 32px));
-    padding: 20px 22px;
-    border-color: var(--amber);
-  }
   h2 {
-    margin: 0 0 8px;
     color: var(--amber-text);
   }
-  .server {
+  p {
     margin: 0;
   }
   .small {
-    margin: 2px 0 0;
+    margin-top: -8px;
     font-size: 12px;
-  }
-  .actions {
-    margin-top: 16px;
   }
 </style>

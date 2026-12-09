@@ -4,6 +4,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { installBackend } from '../test/backend';
+import { expectDepthOnlyOnControls } from '../test/depth';
 
 let stopResolve: (() => void) | null = null;
 const backend = installBackend((method) => {
@@ -72,5 +73,17 @@ describe('Schließen bei laufendem Server', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(backend.exited()).toBe(false);
     expect(backend.calls).toEqual([]);
+  });
+});
+
+describe('Gestaltung', () => {
+  it('UI-003/AK4, UI-002/AK3: schwebender Dialog vor abgedunkeltem Grund, Hauptaktion rechts', async () => {
+    await openDialog();
+    const dialog = screen.getByRole('alertdialog');
+    expect(dialog.classList.contains('float')).toBe(true);
+    expect(dialog.parentElement?.classList.contains('scrim')).toBe(true);
+    const buttons = [...dialog.querySelectorAll('.actions button')].map((b) => b.textContent?.trim());
+    expect(buttons.at(-1)).toBe('Server weiterlaufen lassen');
+    expectDepthOnlyOnControls();
   });
 });

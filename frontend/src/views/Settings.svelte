@@ -332,49 +332,97 @@
 <style>
   .settings {
     display: grid;
-    gap: 12px;
+    gap: var(--gap);
     align-content: start;
     max-width: 900px;
     max-height: 100%;
     overflow: auto;
   }
+  .card > h2 {
+    margin-bottom: 8px;
+  }
+  /* Spec §6.3: links Beschriftung und Erklärung, rechts das Bedienelement */
   .setting {
     display: grid;
-    grid-template-columns: 1fr 140px 1fr auto;
-    gap: 6px 12px;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      'label control reset'
+      'hint control reset'
+      'note note note';
+    gap: 2px 16px;
     align-items: center;
-    padding: 8px 0;
+    padding: 12px 0;
   }
-  .setting p {
-    grid-column: 1 / -1;
-    margin: 0;
+  .setting + .setting {
+    border-top: 1px solid var(--line);
+  }
+  .setting > label {
+    grid-area: label;
+    font-weight: 500;
+  }
+  .setting > input,
+  .setting > .segmented {
+    grid-area: control;
+  }
+  .setting > input[type='number'],
+  .setting > input:not([type]) {
+    width: 140px;
+  }
+  .setting > span {
+    grid-area: hint;
+    font-size: 13px;
+  }
+  .setting > button {
+    grid-area: reset;
+  }
+  .setting > p {
+    grid-area: note;
+    margin: 4px 0 0;
+  }
+  .segmented {
+    display: flex;
+    gap: 6px;
   }
   h3 {
-    margin: 12px 0 4px;
-    font-size: 13px;
-    color: var(--muted);
+    margin: 16px 0 4px;
   }
   .check {
     display: grid;
     grid-template-columns: 90px minmax(160px, 1fr) 2fr;
     gap: 2px 12px;
-    padding: 4px 0;
+    padding: 8px 0;
     border-top: 1px solid var(--line);
   }
   .check .status {
     color: var(--muted);
   }
   .check.ok .status {
-    color: var(--green);
+    color: var(--green-text);
   }
   .check.warning .status {
     color: var(--amber-text);
   }
   .check.error .status {
-    color: var(--red);
+    color: var(--red-text);
   }
   .remedy {
     grid-column: 2 / -1;
     margin: 0;
+  }
+  @media (max-width: 639.98px) {
+    .setting {
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas:
+        'label reset'
+        'hint hint'
+        'control control'
+        'note note';
+    }
+    .check {
+      grid-template-columns: 1fr;
+    }
+    .remedy {
+      grid-column: 1;
+    }
   }
 </style>

@@ -39,7 +39,7 @@
   <div class="row">
     <h3>GPU-Speicher (Schätzung)</h3>
     <span class="grow"></span>
-    {#if e?.rating}<span class="badge {e.rating}" data-testid="vram-rating">{labels[e.rating]}</span>{/if}
+    {#if e?.rating}<span class="badge rating {e.rating}" data-testid="vram-rating"><span class="dot" class:ok={e.rating === 'uncritical'} class:warn={e.rating === 'tight'} class:error={e.rating === 'too_large'} aria-hidden="true"></span>{labels[e.rating]}</span>{/if}
   </div>
   {#if error}
     <p class="error-text">{error}</p>
@@ -73,46 +73,42 @@
 </div>
 
 <style>
-  h3 {
-    margin: 0;
+  .vram {
+    display: grid;
+    gap: 6px;
   }
   .parts {
     display: grid;
     grid-template-columns: auto 1fr;
-    gap: 2px 12px;
-    margin: 8px 0 4px;
+    gap: 0 12px;
+    margin: 4px 0;
+  }
+  .parts dt,
+  .parts dd {
+    margin: 0;
+    padding: 5px 0;
+    border-top: 1px solid var(--line);
   }
   .parts dt {
     color: var(--muted);
   }
-  .parts dd {
-    margin: 0;
-  }
   .sum {
-    border-top: 1px solid var(--line);
-    padding-top: 2px;
     font-weight: 600;
   }
   .small {
     font-size: 12px;
     margin: 2px 0;
   }
-  .badge {
-    font-size: 12px;
-    border-radius: 4px;
-    padding: 1px 8px;
-    border: 1px solid var(--line);
+  .rating {
+    font-size: 13px;
   }
-  .badge.uncritical {
-    border-color: var(--green);
-    color: var(--green);
+  .rating.uncritical {
+    color: var(--green-text);
   }
-  .badge.tight {
-    border-color: var(--amber);
+  .rating.tight {
     color: var(--amber-text);
   }
-  .badge.too_large {
-    border-color: var(--red);
-    color: var(--red);
+  .rating.too_large {
+    color: var(--red-text);
   }
 </style>

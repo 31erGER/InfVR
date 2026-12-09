@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/sve
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CatalogItem, CatalogList } from '../lib/types';
 import { installBackend } from '../test/backend';
+import { expectDepthOnlyOnControls } from '../test/depth';
 
 const GIB = 1024 ** 3;
 
@@ -216,5 +217,24 @@ describe('Katalogansicht', () => {
     await waitFor(() => screen.getByText('/modelle', { selector: 'label' }));
     const removeButtons = screen.getAllByRole('button', { name: 'Entfernen' });
     expect(removeButtons.length).toBe(1);
+  });
+});
+
+describe('Gestaltung', () => {
+  it('UI-002/AK3, UI-002/AK5, UI-003/AK4: Liste flach, gewählter Eintrag über das Attribut, Dialoge schwebend', async () => {
+    render(Models);
+    await fireEvent.click(await waitFor(() => screen.getByTestId('entry-qwen')));
+    expect(screen.getByTestId('entry-qwen').closest('[aria-pressed]')?.getAttribute('aria-pressed')).toBe('true');
+    expectDepthOnlyOnControls();
+    await fireEvent.click(screen.getByRole('button', { name: 'Aus dem Katalog entfernen' }));
+    const dialog = await waitFor(() => screen.getByRole('alertdialog'));
+    expect(dialog.classList.contains('float')).toBe(true);
+    expectDepthOnlyOnControls();
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Modell hinzufügen' }));
+    const picker = await waitFor(() => screen.getByRole('dialog'));
+    expect(picker.classList.contains('float')).toBe(true);
+    await waitFor(() => expect(picker.textContent).toContain('neu'));
+    expectDepthOnlyOnControls();
   });
 });

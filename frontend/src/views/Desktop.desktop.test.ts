@@ -5,6 +5,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/sve
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { DaemonInfo, MenuStatus } from '../lib/types';
 import { installBackend, RpcFailure } from '../test/backend';
+import { expectDepthOnlyOnControls } from '../test/depth';
 
 const old: DaemonInfo = { protocol: 3, version: '0.0.9', daemon_pid: 4242, server_running: false, server_label: null };
 let foreign: DaemonInfo | null = null;
@@ -133,5 +134,18 @@ describe('Eintrag im Anwendungsmenü', () => {
     await waitFor(() => screen.getByTestId('system-check'));
     await waitFor(() => expect(called('app.menu.status').length).toBe(1));
     expect(screen.queryByTestId('menu-entry')).toBeNull();
+  });
+});
+
+describe('Gestaltung', () => {
+  it('UI-003/AK4, UI-002/AK3: Dialog des Dienstes schwebend, Hauptaktion rechts', async () => {
+    foreign = old;
+    store.start();
+    render(DaemonDialog);
+    const dialog = await waitFor(() => screen.getByRole('alertdialog'));
+    expect(dialog.classList.contains('float')).toBe(true);
+    const buttons = [...dialog.querySelectorAll('.actions button')].map((b) => b.textContent?.trim());
+    expect(buttons.at(-1)).toBe('Dienst ersetzen');
+    expectDepthOnlyOnControls();
   });
 });

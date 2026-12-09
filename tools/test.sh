@@ -27,6 +27,9 @@ oberflaeche() {
     knoten npm run --silent test >"$log" 2>&1 || fehler "Tests der Oberfläche" 60
     # Die Zusammenfassung von vitest ist eingefärbt; gezählt wird ohne Farbcodes.
     echo "OK: Oberfläche: Typprüfung, $(sed 's/\x1b\[[0-9;]*m//g' "$log" | grep -E '^ *Tests ' | grep -oE '[0-9]+ passed' | grep -oE '[0-9]+' | head -n1) Tests bestanden"
+    # UI-005/AK1: die gebaute Oberfläche lädt nichts aus dem Netz, Schriften mit Lizenztext
+    knoten npm run --silent build >"$log" 2>&1 || fehler "Bau der Oberfläche" 30
+    bash tools/check-netz.sh || exit 1
 }
 
 if [ "${1:-}" = oberflaeche ]; then
