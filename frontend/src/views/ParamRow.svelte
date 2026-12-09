@@ -36,6 +36,8 @@
 
   function text(v: unknown): string {
     if (v === undefined || v === null) return '';
+    // Werte in mehreren Formen stehen einzeilig als JSON im Eingabefeld
+    if (def.value_type.kind === 'any' && typeof v === 'object') return JSON.stringify(v);
     if (Array.isArray(v)) return v.join('\n');
     if (typeof v === 'object') return JSON.stringify(v, null, 2);
     return String(v);

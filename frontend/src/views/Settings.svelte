@@ -209,6 +209,23 @@
         <span class="muted">die Liste verschwindet von selbst, sobald alle Schritte erledigt sind</span>
         <span></span>
       </div>
+      <!-- ENG-019/AK6: die Entscheidung zur selbsttätigen Suche, jederzeit umstellbar -->
+      <div class="setting">
+        <label for="updates">Beim Öffnen selbsttätig nach Engine-Updates suchen</label>
+        <input
+          id="updates"
+          type="checkbox"
+          checked={current.settings.update_search === 'allowed'}
+          onchange={async (e) => {
+            await set('update_search', (e.currentTarget as HTMLInputElement).checked ? 'allowed' : 'denied');
+            store.updateSearch = current?.settings.update_search ?? store.updateSearch;
+          }}
+        />
+        <span class="muted">
+          {current.settings.update_search === 'unasked' ? 'noch nicht entschieden – bis dahin wird nicht gesucht; ' : ''}höchstens einmal in 24 Stunden, nur bei geöffneter Oberfläche; installiert wird nie selbsttätig
+        </span>
+        <span>{#if errors.update_search}<span class="error-text">{errors.update_search}</span>{/if}</span>
+      </div>
       {#if menu?.available}
         <div class="setting" data-testid="menu-entry">
           <label for="menu">Im Anwendungsmenü anzeigen</label>

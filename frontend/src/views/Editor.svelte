@@ -41,6 +41,10 @@
   let commandText = $state('');
   let commandError = $state<string | null>(null);
   let editingCommand = $state(false);
+  // FLAG-010/AK5: bei Engines mit Konfigurationsdatei wird deren Text bearbeitet
+  let configText = $state('');
+  let configError = $state<string | null>(null);
+  let editingConfig = $state(false);
 
   function readExpert(): boolean {
     try {
@@ -120,6 +124,7 @@
         preview = await transport.invoke<Preview>('command.preview', { preset: snapshot });
         previewError = null;
         if (!editingCommand) commandText = preview.line;
+        if (!editingConfig) configText = preview.config_file ?? '';
       } catch (e) {
         previewError = (e as Error).message;
       }
@@ -187,6 +192,30 @@
       // FLAG-010/AK3: bisherige Werte bleiben, die Meldung nennt die Position.
       commandError = (e as Error).message;
     }
+  }
+
+  async function applyConfig() {
+    if (!draft) return;
+    try {
+      // Der Dienst behält alles außer den Werten und lässt geheime Verweise Verweise.
+      const settings = await transport.invoke<ServerPreset['settings']>('config.parse', {
+        engine_id: draft.engine_id,
+        text: configText,
+        settings: $state.snapshot(draft.settings),
+      });
+      draft.settings = settings;
+      configError = null;
+      editingConfig = false;
+    } catch (e) {
+      // FLAG-010/AK3, AK5: bisherige Werte bleiben, die Meldung nennt die Zeile.
+      configError = (e as Error).message;
+    }
+  }
+
+  function discardConfig() {
+    editingConfig = false;
+    configText = preview?.config_file ?? '';
+    configError = null;
   }
 
   async function save() {
@@ -454,17 +483,26 @@
             </p>
           {/if}
           {#if previewError}<p class="error-text">{previewError}</p>{/if}
-          <textarea class="mono cmd" rows="5" bind:value={commandText} onfocus={() => (editingCommand = true)}></textarea>
+          {#if preview?.config_file == null}
+            <textarea class="mono cmd" rows="5" bind:value={commandText} onfocus={() => (editingCommand = true)}></textarea>
+          {/if}
           <div class="row">
-            <button onclick={applyCommand} disabled={!editingCommand}>In Bedienelemente übernehmen</button>
-            <button onclick={() => { editingCommand = false; commandText = preview?.line ?? ''; commandError = null; }} disabled={!editingCommand}>Verwerfen</button>
+            {#if preview?.config_file == null}
+              <button onclick={applyCommand} disabled={!editingCommand}>In Bedienelemente übernehmen</button>
+              <button onclick={() => { editingCommand = false; commandText = preview?.line ?? ''; commandError = null; }} disabled={!editingCommand}>Verwerfen</button>
+            {/if}
             <button onclick={() => navigator.clipboard.writeText(preview?.line ?? '')}>Kopieren</button>
             <button onclick={copyWithSecrets}>Mit geheimen Werten kopieren</button>
           </div>
           {#if commandError}<p class="error-text">{commandError}</p>{/if}
-          {#if preview?.config_file}
-            <h3>Konfigurationsdatei</h3>
-            <pre class="mono">{preview.config_file}</pre>
+          {#if preview?.config_file != null}
+            <h3><label for="config-text">Konfigurationsdatei</label></h3>
+            <textarea id="config-text" class="mono cmd" rows="12" bind:value={configText} onfocus={() => (editingConfig = true)}></textarea>
+            <div class="row">
+              <button onclick={applyConfig} disabled={!editingConfig}>Datei in Bedienelemente übernehmen</button>
+              <button onclick={discardConfig} disabled={!editingConfig}>Verwerfen</button>
+            </div>
+            {#if configError}<p class="error-text" data-testid="config-error">{configError}</p>{/if}
           {/if}
         </div>
         <VramPanel preset={draft} />
@@ -599,10 +637,6 @@
   .cmd,
   .raw {
     width: 100%;
-  }
-  pre {
-    margin: 0;
-    white-space: pre-wrap;
   }
   .instance {
     border-top: 1px solid var(--line);

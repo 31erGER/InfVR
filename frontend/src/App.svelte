@@ -53,7 +53,9 @@
   <main>
     <nav class="row">
       {#each [['dashboard', 'Dashboard'], ['editor', 'Parameter'], ['models', 'Modelle'], ['engines', 'Engines'], ['settings', 'Einstellungen']] as [id, label]}
-        <button class="tab" class:active={tab === id} onclick={() => (tab = id as Tab)}>{label}</button>
+        <button class="tab" class:active={tab === id} onclick={() => (tab = id as Tab)}>
+          {label}{#if id === 'engines' && store.updateCount()}<span class="count" title="Engine-Updates verfügbar">{store.updateCount()}</span>{/if}
+        </button>
       {/each}
       <span class="grow"></span>
       {#if store.error}<span class="error-text">{store.error}</span>{/if}
@@ -133,6 +135,14 @@
   .tab {
     background: none;
     border-color: transparent;
+  }
+  .count {
+    margin-left: 6px;
+    padding: 0 6px;
+    border-radius: 8px;
+    font-size: 11px;
+    background: var(--amber);
+    color: var(--bg);
   }
   .tab.active {
     border-color: var(--blue);

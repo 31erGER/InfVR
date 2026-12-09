@@ -2,6 +2,7 @@
 import { TerminalModel } from './terminal';
 import { inDesktopApp, transport } from './transport';
 import type {
+  AutoSearch,
   CatalogList,
   DaemonInfo,
   EngineInstallation,
@@ -16,6 +17,8 @@ import type {
   SetupGuide,
   Snapshot,
   SystemInfo,
+  UpdateInfo,
+  UpdateSearch,
 } from './types';
 
 class AppStore {
@@ -54,15 +57,24 @@ class AppStore {
   info = $state<SystemInfo | null>(null);
   /** Dienst einer anderen Version, den diese Oberfläche ersetzen kann (DIST-017) */
   foreignDaemon = $state<DaemonInfo | null>(null);
+  /** Versionsstand je Installation (ENG-020) */
+  updates = $state<UpdateInfo[]>([]);
+  /** Entscheidung zur selbsttätigen Suche (ENG-019/AK2); ohne Antwort gilt Nein */
+  updateSearch = $state<UpdateSearch>('unasked');
+  /** zuletzt erfolgreich aktualisierte Installation, deren Folgen die Oberfläche zeigt (ENG-024/AK2) */
+  lastUpgrade = $state<string | null>(null);
 
   start() {
     transport.subscribe(
       (e) => this.onEvent(e),
       (c) => (this.connected = c),
     );
-    void Promise.allSettled([this.refreshPresets(), this.refreshEngines(), this.refreshSetup()]).then(
-      () => (this.loaded = true),
-    );
+    void Promise.allSettled([this.refreshPresets(), this.refreshEngines(), this.refreshSetup()]).then(() => {
+      this.loaded = true;
+      // ENG-019/AK3, AK4: Gesucht wird beim Öffnen nur nach Zustimmung; der Dienst sucht
+      // höchstens einmal in 24 Stunden und liefert sonst den bekannten Stand.
+      void this.openUpdates().catch(() => {});
+    });
     // Lief der Dienst schon vor dem Start der Oberfläche in einer anderen Version, ist sein
     // Ereignis vorbei; die Hülle gibt Auskunft (nur Desktop-App).
     if (inDesktopApp()) {
@@ -100,7 +112,12 @@ class AppStore {
         const finished = this.job?.state.state === 'running' && e.job?.state.state === 'succeeded';
         this.job = e.job;
         this.jobVersion++;
-        if (finished) void this.refreshEngines();
+        if (finished) {
+          void this.refreshEngines();
+          void this.refreshUpdates().catch(() => {});
+          // ENG-024/AK2: nach einer Aktualisierung die Folgen zeigen
+          if (e.job?.kind === 'update' && e.job.state.state === 'succeeded') this.lastUpgrade = e.job.state.installation_id;
+        }
         break;
       }
       case 'job_output':
@@ -145,6 +162,7 @@ class AppStore {
       transport.invoke<SystemInfo | null>('system.info'),
     ]);
     this.setupGuide = settings?.settings?.setup_guide ?? 'guide';
+    this.updateSearch = settings?.settings?.update_search ?? 'unasked';
     this.info = info ?? null;
   }
 
@@ -180,6 +198,46 @@ class AppStore {
 
   async refreshEngines() {
     this.engines = await transport.invoke<EngineInstallation[]>('engines.list');
+  }
+
+  /** Bekannter Versionsstand, ohne zu suchen (ENG-020/AK1). */
+  async refreshUpdates() {
+    this.updates = (await transport.invoke<UpdateInfo[]>('engines.updates.list')) ?? [];
+  }
+
+  /** Beim Öffnen: mit Zustimmung über den Dienst suchen, sonst nur den bekannten Stand laden. */
+  async openUpdates() {
+    if (this.updateSearch === 'allowed') {
+      const r = await transport.invoke<AutoSearch>('engines.updates.auto');
+      this.updates = r?.updates ?? [];
+    } else {
+      await this.refreshUpdates();
+    }
+  }
+
+  /** „Nach Updates suchen" (ENG-019/AK1). */
+  async checkUpdates() {
+    const r = await this.attempt(() => transport.invoke<UpdateInfo[]>('engines.updates.check'));
+    if (r) this.updates = r;
+  }
+
+  /** Antwort auf die Frage nach der selbsttätigen Suche (ENG-019/AK2, AK6). */
+  async setUpdateSearch(value: UpdateSearch) {
+    const r = await this.attempt(() =>
+      transport.invoke<SettingsResponse | null>('settings.set', { key: 'update_search', value }),
+    );
+    if (r !== undefined) this.updateSearch = r?.settings?.update_search ?? value;
+  }
+
+  /** Zahl der Installationen mit verfügbarem Update (ENG-020/AK2). */
+  updateCount(): number {
+    return this.updates.filter((u) => u.update_available).length;
+  }
+
+  /** Installation, mit der der laufende Server gestartet wurde. */
+  runningEngine(): string | null {
+    if (!isRunning(this.state) || !this.run) return null;
+    return this.allPresets().find((p) => p.id === this.run?.preset_id)?.engine_id ?? null;
   }
 
   /** Katalog laden; `scan` liest neu ein (MDL-014). */

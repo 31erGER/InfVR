@@ -100,6 +100,19 @@
             {#if v.update_steps.length}
               <p class="muted small">Eigene Schritte für die Aktualisierung: {v.update_steps.length}</p>
             {/if}
+            <!-- ENG-018/AK1, AK4, AK5: wie die neueste Version ermittelt wird; änderbar im Text unten -->
+            {#if v.latest}
+              <p class="small">
+                Neueste Version: <code class="mono">{v.latest.run.join(' ')}</code>, gelesen per
+                {'json' in v.latest.extract ? `JSON-Pfad ${v.latest.extract.json}` : `Muster ${v.latest.extract.regex}`}
+                · Quelle: {v.latest.source}{#if v.latest.changes} · Änderungen: <span class="mono">{v.latest.changes}</span>{/if}
+              </p>
+            {:else}
+              <p class="muted small">Diese Variante nennt keine Abfrage der neuesten Version; für sie wird nicht nach Updates gesucht.</p>
+            {/if}
+            {#each v.inputs ?? [] as i}
+              <p class="muted small">Eingabe {i.title} (<span class="mono">{'{'}{i.id}{'}'}</span>){i.default ? `, Vorgabe ${i.default}` : ''}{i.detect.length ? ', wird erkannt' : ''}</p>
+            {/each}
           </div>
         {/each}
       </div>

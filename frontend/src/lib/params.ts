@@ -132,6 +132,15 @@ export function parseInput(t: ValueType, input: string): Parsed {
     }
     case 'bool':
       return s === 'true' || s === 'false' ? { ok: true, value: s === 'true' } : { ok: false, error: 'Wahrheitswert erwartet' };
+    case 'any': {
+      // Werte in mehreren Formen (ENG-012/AK5): gültiges JSON gilt als JSON, alles andere als Text
+      if (s === '' || s === 'null') return { ok: false, error: 'Wert erwartet' };
+      try {
+        return { ok: true, value: JSON.parse(s) };
+      } catch {
+        return { ok: true, value: input };
+      }
+    }
     default:
       return { ok: true, value: input };
   }

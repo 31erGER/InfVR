@@ -29,8 +29,13 @@ const recipe: RecipeDoc = {
         default_env: {},
         steps: [{ title: 'Umgebung anlegen', run: ['uv', 'venv', '{dir}/venv'] }],
         update_steps: [],
-        latest: null,
-        inputs: [],
+        latest: {
+          run: ['curl', '-fsSL', 'https://wheels.vllm.ai/rocm/vllm'],
+          extract: { regex: 'vllm-([0-9.]+)' },
+          source: 'Paketindex von vLLM für ROCm',
+          changes: 'https://github.com/vllm-project/vllm/releases',
+        },
+        inputs: [{ id: 'rocm', title: 'ROCm-Version', help: '', detect: [], default: 'rocm101' }],
       },
       {
         id: 'cpu',
@@ -233,6 +238,16 @@ describe('Rezepte bearbeiten', () => {
     expect(editor.textContent).toContain('uv venv {dir}/venv');
     expect(editor.textContent).toContain('Hinweis: curl … | sh');
     expect(editor.textContent).toContain('für Bezug');
+  });
+
+  it('ENG-018/AK5, ENG-018/AK4: die Abfrage der neuesten Version ist je Variante sichtbar; ohne Angaben steht, dass nicht gesucht wird', async () => {
+    const editor = await openEditor();
+    expect(editor.textContent).toContain('curl -fsSL https://wheels.vllm.ai/rocm/vllm');
+    expect(editor.textContent).toContain('vllm-([0-9.]+)');
+    expect(editor.textContent).toContain('Paketindex von vLLM für ROCm');
+    expect(editor.textContent).toContain('https://github.com/vllm-project/vllm/releases');
+    expect(editor.textContent).toContain('ROCm-Version');
+    expect(editor.textContent).toContain('keine Abfrage der neuesten Version');
   });
 
   it('ENG-017/AK4: ein ungültiges Rezept wird nicht gespeichert, die Stelle steht in der Meldung', async () => {

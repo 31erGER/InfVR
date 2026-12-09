@@ -28,6 +28,12 @@
     return { text: 'Es läuft kein Server.', action: 'Preset wählen und starten', go: () => openPreset(store.selectedPresetId ?? first.id) };
   });
 
+  // ENG-020/AK2, AK3: Hinweis nur, wenn die Engine des laufenden Servers betroffen ist; kein Dialog
+  let runningUpdate = $derived.by(() => {
+    const id = store.runningEngine();
+    return id ? (store.updates.find((u) => u.installation_id === id && u.update_available) ?? null) : null;
+  });
+
   function openPreset(id: string | null) {
     store.selectedPresetId = id;
     store.navigate = { tab: 'editor' };
@@ -96,6 +102,12 @@
       <p class="row empty" data-testid="empty-dashboard">
         <span>{empty.text}</span>
         <button class="primary" onclick={empty.go}>{empty.action}</button>
+      </p>
+    {/if}
+    {#if runningUpdate}
+      <p class="row changed" data-testid="update-hint">
+        <span>Für die Engine dieses Servers liegt Version {runningUpdate.available} vor (installiert {runningUpdate.installed}).</span>
+        <button onclick={() => (store.navigate = { tab: 'engines' })}>Zu den Engines</button>
       </p>
     {/if}
     {#each store.notices as n}

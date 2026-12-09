@@ -1,6 +1,8 @@
 <script lang="ts">
   // Vor dem Bezug: Voraussetzungen und die Schritte, wie sie ausgeführt werden
   // (ENG-014/AK2, ENG-017/AK5). Gestartet wird erst auf ausdrückliche Bestätigung.
+  // Wo das Rezept es vorsieht: bestimmte Version (ENG-022) und Eingaben mit dem auf diesem
+  // Rechner Erkannten als Vorschlag (ENG-016/AK1).
   import { store } from '../lib/store.svelte';
   import { transport } from '../lib/transport';
   import type { InstallPreview, PrereqResult } from '../lib/types';
@@ -14,11 +16,26 @@
 
   let preview = $state<InstallPreview | null>(null);
   let error = $state<string | null>(null);
+  let version = $state('');
+  let inputs = $state<Record<string, string>>({});
+
+  /** Parameter von Vorschau und Bezug: nur, was angegeben ist */
+  function request() {
+    const r: Record<string, unknown> = { kind, variant };
+    if (version.trim()) r.version = version.trim();
+    const given = Object.fromEntries(Object.entries(inputs).filter(([, v]) => v.trim() !== ''));
+    if (Object.keys(given).length) r.inputs = given;
+    return r;
+  }
 
   $effect(() => {
+    const params = request();
     void transport
-      .invoke<InstallPreview>('engines.install.preview', { kind, variant })
-      .then((p) => (preview = p))
+      .invoke<InstallPreview>('engines.install.preview', params)
+      .then((p) => {
+        preview = p;
+        error = null;
+      })
       .catch((e: Error) => (error = e.message));
   });
 
@@ -32,7 +49,7 @@
   };
 
   async function start() {
-    const r = await store.attempt(() => transport.invoke('engines.install', { kind, variant }));
+    const r = await store.attempt(() => transport.invoke('engines.install', request()));
     if (r) onclose();
   }
 </script>
@@ -45,6 +62,29 @@
     </div>
     {#if error}<p class="error-text">{error}</p>{/if}
     {#if preview}
+      {#if preview.version_selectable || preview.inputs?.length}
+        <h3>Angaben</h3>
+        {#if preview.version_selectable}
+          <div class="field">
+            <label for="install-version">Version</label>
+            <input id="install-version" class="mono" value={version} oninput={(e) => (version = (e.currentTarget as HTMLInputElement).value)} placeholder="neueste" />
+            <span class="muted small">leer: die neueste, die das Rezept ermittelt</span>
+          </div>
+        {/if}
+        {#each preview.inputs ?? [] as i (i.id)}
+          <div class="field">
+            <label for="install-input-{i.id}">{i.title}</label>
+            <!-- ohne eigene Angabe gilt, was der Dienst vorschlägt (Erkanntes, sonst die Vorgabe) -->
+            <input
+              id="install-input-{i.id}"
+              class="mono"
+              value={inputs[i.id] ?? i.value}
+              oninput={(e) => (inputs = { ...inputs, [i.id]: (e.currentTarget as HTMLInputElement).value })}
+            />
+            <span class="muted small">{i.help}{i.detected ? ` · erkannt: ${i.detected}` : ' · nichts erkannt'}</span>
+          </div>
+        {/each}
+      {/if}
       <h3>Voraussetzungen</h3>
       {#each preview.prerequisites as p}
         <div class="row prereq">
@@ -141,5 +181,11 @@
   }
   .source {
     margin: 0;
+  }
+  .field {
+    display: grid;
+    grid-template-columns: 140px 220px 1fr;
+    gap: 8px;
+    align-items: center;
   }
 </style>

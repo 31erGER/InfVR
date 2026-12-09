@@ -131,6 +131,16 @@ describe('FLAG-002 typgerechte Bedienelemente', () => {
     expect(parseInput({ kind: 'string_list' }, 'a\nb\n')).toEqual({ ok: true, value: ['a', 'b'] });
     expect(parseInput({ kind: 'string_list' }, '').ok).toBe(false);
   });
+
+  it('ENG-012/AK5, FLAG-002/AK1: Werte in mehreren Formen (Radiance) – JSON, wo es JSON ist, sonst Text', () => {
+    expect(widgetFor({ kind: 'any' })).toBe('text');
+    expect(parseInput({ kind: 'any' }, '[0, 1]')).toEqual({ ok: true, value: [0, 1] });
+    expect(parseInput({ kind: 'any' }, '{"vram": "none"}')).toEqual({ ok: true, value: { vram: 'none' } });
+    expect(parseInput({ kind: 'any' }, 'unload')).toEqual({ ok: true, value: 'unload' });
+    expect(parseInput({ kind: 'any' }, 'all')).toEqual({ ok: true, value: 'all' });
+    expect(parseInput({ kind: 'any' }, '2')).toEqual({ ok: true, value: 2 });
+    expect(parseInput({ kind: 'any' }, 'null').ok).toBe(false);
+  });
 });
 
 describe('FLAG-001 alle Flags einstellbar', () => {

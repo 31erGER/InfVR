@@ -2,12 +2,24 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ServerPreset } from '../lib/types';
-import { installBackend } from '../test/backend';
+import { installBackend, RpcFailure } from '../test/backend';
 
 const previews: unknown[] = [];
+// Engine mit Konfigurationsdatei (FLAG-010/AK5)
+let configEngine = false;
+const parses: unknown[] = [];
 
 installBackend((method: string, params: { preset: ServerPreset }) => {
       switch (method) {
+        case 'config.parse': {
+          parses.push(params);
+          const p = params as unknown as { text: string; settings: ServerPreset['settings'] };
+          const m = /port: (\d+)/.exec(p.text);
+          if (p.text.includes('prot:')) {
+            throw new RpcFailure({ kind: 'bad_request', message: 'Zeile 2: server.prot ist dem Schema unbekannt' });
+          }
+          return { ...p.settings, values: { '--port': Number(m?.[1]) } };
+        }
         case 'engines.schema':
           return {
             schema: {
@@ -59,7 +71,8 @@ installBackend((method: string, params: { preset: ServerPreset }) => {
           const line = reveal
             ? 'engine serve m --api-key sk-echt'
             : `engine serve m --port ${String(params.preset.settings.values['--port'])}`;
-          return { line, segments: [{ kind: 'program', text: line }], config_file: null, endpoint_url: '' };
+          const config_file = configEngine ? `server:\n  port: ${String(params.preset.settings.values['--port'])}\n` : null;
+          return { line, segments: [{ kind: 'program', text: line }], config_file, endpoint_url: '' };
         }
         case 'presets.check':
           return [];
@@ -112,6 +125,8 @@ beforeEach(() => {
   store.selectedPresetId = 'p1';
   store.state = { state: 'idle' };
   store.run = null;
+  configEngine = false;
+  parses.length = 0;
 });
 
 describe('Parameter-Editor', () => {
@@ -149,6 +164,33 @@ describe('Parameter-Editor', () => {
     await fireEvent.input(input, { target: { value: '9003' } });
     await fireEvent.change(input);
     await waitFor(() => expect(screen.getByText(/erst nach einem Neustart/)).toBeTruthy());
+  });
+});
+
+describe('Konfigurationsdatei bearbeiten', () => {
+  it('FLAG-010/AK1, AK5: der bearbeitete Text der Datei geht in die Bedienelemente', async () => {
+    configEngine = true;
+    render(Editor);
+    const area = (await waitFor(() => screen.getByLabelText('Konfigurationsdatei'))) as HTMLTextAreaElement;
+    await waitFor(() => expect(area.value).toBe('server:\n  port: 8001\n'));
+    await fireEvent.focus(area);
+    await fireEvent.input(area, { target: { value: 'server:\n  port: 8124\n' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Datei in Bedienelemente übernehmen' }));
+    await waitFor(() => expect(screen.getByDisplayValue('8124')).toBeTruthy());
+    expect(parses[0]).toEqual({ engine_id: 'e1', text: 'server:\n  port: 8124\n', settings: preset.settings });
+  });
+
+  it('FLAG-010/AK3, AK5: ein ungültiger Text ändert nichts, die Meldung nennt die Zeile', async () => {
+    configEngine = true;
+    render(Editor);
+    const area = (await waitFor(() => screen.getByLabelText('Konfigurationsdatei'))) as HTMLTextAreaElement;
+    await waitFor(() => expect(area.value).toContain('port: 8001'));
+    await fireEvent.focus(area);
+    await fireEvent.input(area, { target: { value: 'server:\n  prot: 1\n' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Datei in Bedienelemente übernehmen' }));
+    await waitFor(() => expect(screen.getByTestId('config-error').textContent).toContain('Zeile 2'));
+    expect(screen.getByDisplayValue('8001')).toBeTruthy();
+    expect(area.value).toBe('server:\n  prot: 1\n');
   });
 });
 

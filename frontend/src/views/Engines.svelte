@@ -2,12 +2,15 @@
   // Engines (D3): beziehbare Engines mit Varianten und registrierte Installationen
   // (ENG-014/AK1), Bezug und Aktualisierung (ENG-014, ENG-008), Rezepte (ENG-017),
   // Registrieren über das Programm, Voraussetzungen mit Hinweisen (ENG-005, ENG-006, ENG-015).
-  import { isRunning, store } from '../lib/store.svelte';
+  // Phase 6: Updates suchen und anzeigen (ENG-018 bis ENG-020), Vorversion (ENG-021),
+  // bestimmte Version (ENG-022), Aktualisieren aus dem laufenden Betrieb (ENG-024).
+  import { store } from '../lib/store.svelte';
   import { transport } from '../lib/transport';
-  import type { EngineInstallation, PrereqResult, RecipeDoc, RegisterResponse } from '../lib/types';
+  import type { EngineInstallation, PrereqResult, RecipeDoc, RegisterResponse, UpdateSource } from '../lib/types';
   import InstallDialog from './InstallDialog.svelte';
   import JobPanel from './JobPanel.svelte';
   import RecipeEditor from './RecipeEditor.svelte';
+  import UpgradeResult from './UpgradeResult.svelte';
 
   let recipes = $state<RecipeDoc[]>([]);
   let installing = $state<{ kind: string; variant: string } | null>(null);
@@ -17,10 +20,67 @@
   loadRecipes();
   let jobRunning = $derived(store.job?.state.state === 'running');
 
-  async function upgrade(e: EngineInstallation) {
-    await store.attempt(() => transport.invoke('engines.upgrade', { id: e.id }));
-  }
   const managed = (e: EngineInstallation) => (e.origin.kind === 'managed' ? e.origin : null);
+  const updateOf = (e: EngineInstallation) => store.updates.find((u) => u.installation_id === e.id) ?? null;
+
+  // ENG-022: gewünschte Version je Installation; leer heißt die neueste
+  let versions = $state<Record<string, string>>({});
+  // ENG-024/AK1: Angebot, den laufenden Server zuerst zu beenden
+  let stopOffer = $state<string | null>(null);
+
+  async function upgrade(e: EngineInstallation, stopServer = false) {
+    if (!stopServer && store.runningEngine() === e.id) {
+      stopOffer = e.id;
+      return;
+    }
+    stopOffer = null;
+    const version = versions[e.id]?.trim();
+    const params: Record<string, unknown> = { id: e.id };
+    if (version) params.version = version;
+    if (stopServer) params.stop_server = true;
+    await store.attempt(() => transport.invoke('engines.upgrade', params));
+  }
+
+  async function rollback(e: EngineInstallation) {
+    if ((await store.attempt(() => transport.invoke('engines.rollback', { id: e.id }))) !== undefined) {
+      await store.refreshEngines();
+      await store.refreshUpdates().catch(() => {});
+      // ENG-021/AK3: der Abgleich des Schemas wie nach einer Aktualisierung
+      store.lastUpgrade = e.id;
+    }
+  }
+
+  async function removePrevious(e: EngineInstallation) {
+    const prev = managed(e)?.previous;
+    if (!prev || !confirm(`Vorversion ${prev.version} löschen? Das gibt ${size(prev.size_bytes)} frei; die aktuelle Version bleibt.`)) return;
+    await store.attempt(() => transport.invoke('engines.previous.remove', { id: e.id }));
+    await store.refreshEngines();
+  }
+
+  const size = (bytes: number) =>
+    bytes >= 1e9
+      ? `${(bytes / 1e9).toLocaleString('de-DE', { maximumFractionDigits: 1 })} GB`
+      : `${Math.max(1, Math.round(bytes / 1e6)).toLocaleString('de-DE')} MB`;
+  const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : 'noch nie');
+
+  // ENG-019/AK2: genau eine Frage, mit den Stellen, die abgefragt würden
+  let sources = $state<UpdateSource[]>([]);
+  let sourcesAsked = false; // einmal je Ansicht, auch wenn die Liste leer bleibt
+  $effect(() => {
+    if (store.updateSearch === 'unasked' && !sourcesAsked) {
+      sourcesAsked = true;
+      void transport
+        .invoke<UpdateSource[]>('engines.updates.sources')
+        .then((s) => (sources = s ?? []))
+        .catch(() => {});
+    }
+  });
+  let searching = $state(false);
+  async function search() {
+    searching = true;
+    await store.checkUpdates();
+    searching = false;
+  }
 
   let program = $state('');
   let name = $state('');
@@ -112,6 +172,25 @@
 <section class="engines">
   <JobPanel />
 
+  {#if store.updateSearch === 'unasked'}
+    <div class="card consent" data-testid="update-consent">
+      <p>Darf InfVR beim Öffnen der Oberfläche selbsttätig nach Engine-Updates suchen? Höchstens einmal in 24 Stunden; installiert wird nie selbsttätig. Abgefragt würden:</p>
+      <ul>
+        {#each sources as src}<li>{src.source} <span class="muted small">({src.engine}, {src.variant}{src.installed ? ', installiert' : ''})</span></li>{/each}
+      </ul>
+      <div class="row">
+        <span class="muted small grow">Ohne Antwort wird nicht gesucht. Die Entscheidung lässt sich in den Einstellungen ändern.</span>
+        <button onclick={() => store.setUpdateSearch('denied')}>Nein</button>
+        <button class="primary" onclick={() => store.setUpdateSearch('allowed')}>Ja, selbsttätig suchen</button>
+      </div>
+    </div>
+  {/if}
+
+  {#if store.lastUpgrade}
+    {@const upgraded = store.engines.find((e) => e.id === store.lastUpgrade)}
+    {#if upgraded}<UpgradeResult engine={upgraded} onclose={() => (store.lastUpgrade = null)} />{/if}
+  {/if}
+
   {#if store.loaded && !store.engines.length}
     <div class="card empty" data-testid="empty-engines">
       <p>Noch keine Engine: Ohne Engine bleibt die App bedienbar, kann aber nichts starten.</p>
@@ -164,25 +243,64 @@
     {#if lastPrereqs.length}{@render prereqs(lastPrereqs)}{/if}
   </div>
 
+  {#if store.engines.length}
+    <div class="row">
+      <h2 class="grow">Installationen</h2>
+      <button onclick={search} disabled={searching}>{searching ? 'sucht …' : 'Nach Updates suchen'}</button>
+    </div>
+  {/if}
   {#each store.engines as e (e.id)}
+    {@const u = updateOf(e)}
+    {@const m = managed(e)}
     <div class="card">
       <div class="row">
         <input class="title" value={e.name} onchange={(ev) => rename(e, (ev.currentTarget as HTMLInputElement).value)} />
         <span class="muted">{e.kind} {e.detected_version}</span>
         {#if managed(e)}<span class="badge">über die App bezogen</span>{/if}
         <span class="grow"></span>
-        {#if managed(e)}
-          {@const running = isRunning(store.state) && store.allPresets().find((p) => p.id === store.run?.preset_id)?.engine_id === e.id}
+        {#if m}
+          {#if u?.version_selectable}
+            <input class="version mono" aria-label="Version" placeholder="neueste" bind:value={versions[e.id]} />
+          {/if}
           <button
+            class:primary={u?.update_available}
             onclick={() => upgrade(e)}
-            disabled={jobRunning || running}
-            title={running ? 'Ein Server dieser Installation läuft; vor der Aktualisierung beenden' : 'Neueste Version nach Rezept beziehen; scheitert es, bleibt die bisherige'}
+            disabled={jobRunning}
+            title="Version nach Rezept beziehen; scheitert es, bleibt die bisherige"
           >Aktualisieren</button>
         {/if}
         <button onclick={() => check(e.kind)}>Voraussetzungen prüfen</button>
         <button class="danger" onclick={() => remove(e)}>Entfernen</button>
       </div>
       <p class="mono muted">{e.program}</p>
+      <p class="versions small" data-testid="version-info">
+        <span>installiert <span class="mono">{e.detected_version || '–'}</span></span>
+        {#if u && !u.searchable}
+          <span class="muted">Das Rezept nennt keine Abfrage für diese Variante; es wird nicht nach Updates gesucht.</span>
+        {:else if u}
+          <span>· verfügbar <span class="mono">{u.available ?? '–'}</span>{#if u.update_available} <strong class="update">Update</strong>{/if}</span>
+          <span class="muted">· gesucht {when(u.checked_at)} · Quelle: {u.source}</span>
+          {#if u.changes}<span>· <a href={u.changes} target="_blank" rel="noreferrer">Änderungen</a></span>{/if}
+          {#if u.error}<span class="error-text">· Letzte Suche gescheitert: {u.error}</span>{/if}
+        {/if}
+        {#if !m}
+          <span class="muted">· Außerhalb von InfVR installiert: diese Installation aktualisierst du selbst, auf dem Weg, auf dem du sie installiert hast.</span>
+        {/if}
+      </p>
+      {#if stopOffer === e.id}
+        <div class="offer-stop row" data-testid="stop-offer">
+          <span class="grow">Ein Server dieser Installation läuft. Er wird beendet (wie mit Stopp) und danach aktualisiert; neu gestartet wird er nicht von selbst.</span>
+          <button onclick={() => (stopOffer = null)}>Abbrechen</button>
+          <button class="primary" onclick={() => upgrade(e, true)}>Server beenden und aktualisieren</button>
+        </div>
+      {/if}
+      {#if m?.previous}
+        <div class="row previous small" data-testid="previous">
+          <span class="grow">Vorversion <span class="mono">{m.previous.version}</span> vorgehalten · {size(m.previous.size_bytes)}</span>
+          <button onclick={() => rollback(e)} disabled={jobRunning || store.runningEngine() === e.id}>Zurück zu Version {m.previous.version}</button>
+          <button onclick={() => removePrevious(e)} disabled={jobRunning}>Vorversion entfernen</button>
+        </div>
+      {/if}
       <label class="env">Standard-Umgebungsvariablen dieser Installation
         <textarea class="mono" rows="2" value={Object.entries(e.default_env).map(([k, v]) => `${k}=${v}`).join('\n')} onchange={(ev) => setEnv(e, (ev.currentTarget as HTMLTextAreaElement).value)} placeholder="HIP_VISIBLE_DEVICES=0"></textarea>
       </label>
@@ -262,5 +380,25 @@
   }
   .small {
     font-size: 12px;
+  }
+  .versions {
+    margin: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .update {
+    color: var(--amber-text);
+  }
+  .version {
+    width: 90px;
+  }
+  .consent ul {
+    margin: 0;
+  }
+  .offer-stop,
+  .previous {
+    border-top: 1px solid var(--line);
+    padding-top: 6px;
   }
 </style>
