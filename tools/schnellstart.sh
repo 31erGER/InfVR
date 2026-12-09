@@ -104,7 +104,8 @@ container() {
     . tools/lib.sh
     werkzeug "$0" container
     form || exit 1
-    local image=${INFVR_IMAGE:-infvr:test} ordner
+    local image=${INFVR_IMAGE:-infvr:test}
+    # nicht lokal: Das Aufräumen läuft beim Ende des Skripts, nach dem Ende dieser Funktion
     docker image inspect "$image" >/dev/null 2>&1 || fehler "Image $image fehlt (zuerst tools/image.sh)"
     [ -f dist/release/compose.yaml ] || fehler "dist/release/compose.yaml fehlt (zuerst tools/release.sh zusammenstellen)"
     # Frische Umgebung: leerer Ordner, eigenes Compose-Projekt mit eigenen Volumes. Das
