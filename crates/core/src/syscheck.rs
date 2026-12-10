@@ -381,7 +381,7 @@ fn secret_items(facts: &SystemFacts, out: &mut Vec<CheckItem>) {
             s.description.clone(),
             CheckStatus::Info,
             "kein Schlüsselbund; in der Oberfläche eingegebene geheime Werte gelten nur bis zum Neustart",
-            Some("Geheime Werte von außen mitgeben, z. B. HF_TOKEN als Umgebungsvariable oder als Geheimnis-Datei (docs/installation.md).".into()),
+            Some("Geheime Werte von außen mitgeben, z. B. HF_TOKEN als Umgebungsvariable oder als Geheimnis-Datei unter /run/secrets (README, Installation, Weg Container).".into()),
         ));
     } else {
         out.push(item(

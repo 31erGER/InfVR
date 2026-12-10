@@ -12,7 +12,7 @@ Sie zeigt je Punkt ein Ergebnis – GPU, Engines, Voraussetzungen, Verzeichnisse
 
 **Das AppImage startet nicht und meldet fehlendes FUSE.** Ohne FUSE startet die Anwendung mit `./InfVR-x86_64.AppImage --appimage-extract-and-run`.
 
-**Das AppImage startet nicht, die Meldung nennt eine fehlende Bibliothek.** Das AppImage bringt die Web-Ansicht mit, nimmt aber GTK 3 und die Grafiktreiber vom System. Auf einer Installation ohne Desktop fehlen sie; dort ist der [Container-Weg](installation.md#container) der passende.
+**Das AppImage startet nicht, die Meldung nennt eine fehlende Bibliothek.** Das AppImage bringt die Web-Ansicht mit, nimmt aber GTK 3 und die Grafiktreiber vom System. Auf einer Installation ohne Desktop fehlen sie; dort ist der [Container-Weg](../README.md#installation-im-container) der passende.
 
 **`apt install ./infvr_amd64.deb` meldet nicht erfüllbare Abhängigkeiten.** Das Paket setzt Debian 13, Ubuntu 24.04 oder neuer voraus. Auf älteren Distributionen fehlt die benötigte Version der Web-Ansicht; dort das AppImage verwenden.
 
@@ -30,7 +30,7 @@ Sie zeigt je Punkt ein Ergebnis – GPU, Engines, Voraussetzungen, Verzeichnisse
 
 **Die Engine sieht keine GPU.** Die Systemprüfung nennt je Gerät, ob es durchgereicht und für den Benutzer des Dienstes zugänglich ist. Fehlt es: das passende Profil verwenden (`amd` oder `nvidia`) und prüfen, ob die Treiber und – bei NVIDIA – das NVIDIA Container Toolkit auf dem Rechner eingerichtet sind. Treiber und GPU-Laufzeiten installiert InfVR nie selbst.
 
-**Ein eingegebenes Geheimnis ist nach dem Neustart weg.** Im Container gibt es keinen Schlüsselbund; eingegebene Werte gelten nur bis zum Neustart. Dauerhaft kommen sie als Umgebungsvariable oder als Datei unter `/run/secrets/<name>` in den Container, siehe [Installation](installation.md#container).
+**Ein eingegebenes Geheimnis ist nach dem Neustart weg.** Im Container gibt es keinen Schlüsselbund; eingegebene Werte gelten nur bis zum Neustart. Dauerhaft kommen sie als Umgebungsvariable oder als Datei unter `/run/secrets/<name>` in den Container, siehe [Installation im Container](../README.md#installation-im-container).
 
 **Dateien im Ordner aus `INFVR_DATEN` gehören dem falschen Benutzer.** Der Dienst läuft als Eigentümer des eingehängten Ordners. Den Ordner vor dem ersten Start mit dem gewünschten Benutzer anlegen; legt Docker ihn selbst an, gehört er root und wird dem Benutzer des Image übergeben.
 

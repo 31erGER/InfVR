@@ -1,59 +1,24 @@
-# Installation
+# Installation – Nachschlagewerk
 
-InfVR gibt es für Linux (x86_64) auf drei Wegen. Der [Schnellstart in der README](../README.md#schnellstart) nennt je Weg die Befehle; hier stehen Optionen, Sonderfälle, Aktualisieren und Entfernen.
+Die Installation auf jedem der drei Wege – Paket `.deb`, AppImage und Container – beschreibt die [README](../README.md#installation) Schritt für Schritt, samt Aktualisieren und Entfernen; den kürzesten Weg nennt ihr [Schnellstart](../README.md#schnellstart). Hier stehen die Angaben zum Nachschlagen: Bau aus dem Quellstand, Variablen, Modell-Endpunkt, Orte der Daten und Erscheinungsbild.
 
-| Weg | Geeignet für | Oberfläche |
-|---|---|---|
-| [Paket `.deb`](#paket-deb) | Debian 13, Ubuntu 24.04 oder neuer mit Desktop | eigenes Fenster |
-| [AppImage](#appimage) | andere Distributionen, Rechner ohne Administratorrechte | eigenes Fenster |
-| [Container](#container) | Rechner ohne Desktop, Betrieb neben anderen Containern | im Browser |
+## Aus dem Quellstand bauen
 
-Auf keinem Weg bringt InfVR eine Engine mit. Nach dem ersten Start führt die Ersteinrichtung durch drei Schritte: Engine registrieren oder beziehen, Modelle aufnehmen, erstes Preset anlegen und starten. Ob der Rechner bereit ist, zeigt die Systemprüfung (Einstellungen → Systemprüfung oder `infvr-ctl check`).
-
-Das Erscheinungsbild (Einstellungen → Erscheinungsbild) ist hell, dunkel oder „System“. „System“ folgt dem Farbschema, das die Web-Ansicht meldet; in der Desktop-App unter Linux ist das die GTK-Einstellung der Arbeitsumgebung, im Container-Weg die des Browsers. Meldet sie keines, zeigt die Oberfläche das dunkle Schema und sagt das in den Einstellungen. Die Schriften der Oberfläche (Inter, Manrope, JetBrains Mono, SIL Open Font License 1.1) liegen samt Lizenztexten bei; geladen wird nichts aus dem Netz.
-
-Alle Dateien einer Veröffentlichung liegen unter `https://github.com/31erGER/InfVR/releases/latest/download/`; die Datei `SHA256SUMS` dort enthält die Prüfsummen. Prüfen nach dem Laden:
+Auf dem Rechner braucht es nur `git` und Docker; übersetzt wird in Containern.
 
 ```sh
-curl -fLO https://github.com/31erGER/InfVR/releases/latest/download/SHA256SUMS
-sha256sum --check --ignore-missing SHA256SUMS
+git clone https://github.com/31erGER/InfVR.git
+cd InfVR
 ```
 
-## Paket `.deb`
+- **Container-Image:** `docker build -t infvr:lokal -f container/Dockerfile .` und danach `INFVR_IMAGE=infvr:lokal docker compose --profile cpu up -d` (oder `amd`, `nvidia`).
+- **`.deb` und AppImage:** `bash tools/pakete.sh`. Das Skript baut beide Pakete, prüft die gebaute App Ende zu Ende und startet beide Wege auf frischem Debian 13 und Ubuntu 24.04; es braucht dafür nur Docker und dauert entsprechend. Die Dateien liegen danach unter `dist/release/` mit den Namen einer Veröffentlichung (`infvr_amd64.deb`, `InfVR-x86_64.AppImage`, `compose.yaml`, `SHA256SUMS`), die Messwerte in `dist/leistung.txt`.
 
-Das Paket nutzt die Web-Ansicht des Systems (WebKitGTK); die Paketverwaltung installiert die Abhängigkeiten mit. Es enthält die Programme `infvr` (Oberfläche), `infvr-daemon` (Hintergrunddienst) und einen Eintrag im Anwendungsmenü.
-
-- **Aktualisieren:** die neuere Datei laden und wie beim ersten Mal mit `sudo apt install ./infvr_amd64.deb` installieren. Presets, Katalog, Einstellungen und bezogene Engines bleiben erhalten. Läuft dabei noch ein Dienst der alten Version – etwa weil ein Server weiterläuft –, bietet die neue Oberfläche an, ihn zu ersetzen; ein laufender Server wird dabei nur nach Bestätigung beendet.
-- **Entfernen:** `sudo apt remove infvr`. Die Daten des Benutzers bleiben bestehen (siehe [Orte der Daten](#orte-der-daten)); wer sie nicht mehr braucht, löscht die dort genannten Ordner von Hand.
-- **Bestimmte Version:** Jede Veröffentlichung enthält dasselbe Paket zusätzlich mit Versionsnummer im Namen (`infvr_<Version>_amd64.deb`).
-
-## AppImage
-
-Eine einzelne Datei, die ohne Installation und ohne Administratorrechte läuft. Sie bringt die Web-Ansicht mit; vom System braucht sie GTK 3 und die Grafiktreiber.
-
-- **Ohne FUSE** (z. B. in Containern oder auf minimalen Installationen) startet sie mit `./InfVR-x86_64.AppImage --appimage-extract-and-run`.
-- **Anwendungsmenü:** Unter Einstellungen → „Im Anwendungsmenü anzeigen“ trägt sich die Anwendung in das Menü des Benutzers ein und auf Wunsch wieder aus. Ohne diese Wahl schreibt sie nichts außerhalb ihrer eigenen Verzeichnisse. Der Eintrag verweist auf den Ort der Datei; wer sie verschiebt, schaltet die Einstellung einmal aus und wieder ein.
-- **Aktualisieren:** die Datei durch die neuere ersetzen. Presets, Katalog, Einstellungen und bezogene Engines bleiben erhalten; für einen noch laufenden Dienst der alten Version gilt dasselbe wie beim `.deb`.
-- **Entfernen:** die Datei löschen, vorher gegebenenfalls den Menüeintrag ausschalten. Die Daten des Benutzers bleiben bestehen.
+Was das Skript im Einzelnen tut und wie sich die übrigen Prüfungen starten, steht in [entwicklung.md](entwicklung.md).
 
 ## Container
 
-Das Image enthält den Dienst im Server-Modus und die Oberfläche, aber keine Engine. Engines werden wie auf dem Desktop über die Oberfläche bezogen und liegen danach im Daten-Volume; sie überstehen damit auch den Wechsel auf ein neueres Image. Die Compose-Datei startet ohne Änderung:
-
-```sh
-docker compose --profile amd up -d      # AMD (ROCm)
-docker compose --profile nvidia up -d   # NVIDIA, braucht das NVIDIA Container Toolkit
-docker compose --profile cpu up -d      # ohne GPU, zum Ausprobieren
-```
-
-Danach ist die Oberfläche unter `http://127.0.0.1:8787` erreichbar – nur vom eigenen Rechner aus. Der Port des Modell-Endpunkts (`8788`) ist ebenfalls nur am eigenen Rechner veröffentlicht.
-
-- **GPU:** Die Profile `amd` und `nvidia` reichen die Geräte so durch, wie es die Anleitungen von vLLM und Radiance beschreiben. Die Gruppen der Gerätedateien übernimmt der Startschritt des Image selbst; Gruppennummern müssen nicht ermittelt werden. Ob die Geräte ankommen, zeigt die Systemprüfung. Beide Profile sind auf Zielhardware noch nicht abgenommen.
-- **Modelle:** Der Ordner aus `INFVR_MODELLE` erscheint im Container nur lesend unter `/modelle`, der Hugging-Face-Cache aus `INFVR_HF_CACHE` unter `/hf`. In der Oberfläche unter „Modelle“ den Ordner `/modelle` als Quelle hinterlegen. Weitere Ordner lassen sich über eine Datei `compose.override.yaml` neben der Compose-Datei einhängen.
-- **Geheimnisse:** Im Container gibt es keinen Schlüsselbund. Geheime Werte kommen von außen – als Umgebungsvariable (z. B. `HF_TOKEN`) oder als eingehängte Datei unter `/run/secrets/<name>` – und werden nie gespeichert. In der Oberfläche eingegebene Werte gelten nur bis zum Neustart des Containers; die Oberfläche sagt das bei der Eingabe.
-- **Aktualisieren:** `docker compose --profile <profil> pull` und danach wieder `up -d`. Die Daten liegen im Volume und bleiben erhalten.
-- **Entfernen:** `docker compose --profile <profil> down`; mit `-v` werden auch die Volumes mit den Daten gelöscht.
-- **Zugriff von anderen Rechnern** ist in der Vorgabe ausgeschlossen. Wer die Ports in einer eigenen Compose-Datei an eine andere Adresse veröffentlicht, muss `INFVR_ZUGANG` setzen und die Namen, unter denen die Oberfläche angesprochen wird, in `INFVR_ERLAUBTE_NAMEN` nennen; ohne Zugangsschlüssel verweigert der Server den Start. Wer die Oberfläche erreicht, kann auf dem Rechner Programme starten.
+Die Profile `amd` und `nvidia` reichen die Geräte so durch, wie es die Anleitungen von vLLM und Radiance beschreiben; beide sind auf Zielhardware noch nicht abgenommen. Ob die Geräte ankommen, zeigt die Systemprüfung (`docker compose exec <profil> infvr-ctl check`).
 
 ### Variablen der Compose-Datei
 
@@ -78,7 +43,7 @@ Der Modell-Endpunkt ist eine feste Adresse für OpenAI-kompatible Clients, über
 2. Auf dem Dashboard „Modell-Endpunkt“ einschalten und die Adresse in den Client übernehmen, z. B. `http://127.0.0.1:8788/v1`. `GET /v1/models` nennt alle erreichbaren Namen.
 3. Eine Anfrage mit einem anderen Modellnamen lässt laufende Anfragen innerhalb der Abarbeitungsfrist zu Ende laufen, beendet den Server und startet das Standard-Preset des angefragten Modells; Anfragen warten so lange, höchstens bis zur Ladefrist.
 
-Der Endpunkt lauscht nur an `127.0.0.1` und leitet Anfragen und Antworten unverändert durch; er speichert keine Inhalte. „Modell halten“ sperrt Wechsel. Port, Fristen, Mindesthaltezeit, Leerlaufzeit und das Verhalten während eines Wechsels stehen unter „Einstellungen“. Solange der Endpunkt eingeschaltet ist, bleibt der Hintergrunddienst auch ohne Oberfläche bestehen; in der Desktop-App startet ihn „Mit der Anmeldung starten“ als Benutzerdienst von systemd (`~/.config/systemd/user/infvr-daemon.service`). Im Container läuft der Dienst ohnehin durchgehend, die Compose-Datei veröffentlicht den Port nur am eigenen Rechner (`INFVR_MODELL_PORT`).
+Der Endpunkt lauscht nur an `127.0.0.1` und leitet Anfragen und Antworten unverändert durch; er speichert keine Inhalte. Anfragen, die eine Webseite im Browser auslöst, weist er ab, solange deren Herkunft nicht unter Einstellungen → „Erlaubte Herkünfte“ steht (z. B. `http://localhost:3000` für eine Chat-Oberfläche im Browser); Programme außerhalb des Browsers brauchen keinen Eintrag. „Modell halten“ sperrt Wechsel. Port, Fristen, Mindesthaltezeit, Leerlaufzeit und das Verhalten während eines Wechsels stehen unter „Einstellungen“. Solange der Endpunkt eingeschaltet ist, bleibt der Hintergrunddienst auch ohne Oberfläche bestehen; in der Desktop-App startet ihn „Mit der Anmeldung starten“ als Benutzerdienst von systemd (`~/.config/systemd/user/infvr-daemon.service`). Im Container läuft der Dienst ohnehin durchgehend, die Compose-Datei veröffentlicht den Port nur am eigenen Rechner (`INFVR_MODELL_PORT`).
 
 ## Orte der Daten
 
@@ -113,3 +78,7 @@ Alle Programme (`infvr`, `infvr-daemon`, `infvr-ctl`, `infvr-server`) verwenden 
 | `INFVR_ERLAUBTE_NAMEN` | `--allow-host` | Server-Modus: weitere erlaubte Namen für `Host` und `Origin` (`name:port`, mit Komma getrennt) |
 | `INFVR_ZUGANG` | – | Server-Modus: Zugangsschlüssel; ist er gesetzt, verlangt jede Anfrage ihn |
 | `INFVR_VEROEFFENTLICHT_AN` | – | Server-Modus im Container: Adresse des Rechners, an die der Port veröffentlicht ist; setzt die Compose-Datei |
+
+## Erscheinungsbild
+
+Das Erscheinungsbild (Einstellungen → Erscheinungsbild) ist hell, dunkel oder „System“. „System“ folgt dem Farbschema, das die Web-Ansicht meldet; in der Desktop-App unter Linux ist das die GTK-Einstellung der Arbeitsumgebung, im Container-Weg die des Browsers. Meldet sie keines, zeigt die Oberfläche das dunkle Schema und sagt das in den Einstellungen. Die Schriften der Oberfläche (Inter, Manrope, JetBrains Mono, SIL Open Font License 1.1) liegen samt Lizenztexten bei; geladen wird nichts aus dem Netz.

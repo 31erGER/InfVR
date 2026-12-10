@@ -4,11 +4,11 @@
 
 InfVR startet, überwacht und beendet eine installierte Engine wie [vLLM](https://github.com/vllm-project/vllm) und zeigt ihre Terminalausgabe – ähnlich wie LM Studio für llama.cpp, aber ohne die Engine selbst mitzubringen. Die App liest **alle** Einstellungen zur Laufzeit aus der installierten Engine, gruppiert sie, macht sie durchsuchbar und über Bedienelemente setzbar und speichert sie je Modell als Preset.
 
-> **Stand:** in Entwicklung. Die Funktionen sind gegen eine simulierte Engine und gegen ein echtes vLLM im Container getestet, aber **noch nicht auf echter GPU-Hardware abgenommen**. Eine erste Version ist noch nicht veröffentlicht; bis dahin entstehen die Pakete mit dem Paketbau aus [docs/entwicklung.md](docs/entwicklung.md). Linux (x86_64) zuerst; macOS und Windows folgen später.
+> **Stand:** in Entwicklung. Die Funktionen sind gegen eine simulierte Engine und gegen ein echtes vLLM im Container getestet, aber **noch nicht auf echter GPU-Hardware abgenommen**. Eine erste Version ist noch nicht veröffentlicht; bis dahin entstehen Pakete und Image [aus dem Quellstand](#aus-dem-quellstand). Linux (x86_64) zuerst; macOS und Windows folgen später.
 
 ## Schnellstart
 
-Drei Wege unter Linux (x86_64). Die Engine bringt InfVR nicht mit: Nach dem ersten Start führt die Ersteinrichtung durch Engine, Modelle und erstes Preset. Optionen, Sonderfälle, Aktualisieren und Entfernen stehen in der [Installationsanleitung](docs/installation.md), Hilfe bei Störungen in der [Fehlersuche](docs/fehlersuche.md).
+Drei Wege unter Linux (x86_64). Die Engine bringt InfVR nicht mit: Nach dem ersten Start führt die Ersteinrichtung durch Engine, Modelle und erstes Preset. Jeden Weg Schritt für Schritt mit Optionen, Aktualisieren und Entfernen beschreibt der Abschnitt [Installation](#installation); Variablen, Orte der Daten und Sonderfälle stehen in der [Installationsanleitung](docs/installation.md), Hilfe bei Störungen in der [Fehlersuche](docs/fehlersuche.md).
 
 ### Paket `.deb`
 
@@ -43,6 +43,209 @@ docker compose --profile amd up -d     # oder: nvidia, cpu
 ```
 
 Dann http://127.0.0.1:8787 im Browser öffnen.
+
+## Installation
+
+Diese Anleitung beschreibt jeden Weg vollständig: Voraussetzungen, Laden und Prüfen, Installieren, erster Start, Aktualisieren und Entfernen. Nachschlagewerk für Variablen, Orte der Daten und den Modell-Endpunkt ist die [Installationsanleitung](docs/installation.md), Hilfe bei Störungen die [Fehlersuche](docs/fehlersuche.md).
+
+| Weg | Geeignet für | Oberfläche | Administratorrechte |
+|---|---|---|---|
+| [Paket `.deb`](#installation-als-paket-deb) | Debian 13, Ubuntu 24.04 oder neuer mit Desktop | eigenes Fenster | ja |
+| [AppImage](#installation-als-appimage) | andere Distributionen mit Desktop, Rechner ohne Administratorrechte | eigenes Fenster | nein |
+| [Container](#installation-im-container) | Rechner ohne Desktop, Server, Betrieb neben anderen Containern | im Browser | für Docker |
+
+`.deb` und AppImage verwenden dieselben Verzeichnisse des Benutzers; wer zwischen ihnen wechselt, findet Presets, Katalog, Einstellungen und bezogene Engines vor. Der Container hält seine Daten in einem eigenen Volume.
+
+> **Noch keine Veröffentlichung?** Solange unter [Releases](https://github.com/31erGER/InfVR/releases) keine Version steht, führen die Download-Befehle ins Leere. Dann entstehen Pakete und Image aus dem Quellstand, siehe [Aus dem Quellstand](#aus-dem-quellstand); danach geht es bei „Installieren“ des jeweiligen Wegs weiter.
+
+### Vor der Installation
+
+- **Rechner:** Linux auf x86_64. macOS und Windows folgen später.
+- **GPU-Treiber:** InfVR installiert nie Treiber, GPU-Laufzeiten oder Systempakete. Für AMD gehört der Treiber `amdgpu` mit ROCm-Unterstützung dazu, für NVIDIA der proprietäre Treiber; welche Versionen eine Engine braucht, nennt die App beim Bezug der Engine. Ohne GPU läuft alles mit einer CPU-Variante der Engine, nur langsam.
+- **Engine:** Keiner der Wege bringt eine Engine mit. Sie kommt nach dem ersten Start dazu, siehe [Nach der Installation](#nach-der-installation). Für den Bezug von vLLM braucht der Rechner Python 3.11 bis 3.14 mit `venv`, `uv` und `curl`; fehlt etwas, nennt die App den Befehl zum Nachinstallieren. Im Container ist alles dafür enthalten.
+- **Modelle:** InfVR lädt keine Modelle herunter. Es verweist auf Modelle, die schon auf dem Rechner liegen, als Ordner im Format von Hugging Face oder im Hugging-Face-Cache (`~/.cache/huggingface`).
+- **Prüfsummen:** Jede Veröffentlichung enthält die Datei `SHA256SUMS`. Nach dem Laden einer Datei im selben Ordner:
+
+  ```sh
+  curl -fLO https://github.com/31erGER/InfVR/releases/latest/download/SHA256SUMS
+  sha256sum --check --ignore-missing SHA256SUMS
+  ```
+
+  Die Ausgabe muss für die geladene Datei `OK` melden.
+
+### Installation als Paket `.deb`
+
+Das Paket nutzt die Web-Ansicht des Systems (WebKitGTK); die Paketverwaltung installiert sie als Abhängigkeit mit. Es enthält die Oberfläche `infvr`, den Hintergrunddienst `infvr-daemon` und einen Eintrag im Anwendungsmenü.
+
+**Voraussetzungen:** Debian 13, Ubuntu 24.04 oder neuer mit grafischer Arbeitsumgebung, `curl`, Administratorrechte (`sudo`).
+
+1. **Laden** – in einem beliebigen Ordner, z. B. `~/Downloads`:
+
+   ```sh
+   curl -fLO https://github.com/31erGER/InfVR/releases/latest/download/infvr_amd64.deb
+   ```
+
+   Optional die Prüfsumme kontrollieren, siehe [Vor der Installation](#vor-der-installation).
+
+2. **Installieren** – der Pfad mit `./` ist wichtig, sonst sucht `apt` in den Paketquellen:
+
+   ```sh
+   sudo apt install ./infvr_amd64.deb
+   ```
+
+3. **Starten** – über das Anwendungsmenü („InfVR“) oder im Terminal mit `infvr`. Beim ersten Start legt die App ihre Verzeichnisse an und startet die [Ersteinrichtung](#nach-der-installation).
+
+4. **Prüfen** – ob der Rechner bereit ist, zeigt Einstellungen → Systemprüfung oder im Terminal `infvr check`.
+
+**Aktualisieren:** die neuere Datei laden und genauso mit `sudo apt install ./infvr_amd64.deb` installieren. Presets, Katalog, Einstellungen und bezogene Engines bleiben erhalten. Läuft dabei noch ein Dienst der alten Version – etwa weil ein Server weiterläuft –, bietet die neue Oberfläche an, ihn zu ersetzen; ein laufender Server wird nur nach Bestätigung beendet.
+
+**Bestimmte Version:** Jede Veröffentlichung enthält dasselbe Paket zusätzlich mit Versionsnummer im Namen (`infvr_<Version>_amd64.deb`), unter `https://github.com/31erGER/InfVR/releases/download/v<Version>/`.
+
+**Entfernen:**
+
+```sh
+sudo apt remove infvr
+```
+
+Die Daten des Benutzers bleiben bestehen; ihre Orte nennt die [Installationsanleitung](docs/installation.md#orte-der-daten). Wer sie nicht mehr braucht, löscht diese Ordner von Hand. Über die App bezogene Engines liegen dort ebenfalls und verschwinden mit ihnen.
+
+### Installation als AppImage
+
+Eine einzelne Datei, die ohne Installation und ohne Administratorrechte läuft. Sie bringt die Web-Ansicht mit; vom System braucht sie GTK 3 und die Grafiktreiber, also eine Desktop-Installation.
+
+**Voraussetzungen:** grafische Arbeitsumgebung mit GTK 3, `curl`.
+
+1. **Ablageort wählen** – die Datei bleibt dort liegen, z. B. in `~/Programme`:
+
+   ```sh
+   mkdir -p ~/Programme && cd ~/Programme
+   ```
+
+2. **Laden und ausführbar machen:**
+
+   ```sh
+   curl -fLO https://github.com/31erGER/InfVR/releases/latest/download/InfVR-x86_64.AppImage
+   chmod +x InfVR-x86_64.AppImage
+   ```
+
+3. **Starten:**
+
+   ```sh
+   ./InfVR-x86_64.AppImage
+   ```
+
+   Meldet sie fehlendes FUSE (häufig auf minimalen Installationen), startet sie mit `./InfVR-x86_64.AppImage --appimage-extract-and-run`.
+
+4. **Im Anwendungsmenü anzeigen** (optional) – Einstellungen → „Im Anwendungsmenü anzeigen“. Ohne diese Wahl schreibt die App nichts außerhalb ihrer eigenen Verzeichnisse. Der Eintrag verweist auf den Ort der Datei; wer sie verschiebt, schaltet die Einstellung einmal aus und wieder ein.
+
+Der Hintergrunddienst soll die Oberfläche überleben, das eingehängte AppImage endet aber mit ihr. Deshalb legt die App das Dienstprogramm beim Start als Kopie je Version unter `~/.local/share/infvr/bin` ab.
+
+**Aktualisieren:** die Datei durch die neuere ersetzen (gleicher Name, gleicher Ort) und starten. Daten bleiben erhalten; für einen noch laufenden Dienst der alten Version gilt dasselbe wie beim `.deb`.
+
+**Entfernen:** gegebenenfalls zuerst den Menüeintrag ausschalten, dann die Datei löschen. Die Daten des Benutzers bleiben bestehen, siehe [Orte der Daten](docs/installation.md#orte-der-daten).
+
+### Installation im Container
+
+Das Image enthält den Dienst im Server-Modus und die Oberfläche, aber keine Engine. Die Oberfläche läuft im Browser. Engines werden wie auf dem Desktop über die Oberfläche bezogen und liegen danach im Daten-Volume; sie überstehen so auch den Wechsel auf ein neueres Image.
+
+**Voraussetzungen:**
+
+- Docker Engine mit dem Compose-Plugin (`docker compose version` muss antworten) und `curl`.
+- **AMD:** die Gerätedateien `/dev/kfd` und `/dev/dri` auf dem Rechner, also ein geladener Treiber `amdgpu`. Die Gruppen der Gerätedateien übernimmt das Image selbst.
+- **NVIDIA:** zusätzlich das [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html), eingerichtet für Docker.
+- **Ohne GPU:** nichts weiter; das Profil `cpu` dient zum Ausprobieren.
+
+1. **Ordner anlegen und die Compose-Datei laden:**
+
+   ```sh
+   mkdir -p ~/infvr && cd ~/infvr
+   curl -fLO https://github.com/31erGER/InfVR/releases/latest/download/compose.yaml
+   ```
+
+2. **Modelle und Optionen einstellen** (optional, aber meist gewünscht) – in einer Datei `.env` neben der Compose-Datei. Ordner des Rechners als absoluten Pfad angeben:
+
+   ```sh
+   cat > .env <<'EOF'
+   INFVR_MODELLE=/srv/modelle
+   INFVR_HF_CACHE=/home/anna/.cache/huggingface
+   EOF
+   ```
+
+   Der Modellordner erscheint im Container nur lesend unter `/modelle`, der Hugging-Face-Cache unter `/hf`. Ports, Ort der Daten und Image lassen sich ebenso wählen; alle Variablen stehen in der Tabelle [Variablen der Compose-Datei](docs/installation.md#variablen-der-compose-datei). Ein Zugangstoken für Hugging Face kommt als `HF_TOKEN=…` in dieselbe Datei; es wird nur durchgereicht, nie gespeichert.
+
+3. **Starten** – mit dem Profil der GPU:
+
+   ```sh
+   docker compose --profile amd up -d       # AMD (ROCm)
+   docker compose --profile nvidia up -d    # NVIDIA
+   docker compose --profile cpu up -d       # ohne GPU
+   ```
+
+4. **Öffnen:** http://127.0.0.1:8787 im Browser. Die Oberfläche ist nur vom eigenen Rechner aus erreichbar, ebenso der Modell-Endpunkt auf Port `8788`.
+
+5. **Prüfen:**
+
+   ```sh
+   docker compose ps                              # Zustand, „healthy“ wenn bereit
+   docker compose logs -f                         # Ausgabe des Dienstes
+   docker compose exec amd infvr-ctl check        # Systemprüfung; amd durch das Profil ersetzen
+   ```
+
+   Die Systemprüfung zeigt im Container zusätzlich, ob die GPU-Geräte angekommen und für den Dienst zugänglich sind.
+
+**Modelle in der Oberfläche:** unter „Modelle“ den Ordner `/modelle` als Quelle hinterlegen; der Hugging-Face-Cache ist schon eingebaut. Weitere Ordner des Rechners lassen sich über eine Datei `compose.override.yaml` neben der Compose-Datei einhängen, am besten mit `:ro` (nur lesend).
+
+**Geheimnisse:** Im Container gibt es keinen Schlüsselbund. Geheime Werte kommen von außen – als Umgebungsvariable wie `HF_TOKEN` oder als eingehängte Datei unter `/run/secrets/<name>`. In der Oberfläche eingegebene Werte gelten nur bis zum Neustart des Containers; die Oberfläche sagt das bei der Eingabe.
+
+**Von einem anderen Rechner aus bedienen:** In der Vorgabe ist das ausgeschlossen, und das ist Absicht: Wer die Oberfläche erreicht, kann auf dem Rechner Programme starten. Der sichere Weg ist ein SSH-Tunnel vom eigenen Rechner aus; danach öffnet dort http://127.0.0.1:8787 die Oberfläche auf dem Server:
+
+```sh
+ssh -N -L 8787:127.0.0.1:8787 -L 8788:127.0.0.1:8788 benutzer@server
+```
+
+Wer die Ports stattdessen in einer eigenen Compose-Datei an eine andere Adresse veröffentlicht, muss den Zugangsschlüssel `INFVR_ZUGANG` setzen und die Namen, unter denen die Oberfläche angesprochen wird, in `INFVR_ERLAUBTE_NAMEN` nennen. Ohne Schlüssel warnt der Server beim Start deutlich.
+
+**Aktualisieren:**
+
+```sh
+docker compose --profile amd pull && docker compose --profile amd up -d
+```
+
+Die Daten liegen im Volume `infvr-daten` (oder im Ordner aus `INFVR_DATEN`) und bleiben erhalten.
+
+**Entfernen:** `docker compose --profile amd down` beendet und entfernt den Container; mit `down -v` werden auch die Volumes mit Presets, Katalog und bezogenen Engines gelöscht. Eingehängte Ordner des Rechners bleiben in jedem Fall unberührt.
+
+### Aus dem Quellstand
+
+Solange keine Version veröffentlicht ist – oder wer den neuesten Stand ausprobieren will –, baut Pakete und Image selbst. Auf dem Rechner braucht es dafür nur `git` und Docker ab Version 23 (mit BuildKit, der Vorgabe seit dieser Version); übersetzt wird in Containern. Beim ersten Mal dauert das deutlich länger, weil alle Abhängigkeiten geladen und übersetzt werden.
+
+```sh
+git clone https://github.com/31erGER/InfVR.git
+cd InfVR
+```
+
+**Container:** Das Image entsteht mit einem einzigen Befehl; die Compose-Datei aus dem Quellstand startet es dann statt des veröffentlichten:
+
+```sh
+docker build -t infvr:lokal -f container/Dockerfile .
+INFVR_IMAGE=infvr:lokal docker compose --profile cpu up -d     # oder amd, nvidia
+```
+
+Die Variable `INFVR_IMAGE=infvr:lokal` gehört dann auch in die Datei `.env`, damit spätere Aufrufe dasselbe Image nehmen. Weiter wie bei [Installation im Container](#installation-im-container) ab Schritt 4.
+
+**`.deb` und AppImage:** Den Paketbau startet ein Skript, das zugleich die gebaute App prüft; der Befehl steht in der [Installationsanleitung](docs/installation.md#aus-dem-quellstand-bauen). Die fertigen Dateien liegen danach unter `dist/release/` mit denselben Namen wie in einer Veröffentlichung. Installiert wird wie oben, nur mit dem Pfad dorthin, z. B. `sudo apt install ./dist/release/infvr_amd64.deb` oder `./dist/release/InfVR-x86_64.AppImage`.
+
+### Nach der Installation
+
+Beim ersten Start führt die **Ersteinrichtung** durch drei Schritte; sie ist überspringbar und bleibt bis dahin als Liste auf dem Dashboard.
+
+1. **Engine** – unter „Engines“ entweder
+   - **beziehen:** eine Variante wählen (vLLM für NVIDIA, AMD oder nur CPU; Radiance vorgebaut oder aus dem Quellcode). Die App prüft die Voraussetzungen, zeigt jeden Schritt, bevor er läuft, und installiert in ein eigenes Verzeichnis. Das Rezept lässt sich vorher ansehen und anpassen. Oder
+   - **registrieren:** eine schon installierte Engine über den Pfad zu ihrem Programm aufnehmen, z. B. `~/venvs/vllm/bin/vllm`. Erkannt werden Typ, Version und alle Parameter.
+2. **Modelle** – unter „Modelle“ einen Modellordner als Quelle hinterlegen oder ein einzelnes Modell aufnehmen. Der Hugging-Face-Cache ist schon eingebaut. Der Katalog verweist nur auf die Dateien, er kopiert oder ändert nichts.
+3. **Preset** – unter „Modelle“ beim Modell „Preset anlegen“ oder unter „Parameter“ ein neues Preset; Parameter setzen, speichern, starten. Die Ausgabe der Engine erscheint auf dem Dashboard; ist der Server bereit, prüft der Smoke-Test mit einem einzelnen Prompt, ob er antwortet.
+
+Optional danach: den **Modell-Endpunkt** auf dem Dashboard einschalten, um alle Modelle unter einer festen Adresse für OpenAI-kompatible Clients anzubieten; die Schritte stehen in der [Installationsanleitung](docs/installation.md#modell-endpunkt).
 
 ## Funktionen
 
