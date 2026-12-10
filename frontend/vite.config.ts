@@ -26,6 +26,11 @@ export default defineConfig({
   // heißen *.desktop.test.ts.
   test: {
     environment: 'node',
+    // Die Prüfung läuft im Container; unter Docker Desktop liest er die eingehängten Quellen
+    // um ein Vielfaches langsamer als ein Linux-Rechner (gemessen: ein Durchgang über den
+    // Quellbaum 6,6 s statt unter 1 s). Die Grenze fängt hängende Tests, keine langsamen.
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
     projects: [
       {
         extends: true,
