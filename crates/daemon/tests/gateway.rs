@@ -221,9 +221,12 @@ async fn http(
         .await
         .unwrap();
     let mut head = format!(
-        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\nContent-Length: {}\r\n",
+        "{method} {path} HTTP/1.1\r\nConnection: close\r\nContent-Length: {}\r\n",
         body.len()
     );
+    if !headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("host")) {
+        head.push_str(&format!("Host: 127.0.0.1:{port}\r\n"));
+    }
     for (k, v) in headers {
         head.push_str(&format!("{k}: {v}\r\n"));
     }
@@ -850,7 +853,7 @@ async fn gw_007_ak6_abbruch_durch_den_client() {
         .unwrap();
     let body = chat("alpha");
     let head = format!(
-        "POST /v1/chat/completions HTTP/1.1\r\nHost: x\r\nContent-Length: {}\r\n\r\n",
+        "POST /v1/chat/completions HTTP/1.1\r\nHost: localhost\r\nContent-Length: {}\r\n\r\n",
         body.len()
     );
     s.write_all(head.as_bytes()).await.unwrap();
@@ -1177,4 +1180,98 @@ async fn gw_014_ak1_keine_inhalte() {
         assert!(!text.contains("GEHEIM"), "{text}");
         assert!(!text.contains("Mock-Engine."), "keine Antwort im Verlauf");
     }
+}
+
+/// GW-015/AK1, AK2, AK5: Eine fremde Webseite löst über den Browser nichts aus: weder mit
+/// fremdem Host (DNS-Rebinding) noch mit fremdem Origin noch als seitenfremde Anfrage, auch
+/// nicht mit `text/plain` ohne Vorabanfrage. Es wird nichts gestartet.
+/// GW-015/AK3, AK6: Eine erlaubte Herkunft erhält die Vorabanfrage beantwortet und
+/// `Access-Control-Allow-Origin`.
+#[tokio::test]
+async fn gw_015_ak1_ak2_ak3_ak5_ak6_fremde_seiten() {
+    let mut env = Env::new("schutz");
+    let mut c = env.client().await;
+    let engine = register(&mut c, "mock").await;
+    save(&mut c, &standard(&env, engine, "alpha", &[])).await;
+    let port = enable(&mut c).await;
+    let body = chat("alpha");
+    let plain = ("Content-Type", "text/plain");
+    let host = format!("angreifer.example:{port}");
+    for (headers, code) in [
+        (vec![plain, ("Host", host.as_str())], "host_not_allowed"),
+        (
+            vec![plain, ("Origin", "https://angreifer.example")],
+            "origin_not_allowed",
+        ),
+        (
+            vec![plain, ("Origin", "http://localhost:3000")],
+            "origin_not_allowed",
+        ),
+        (
+            vec![plain, ("Sec-Fetch-Site", "cross-site")],
+            "cross_site_request",
+        ),
+    ] {
+        let a = http(port, "POST", "/v1/chat/completions", &headers, &body).await;
+        assert_eq!(a.status, 403, "{headers:?}: {}", a.text());
+        let e = a.json();
+        assert_eq!(e["error"]["code"], code, "{}", a.text());
+        assert!(e["error"]["message"].as_str().unwrap().contains("abgewiesen"));
+        assert!(!a.headers.contains_key("access-control-allow-origin"));
+    }
+    // Die Liste der Modelle ist über fremden Host ebenso nicht lesbar.
+    let a = http(port, "GET", "/v1/models", &[("Host", host.as_str())], b"").await;
+    assert_eq!(a.status, 403);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(env.engines_alive(), 0, "fremde Anfrage hat einen Server gestartet");
+    assert_eq!(c.status().await.unwrap().state.kind(), StateKind::Idle);
+
+    // AK6, AK3: erlaubte Herkunft
+    set(
+        &mut c,
+        "gateway_allowed_origins",
+        json!(["http://localhost:3000"]),
+    )
+    .await;
+    let origin = ("Origin", "http://localhost:3000");
+    let pre = http(
+        port,
+        "OPTIONS",
+        "/v1/chat/completions",
+        &[
+            origin,
+            ("Access-Control-Request-Method", "POST"),
+            ("Access-Control-Request-Headers", "content-type,authorization"),
+        ],
+        b"",
+    )
+    .await;
+    assert_eq!(pre.status, 204, "{}", pre.text());
+    assert_eq!(
+        pre.headers["access-control-allow-origin"],
+        "http://localhost:3000"
+    );
+    assert!(pre.headers["access-control-allow-methods"].contains("POST"));
+    assert_eq!(
+        pre.headers["access-control-allow-headers"],
+        "content-type,authorization"
+    );
+    assert_eq!(env.engines_alive(), 0, "die Vorabanfrage startet nichts");
+    let a = http(
+        port,
+        "POST",
+        "/v1/chat/completions",
+        &[("Content-Type", "application/json"), origin],
+        &body,
+    )
+    .await;
+    assert_eq!(a.status, 200, "{}", a.text());
+    assert_eq!(
+        a.headers["access-control-allow-origin"],
+        "http://localhost:3000"
+    );
+    assert_eq!(tokens(&a).1, vec!["alpha".to_string()]);
+    // Ohne Origin, wie ein Programm außerhalb des Browsers: wie bisher
+    let a = ask(port, "alpha").await;
+    assert_eq!(a.status, 200, "{}", a.text());
 }

@@ -21,10 +21,16 @@ use bytes::Bytes;
 use http_body_util::combinators::UnsyncBoxBody;
 use http_body_util::{BodyExt, Full};
 use hyper::body::{Body, Frame, Incoming};
-use hyper::header::{CONTENT_LENGTH, CONTENT_TYPE, HeaderValue, RETRY_AFTER, TRANSFER_ENCODING};
+use hyper::header::{
+    ACCESS_CONTROL_ALLOW_HEADERS, ACCESS_CONTROL_ALLOW_METHODS, ACCESS_CONTROL_ALLOW_ORIGIN,
+    ACCESS_CONTROL_MAX_AGE, ACCESS_CONTROL_REQUEST_HEADERS, ACCESS_CONTROL_REQUEST_METHOD,
+    AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE, HOST, HeaderMap, HeaderValue, ORIGIN,
+    RETRY_AFTER, TRANSFER_ENCODING, VARY,
+};
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use infvr_adapters::files::now_rfc3339;
+use infvr_core::gateway::access::{AccessRules, RequestMeta};
 use infvr_core::gateway::{
     Action, ModelField, ModelName, ModelNames, NameConflict, Observed, Rejection, Route,
     SchedConfig, Scheduler, StopReason, name_conflicts, preset_names, read_model, replace_model,
@@ -71,6 +77,8 @@ pub(super) struct Gateway {
     /// zuletzt angefragter Name je Preset: Auslöser eines Wechsels
     asked: Mutex<HashMap<Uuid, String>>,
     host: Mutex<IpAddr>,
+    /// erlaubte Namen und Zugangsschlüssel des Server-Modus (GW-015/AK1, AK4)
+    access: Mutex<AccessRules>,
     last: Mutex<Option<GatewayStatus>>,
 }
 
@@ -119,6 +127,7 @@ impl Gateway {
             history: Mutex::new(Vec::new()),
             asked: Mutex::new(HashMap::new()),
             host: Mutex::new(IpAddr::V4(Ipv4Addr::LOCALHOST)),
+            access: Mutex::new(AccessRules::default()),
             last: Mutex::new(None),
         }
     }
@@ -179,6 +188,27 @@ fn error_response(status: StatusCode, code: &str, message: &str, retry: bool) ->
         resp.headers_mut()
             .insert(RETRY_AFTER, HeaderValue::from_static(RETRY_AFTER_S));
     }
+    resp
+}
+
+/// Antwort auf die Vorabanfrage des Browsers für eine erlaubte Herkunft (GW-015/AK3);
+/// `Access-Control-Allow-Origin` setzt der Aufrufer.
+fn preflight(request: &HeaderMap) -> Resp {
+    let mut resp = Response::new(
+        Full::new(Bytes::new())
+            .map_err(|never| match never {})
+            .boxed_unsync(),
+    );
+    *resp.status_mut() = StatusCode::NO_CONTENT;
+    let headers = resp.headers_mut();
+    headers.insert(
+        ACCESS_CONTROL_ALLOW_METHODS,
+        HeaderValue::from_static("GET, POST, OPTIONS"),
+    );
+    if let Some(asked) = request.get(ACCESS_CONTROL_REQUEST_HEADERS) {
+        headers.insert(ACCESS_CONTROL_ALLOW_HEADERS, asked.clone());
+    }
+    headers.insert(ACCESS_CONTROL_MAX_AGE, HeaderValue::from_static("600"));
     resp
 }
 
@@ -354,6 +384,14 @@ impl App {
     /// im Container lauscht an seiner Adresse; veröffentlicht wird nur an 127.0.0.1.
     pub fn set_gateway_host(&self, host: IpAddr) {
         *lock(&self.gw().host) = host;
+    }
+
+    /// Übernimmt die erlaubten Namen und den Zugangsschlüssel des Server-Modus
+    /// (GW-015/AK1, AK4). Ohne Aufruf gelten nur die Loopback-Namen und kein Schlüssel.
+    pub fn set_gateway_access(&self, extra_hosts: Vec<String>, key: Option<String>) {
+        let mut access = lock(&self.gw().access);
+        access.extra_hosts = extra_hosts;
+        access.key = key.filter(|k| !k.is_empty());
     }
 
     /// Hält der Endpunkt den Dienst am Leben (GW-010/AK1)?
@@ -820,8 +858,53 @@ impl App {
         }
     }
 
-    /// Bedient eine Anfrage am Endpunkt.
+    /// Prüft eine Anfrage am Endpunkt, bevor irgendetwas anderes geschieht (GW-015), und
+    /// beantwortet CORS für erlaubte Herkünfte (GW-015/AK3).
     async fn gw_handle(&self, req: Request<Incoming>) -> Resp {
+        let mut rules = lock(&self.gw().access).clone();
+        rules.origins = self.settings().gateway_allowed_origins;
+        let checked = {
+            let h = req.headers();
+            let get = |name: &str| h.get(name).and_then(|v| v.to_str().ok());
+            infvr_core::gateway::access::check(
+                &rules,
+                &RequestMeta {
+                    host: get(HOST.as_str()),
+                    origin: get(ORIGIN.as_str()),
+                    sec_fetch_site: get("sec-fetch-site"),
+                    authorization: get(AUTHORIZATION.as_str()),
+                },
+            )
+        };
+        let cors = match checked {
+            Ok(cors) => cors,
+            Err(denied) => {
+                return error_response(
+                    StatusCode::from_u16(denied.status()).unwrap_or(StatusCode::FORBIDDEN),
+                    denied.code(),
+                    &denied.to_string(),
+                    false,
+                );
+            }
+        };
+        let Some(origin) = cors.and_then(|o| HeaderValue::from_str(&o).ok()) else {
+            return self.gw_serve(req).await;
+        };
+        let mut resp = if req.method() == Method::OPTIONS
+            && req.headers().contains_key(ACCESS_CONTROL_REQUEST_METHOD)
+        {
+            preflight(req.headers())
+        } else {
+            self.gw_serve(req).await
+        };
+        let headers = resp.headers_mut();
+        headers.insert(ACCESS_CONTROL_ALLOW_ORIGIN, origin);
+        headers.append(VARY, HeaderValue::from_static("Origin"));
+        resp
+    }
+
+    /// Bedient eine geprüfte Anfrage am Endpunkt.
+    async fn gw_serve(&self, req: Request<Incoming>) -> Resp {
         let max = self
             .settings()
             .gateway_max_body_mib

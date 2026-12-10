@@ -88,6 +88,9 @@ pub struct Setup {
 struct Config {
     listen: SocketAddr,
     policy: AccessPolicy,
+    /// erlaubte Namen und Schlüssel, auch für den Modell-Endpunkt (GW-015/AK1, AK4)
+    names: Vec<String>,
+    key: Option<String>,
     warning: Option<String>,
     ui: Ui,
 }
@@ -108,7 +111,9 @@ fn config(setup: &Setup, args: &Args) -> Result<Config, String> {
     };
     Ok(Config {
         listen,
-        policy: AccessPolicy::new(listen.port(), &names, key),
+        policy: AccessPolicy::new(listen.port(), &names, key.clone()),
+        names,
+        key,
         warning,
         ui,
     })
@@ -200,6 +205,7 @@ pub fn run(setup: Setup) -> ExitCode {
         // GW-001/AK2: Der Modell-Endpunkt lauscht an derselben Adresse wie die Oberfläche;
         // im Container veröffentlicht die Compose-Datei ihn nur an 127.0.0.1 (DIST-013/AK3).
         app.set_gateway_host(config.listen.ip());
+        app.set_gateway_access(config.names.clone(), config.key.clone());
         app.apply_gateway().await;
         let listener = tokio::net::TcpListener::bind(config.listen).await?;
         eprintln!("{name} lauscht auf http://{}", config.listen);

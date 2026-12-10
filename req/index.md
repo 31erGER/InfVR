@@ -23,10 +23,10 @@ Erzeugt von `_tools/build-index.ps1` — nicht von Hand bearbeiten.
 | [15-runtimes-und-hardware.md](15-runtimes-und-hardware.md) | RT, HW | 6 | 4 | 3 | 13 |
 | [16-hub-und-geraeteverbund.md](16-hub-und-geraeteverbund.md) | HUB, VMOD, LINK | 0 | 0 | 17 | 17 |
 | [17-nichtfunktionale-anforderungen.md](17-nichtfunktionale-anforderungen.md) | NFR | 8 | 3 | 2 | 13 |
-| [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) | ENG, PROC, FLAG, CMD, TERM, RES, MDL, SMK, GW, START, UI, DEV, DIST | 111 | 20 | 3 | 134 |
-| **Gesamt** | | **240** | **126** | **102** | **468** |
+| [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) | ENG, PROC, FLAG, CMD, TERM, RES, MDL, SMK, GW, START, UI, DEV, DIST | 112 | 20 | 3 | 135 |
+| **Gesamt** | | **241** | **126** | **102** | **469** |
 
-Engine-gebunden (Engine-Bezug ungleich `neutral`): **33** von 468.
+Engine-gebunden (Engine-Bezug ungleich `neutral`): **33** von 469.
 
 ## Zielprodukt nach Phase
 
@@ -40,7 +40,7 @@ Nur Requirements mit Phase (Datei 18), ohne verworfene und zurückgestellte.
 | 4 | 13 | 2 | 0 | 15 | MDL-003, MDL-004, MDL-005, MDL-006, MDL-007, MDL-008, MDL-009, MDL-010, MDL-011, MDL-012, MDL-013, MDL-014, MDL-015, MDL-016, MDL-017 |
 | 5 | 13 | 3 | 0 | 16 | START-001, START-002, START-003, START-004, START-005, START-006, DIST-008, DIST-009, DIST-010, DIST-011, DIST-012, DIST-013, DIST-014, DIST-015, DIST-016, DIST-017 |
 | 6 | 5 | 2 | 0 | 7 | ENG-018, ENG-019, ENG-020, ENG-021, ENG-022, ENG-023, ENG-024 |
-| 7 | 12 | 3 | 0 | 15 | CMD-008, GW-001, GW-002, GW-003, GW-004, GW-005, GW-006, GW-007, GW-008, GW-009, GW-010, GW-011, GW-012, GW-013, GW-014 |
+| 7 | 13 | 3 | 0 | 16 | CMD-008, GW-001, GW-002, GW-003, GW-004, GW-005, GW-006, GW-007, GW-008, GW-009, GW-010, GW-011, GW-012, GW-013, GW-014, GW-015 |
 | 8 | 5 | 0 | 0 | 5 | UI-001, UI-002, UI-003, UI-004, UI-005 |
 | 9 | 0 | 2 | 0 | 2 | ENG-010, DIST-007 |
 
@@ -483,6 +483,7 @@ Nur Requirements mit Phase (Datei 18), ohne verworfene und zurückgestellte.
 | GW-012 | Modell-Endpunkt in der Oberfläche | MUSS | 7 | neutral | Entwurf | 5 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | GW-013 | Engines mit eigenem Modellwechsel | SOLL | 7 | Radiance | Entwurf | 4 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | GW-014 | Datensparsamkeit und Zeitbedarf | MUSS | 7 | neutral | Entwurf | 3 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
+| GW-015 | Schutz des Modell-Endpunkts | MUSS | 7 | neutral | Entwurf | 6 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | START-001 | Schnellstart in drei Befehlen | MUSS | 5 | neutral | Entwurf | 4 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | START-002 | Geprüfte Anleitung | MUSS | 5 | neutral | Entwurf | 3 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | START-003 | Ersteinrichtung | MUSS | 5 | neutral | Entwurf | 5 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |

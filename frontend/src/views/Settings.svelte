@@ -235,6 +235,19 @@
         <button onclick={() => reset('gateway_max_body_mib')}>Standard</button>
         {#if errors.gateway_max_body_mib}<p class="error-text">{errors.gateway_max_body_mib}</p>{/if}
       </div>
+      <div class="setting">
+        <label for="gw-origins">Erlaubte Herkünfte</label>
+        <input
+          id="gw-origins"
+          class="mono"
+          placeholder="keine"
+          value={(current.settings.gateway_allowed_origins ?? []).join(', ')}
+          onchange={(e) => set('gateway_allowed_origins', (e.currentTarget as HTMLInputElement).value.split(/[\s,]+/).filter((o) => o))}
+        />
+        <span class="muted">Seiten im Browser, die den Endpunkt nutzen dürfen, z. B. http://localhost:3000; alle anderen weist er ab. Programme außerhalb des Browsers brauchen keinen Eintrag.</span>
+        <button onclick={() => reset('gateway_allowed_origins')}>Standard</button>
+        {#if errors.gateway_allowed_origins}<p class="error-text">{errors.gateway_allowed_origins}</p>{/if}
+      </div>
       {#if desktop}
         <div class="setting">
           <label for="gw-autostart">Mit der Anmeldung starten</label>

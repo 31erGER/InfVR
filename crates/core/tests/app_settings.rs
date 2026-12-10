@@ -42,6 +42,7 @@ fn res_006_ak1_res_001_ak1_einstellungen_und_standard() {
             "gateway_retry_after",
             "gateway_autostart",
             "gateway_max_body_mib",
+            "gateway_allowed_origins",
             // Erscheinungsbild (UI-001/AK1)
             "appearance"
         ]

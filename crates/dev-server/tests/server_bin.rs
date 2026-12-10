@@ -395,6 +395,74 @@ fn dist_015_ak3_ak4_startmeldung_und_schluessel() {
     assert!(!keyed.log().contains(KEY), "Schlüssel in der Ausgabe");
 }
 
+/// Rohe HTTP-Anfrage mit eigenem `Host`; liefert Statuscode und Rumpf.
+fn raw_get(port: u16, host: &str, extra: &str) -> (u16, String) {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(10)))
+        .unwrap();
+    stream
+        .write_all(
+            format!(
+                "GET /v1/models HTTP/1.1\r\nHost: {host}\r\n{extra}Connection: close\r\n\r\n"
+            )
+            .as_bytes(),
+        )
+        .unwrap();
+    let mut answer = String::new();
+    let _ = stream.read_to_string(&mut answer);
+    let status = answer
+        .split_whitespace()
+        .nth(1)
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0);
+    (status, answer)
+}
+
+/// GW-015/AK1, AK4: Im Server-Modus gelten die erlaubten Namen auch für den
+/// Modell-Endpunkt; über sie braucht er den Zugangsschlüssel, über die Loopback-Namen nicht.
+#[test]
+fn gw_015_ak1_ak4_endpunkt_im_server_modus() {
+    let keyed = Running::start(
+        "endpunkt",
+        "127.0.0.1",
+        &[("INFVR_ZUGANG", KEY), ("INFVR_ERLAUBTE_NAMEN", "server.lan:1")],
+    );
+    let gw_port = free_port();
+    let auth = format!("Bearer {KEY}");
+    for (key, value) in [("gateway_port", gw_port.to_string()), ("gateway_enabled", "true".into())] {
+        let (status, body) = keyed.http(
+            "POST",
+            "/api/rpc",
+            &[("Content-Type", "application/json"), ("Authorization", &auth)],
+            &format!("{{\"method\":\"settings.set\",\"params\":{{\"key\":\"{key}\",\"value\":{value}}}}}"),
+        );
+        assert_eq!(status, 200, "{body}");
+    }
+    assert!(
+        wait_until(Duration::from_secs(5), || TcpStream::connect(("127.0.0.1", gw_port)).is_ok()),
+        "Endpunkt lauscht nicht"
+    );
+    let (status, answer) = raw_get(gw_port, &format!("127.0.0.1:{gw_port}"), "");
+    assert_eq!(status, 200, "{answer}");
+    let (status, answer) = raw_get(gw_port, &format!("server.lan:{gw_port}"), "");
+    assert_eq!(status, 401, "{answer}");
+    assert!(answer.contains("INFVR_ZUGANG") && !answer.contains(KEY), "{answer}");
+    let (status, answer) = raw_get(
+        gw_port,
+        &format!("server.lan:{gw_port}"),
+        &format!("Authorization: Bearer {KEY}\r\n"),
+    );
+    assert_eq!(status, 200, "{answer}");
+    let (status, answer) = raw_get(
+        gw_port,
+        &format!("anderer.lan:{gw_port}"),
+        &format!("Authorization: Bearer {KEY}\r\n"),
+    );
+    assert_eq!(status, 403, "{answer}");
+    assert!(!keyed.log().contains(KEY), "Schlüssel in der Ausgabe");
+}
+
 fn output(program: &str, args: &[&str], env: &[(&str, &str)]) -> String {
     let mut cmd = Command::new(program);
     cmd.args(args);

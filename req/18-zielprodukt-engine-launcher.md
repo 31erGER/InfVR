@@ -1249,7 +1249,7 @@ Ablauf, Begriffe und Begründung stehen in [`spec/infvr-v1.6-modellwechsel.md`](
 - **Akzeptanzkriterien:**
   - AK1: Sichtbar sind: ein/aus, Adresse zum Kopieren, Zustand (aus, bereit mit Modell, wechselt mit Stufe, gesperrt), Zahl laufender und wartender Anfragen.
   - AK2: Die letzten Wechsel sind mit Zeitpunkt, Auslöser, Dauer und Ergebnis aufgeführt.
-  - AK3: Einstellbar sind Port, Abarbeitungsfrist, Ladefrist, Mindesthaltezeit, Leerlaufzeit, Verhalten während des Wechsels und der Start mit der Anmeldung; jede Einstellung ist einzeln zurücksetzbar.
+  - AK3: Einstellbar sind Port, Abarbeitungsfrist, Ladefrist, Mindesthaltezeit, Leerlaufzeit, Verhalten während des Wechsels, der Start mit der Anmeldung und die erlaubten Herkünfte (GW-015); jede Einstellung ist einzeln zurücksetzbar.
   - AK4: Im Terminal ist ein Wechsel als abgesetzte Zeile zwischen den Ausgaben der beiden Server erkennbar.
   - AK5: Der Smoke-Test kann wahlweise über den Modell-Endpunkt laufen.
 - **Abhängigkeiten:** RES-006, SMK-001
@@ -1277,6 +1277,20 @@ Ablauf, Begriffe und Begründung stehen in [`spec/infvr-v1.6-modellwechsel.md`](
 - **Details:** Der Wert in AK2 ist ein Vorschlag und zu messen.
 - **Abhängigkeiten:** DIST-005
 - **Quelle:** Spec v1.6 · CLAUDE.md („lokal und privat")
+
+### GW-015 — Schutz des Modell-Endpunkts
+- **Priorität:** MUSS  ·  **Phase:** 7  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Der Modell-Endpunkt MUSS Anfragen abweisen, die eine fremde Webseite im Browser des Benutzers oder ein Rechner außerhalb der erlaubten Namen auslösen könnte, bevor er etwas startet, beendet oder weiterleitet.
+- **Akzeptanzkriterien:**
+  - AK1: FALLS der Name in `Host` (ohne Port) weder `127.0.0.1`, `localhost` noch `[::1]` ist und nicht zu den im Server-Modus erlaubten Namen gehört (DIST-015), DANN antwortet der Endpunkt mit 403 und startet, beendet und leitet nichts weiter.
+  - AK2: FALLS eine Anfrage einen `Origin` trägt, der nicht in der Liste erlaubter Herkünfte steht (Vorgabe: leer), oder der Browser sie ohne `Origin` als seitenfremd kennzeichnet (`Sec-Fetch-Site: cross-site`), DANN gilt dasselbe; unabhängig von Methode, Pfad und Content-Type.
+  - AK3: Für eine erlaubte Herkunft beantwortet der Endpunkt die Vorabanfrage des Browsers (`OPTIONS` mit `Access-Control-Request-Method`) selbst und setzt in jeder Antwort `Access-Control-Allow-Origin` auf diese Herkunft; das ist die einzige Ausnahme von GW-007/AK3.
+  - AK4: GEGEBEN ein gesetzter Zugangsschlüssel des Server-Modus (`INFVR_ZUGANG`), WENN eine Anfrage über einen anderen als die Loopback-Namen aus AK1 eintrifft, DANN braucht sie den Schlüssel als `Authorization: Bearer …`, sonst antwortet der Endpunkt mit 401.
+  - AK5: Die Abweisung hat die Form nach GW-008, nennt den Grund und die Einstellung, mit der sich eine Herkunft oder ein Name erlauben lässt; der Zugangsschlüssel erscheint darin nicht.
+  - AK6: Die Liste erlaubter Herkünfte ist in der Oberfläche einstellbar und einzeln zurücksetzbar (GW-012/AK3).
+- **Details:** Ohne diese Prüfung kann jede Webseite ohne Vorabanfrage ein `POST` mit `text/plain` an den Endpunkt senden und so einen Modellwechsel auslösen; ohne Prüfung von `Host` kann sie ihn über DNS-Rebinding auch lesen. Programme außerhalb eines Browsers (OpenAI-Clientbibliotheken, Server von Chat-Oberflächen) senden keinen `Origin` und sind nicht betroffen. Der Port in `Host` bleibt unberücksichtigt, weil der Container den Endpunkt an einem anderen Port veröffentlichen kann. Die Kopfzeile aus AK4 erreicht die Engine unverändert (GW-007/AK3); wer der Engine einen eigenen API-Schlüssel gibt, muss ihn dort dem Zugangsschlüssel gleichsetzen. Ob vLLM oder Radiance selbst CORS-Kopfzeilen senden, ist ungeprüft; für fremde Herkünfte ist das durch AK2 unerheblich.
+- **Abhängigkeiten:** DIST-015, GW-007, GW-012
+- **Quelle:** Review der Phasen 5 bis 8 (Befund 1) · CLAUDE.md („lokal und privat")
 
 ## Inbetriebnahme
 

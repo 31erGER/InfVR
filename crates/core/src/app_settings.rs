@@ -51,6 +51,8 @@ pub struct AppSettings {
     pub gateway_autostart: bool,
     /// Höchstgröße eines Anfragekörpers (GW-007/AK7)
     pub gateway_max_body_mib: u64,
+    /// Herkünfte von Seiten im Browser, die den Endpunkt nutzen dürfen (GW-015/AK2, AK6)
+    pub gateway_allowed_origins: Vec<String>,
     /// Erscheinungsbild der Oberfläche (UI-001/AK1, AK4)
     pub appearance: Appearance,
 }
@@ -115,6 +117,7 @@ impl Default for AppSettings {
             gateway_retry_after: false,
             gateway_autostart: false,
             gateway_max_body_mib: 256,
+            gateway_allowed_origins: Vec::new(),
             appearance: Appearance::default(),
         }
     }
@@ -138,11 +141,12 @@ pub enum Setting {
     GatewayRetryAfter,
     GatewayAutostart,
     GatewayMaxBodyMib,
+    GatewayAllowedOrigins,
     Appearance,
 }
 
 impl Setting {
-    pub const ALL: [Setting; 16] = [
+    pub const ALL: [Setting; 17] = [
         Setting::RingLines,
         Setting::SessionLogs,
         Setting::LogSessionsKept,
@@ -158,6 +162,7 @@ impl Setting {
         Setting::GatewayRetryAfter,
         Setting::GatewayAutostart,
         Setting::GatewayMaxBodyMib,
+        Setting::GatewayAllowedOrigins,
         Setting::Appearance,
     ];
 
@@ -178,6 +183,7 @@ impl Setting {
             Setting::GatewayRetryAfter => "gateway_retry_after",
             Setting::GatewayAutostart => "gateway_autostart",
             Setting::GatewayMaxBodyMib => "gateway_max_body_mib",
+            Setting::GatewayAllowedOrigins => "gateway_allowed_origins",
             Setting::Appearance => "appearance",
         }
     }
@@ -199,6 +205,7 @@ impl Setting {
             | Setting::GatewayEnabled
             | Setting::GatewayRetryAfter
             | Setting::GatewayAutostart
+            | Setting::GatewayAllowedOrigins
             | Setting::Appearance => None,
         }
     }
@@ -251,6 +258,21 @@ fn flag(setting: Setting, value: &Value) -> Result<bool, SettingError> {
     })
 }
 
+/// Herkunft im Sinne des Browsers: Schema `http` oder `https`, Name, wahlweise Port; kein
+/// Pfad und kein Platzhalter (GW-015/AK6).
+fn valid_origin(origin: &str) -> bool {
+    let Some(rest) = origin
+        .strip_prefix("http://")
+        .or_else(|| origin.strip_prefix("https://"))
+    else {
+        return false;
+    };
+    !rest.is_empty()
+        && rest
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '[' | ']'))
+}
+
 fn check_range(setting: Setting, n: u64) -> Result<u64, SettingError> {
     match setting.range() {
         Some((min, max)) if n < min || n > max => Err(SettingError::OutOfRange {
@@ -301,6 +323,23 @@ impl AppSettings {
                     _ => Some(check_range(setting, number()?)?),
                 }
             }
+            Setting::GatewayAllowedOrigins => {
+                let wrong = SettingError::WrongType {
+                    key: setting.key(),
+                    expected: "Liste von Herkünften wie http://localhost:3000",
+                };
+                let list: Vec<String> =
+                    serde_json::from_value(value.clone()).map_err(|_| wrong.clone())?;
+                let list: Vec<String> = list
+                    .iter()
+                    .map(|o| o.trim().trim_end_matches('/').to_ascii_lowercase())
+                    .filter(|o| !o.is_empty())
+                    .collect();
+                if !list.iter().all(|o| valid_origin(o)) {
+                    return Err(wrong);
+                }
+                self.gateway_allowed_origins = list;
+            }
             Setting::SetupGuide => {
                 self.setup_guide =
                     serde_json::from_value(value.clone()).map_err(|_| SettingError::WrongType {
@@ -345,6 +384,9 @@ impl AppSettings {
             Setting::GatewayRetryAfter => self.gateway_retry_after = d.gateway_retry_after,
             Setting::GatewayAutostart => self.gateway_autostart = d.gateway_autostart,
             Setting::GatewayMaxBodyMib => self.gateway_max_body_mib = d.gateway_max_body_mib,
+            Setting::GatewayAllowedOrigins => {
+                self.gateway_allowed_origins = d.gateway_allowed_origins
+            }
             Setting::Appearance => self.appearance = d.appearance,
         }
     }

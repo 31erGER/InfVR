@@ -65,6 +65,10 @@ gateway_autostart: boolean,
  */
 gateway_max_body_mib: number, 
 /**
+ * Herkünfte von Seiten im Browser, die den Endpunkt nutzen dürfen (GW-015/AK2, AK6)
+ */
+gateway_allowed_origins: Array<string>, 
+/**
  * Erscheinungsbild der Oberfläche (UI-001/AK1, AK4)
  */
 appearance: Appearance, };

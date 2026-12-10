@@ -4,6 +4,8 @@
 //! Ohne E/A: Die Zeit kommt als Millisekunden von außen, Anfragen tragen nur ihre Kennung.
 //! Der Dienst führt die Aktionen aus und meldet den beobachteten Zustand des Servers zurück.
 
+pub mod access;
+
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use serde::{Deserialize, Serialize};
