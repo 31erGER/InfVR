@@ -606,9 +606,14 @@ select:focus-visible {
   max-height: calc(100vh - 2 * var(--gap));
   overflow: auto;
   display: grid;
+  /* eine schrumpfbare Spalte: Inhalt bricht um, statt den Dialog waagerecht rollen zu lassen */
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   padding: 24px;
   border-radius: var(--radius-tile);
+}
+.dialog .row {
+  flex-wrap: wrap;
 }
 
 .actions {

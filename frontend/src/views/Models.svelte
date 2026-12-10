@@ -572,6 +572,7 @@
   .detail {
     overflow: auto;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 8px;
     align-content: start;
   }
@@ -587,10 +588,12 @@
     font-size: 13px;
     color: var(--muted);
   }
-  .path {
+  .path,
+  .detail .row {
     flex-wrap: wrap;
   }
   .path span {
+    flex: 1 1 200px;
     word-break: break-all;
   }
   .facts {

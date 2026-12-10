@@ -106,10 +106,28 @@ window.__ueberstand = () => {
   };
   const name = (el) => '<' + el.tagName.toLowerCase() + (el.className && typeof el.className === 'string'
     ? '.' + el.className.trim().split(/\s+/).join('.') : '') + '> ' + (el.textContent || '').trim().slice(0, 30);
-  return [...document.body.querySelectorAll('*')].filter((el) => {
+  const raus = [...document.body.querySelectorAll('*')].filter((el) => {
     const r = el.getBoundingClientRect();
     return r.width > 0 && r.height > 0 && r.right > innerWidth + 1 && !rollt(el);
-  }).slice(0, 4).map((el) => name(el) + ' bis ' + Math.round(el.getBoundingClientRect().right) + ' px');
+  }).slice(0, 4).map((el) => 'ragt über den rechten Rand: ' + name(el) + ' bis ' + Math.round(el.getBoundingClientRect().right) + ' px');
+  // Waagerecht rollen dürfen nur Ausgaben und Textfelder (Terminal, Befehl, Antworten).
+  // Ebenso Tabellen mit vielen Spalten (Modellkatalog) in schmaler Breite.
+  const ausgabe = (el) => el.matches('pre, textarea, .well, .output, table, [role=table], .list') || el.closest('pre, .well, .output');
+  const quer = [...document.body.querySelectorAll('*')].filter((el) => {
+    const o = getComputedStyle(el).overflowX;
+    return (o === 'auto' || o === 'scroll') && el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1 && !ausgabe(el);
+  }).slice(0, 4).map((el) => {
+    // Verursacher: das Element, das am weitesten nach rechts reicht
+    const rechts = el.getBoundingClientRect().left + el.clientWidth;
+    let weit = null;
+    for (const k of el.querySelectorAll('*')) {
+      const r = k.getBoundingClientRect();
+      if (r.width > 0 && r.right > rechts + 1 && (!weit || r.width < weit.getBoundingClientRect().width)) weit = k;
+    }
+    return 'rollt waagerecht: ' + name(el) + ' (' + el.scrollWidth + ' statt ' + el.clientWidth + ' px'
+      + (weit ? ', wegen ' + name(weit) + ' ' + Math.round(weit.getBoundingClientRect().width) + ' px breit' : '') + ')';
+  });
+  return raus.concat(quer);
 };
 true;
 """
@@ -209,7 +227,7 @@ def pruefe_rand(name):
     wert = yield js('return __ueberstand();')
     funde = json.loads(wert)
     for f in funde:
-        befunde.append(f'{name}: ragt über den rechten Rand: {f}')
+        befunde.append(f'{name}: {f}')
 
 
 def reiter(beschriftung):

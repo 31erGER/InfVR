@@ -8,7 +8,7 @@
 )]
 
 use infvr_core::app_settings::{
-    Appearance, AppSettings, Setting, SettingError, SetupGuide, UpdateSearch,
+    AppSettings, Appearance, Setting, SettingError, SetupGuide, UpdateSearch,
 };
 
 /// RES-001/AK1: Standard 5 000 Zeilen. RES-006/AK1: alle geforderten Einstellungen.
@@ -212,7 +212,11 @@ fn ui_001_ak1_ak4_erscheinungsbild_ist_eine_einstellung() {
         assert_eq!(s.appearance, expected);
     }
     let again = AppSettings::from_toml(&s.to_toml().unwrap()).unwrap();
-    assert_eq!(again.appearance, Appearance::Dark, "AK4: überdauert das Speichern");
+    assert_eq!(
+        again.appearance,
+        Appearance::Dark,
+        "AK4: überdauert das Speichern"
+    );
     for bad in [serde_json::json!("sepia"), serde_json::json!(true)] {
         let err = s.set(Setting::Appearance, &bad).unwrap_err();
         assert!(matches!(err, SettingError::WrongType { .. }), "{err}");
