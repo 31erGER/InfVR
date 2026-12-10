@@ -151,7 +151,7 @@ Das Image enthält den Dienst im Server-Modus und die Oberfläche, aber keine En
 **Voraussetzungen:**
 
 - Docker Engine mit dem Compose-Plugin (`docker compose version` muss antworten) und `curl`.
-- **AMD:** die Gerätedateien `/dev/kfd` und `/dev/dri` auf dem Rechner, also ein geladener Treiber `amdgpu`. Die Gruppen der Gerätedateien übernimmt das Image selbst.
+- **AMD:** die Gerätedateien `/dev/kfd` und `/dev/dri` auf dem Rechner, also ein geladener Treiber `amdgpu`. Die Gruppen der Gerätedateien übernimmt das Image selbst. Der Docker-Dienst muss dafür direkt auf dem Rechner laufen: Docker Desktop führt Container unter Linux in einer virtuellen Maschine aus, in der diese Gerätedateien fehlen, siehe [Fehlersuche](docs/fehlersuche.md#container).
 - **NVIDIA:** zusätzlich das [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html), eingerichtet für Docker.
 - **Ohne GPU:** nichts weiter; das Profil `cpu` dient zum Ausprobieren.
 
