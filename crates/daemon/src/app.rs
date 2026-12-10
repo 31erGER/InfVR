@@ -1858,8 +1858,7 @@ impl App {
     /// (ENG-014/AK5).
     fn remove_engine_dir(&self, dir: &str) {
         let dir = Path::new(dir);
-        let root = self.inner.dirs.engines();
-        if dir.starts_with(&root) && dir != root {
+        if strictly_inside(&self.inner.dirs.engines(), dir) {
             let _ = std::fs::remove_dir_all(dir);
         }
     }
@@ -3061,4 +3060,40 @@ fn missing_paths(preset: &ServerPreset) -> Vec<String> {
         .filter(|c| looks_local(c) && !Path::new(c).exists())
         .map(|c| format!("Pfad existiert nicht: {c}"))
         .collect()
+}
+
+/// Liegt `dir` echt unterhalb von `root`? Verglichen werden die aufgelösten Pfade, damit
+/// weder `..` noch ein Verweis aus dem Verzeichnis der Engines herausführt. Was sich nicht
+/// auflösen lässt, gilt als außerhalb.
+fn strictly_inside(root: &Path, dir: &Path) -> bool {
+    match (std::fs::canonicalize(root), std::fs::canonicalize(dir)) {
+        (Ok(root), Ok(dir)) => dir.starts_with(&root) && dir != root,
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod engine_dir_tests {
+    use super::*;
+
+    /// ENG-014: Entfernt wird nur, was wirklich im Verzeichnis der Engines liegt.
+    #[test]
+    fn eng_014_entfernen_nur_im_verzeichnis_der_engines() {
+        let base = std::env::temp_dir().join(format!("infvr-rm-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let root = base.join("engines");
+        let inner = root.join("vllm-1");
+        let outside = base.join("fremd");
+        std::fs::create_dir_all(&inner).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        assert!(strictly_inside(&root, &inner));
+        assert!(!strictly_inside(&root, &root));
+        assert!(!strictly_inside(&root, &root.join("..").join("fremd")));
+        assert!(!strictly_inside(&root, &root.join("vllm-1/../..")));
+        assert!(!strictly_inside(&root, &root.join("gibt-es-nicht")));
+        std::os::unix::fs::symlink(&outside, root.join("verweis")).unwrap();
+        assert!(!strictly_inside(&root, &root.join("verweis")));
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }

@@ -24,8 +24,8 @@ use hyper::body::{Body, Frame, Incoming};
 use hyper::header::{
     ACCESS_CONTROL_ALLOW_HEADERS, ACCESS_CONTROL_ALLOW_METHODS, ACCESS_CONTROL_ALLOW_ORIGIN,
     ACCESS_CONTROL_MAX_AGE, ACCESS_CONTROL_REQUEST_HEADERS, ACCESS_CONTROL_REQUEST_METHOD,
-    AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE, HOST, HeaderMap, HeaderValue, ORIGIN,
-    RETRY_AFTER, TRANSFER_ENCODING, VARY,
+    AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE, HOST, HeaderMap, HeaderValue, ORIGIN, RETRY_AFTER,
+    TRANSFER_ENCODING, VARY,
 };
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
@@ -366,12 +366,44 @@ pub fn autostart_unit_path(env: &dyn Fn(&str) -> Option<String>) -> Option<PathB
     Some(base.join("systemd/user/infvr-daemon.service"))
 }
 
+/// Dienstprogramm, das die Unit starten soll (GW-010/AK3). Aus einem AppImage heraus läuft
+/// eine Kopie je Version (`infvr-daemon-<Version>`); daneben liegt der feste Verweis
+/// `infvr-daemon` auf die zuletzt gestartete Version. Die Unit nennt den Verweis, damit nach
+/// einem Update nicht weiter der alte Dienst startet.
+pub fn autostart_daemon(exe: &Path) -> PathBuf {
+    let versioned = exe
+        .file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n.starts_with("infvr-daemon-"));
+    match exe.parent().map(|dir| dir.join("infvr-daemon")) {
+        Some(stable) if versioned && stable.exists() => stable,
+        _ => exe.to_path_buf(),
+    }
+}
+
+/// Pfad für `ExecStart` in Anführungszeichen; Leerzeichen, `"`, `\`, `%` und `$` bleiben
+/// wörtlich (systemd.service, Abschnitt „Command lines“).
+fn systemd_quote(path: &Path) -> String {
+    let mut out = String::from("\"");
+    for c in path.display().to_string().chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '%' => out.push_str("%%"),
+            '$' => out.push_str("$$"),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
 /// Unit des Benutzerdienstes von systemd, die den Dienst mit der Anmeldung startet
 /// (GW-010/AK3, Spec v1.6 §7).
 pub fn autostart_unit(daemon: &Path) -> String {
     format!(
         "[Unit]\nDescription=InfVR-Dienst mit Modell-Endpunkt\n\n[Service]\nExecStart={}\nRestart=on-failure\n\n[Install]\nWantedBy=default.target\n",
-        daemon.display()
+        systemd_quote(daemon)
     )
 }
 
@@ -408,6 +440,9 @@ impl App {
     /// Richtet den Endpunkt nach den Einstellungen ein: lauschen, Fristen (GW-001, GW-012/AK3).
     pub async fn apply_gateway(&self) {
         let settings = self.settings();
+        if settings.gateway_autostart {
+            self.refresh_autostart_unit();
+        }
         lock(&self.gw().sched).set_config(SchedConfig::from_settings(&settings));
         let host = *lock(&self.gw().host);
         let want = settings
@@ -459,6 +494,26 @@ impl App {
         self.gw_publish();
     }
 
+    /// Schreibt eine vorhandene Unit neu, wenn sie nicht mehr auf dieses Dienstprogramm zeigt,
+    /// etwa weil eine ältere Version sie auf einen versionsgebundenen Pfad gesetzt hat
+    /// (GW-010/AK3). Ohne Unit geschieht nichts; ein- und ausschalten bleibt beim Benutzer.
+    fn refresh_autostart_unit(&self) {
+        let env = |k: &str| std::env::var(k).ok();
+        let Some(path) = autostart_unit_path(&env) else {
+            return;
+        };
+        let Ok(old) = std::fs::read_to_string(&path) else {
+            return;
+        };
+        let Ok(exe) = std::env::current_exe() else {
+            return;
+        };
+        let new = autostart_unit(&autostart_daemon(&exe));
+        if old != new {
+            let _ = std::fs::write(&path, new);
+        }
+    }
+
     /// Start mit der Anmeldung ein- oder ausschalten (GW-010/AK3).
     pub(super) fn apply_autostart(&self, enabled: bool) -> Result<(), RemoteError> {
         let env = |k: &str| std::env::var(k).ok();
@@ -473,7 +528,9 @@ impl App {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
         if enabled {
-            let daemon = std::env::current_exe().map_err(|e| err(ErrorKind::Io, e.to_string()))?;
+            let daemon = std::env::current_exe()
+                .map(|exe| autostart_daemon(&exe))
+                .map_err(|e| err(ErrorKind::Io, e.to_string()))?;
             if let Some(dir) = path.parent() {
                 std::fs::create_dir_all(dir).map_err(|e| err(ErrorKind::Io, e.to_string()))?;
             }
@@ -1117,7 +1174,35 @@ mod tests {
             PathBuf::from("/x/systemd/user/infvr-daemon.service")
         );
         let unit = autostart_unit(Path::new("/usr/bin/infvr-daemon"));
-        assert!(unit.contains("ExecStart=/usr/bin/infvr-daemon\n"));
+        assert!(
+            unit.contains("ExecStart=\"/usr/bin/infvr-daemon\"\n"),
+            "{unit}"
+        );
         assert!(unit.contains("WantedBy=default.target"));
+        // Leerzeichen und Sonderzeichen von systemd bleiben wörtlich.
+        let unit = autostart_unit(Path::new("/home/anna/Meine Daten/100%/$x/infvr-daemon"));
+        assert!(
+            unit.contains("ExecStart=\"/home/anna/Meine Daten/100%%/$$x/infvr-daemon\"\n"),
+            "{unit}"
+        );
+    }
+
+    /// GW-010/AK3: Aus einem AppImage heraus nennt die Unit den festen Verweis, nicht die
+    /// Kopie der laufenden Version; sonst startet nach einem Update der alte Dienst.
+    #[test]
+    fn gw_010_ak3_unit_ueberlebt_ein_update() {
+        let dir = std::env::temp_dir().join(format!("infvr-unit-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let versioned = dir.join("infvr-daemon-0.4.0");
+        std::fs::write(&versioned, b"").unwrap();
+        // ohne Verweis: die Datei selbst
+        assert_eq!(autostart_daemon(&versioned), versioned);
+        std::fs::write(dir.join("infvr-daemon"), b"").unwrap();
+        assert_eq!(autostart_daemon(&versioned), dir.join("infvr-daemon"));
+        // .deb: das Programm selbst
+        let deb = Path::new("/usr/bin/infvr-daemon");
+        assert_eq!(autostart_daemon(deb), deb);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

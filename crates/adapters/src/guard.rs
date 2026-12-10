@@ -33,6 +33,9 @@ impl Guard {
     /// [`run_guard`] ausführen.
     pub fn spawn(program: &Path, args: &[String]) -> io::Result<Guard> {
         let mut cmd = Command::new(program);
+        for name in crate::process::PRIVATE_ENV {
+            cmd.env_remove(name);
+        }
         cmd.args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::null())

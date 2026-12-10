@@ -446,7 +446,7 @@ fn plan_with(
             Some(version) if safe_value(version) => Some(version.to_string()),
             Some(version) => {
                 return Err(format!(
-                    "Version {version:?} enthält unzulässige Zeichen (erlaubt: Buchstaben, Ziffern und . _ + -)"
+                    "Version {version:?} enthält unzulässige Zeichen (erlaubt: Buchstaben, Ziffern und . _ + - , ; : = / @)"
                 ));
             }
             None if lenient => None,

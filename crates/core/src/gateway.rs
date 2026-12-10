@@ -553,6 +553,10 @@ impl Scheduler {
         self.last_activity = now;
         let mut acts = Vec::new();
         match target {
+            // GW-006/AK4: während eines Wechsels sofort ablehnen, statt ihn aufzuhalten
+            None if self.switch.is_some() => {
+                acts.push(Action::Reject(id, Rejection::Switching));
+            }
             None => {
                 if matches!(self.obs, Observed::Up { ready: true, .. }) {
                     self.inflight.insert(id);

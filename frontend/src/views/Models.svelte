@@ -225,7 +225,7 @@
   <div class="row head">
     <h2>Modelle</h2>
     {#if catalog}
-      <span class="muted" data-testid="catalog-summary">{catalog.items.length} Einträge · {formatBytes(catalog.total_bytes)}</span>
+      <span class="muted" data-testid="catalog-summary">{catalog.items.length} {catalog.items.length === 1 ? 'Eintrag' : 'Einträge'} · {formatBytes(catalog.total_bytes)}</span>
     {/if}
     <span class="grow"></span>
     {#if catalog?.scan.running}
@@ -502,7 +502,11 @@
     flex-wrap: wrap;
     gap: 10px;
   }
-  .filters input {
+  /* Die allgemeine Regel für Eingabefelder (app.css, min-width: 0) wiegt schwerer als ein
+     einfacher Selektor; die Grundbreite hält das Suchfeld trotzdem lesbar breit, und die
+     Auswahllisten brechen in die nächste Zeile um. */
+  .filters input.grow {
+    flex: 1 1 240px;
     min-width: 200px;
   }
   .filters select {
@@ -557,6 +561,7 @@
   }
   .run {
     color: var(--green-text);
+    margin-right: 6px;
   }
   .state {
     font-size: 12px;

@@ -474,7 +474,7 @@ Nur Requirements mit Phase (Datei 18), ohne verworfene und zurückgestellte.
 | GW-003 | Modellnamen | MUSS | 7 | neutral | Entwurf | 5 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | GW-004 | Wechsel des Modells bei Bedarf | MUSS | 7 | neutral | Entwurf | 6 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | GW-005 | Reihenfolge wartender Anfragen | MUSS | 7 | neutral | Entwurf | 4 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
-| GW-006 | Laufende Anfragen vor einem Wechsel | MUSS | 7 | neutral | Entwurf | 3 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
+| GW-006 | Laufende Anfragen vor einem Wechsel | MUSS | 7 | neutral | Entwurf | 4 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | GW-007 | Unveränderte Durchleitung | MUSS | 7 | neutral | Entwurf | 7 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | GW-008 | Fehler des Modell-Endpunkts | MUSS | 7 | neutral | Entwurf | 5 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | GW-009 | Mindesthaltezeit und Leerlauf | SOLL | 7 | neutral | Entwurf | 3 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
@@ -514,6 +514,6 @@ Nur Requirements mit Phase (Datei 18), ohne verworfene und zurückgestellte.
 | DIST-012 | Server-Modus | MUSS | 5 | neutral | Entwurf | 6 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | DIST-013 | Compose-Datei mit Profilen | MUSS | 5 | neutral | Entwurf | 7 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | DIST-014 | Daten und Geheimnisse im Container | MUSS | 5 | neutral | Entwurf | 5 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
-| DIST-015 | Schutz des Server-Modus | MUSS | 5 | neutral | Entwurf | 4 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
+| DIST-015 | Schutz des Server-Modus | MUSS | 5 | neutral | Entwurf | 5 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | DIST-016 | Einheitliche Konfiguration aller Wege | SOLL | 5 | neutral | Entwurf | 3 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | DIST-017 | Dienst einer älteren Version ersetzen | SOLL | 5 | neutral | Entwurf | 3 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |

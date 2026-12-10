@@ -403,10 +403,8 @@ fn raw_get(port: u16, host: &str, extra: &str) -> (u16, String) {
         .unwrap();
     stream
         .write_all(
-            format!(
-                "GET /v1/models HTTP/1.1\r\nHost: {host}\r\n{extra}Connection: close\r\n\r\n"
-            )
-            .as_bytes(),
+            format!("GET /v1/models HTTP/1.1\r\nHost: {host}\r\n{extra}Connection: close\r\n\r\n")
+                .as_bytes(),
         )
         .unwrap();
     let mut answer = String::new();
@@ -426,28 +424,46 @@ fn gw_015_ak1_ak4_endpunkt_im_server_modus() {
     let keyed = Running::start(
         "endpunkt",
         "127.0.0.1",
-        &[("INFVR_ZUGANG", KEY), ("INFVR_ERLAUBTE_NAMEN", "server.lan:1")],
+        &[
+            ("INFVR_ZUGANG", KEY),
+            ("INFVR_ERLAUBTE_NAMEN", "server.lan:1"),
+        ],
     );
     let gw_port = free_port();
     let auth = format!("Bearer {KEY}");
-    for (key, value) in [("gateway_port", gw_port.to_string()), ("gateway_enabled", "true".into())] {
+    for (key, value) in [
+        ("gateway_port", gw_port.to_string()),
+        ("gateway_enabled", "true".into()),
+    ] {
         let (status, body) = keyed.http(
             "POST",
             "/api/rpc",
-            &[("Content-Type", "application/json"), ("Authorization", &auth)],
-            &format!("{{\"method\":\"settings.set\",\"params\":{{\"key\":\"{key}\",\"value\":{value}}}}}"),
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &auth),
+            ],
+            &format!(
+                "{{\"method\":\"settings.set\",\"params\":{{\"key\":\"{key}\",\"value\":{value}}}}}"
+            ),
         );
         assert_eq!(status, 200, "{body}");
     }
     assert!(
-        wait_until(Duration::from_secs(5), || TcpStream::connect(("127.0.0.1", gw_port)).is_ok()),
+        wait_until(Duration::from_secs(5), || TcpStream::connect((
+            "127.0.0.1",
+            gw_port
+        ))
+        .is_ok()),
         "Endpunkt lauscht nicht"
     );
     let (status, answer) = raw_get(gw_port, &format!("127.0.0.1:{gw_port}"), "");
     assert_eq!(status, 200, "{answer}");
     let (status, answer) = raw_get(gw_port, &format!("server.lan:{gw_port}"), "");
     assert_eq!(status, 401, "{answer}");
-    assert!(answer.contains("INFVR_ZUGANG") && !answer.contains(KEY), "{answer}");
+    assert!(
+        answer.contains("INFVR_ZUGANG") && !answer.contains(KEY),
+        "{answer}"
+    );
     let (status, answer) = raw_get(
         gw_port,
         &format!("server.lan:{gw_port}"),

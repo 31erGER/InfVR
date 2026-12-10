@@ -34,19 +34,34 @@ pub fn locate(exe: &Path, from_appimage: bool, data_dir: &Path) -> io::Result<Pa
     let target = data_dir
         .join("bin")
         .join(format!("{DAEMON_NAME}-{VERSION}"));
-    let size = std::fs::metadata(&sibling)?.len();
-    if std::fs::metadata(&target).is_ok_and(|m| m.len() == size) {
-        return Ok(target);
-    }
     let dir = data_dir.join("bin");
-    std::fs::create_dir_all(&dir)?;
-    // Erst vollständig schreiben, dann umbenennen: Ein gleichzeitiger Start sieht nie eine
-    // halbe Datei.
-    let partial = dir.join(format!(".{DAEMON_NAME}-{VERSION}.{}", std::process::id()));
-    std::fs::copy(&sibling, &partial)?;
-    std::fs::set_permissions(&partial, std::fs::Permissions::from_mode(0o755))?;
-    std::fs::rename(&partial, &target)?;
+    let size = std::fs::metadata(&sibling)?.len();
+    if !std::fs::metadata(&target).is_ok_and(|m| m.len() == size) {
+        std::fs::create_dir_all(&dir)?;
+        // Erst vollständig schreiben, dann umbenennen: Ein gleichzeitiger Start sieht nie
+        // eine halbe Datei.
+        let partial = dir.join(format!(".{DAEMON_NAME}-{VERSION}.{}", std::process::id()));
+        std::fs::copy(&sibling, &partial)?;
+        std::fs::set_permissions(&partial, std::fs::Permissions::from_mode(0o755))?;
+        std::fs::rename(&partial, &target)?;
+    }
+    link_current(&dir)?;
     Ok(target)
+}
+
+/// Fester Verweis `bin/infvr-daemon` auf die Kopie dieser Version. Der Start mit der
+/// Anmeldung nennt ihn, damit nach einem Update der neue Dienst startet (GW-010/AK3).
+fn link_current(dir: &Path) -> io::Result<()> {
+    let name = format!("{DAEMON_NAME}-{VERSION}");
+    let link = dir.join(DAEMON_NAME);
+    if std::fs::read_link(&link).is_ok_and(|t| t == Path::new(&name)) {
+        return Ok(());
+    }
+    // Neuer Verweis unter anderem Namen, dann umbenennen: nie ein Augenblick ohne Verweis.
+    let partial = dir.join(format!(".{DAEMON_NAME}-verweis.{}", std::process::id()));
+    let _ = std::fs::remove_file(&partial);
+    std::os::unix::fs::symlink(&name, &partial)?;
+    std::fs::rename(&partial, &link)
 }
 
 /// Schalter, mit denen ein neu gestarteter Dienst dieselben Verzeichnisse verwendet wie

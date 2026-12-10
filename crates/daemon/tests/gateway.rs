@@ -1216,14 +1216,23 @@ async fn gw_015_ak1_ak2_ak3_ak5_ak6_fremde_seiten() {
         assert_eq!(a.status, 403, "{headers:?}: {}", a.text());
         let e = a.json();
         assert_eq!(e["error"]["code"], code, "{}", a.text());
-        assert!(e["error"]["message"].as_str().unwrap().contains("abgewiesen"));
+        assert!(
+            e["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("abgewiesen")
+        );
         assert!(!a.headers.contains_key("access-control-allow-origin"));
     }
     // Die Liste der Modelle ist über fremden Host ebenso nicht lesbar.
     let a = http(port, "GET", "/v1/models", &[("Host", host.as_str())], b"").await;
     assert_eq!(a.status, 403);
     tokio::time::sleep(Duration::from_millis(300)).await;
-    assert_eq!(env.engines_alive(), 0, "fremde Anfrage hat einen Server gestartet");
+    assert_eq!(
+        env.engines_alive(),
+        0,
+        "fremde Anfrage hat einen Server gestartet"
+    );
     assert_eq!(c.status().await.unwrap().state.kind(), StateKind::Idle);
 
     // AK6, AK3: erlaubte Herkunft
@@ -1241,7 +1250,10 @@ async fn gw_015_ak1_ak2_ak3_ak5_ak6_fremde_seiten() {
         &[
             origin,
             ("Access-Control-Request-Method", "POST"),
-            ("Access-Control-Request-Headers", "content-type,authorization"),
+            (
+                "Access-Control-Request-Headers",
+                "content-type,authorization",
+            ),
         ],
         b"",
     )

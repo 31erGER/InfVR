@@ -57,7 +57,11 @@ pub fn run_capture(
     timeout: Duration,
 ) -> Result<Captured, RunError> {
     let name = program.display().to_string();
-    let mut child = Command::new(program)
+    let mut cmd = Command::new(program);
+    for name in crate::process::PRIVATE_ENV {
+        cmd.env_remove(name);
+    }
+    let mut child = cmd
         .args(args)
         .envs(env)
         .stdin(Stdio::null())

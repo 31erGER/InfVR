@@ -414,6 +414,17 @@ fn dist_001_ak1_ort_des_dienstprogramms() {
     assert_eq!(mode & 0o111, 0o111, "ausführbar");
     // Ein zweiter Aufruf nutzt die vorhandene Kopie.
     assert_eq!(daemon_bin::locate(&exe, true, &data).unwrap(), copied);
+    // GW-010/AK3: Der feste Verweis zeigt auf die Kopie dieser Version, auch wenn er vorher
+    // auf eine ältere zeigte.
+    let link = data.join("bin").join(daemon_bin::DAEMON_NAME);
+    let same = |a: &std::path::Path, b: &std::path::Path| {
+        std::fs::canonicalize(a).unwrap() == std::fs::canonicalize(b).unwrap()
+    };
+    assert!(same(&link, &copied));
+    std::fs::remove_file(&link).unwrap();
+    std::os::unix::fs::symlink("infvr-daemon-0.0.1", &link).unwrap();
+    daemon_bin::locate(&exe, true, &data).unwrap();
+    assert!(same(&link, &copied));
     // Fehlt das Dienstprogramm, ist das ein Fehler mit verständlicher Meldung.
     std::fs::remove_file(&daemon).unwrap();
     let err = daemon_bin::locate(&exe, false, &data).unwrap_err();

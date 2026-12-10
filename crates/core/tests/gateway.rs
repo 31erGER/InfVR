@@ -528,6 +528,35 @@ fn gw_006_ak2_frist_abgelaufen() {
     assert!(s.finished(1, 1_200).is_empty());
 }
 
+/// GW-006/AK4: Anfragen ohne Modellangabe während eines Wechsels werden sofort mit 503
+/// abgewiesen und halten den Wechsel nicht auf; vorher gehen sie an den laufenden Server.
+#[test]
+fn gw_006_ak4_ohne_modell_haelt_keinen_wechsel_auf() {
+    let (a, b) = (id(), id());
+    let mut s = serving(a, cfg());
+    assert_eq!(forwarded(&s.request(1, None, 0)), vec![1]);
+    s.request(2, Some(b), 10);
+    // Abfragen ohne Modell im Takt, solange abgearbeitet wird
+    for (n, at) in [(3, 100), (4, 200), (5, 300)] {
+        let acts = s.request(n, None, at);
+        assert_eq!(
+            acts,
+            vec![Action::Reject(n, Rejection::Switching)],
+            "{acts:?}"
+        );
+    }
+    // Die vor dem Wechsel weitergegebene Anfrage endet; der Wechsel beginnt sofort.
+    let acts = s.finished(1, 400);
+    assert!(has(&acts, is_stop), "{acts:?}");
+    // auch beim Laden
+    s.observe(Observed::Down, None, 500);
+    let acts = s.request(6, None, 600);
+    assert_eq!(acts, vec![Action::Reject(6, Rejection::Switching)]);
+    // danach wieder an den laufenden Server
+    s.observe(up(b, true), None, 700);
+    assert_eq!(forwarded(&s.request(7, None, 800)), vec![7]);
+}
+
 /// GW-008/AK2: Ist das Modell nicht innerhalb der Ladefrist bereit, erhalten die wartenden
 /// Anfragen 503.
 #[test]

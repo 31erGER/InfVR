@@ -45,6 +45,10 @@ pub struct PtyProcess {
     pub exit: oneshot::Receiver<ExitInfo>,
 }
 
+/// Variablen des Produkts, die kein gestartetes Programm erbt: Engines und Rezeptbefehle
+/// sind fremder Code (DIST-015/AK5).
+pub const PRIVATE_ENV: [&str; 1] = ["INFVR_ZUGANG"];
+
 const READ_CHUNK: usize = 64 * 1024;
 const OUTPUT_QUEUE: usize = 256;
 
@@ -76,6 +80,9 @@ pub fn spawn_in_pty(spec: &CommandSpec) -> Result<PtyProcess, SpawnError> {
     let slave_err = pty.slave.try_clone().map_err(pty_err)?;
 
     let mut cmd = Command::new(&spec.program);
+    for name in PRIVATE_ENV {
+        cmd.env_remove(name);
+    }
     cmd.args(&spec.args)
         .envs(&spec.env)
         .stdin(Stdio::from(pty.slave))

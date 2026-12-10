@@ -113,7 +113,11 @@ fn gw_015_ak3_erlaubte_herkunft() {
         origins: vec!["http://localhost:3000".into()],
         ..rules()
     };
-    for origin in ["http://localhost:3000", "HTTP://LOCALHOST:3000", "http://localhost:3000/"] {
+    for origin in [
+        "http://localhost:3000",
+        "HTTP://LOCALHOST:3000",
+        "http://localhost:3000/",
+    ] {
         let m = RequestMeta {
             origin: Some(origin),
             sec_fetch_site: Some("same-site"),
@@ -150,10 +154,7 @@ fn gw_015_ak4_zugangsschluessel() {
     };
     assert_eq!(check(&r, &m), Ok(None));
     // ohne Schlüssel genügt der erlaubte Name
-    let r = AccessRules {
-        key: None,
-        ..r
-    };
+    let r = AccessRules { key: None, ..r };
     assert_eq!(check(&r, &meta("server.lan:8788")), Ok(None));
 }
 
@@ -161,12 +162,21 @@ fn gw_015_ak4_zugangsschluessel() {
 #[test]
 fn gw_015_ak5_meldung() {
     let host = Denied::Host("angreifer.example".into()).to_string();
-    assert!(host.contains("angreifer.example") && host.contains("INFVR_ERLAUBTE_NAMEN"), "{host}");
+    assert!(
+        host.contains("angreifer.example") && host.contains("INFVR_ERLAUBTE_NAMEN"),
+        "{host}"
+    );
     let origin = Denied::Origin("https://x.example".into()).to_string();
-    assert!(origin.contains("https://x.example") && origin.contains("Erlaubte Herkünfte"), "{origin}");
+    assert!(
+        origin.contains("https://x.example") && origin.contains("Erlaubte Herkünfte"),
+        "{origin}"
+    );
     assert!(Denied::CrossSite.to_string().contains("seitenfremd"));
     let key = Denied::Key.to_string();
-    assert!(key.contains("INFVR_ZUGANG") && key.contains("Bearer"), "{key}");
+    assert!(
+        key.contains("INFVR_ZUGANG") && key.contains("Bearer"),
+        "{key}"
+    );
     let r = AccessRules {
         key: Some("geheim-123".into()),
         ..rules()
@@ -193,7 +203,10 @@ fn gw_015_ak6_einstellung_erlaubte_herkuenfte() {
         json!(["*"]),
         json!("http://localhost:3000"),
     ] {
-        assert!(s.set(Setting::GatewayAllowedOrigins, &bad).is_err(), "{bad}");
+        assert!(
+            s.set(Setting::GatewayAllowedOrigins, &bad).is_err(),
+            "{bad}"
+        );
     }
     assert_eq!(s.gateway_allowed_origins.len(), 2);
     let text = s.to_toml().unwrap();
