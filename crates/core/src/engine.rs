@@ -69,6 +69,15 @@ pub struct EngineInstallation {
     #[serde(default)]
     pub default_env: BTreeMap<String, String>,
     pub origin: InstallOrigin,
+    /// lokal (Vorgabe) oder im Container (ENG-025/AK1); gespeicherte Installationen ohne
+    /// das Feld sind lokal
+    #[serde(default, skip_serializing_if = "crate::container::Runtime::is_local")]
+    #[ts(as = "Option<crate::container::Runtime>", optional)]
+    pub runtime: crate::container::Runtime,
+    /// Image und Laufzeit, wenn `runtime` „Container“ ist
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub container: Option<crate::container::ContainerInstall>,
 }
 
 /// Form der Parameterübergabe (ENG-004/AK2).

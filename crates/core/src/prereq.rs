@@ -19,8 +19,42 @@ pub const RECIPE_FORMAT: u64 = 1;
 pub struct Prerequisite {
     pub id: String,
     pub title: String,
-    /// Prüfbefehl ohne Shell; seine Ausgabe enthält die Version
+    /// Prüfart (ENG-030/AK1); ohne Angabe der Prüfbefehl
+    #[serde(default, skip_serializing_if = "PrereqKind::is_command")]
+    #[ts(as = "Option<PrereqKind>", optional)]
+    pub kind: PrereqKind,
+    /// Prüfbefehl ohne Shell; seine Ausgabe enthält die Version (Art `command`)
+    #[serde(default)]
     pub check: Vec<String>,
+    /// Datei (Art `file`) bzw. Gerätedatei (Art `device`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub path: Option<String>,
+    /// erlaubte Inhalte der Datei, ohne Leerraum am Rand (Art `file`)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub expect: Vec<String>,
+    /// zu meidende Versionsbereiche (Art `kernel`)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<VersionRange>>", optional)]
+    pub avoid: Vec<VersionRange>,
+    /// Name der Gruppe (Art `group`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub name: Option<String>,
+    /// Schwere bei einem Mangel (ENG-030/AK2); ohne Angabe „blockiert“
+    #[serde(default, skip_serializing_if = "Severity::is_block")]
+    #[ts(as = "Option<Severity>", optional)]
+    pub severity: Severity,
+    /// Ist die Angabe an einer Quelle geprüft? Ungeprüftes wirkt höchstens als Hinweis
+    /// (ENG-030/AK3).
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    #[ts(as = "Option<bool>", optional)]
+    pub checked: bool,
+    /// Quelle der Angabe (ENG-030/AK3)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
+    pub source: String,
     /// geforderte Mindestversion (einschließlich)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub minimum: Option<String>,
@@ -36,6 +70,243 @@ pub struct Prerequisite {
     /// nur für den Bezug dieser Varianten; leer heißt für alle
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub variants: Vec<String>,
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn is_true(b: &bool) -> bool {
+    *b
+}
+
+/// Prüfart einer Voraussetzung (ENG-030/AK1, Spec v1.10 §5.1).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum PrereqKind {
+    /// Prüfbefehl mit Versionsangabe (ENG-015)
+    #[default]
+    Command,
+    /// Inhalt einer Datei gegen erlaubte Werte
+    File,
+    /// Kernelversion gegen erlaubte und zu meidende Bereiche
+    Kernel,
+    /// Gerätedatei vorhanden und für den Benutzer les- und schreibbar
+    Device,
+    /// Mitgliedschaft des Benutzers in einer Gruppe
+    Group,
+}
+
+impl PrereqKind {
+    pub fn is_command(&self) -> bool {
+        *self == PrereqKind::Command
+    }
+}
+
+/// Schwere einer Voraussetzung (ENG-030/AK2).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum Severity {
+    /// Start oder Bezug wird mit Meldung verweigert
+    #[default]
+    Block,
+    /// Meldung, nichts wird verweigert
+    Hint,
+}
+
+impl Severity {
+    pub fn is_block(&self) -> bool {
+        *self == Severity::Block
+    }
+}
+
+/// Versionsbereich `[minimum, below)`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct VersionRange {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub minimum: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub below: Option<String>,
+}
+
+impl VersionRange {
+    fn contains(&self, v: &str) -> bool {
+        self.minimum
+            .as_deref()
+            .is_none_or(|m| compare_versions(v, m) != Ordering::Less)
+            && self
+                .below
+                .as_deref()
+                .is_none_or(|b| compare_versions(v, b) == Ordering::Less)
+    }
+
+    fn text(&self) -> String {
+        match (&self.minimum, &self.below) {
+            (Some(m), Some(b)) => format!("{m} bis vor {b}"),
+            (Some(m), None) => format!("ab {m}"),
+            (None, Some(b)) => format!("vor {b}"),
+            (None, None) => "alle".into(),
+        }
+    }
+}
+
+/// Zustand einer Gerätedatei (ENG-030/AK1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeviceState {
+    Missing,
+    NoAccess,
+    Usable,
+}
+
+/// Tatsachen des Rechners für die Prüfarten (ENG-030/AK8); eine Umsetzung für den Rechner,
+/// eine für Tests (DEV-007/AK1).
+pub trait HostProbe {
+    /// Prüfbefehl ausführen (Art `command`)
+    fn command(&self, check: &[String]) -> CheckOutcome;
+    /// Inhalt einer Datei; `None`, wenn nicht lesbar
+    fn file(&self, path: &str) -> Option<String>;
+    /// Kernelversion (`uname -r`)
+    fn kernel(&self) -> Option<String>;
+    fn device(&self, path: &str) -> DeviceState;
+    /// Gehört der Benutzer des Dienstes der Gruppe an? `None`, wenn nicht ermittelbar
+    fn in_group(&self, name: &str) -> Option<bool>;
+}
+
+/// Bewertet eine Voraussetzung jeder Prüfart (ENG-015, ENG-030).
+pub fn evaluate_on(
+    prereq: &Prerequisite,
+    probe: &dyn HostProbe,
+    distros: &[String],
+) -> PrereqResult {
+    let (status, found, required) = match prereq.kind {
+        PrereqKind::Command => {
+            return evaluate(prereq, &probe.command(&prereq.check), distros);
+        }
+        PrereqKind::File => {
+            let path = prereq.path.clone().unwrap_or_default();
+            let wanted = prereq.expect.join(" oder ");
+            match probe.file(&path) {
+                None => (
+                    PrereqStatus::Unverifiable,
+                    Some(format!("{path} nicht lesbar")),
+                    Some(wanted),
+                ),
+                Some(content) => {
+                    let content = content.trim().to_string();
+                    let ok = prereq.expect.iter().any(|e| e.trim() == content);
+                    (
+                        if ok {
+                            PrereqStatus::Present
+                        } else {
+                            PrereqStatus::Missing
+                        },
+                        Some(content),
+                        Some(wanted),
+                    )
+                }
+            }
+        }
+        PrereqKind::Kernel => {
+            let mut required: Vec<String> = required_text(prereq).into_iter().collect();
+            required.extend(prereq.avoid.iter().map(|r| format!("nicht {}", r.text())));
+            let required = Some(required.join(", "));
+            match probe.kernel() {
+                None => (PrereqStatus::Unverifiable, None, required),
+                Some(release) => match extract_version(&release) {
+                    None => (PrereqStatus::Unverifiable, Some(release), required),
+                    Some(v) => {
+                        let allowed = VersionRange {
+                            minimum: prereq.minimum.clone(),
+                            below: prereq.below.clone(),
+                        };
+                        let ok =
+                            allowed.contains(&v) && !prereq.avoid.iter().any(|r| r.contains(&v));
+                        (
+                            if ok {
+                                PrereqStatus::Present
+                            } else {
+                                PrereqStatus::Outdated
+                            },
+                            Some(release),
+                            required,
+                        )
+                    }
+                },
+            }
+        }
+        PrereqKind::Device => {
+            let path = prereq.path.clone().unwrap_or_default();
+            match probe.device(&path) {
+                DeviceState::Usable => (PrereqStatus::Present, Some(path), None),
+                DeviceState::Missing => (PrereqStatus::Missing, None, Some(path)),
+                DeviceState::NoAccess => (
+                    PrereqStatus::Missing,
+                    Some(format!("{path} ohne Zugriff")),
+                    Some(format!("{path} les- und schreibbar")),
+                ),
+            }
+        }
+        PrereqKind::Group => {
+            let name = prereq.name.clone().unwrap_or_default();
+            match probe.in_group(&name) {
+                None => (PrereqStatus::Unverifiable, None, Some(name)),
+                Some(true) => (PrereqStatus::Present, Some(name), None),
+                Some(false) => (
+                    PrereqStatus::Missing,
+                    None,
+                    Some(format!("Mitglied von {name}")),
+                ),
+            }
+        }
+    };
+    finish(prereq, status, found, required, distros)
+}
+
+fn finish(
+    prereq: &Prerequisite,
+    status: PrereqStatus,
+    found: Option<String>,
+    required: Option<String>,
+    distros: &[String],
+) -> PrereqResult {
+    PrereqResult {
+        id: prereq.id.clone(),
+        title: prereq.title.clone(),
+        status,
+        found,
+        required,
+        hint: status.blocks().then(|| hint_for(prereq, distros)).flatten(),
+        blocking: status.blocks() && prereq.severity == Severity::Block && prereq.checked,
+        severity: prereq.severity,
+        checked: prereq.checked,
+        source: prereq.source.clone(),
+    }
+}
+
+fn check_fields(p: &Prerequisite) -> Result<(), RecipeError> {
+    let missing = |what: &str| {
+        Err(RecipeError::Invalid(format!(
+            "Voraussetzung {:?} (Art {:?}): {what} fehlt",
+            p.id, p.kind
+        )))
+    };
+    match p.kind {
+        PrereqKind::Command if p.check.is_empty() => Err(RecipeError::EmptyCheck(p.id.clone())),
+        PrereqKind::File if p.path.is_none() => missing("path"),
+        PrereqKind::File if p.expect.is_empty() => missing("expect"),
+        PrereqKind::Kernel if p.minimum.is_none() && p.below.is_none() && p.avoid.is_empty() => {
+            missing("minimum, below oder avoid")
+        }
+        PrereqKind::Device if p.path.is_none() => missing("path"),
+        PrereqKind::Group if p.name.is_none() => missing("name"),
+        _ => Ok(()),
+    }
 }
 
 /// Rezept einer Engine: Voraussetzungen (ENG-015) und beziehbare Varianten (ENG-014).
@@ -73,8 +344,8 @@ impl Recipe {
                 expected: RECIPE_FORMAT,
             });
         }
-        if let Some(p) = recipe.prerequisites.iter().find(|p| p.check.is_empty()) {
-            return Err(RecipeError::EmptyCheck(p.id.clone()));
+        for p in &recipe.prerequisites {
+            check_fields(p)?;
         }
         validate_variants(&recipe.variants).map_err(RecipeError::Invalid)?;
         for p in &recipe.prerequisites {
@@ -93,10 +364,13 @@ impl Recipe {
     }
 
     /// Voraussetzungen für einen Zweck (ENG-014/AK2, ENG-015/AK1).
+    /// Ohne `needed_for` gilt eine Voraussetzung für Registrieren und Bezug, für den Start nur
+    /// ausdrücklich (ENG-030/AK6).
     pub fn prerequisites_for(&self, purpose: Purpose) -> impl Iterator<Item = &Prerequisite> {
-        self.prerequisites
-            .iter()
-            .filter(move |p| p.needed_for.is_empty() || p.needed_for.contains(&purpose))
+        self.prerequisites.iter().filter(move |p| {
+            p.needed_for.contains(&purpose)
+                || (p.needed_for.is_empty() && purpose != Purpose::Start)
+        })
     }
 
     /// Voraussetzungen für den Bezug oder die Aktualisierung einer bestimmten Variante.
@@ -150,6 +424,20 @@ pub struct PrereqResult {
     pub required: Option<String>,
     /// kopierbarer Installationshinweis bei „fehlt" und „veraltet" (ENG-015/AK3)
     pub hint: Option<String>,
+    /// verweigert Start oder Bezug: Mangel, Schwere „blockiert“ und geprüfte Angabe
+    /// (ENG-030/AK2, AK3)
+    #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
+    pub blocking: bool,
+    #[serde(default)]
+    #[ts(as = "Option<Severity>", optional)]
+    pub severity: Severity,
+    #[serde(default = "yes")]
+    #[ts(as = "Option<bool>", optional)]
+    pub checked: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
+    pub source: String,
 }
 
 /// Erste Versionsangabe der Form `1.2` oder `1.2.3` im Text.
@@ -253,12 +541,5 @@ pub fn evaluate(prereq: &Prerequisite, outcome: &CheckOutcome, distros: &[String
             }
         },
     };
-    PrereqResult {
-        id: prereq.id.clone(),
-        title: prereq.title.clone(),
-        status,
-        found,
-        required: required_text(prereq),
-        hint: status.blocks().then(|| hint_for(prereq, distros)).flatten(),
-    }
+    finish(prereq, status, found, required_text(prereq), distros)
 }

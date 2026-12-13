@@ -23,4 +23,8 @@ last_used: string | null,
 /**
  * Modell des laufenden Servers (MDL-010/AK5)
  */
-running: boolean, };
+running: boolean, 
+/**
+ * Eintrag der Empfehlungsliste, aus dem das Modell geladen wurde (DL-007/AK2)
+ */
+recommendation?: string, };

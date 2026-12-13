@@ -109,6 +109,9 @@ pub enum SchemaSource {
     HelpOutput,
     /// Hilfeausgabe, weil der Hauptweg gescheitert ist („Fallback-Parser aktiv")
     HelpOutputFallback,
+    /// Parameterliste des Rezepts, weil die Engine keine auswertbare Hilfe ausgibt: „aus dem
+    /// Rezept, nicht aus der Engine ermittelt“ (ENG-029/AK3)
+    Recipe,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]

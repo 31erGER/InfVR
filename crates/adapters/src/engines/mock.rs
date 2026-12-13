@@ -15,7 +15,8 @@ use infvr_core::schema::{ParamSchema, SchemaSource};
 use infvr_core::settings::ParamPath;
 
 use super::{DetectError, Detection, EngineAdapter, SchemaReadError};
-use crate::run::{Fingerprint, run_capture};
+use crate::run::Fingerprint;
+use crate::runner::Runner;
 
 const TIMEOUT: Duration = Duration::from_secs(3);
 
@@ -74,8 +75,8 @@ impl EngineAdapter for MockAdapter {
         }
     }
 
-    fn detect(&self, program: &Path) -> Result<Detection, DetectError> {
-        let out = run_capture(program, &["--version"], &BTreeMap::new(), TIMEOUT)?;
+    fn detect_in(&self, run: &dyn Runner) -> Result<Detection, DetectError> {
+        let out = run.engine(&["--version"], &BTreeMap::new(), TIMEOUT)?;
         let line = out
             .stdout
             .lines()
@@ -88,7 +89,7 @@ impl EngineAdapter for MockAdapter {
                 version: version.to_string(),
             }),
             _ => Err(DetectError::NotThisEngine {
-                program: program.display().to_string(),
+                program: run.describe(),
                 cause: format!("keine mock-engine (Ausgabe von --version: {line:?})"),
             }),
         }
@@ -106,10 +107,12 @@ impl EngineAdapter for MockAdapter {
         fp.hex()
     }
 
-    fn read_schema(&self, install: &EngineInstallation) -> Result<ParamSchema, SchemaReadError> {
-        let program = Path::new(&install.program);
-        let env = &install.default_env;
-        let primary = match run_capture(program, &["introspect"], env, TIMEOUT) {
+    fn read_schema_in(
+        &self,
+        run: &dyn Runner,
+        env: &BTreeMap<String, String>,
+    ) -> Result<ParamSchema, SchemaReadError> {
+        let primary = match run.engine(&["introspect"], env, TIMEOUT) {
             Ok(out) if out.success() => {
                 ParamSchema::from_json(&out.stdout, SchemaSource::Introspection)
                     .map_err(|e| e.to_string())
@@ -126,7 +129,7 @@ impl EngineAdapter for MockAdapter {
             Err(e) if e.starts_with("strukturiert") => e,
             Err(e) => format!("strukturiert: {e}"),
         };
-        match run_capture(program, &["serve", "--help"], env, TIMEOUT) {
+        match run.engine(&["serve", "--help"], env, TIMEOUT) {
             Ok(out) if out.success() => {
                 parse_argparse_help(&out.stdout, SchemaSource::HelpOutputFallback).map_err(|e| {
                     SchemaReadError {
@@ -181,25 +184,25 @@ impl EngineAdapter for MockConfigAdapter {
         }
     }
 
-    fn detect(&self, program: &Path) -> Result<Detection, DetectError> {
-        MockAdapter.detect(program)
+    fn detect_in(&self, run: &dyn Runner) -> Result<Detection, DetectError> {
+        MockAdapter.detect_in(run)
     }
 
     fn fingerprint(&self, install: &EngineInstallation) -> String {
         MockAdapter.fingerprint(install)
     }
 
-    fn read_schema(&self, install: &EngineInstallation) -> Result<ParamSchema, SchemaReadError> {
-        let out = run_capture(
-            Path::new(&install.program),
-            &["introspect", "--sections"],
-            &install.default_env,
-            TIMEOUT,
-        )
-        .map_err(|e| SchemaReadError {
-            primary: e.to_string(),
-            fallback: None,
-        })?;
+    fn read_schema_in(
+        &self,
+        run: &dyn Runner,
+        env: &BTreeMap<String, String>,
+    ) -> Result<ParamSchema, SchemaReadError> {
+        let out = run
+            .engine(&["introspect", "--sections"], env, TIMEOUT)
+            .map_err(|e| SchemaReadError {
+                primary: e.to_string(),
+                fallback: None,
+            })?;
         ParamSchema::from_json(&out.stdout, SchemaSource::HelpOutput).map_err(|e| SchemaReadError {
             primary: e.to_string(),
             fallback: None,

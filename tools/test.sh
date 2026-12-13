@@ -17,7 +17,7 @@ set -uo pipefail
 werkzeug "$0" "$@"
 
 # Phase, bis zu der jedes Akzeptanzkriterium einen Test haben muss (DEV-003/AK1)
-PHASE=9
+PHASE=10
 
 # Oberfläche: Typprüfung und Tests
 oberflaeche() {

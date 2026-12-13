@@ -138,6 +138,9 @@ fn start_003_ak5_eingehaengte_modellordner() {
         dev_root: root.join("dev"),
         model_root: models.clone(),
         mountinfo,
+        sys_root: PathBuf::from("/nicht-vorhanden/sys"),
+        osrelease: PathBuf::from("/nicht-vorhanden/osrelease"),
+        container_programs: Vec::new(),
     };
     let mounts = model_mounts(&env);
     assert_eq!(mounts.len(), 2, "{mounts:?}");

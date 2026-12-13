@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use infvr_adapters::engines::{self, EngineAdapter};
 use infvr_adapters::files::{DataDirs, now_rfc3339, write_atomic};
 use infvr_adapters::overlay_file::group_with_file;
-use infvr_adapters::prereq_check::{check_recipe, check_recipe_for, distros, run_check};
+use infvr_adapters::prereq_check::{check_recipe, check_recipe_for, distros};
 use infvr_adapters::preset_store::PresetStore;
 use infvr_adapters::registry::InstallationStore;
 use infvr_adapters::schema_cache::SchemaCache;
@@ -26,7 +26,7 @@ use infvr_core::engine::{
 use infvr_core::export::{ExportKind, export_engine_config, export_shell, export_systemd};
 use infvr_core::migration::{Resolution, check_settings, resolve};
 use infvr_core::overlay::group;
-use infvr_core::prereq::{Recipe, evaluate};
+use infvr_core::prereq::Recipe;
 use infvr_core::preset::ServerPreset;
 use infvr_core::recipe::{
     InstallPlan, PlanValues, Purpose, Variant, is_newer, plan as plan_recipe, plan_preview,
@@ -61,6 +61,8 @@ use crate::supervisor::Supervisor;
 use crate::updates::{self, UpdateState};
 use tokio::sync::watch;
 
+mod container;
+mod downloads;
 mod gateway;
 mod guardrails;
 mod release;
@@ -103,6 +105,8 @@ struct AppInner {
     gpu_baseline: Mutex<Option<Vec<infvr_core::gpu_release::GpuMem>>>,
     /// Regelsatz des zuletzt gestarteten Presets (GW-018)
     active_guard: Mutex<Option<guardrails::ActiveGuard>>,
+    /// Download-Aufträge (DL-003/AK4: gehören dem Dienst)
+    downloads: Mutex<downloads::DownloadQueue>,
 }
 
 /// Quelle und letzter Stand der Telemetrie.
@@ -267,6 +271,7 @@ impl App {
                 gateway: gateway::Gateway::new(),
                 gpu_baseline: Mutex::new(None),
                 active_guard: Mutex::new(None),
+                downloads: Mutex::new(downloads::DownloadQueue::default()),
             }),
         };
         // PROC-014: vor jedem Start auf freien GPU-Speicher warten
@@ -370,7 +375,11 @@ impl App {
                         .prerequisites
                         .iter()
                         .map(|p| PrereqCheck {
-                            result: evaluate(p, &run_check(&p.check), &distros),
+                            result: infvr_core::prereq::evaluate_on(
+                                p,
+                                &infvr_adapters::prereq_check::SystemProbe,
+                                &distros,
+                            ),
                             needed_for: p.needed_for.clone(),
                         })
                         .collect(),
@@ -402,6 +411,19 @@ impl App {
         }
 
         let (dirs, paths) = (&self.inner.dirs, &self.inner.paths);
+        // START-007: Laufzeiten der registrierten Installationen und der Vorgabe
+        let programs: Vec<String> = installations
+            .iter()
+            .filter_map(|i| i.container.as_ref().map(|c| c.program.clone()))
+            .collect();
+        let host = infvr_adapters::syscheck::host_facts(
+            &env,
+            &programs,
+            &[
+                ("Ablage der Downloads".into(), self.download_dir()),
+                ("Datenverzeichnis".into(), dirs.data.clone()),
+            ],
+        );
         let probe = self.inner.secrets.get("infvr_pruefung");
         SystemFacts {
             mode: match self.mode() {
@@ -435,6 +457,7 @@ impl App {
                 persistent: self.inner.secrets.persistent(),
                 error: probe.err().map(|e| e.to_string()),
             },
+            host,
         }
     }
 
@@ -622,6 +645,8 @@ impl App {
                 adapter_sources.push(adapter_source(&a.profile().kind, &path));
             }
         }
+        // DL-007/AK2: der Ablageort der Downloads ist von selbst eine Quelle
+        adapter_sources.push(adapter_source("downloads", &self.download_dir()));
         let with_presets = self
             .presets()
             .list()
@@ -791,6 +816,7 @@ impl App {
                 })
                 .unwrap_or_else(|| "Quelle einer Engine".to_string()),
         };
+        let loaded = self.loaded_models();
         let items: Vec<CatalogItem> = catalog
             .items()
             .into_iter()
@@ -806,6 +832,7 @@ impl App {
                     preset_count: u32::try_from(preset_count).unwrap_or(u32::MAX),
                     last_used: used.get(&i.entry.id).cloned(),
                     running: running_entry == Some(i.entry.id),
+                    recommendation: loaded.get(i.entry.location.text()).cloned(),
                     state: i.state,
                     facts: i.facts,
                     entry: i.entry,
@@ -1384,6 +1411,9 @@ impl App {
     /// bisher aktuelle bleibt an deren Stelle vorgehalten.
     fn rollback(&self, id: Uuid) -> Result<EngineInstallation, RemoteError> {
         let (mut inst, adapter) = self.install(id)?;
+        if inst.container.is_some() && !inst.runtime.is_local() {
+            return self.container_rollback(inst);
+        }
         let InstallOrigin::Managed {
             dir,
             variant,
@@ -1438,6 +1468,9 @@ impl App {
     /// Entfernt die vorgehaltene Version (ENG-021/AK5).
     fn remove_previous(&self, id: Uuid) -> Result<EngineInstallation, RemoteError> {
         let (mut inst, _) = self.install(id)?;
+        if inst.container.is_some() && !inst.runtime.is_local() {
+            return self.container_remove_previous(inst);
+        }
         let InstallOrigin::Managed {
             dir,
             variant,
@@ -1468,6 +1501,10 @@ impl App {
     /// Variante, nach der für eine Installation gesucht wird: die des Bezugs, bei einer
     /// selbst installierten Engine die erste des Rezepts mit einer Abfrage.
     fn update_variant<'a>(inst: &EngineInstallation, recipe: &'a Recipe) -> Option<&'a Variant> {
+        // ENG-028/AK2: eine Container-Installation sucht nach ihrer Variante
+        if let Some(c) = inst.container.as_ref().filter(|_| !inst.runtime.is_local()) {
+            return recipe.variants.iter().find(|v| v.id == c.options);
+        }
         match &inst.origin {
             InstallOrigin::Managed { variant, .. } => {
                 recipe.variants.iter().find(|v| &v.id == variant)
@@ -1665,7 +1702,7 @@ impl App {
         // ENG-014/AK2: zuerst die Voraussetzungen; fehlt etwas, startet nichts.
         let missing: Vec<String> = check_recipe_for(recipe, Purpose::Install, variant)
             .into_iter()
-            .filter(|r| r.status.blocks())
+            .filter(|r| r.blocking)
             .map(|r| r.title)
             .collect();
         if !missing.is_empty() {
@@ -1921,6 +1958,16 @@ impl App {
         &self.inner.supervisor
     }
 
+    /// Ablageort der Downloads (DL-007/AK1): Einstellung oder `<Datenverzeichnis>/modelle`.
+    pub(crate) fn download_dir(&self) -> PathBuf {
+        let s = self.settings();
+        if s.download_dir.is_empty() {
+            self.inner.dirs.data.join("modelle")
+        } else {
+            PathBuf::from(s.download_dir)
+        }
+    }
+
     fn settings(&self) -> AppSettings {
         self.inner
             .settings
@@ -2000,8 +2047,9 @@ impl App {
         inst: &EngineInstallation,
         adapter: &dyn EngineAdapter,
     ) -> Result<ParamSchema, RemoteError> {
+        let fallback = self.recipe_fallback(inst, adapter);
         self.cache()
-            .get(adapter, inst, false)
+            .get_with(adapter, inst, false, fallback)
             .map(|o| o.schema)
             .map_err(io)
     }
@@ -2114,15 +2162,33 @@ impl App {
             let extra = adapter.single_model_values(&settings);
             settings.values.extend(extra);
         }
-        let plan = plan_launch(
-            &settings,
-            &schema,
-            &inst,
-            &profile,
-            config_path.as_deref(),
-            self.settings().stop_grace_ms,
-        )
-        .map_err(bad)?;
+        let plan = if inst.runtime.is_local() {
+            plan_launch(
+                &settings,
+                &schema,
+                &inst,
+                &profile,
+                config_path.as_deref(),
+                self.settings().stop_grace_ms,
+            )
+            .map_err(bad)?
+        } else {
+            // FLAG-011: Umgebung mit geheimem Wert erscheint im Befehl nur mit Namen
+            let mut secret_names: std::collections::BTreeSet<String> =
+                routed.secret_env.keys().cloned().collect();
+            if settings.env.contains_key("HF_TOKEN") && !routed.env.contains_key("HF_TOKEN") {
+                secret_names.insert("HF_TOKEN".into());
+            }
+            self.container_plan(
+                &settings,
+                &schema,
+                &inst,
+                adapter.as_ref(),
+                &profile,
+                config_path.as_deref(),
+                &secret_names,
+            )?
+        };
         Ok((plan, secret_values, schema))
     }
 
@@ -2142,7 +2208,7 @@ impl App {
         self.prepare_guard(&preset).await?;
         let app = self.clone();
         let p = preset.clone();
-        let (plan, check_args, display, mask) = blocking(move || {
+        let (plan, check_args, display, mask, (container, (pre_blockers, pre_hints))) = blocking(move || {
             let (inst, adapter) = app.install(p.engine_id)?;
             let schema = app.schema_of(&inst, adapter.as_ref())?;
             let deviations = check_settings(&p.settings, &schema);
@@ -2160,10 +2226,17 @@ impl App {
                     ),
                 ));
             }
-            let check_args = adapter.profile().check_args;
+            // eigene Prüfung der Engine nur lokal; im Container liefe sie als zweiter Container
+            let check_args = if inst.runtime.is_local() {
+                adapter.profile().check_args
+            } else {
+                Vec::new()
+            };
             let (display, _, _) = app.plan(&p, Reveal::Mask)?;
             let (plan, mask, _) = app.plan(&p, Reveal::Real)?;
-            Ok((plan, check_args, display, mask))
+            let container = app.container_start(&inst, adapter.as_ref(), &p.settings)?;
+            let prereqs = app.start_prerequisites(&inst, adapter.as_ref());
+            Ok((plan, check_args, display, mask, (container, prereqs)))
         })
         .await?;
         // PROC-007/AK2: Port; AK4: eigene Prüfung der Engine, wo sie eine anbietet.
@@ -2177,6 +2250,16 @@ impl App {
             cmd
         });
         let mut warnings = missing_paths(&preset);
+        let (container, mut blockers) = match container {
+            Some(c) => {
+                warnings.extend(c.warnings);
+                (Some(c.control), c.blockers)
+            }
+            None => (None, Vec::new()),
+        };
+        // ENG-030/AK6
+        blockers.extend(pre_blockers);
+        warnings.extend(pre_hints);
         // MDL-013/AK4: Modell des Eintrags nicht gefunden
         if let Some(id) = self.preset_entry(&preset.settings)
             && let Some(item) = self.inner.catalog.item(id)
@@ -2219,10 +2302,12 @@ impl App {
             precheck: Some(Precheck {
                 port,
                 command: check_command,
+                blockers,
             }),
             display: Some(display.command),
             mask,
             banner,
+            container,
         };
         let state = self.inner.supervisor.start(req).await?;
         if let Ok(mut last) = self.inner.last_preset.lock() {
@@ -2247,6 +2332,11 @@ impl App {
             "engines.list" => {
                 let app = self.clone();
                 blocking(move || app.installations().list().map_err(io).and_then(to_value)).await
+            }
+            "engines.register" if p.get("image").is_some() => {
+                let params: container::ImageParams = params(p)?;
+                let app = self.clone();
+                blocking(move || app.register_image(params)).await
             }
             "engines.register" => {
                 let RegisterParams {
@@ -2295,6 +2385,23 @@ impl App {
                     inputs,
                 } = params(p)?;
                 let app = self.clone();
+                // ENG-028/AK1: eine Container-Variante lädt das Image als Download-Auftrag
+                let handle = tokio::runtime::Handle::current();
+                let (k, v, ver, inp) = (
+                    kind.clone(),
+                    variant.clone(),
+                    version.clone(),
+                    inputs.clone(),
+                );
+                let pulled = blocking(move || {
+                    let _guard = handle.enter();
+                    app.container_install(&k, &v, ver, inp)
+                })
+                .await?;
+                if let Some(job) = pulled {
+                    return to_value(job);
+                }
+                let app = self.clone();
                 let values = PlanValues { version, inputs };
                 // Voraussetzungsprüfung führt Programme aus: außerhalb der Ereignisschleife
                 let view = blocking(move || app.start_install(&kind, &variant, values)).await?;
@@ -2335,8 +2442,23 @@ impl App {
                     sup.stop().await?;
                 }
                 let app = self.clone();
-                let view = blocking(move || app.start_upgrade(id, version)).await?;
-                to_value(view)
+                let handle = tokio::runtime::Handle::current();
+                blocking(move || {
+                    let (inst, _) = app.install(id)?;
+                    // ENG-028/AK3: Container-Installationen laden das Image als Auftrag
+                    if inst.container.is_some() && !inst.runtime.is_local() {
+                        if app.server_uses(id) {
+                            return Err(err(
+                                ErrorKind::NotAllowed,
+                                "Ein Server dieser Installation läuft; vor der Aktualisierung beenden",
+                            ));
+                        }
+                        let _guard = handle.enter();
+                        return app.container_upgrade(&inst, version).and_then(to_value);
+                    }
+                    app.start_upgrade(id, version).and_then(to_value)
+                })
+                .await
             }
             "engines.rollback" => {
                 let IdParam { id } = params(p)?;
@@ -2528,6 +2650,11 @@ impl App {
                             store.save(&other).map_err(io)?;
                         }
                     }
+                    // CMD-009/AK4: geänderte Werte sind nicht mehr vorläufig
+                    let mut preset = preset;
+                    if let Some(before) = listing.presets.iter().find(|p| p.id == preset.id) {
+                        preset.settle_provisional(before);
+                    }
                     store.save(&preset).map_err(io).and_then(to_value)
                 })
                 .await;
@@ -2547,6 +2674,13 @@ impl App {
                 deleted
             }
             m if m.starts_with("guards.") => self.guards_command(m, p).await,
+            // DL-001 bis DL-009, CMD-009 (Spec v1.10 §8.4)
+            m if m.starts_with("recommendations.")
+                || m.starts_with("downloads.")
+                || m.starts_with("templates.") =>
+            {
+                self.downloads_command(m, p).await
+            }
             "gateway.status" => to_value(self.gw_status()),
             // GW-016/AK1: fester Name und Ziel ohne Oberfläche (Spec v1.9 §2.5)
             "gateway.target" => to_value(self.gw_target().await),
@@ -3125,9 +3259,10 @@ impl App {
 
     fn schema(&self, id: Uuid, refresh: bool) -> Result<Value, RemoteError> {
         let (mut inst, adapter) = self.install(id)?;
+        let fallback = self.recipe_fallback(&inst, adapter.as_ref());
         let outcome = self
             .cache()
-            .get(adapter.as_ref(), &inst, refresh)
+            .get_with(adapter.as_ref(), &inst, refresh, fallback)
             .map_err(io)?;
         if outcome.version != inst.detected_version || outcome.fingerprint != inst.fingerprint {
             inst.detected_version = outcome.version.clone();

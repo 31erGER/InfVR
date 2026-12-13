@@ -15,8 +15,8 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::{broadcast, oneshot};
 
 use crate::protocol::{
-    ConfigFileSpec, ErrorKind, Event, JobView, LaunchRequest, Precheck, RemoteError, RunInfo,
-    SessionLogSpec, Snapshot, StopResult,
+    ConfigFileSpec, ContainerControl, ErrorKind, Event, JobView, LaunchRequest, Precheck,
+    RemoteError, RunInfo, SessionLogSpec, Snapshot, StopResult,
 };
 
 /// Standard des Terminalverlaufs (RES-001/AK1).
@@ -77,6 +77,8 @@ struct Inner {
     job_tail: Vec<u8>,
     /// Grund, aus dem der letzte Start vor dem Prozess scheiterte (PROC-007, PROC-014)
     last_failure: Option<String>,
+    /// Engine im Container (ENG-025)
+    container: Option<ContainerControl>,
 }
 
 /// Zeilen der Ausgabe eines Auftrags im Speicher
@@ -197,6 +199,7 @@ impl Supervisor {
             job_ring: LineRing::new(JOB_RING_LINES, MAX_LINE_BYTES),
             job_tail: Vec::new(),
             last_failure: None,
+            container: None,
         };
         if let Some(report) = config.crash_report.as_ref().and_then(load_crash_report) {
             inner.state = report.state;
@@ -365,6 +368,9 @@ impl Supervisor {
     /// Prüfungen im Zustand „prüft" (PROC-007). `None`, wenn alles passt.
     async fn precheck(&self, pre: Option<Precheck>) -> Option<String> {
         let pre = pre?;
+        if !pre.blockers.is_empty() {
+            return Some(pre.blockers.join("; "));
+        }
         #[cfg(target_os = "linux")]
         if let Some(port) = pre.port {
             if let Some(owner) = infvr_adapters::ports::port_owner(port) {
@@ -426,6 +432,7 @@ impl Supervisor {
                 })?;
             inner.ring = LineRing::new(inner.ring.capacity(), MAX_LINE_BYTES);
             inner.last_failure = None;
+            inner.container = req.container.clone();
             inner.utf8_tail.clear();
             inner.out_pending.clear();
             inner.masker = (!req.mask.is_empty()).then(|| Masker::new(req.mask.clone()));
@@ -504,6 +511,10 @@ impl Supervisor {
                 }
             }
         }
+        // ENG-025/AK6: ein Container gleichen Namens aus einem früheren Lauf geht vorher
+        if let Some(c) = req.container.clone() {
+            let _ = tokio::task::spawn_blocking(move || remove_container(&c)).await;
+        }
         let spawned = written.and_then(|()| spawn_in_pty(&req.command).map_err(|e| e.to_string()));
         let proc = match spawned {
             Ok(p) => p,
@@ -530,6 +541,15 @@ impl Supervisor {
                 "--grace-ms".into(),
                 req.stop_grace_ms.to_string(),
             ]);
+            // ENG-025/AK4: der Wächter entfernt danach auch den Container
+            if let Some(c) = &req.container {
+                args.extend([
+                    "--container-program".into(),
+                    c.program.clone(),
+                    "--container-name".into(),
+                    c.name.clone(),
+                ]);
+            }
             Guard::spawn(&spec.program, &args)
         });
 
@@ -684,6 +704,11 @@ impl Supervisor {
             // lassen (PROC-008).
             let _ = terminate_group(pid, grace, || {}).await;
         }
+        // ENG-025/AK3: nach jedem Ende ist der Container entfernt
+        let container = self.lock().container.clone();
+        if let Some(c) = container {
+            let _ = tokio::task::spawn_blocking(move || remove_container(&c)).await;
+        }
 
         let guard = {
             let mut inner = self.lock();
@@ -736,6 +761,31 @@ impl Supervisor {
                 None => return Ok(StopResult { escalated: false }),
             }
         };
+        // ENG-025/AK3: Container über die Laufzeit stoppen; sie sendet das Beenden-Signal und
+        // nach der Frist das harte Ende. Danach endet der `run`-Prozess.
+        let container = self.lock().container.clone();
+        let mut container_escalated = false;
+        if let Some(c) = container {
+            let secs = u64::try_from(grace.as_millis().div_ceil(1000)).unwrap_or(u64::MAX);
+            let started = Instant::now();
+            let stopped = tokio::task::spawn_blocking(move || {
+                use infvr_core::container::ContainerRuntime;
+                infvr_adapters::container::CliRuntime::new(&c.program).stop(&c.name, secs)
+            })
+            .await;
+            if let Ok(Err(e)) = stopped {
+                let mut inner = self.lock();
+                self.notice(
+                    &mut inner,
+                    format!("Stopp über die Container-Laufzeit: {e}"),
+                );
+            }
+            if started.elapsed() >= grace {
+                container_escalated = true;
+                let mut inner = self.lock();
+                let _ = self.apply(&mut inner, ServerEvent::StopEscalated);
+            }
+        }
         let sup = self.clone();
         let outcome = terminate_group(pid, grace, move || {
             let mut inner = sup.lock();
@@ -756,7 +806,7 @@ impl Supervisor {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
         Ok(StopResult {
-            escalated: outcome.escalated,
+            escalated: outcome.escalated || container_escalated,
         })
     }
 
@@ -803,6 +853,12 @@ fn load_crash_report(path: &PathBuf) -> Option<CrashReport> {
 }
 
 /// Schreibt die erzeugte Konfigurationsdatei in das verwaltete Verzeichnis (ENG-012/AK3).
+/// Entfernt den Engine-Container, falls es ihn noch gibt (ENG-025/AK3, AK6).
+fn remove_container(c: &ContainerControl) {
+    use infvr_core::container::ContainerRuntime;
+    let _ = infvr_adapters::container::CliRuntime::new(&c.program).remove(&c.name);
+}
+
 fn write_config_file(spec: Option<&ConfigFileSpec>) -> Result<(), String> {
     let Some(spec) = spec else { return Ok(()) };
     let path = std::path::Path::new(&spec.path);

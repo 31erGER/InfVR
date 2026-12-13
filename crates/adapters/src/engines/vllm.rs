@@ -24,7 +24,8 @@ use infvr_core::vram::{MaxModelLen, VramInputs, parse_max_model_len};
 use serde_json::Value;
 
 use super::{DetectError, Detection, EngineAdapter, SchemaReadError};
-use crate::run::{Fingerprint, RunError, run_capture};
+use crate::run::{Fingerprint, RunError};
+use crate::runner::Runner;
 
 const INTROSPECT: &str = include_str!("vllm_introspect.py");
 const MARKER: &str = "@@INFVR_SCHEMA@@";
@@ -61,7 +62,17 @@ pub fn interpreter_of(program: &Path) -> Result<Vec<String>, DetectError> {
     }
 }
 
+/// Interpreter der Engine: lokal aus der ersten Zeile ihres Startskripts, im Container
+/// `python3` des Images (ungeprüft, Spec v1.10 §10).
+fn interpreter(run: &dyn Runner) -> Result<Vec<String>, DetectError> {
+    match run.local_program() {
+        Some(program) => interpreter_of(program),
+        None => Ok(vec!["python3".into()]),
+    }
+}
+
 fn run_python(
+    run: &dyn Runner,
     interpreter: &[String],
     args: &[&str],
     env: &BTreeMap<String, String>,
@@ -72,7 +83,7 @@ fn run_python(
     };
     let mut all: Vec<&str> = fixed.iter().map(String::as_str).collect();
     all.extend_from_slice(args);
-    run_capture(Path::new(program), &all, env, timeout)
+    run.tool(program, &all, env, timeout)
 }
 
 /// `RECORD` der installierten vLLM-Distribution in der Umgebung des Interpreters.
@@ -101,14 +112,14 @@ fn record_file(interpreter: &[String]) -> Option<PathBuf> {
 
 impl VllmAdapter {
     /// Ersatzweg: Schema aus `vllm serve --help=all` (ENG-003/AK2).
-    pub fn schema_from_help(&self, install: &EngineInstallation) -> Result<ParamSchema, String> {
-        let out = run_capture(
-            Path::new(&install.program),
-            &["serve", "--help=all"],
-            &install.default_env,
-            SCHEMA_TIMEOUT,
-        )
-        .map_err(|e| e.to_string())?;
+    pub fn schema_from_help(
+        &self,
+        run: &dyn Runner,
+        env: &BTreeMap<String, String>,
+    ) -> Result<ParamSchema, String> {
+        let out = run
+            .engine(&["serve", "--help=all"], env, SCHEMA_TIMEOUT)
+            .map_err(|e| e.to_string())?;
         if !out.success() {
             return Err(format!("Exit-Code {:?}: {}", out.code, out.last_line()));
         }
@@ -119,16 +130,12 @@ impl VllmAdapter {
     /// Hauptweg: argparse-Objekt auslesen (ENG-003/AK1).
     pub fn schema_from_introspection(
         &self,
-        install: &EngineInstallation,
+        run: &dyn Runner,
+        env: &BTreeMap<String, String>,
     ) -> Result<ParamSchema, String> {
-        let interpreter = interpreter_of(Path::new(&install.program)).map_err(|e| e.to_string())?;
-        let out = run_python(
-            &interpreter,
-            &["-c", INTROSPECT],
-            &install.default_env,
-            SCHEMA_TIMEOUT,
-        )
-        .map_err(|e| e.to_string())?;
+        let interpreter = interpreter(run).map_err(|e| e.to_string())?;
+        let out = run_python(run, &interpreter, &["-c", INTROSPECT], env, SCHEMA_TIMEOUT)
+            .map_err(|e| e.to_string())?;
         let line = out
             .stdout
             .lines()
@@ -173,9 +180,10 @@ impl EngineAdapter for VllmAdapter {
         }
     }
 
-    fn detect(&self, program: &Path) -> Result<Detection, DetectError> {
-        let interpreter = interpreter_of(program)?;
+    fn detect_in(&self, run: &dyn Runner) -> Result<Detection, DetectError> {
+        let interpreter = interpreter(run)?;
         let out = run_python(
+            run,
             &interpreter,
             &[
                 "-c",
@@ -189,7 +197,7 @@ impl EngineAdapter for VllmAdapter {
             Ok(Detection { version })
         } else {
             Err(DetectError::NotThisEngine {
-                program: program.display().to_string(),
+                program: run.describe(),
                 cause: format!(
                     "vLLM ist in der Umgebung von {} nicht installiert ({})",
                     interpreter.join(" "),
@@ -213,12 +221,16 @@ impl EngineAdapter for VllmAdapter {
         .hex()
     }
 
-    fn read_schema(&self, install: &EngineInstallation) -> Result<ParamSchema, SchemaReadError> {
-        let primary = match self.schema_from_introspection(install) {
+    fn read_schema_in(
+        &self,
+        run: &dyn Runner,
+        env: &BTreeMap<String, String>,
+    ) -> Result<ParamSchema, SchemaReadError> {
+        let primary = match self.schema_from_introspection(run, env) {
             Ok(schema) => return Ok(schema),
             Err(e) => format!("strukturiert: {e}"),
         };
-        self.schema_from_help(install)
+        self.schema_from_help(run, env)
             .map_err(|fallback| SchemaReadError {
                 primary,
                 fallback: Some(fallback),

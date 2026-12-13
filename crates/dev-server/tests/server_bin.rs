@@ -282,6 +282,7 @@ fn launch(port: u16, extra: &[&str]) -> LaunchRequest {
         display: None,
         mask: vec![],
         banner: None,
+        container: None,
     }
 }
 

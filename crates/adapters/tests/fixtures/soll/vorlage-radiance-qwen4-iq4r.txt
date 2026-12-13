@@ -1,0 +1,9 @@
+models:
+  qwen4-35b-a3b:
+    checkpoint-slots: 0
+    max-model-len: 131072
+    max-num-seqs: 4
+    model: "/daten/modelle/StillDeadcode/qwen4-35b-a3b-iqr-v4/qwen4-35b-a3b-iq4r-v4-df2.rad"
+    ngram-placement: "disk"
+    num-speculative-tokens: 3
+    tp: 1

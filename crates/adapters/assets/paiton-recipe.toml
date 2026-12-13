@@ -1,0 +1,130 @@
+# Rezept für Paiton – mitgelieferte Vorlage (ENG-029, ENG-026; Spec v1.10 §3).
+# Über die Oberfläche anpassbar (ENG-017); die angepasste Fassung liegt dann unter
+# ~/.config/infvr/recipes/paiton.toml.
+#
+# Quelle, gelesen am 13.12.2026: Startskript models/Qwen4-35B-A3B/run-qwen4-35b.sh des
+# Repositories github.com/Eliovp-BV/paiton-vllm-plugin. Es bildet
+#   docker run --rm [-it] --name paiton-qwen4-35b-<port> --device /dev/kfd --device <render>
+#     --group-add <gid /dev/kfd> --group-add <gid render> --ipc host
+#     -p <listen>:<port>:8000 -v <cache>:/models/cache <image> <Argumente>
+# Vorgaben des Skripts: listen 127.0.0.1, port 8000, cache ~/paiton-models/qwen4-35b, Image
+# ghcr.io/eliovp/paiton-vllm-plugin:qwen4-35b-a3b-rocm10-vllm029-20261211-r2.3. Das Image hat
+# ein eigenes Startprogramm (kein Entrypoint gesetzt); alle übrigen Argumente gehen an es.
+# Das Skript nimmt nur die R9700 (vendor 0x1002, device 0x7551).
+#
+# Ungeprüft (Spec v1.10 §10): ob das Startprogramm `--help` auswertbar ausgibt. Bis das am
+# Image belegt ist, gilt die Parameterliste unten (ENG-029/AK3).
+format = 1
+engine = "paiton"
+title = "Paiton"
+
+[[variants]]
+id = "qwen4-35b"
+title = "Paiton: Qwen4-35B-A3B"
+description = "Image mit eigenem Startprogramm; lädt die Gewichte beim ersten Start in den Zwischenspeicher."
+runtime = "container"
+source = "ghcr.io/eliovp/paiton-vllm-plugin"
+checked = "Startskript models/Qwen4-35B-A3B/run-qwen4-35b.sh, gelesen 13.12.2026"
+
+[variants.container]
+image = "ghcr.io/eliovp/paiton-vllm-plugin:{tag}"
+devices = ["/dev/kfd", "{render}"]
+group_add = ["{gid:/dev/kfd}", "{gid:{render}}"]
+ipc = "host"
+container_port = 8000
+# beschreibbar: hierhin lädt die Engine ihre Gewichte
+volumes = ["{cache}:/models/cache"]
+needs_space = [{ path = "{cache}", bytes = 45000000000, why = "Gewichte beim ersten Start: 41,2 GB bei 3 Bit, 44,6 GB bei 4 Bit (Anleitung)" }]
+
+[[variants.inputs]]
+id = "tag"
+title = "Marke des Images"
+help = "Vorgabe des Startskripts"
+default = "qwen4-35b-a3b-rocm10-vllm029-20261211-r2.3"
+
+[[variants.inputs]]
+id = "cache"
+title = "Zwischenspeicher für Gewichte"
+help = "Vorgabe des Startskripts; braucht rund 45 GB"
+default = "{home}/paiton-models/qwen4-35b"
+
+[[variants.parameters]]
+name = "--weights"
+type = "enum"
+values = ["3bit", "4bit", "3bit-lowrefusal", "4bit-lowrefusal"]
+default = "3bit"
+help = "Quantisierung der Gewichte"
+stand = "Werte: Startskript, gelesen 13.12.2026; Vorgabe: Anleitung (Spec v1.10 §3)"
+
+[[variants.parameters]]
+name = "--kv"
+type = "enum"
+values = ["fp8", "bf16"]
+help = "Datentyp des KV-Caches"
+stand = "Startskript, gelesen 13.12.2026"
+
+[[variants.parameters]]
+name = "--max-model-len"
+type = "integer"
+help = "größte Kontextlänge"
+stand = "Startskript, gelesen 13.12.2026"
+
+[[variants.parameters]]
+name = "--max-num-seqs"
+type = "integer"
+default = "8"
+help = "höchstens gleichzeitig bearbeitete Anfragen"
+stand = "Startskript, gelesen 13.12.2026; Vorgabe: Anleitung (Spec v1.10 §3)"
+
+[[variants.parameters]]
+name = "--thinking"
+type = "enum"
+values = ["off", "on"]
+help = "Denkmodus des Modells"
+stand = "Startskript, gelesen 13.12.2026"
+
+[[variants.parameters]]
+name = "--api-key"
+type = "string"
+help = "Schlüssel der API; nötig bei Veröffentlichung an allen Adressen"
+stand = "Startskript, gelesen 13.12.2026"
+
+[[variants.parameters]]
+name = "--fast-prefill"
+type = "bool"
+stand = "Anleitung (Spec v1.10 §3); im Startskript nicht genannt"
+
+[[variants.parameters]]
+name = "--prefix-cache"
+type = "bool"
+stand = "Anleitung (Spec v1.10 §3); im Startskript nicht genannt"
+
+[[variants.parameters]]
+name = "--vision"
+type = "bool"
+stand = "Anleitung (Spec v1.10 §3); im Startskript nicht genannt"
+
+[[variants.parameters]]
+name = "--low-ram"
+type = "bool"
+stand = "Anleitung (Spec v1.10 §3); im Startskript nicht genannt"
+
+[[variants.parameters]]
+name = "--vision-max-pixels"
+type = "integer"
+stand = "Anleitung (Spec v1.10 §3); im Startskript nicht genannt"
+
+# Ungeprüft (Spec v1.8 §6): Hänger „0 tok/s“ auf Kernel 7.0.x laut Steering-Brief; die
+# Anleitung nennt als geprüften Stand nur Linux 6.17 mit amdgpu 7.1.3. Wirkt als Hinweis.
+[[prerequisites]]
+id = "kernel-7-0"
+title = "Kernel 7.0.x meiden"
+kind = "kernel"
+avoid = [{ minimum = "7.0", below = "7.1" }]
+severity = "hint"
+checked = false
+source = "Steering-Brief vom 13.12.2026, §3 A; Anleitung: geprüft nur Linux 6.17, andere Kernel ungeprüft"
+needed_for = ["start"]
+
+[prerequisites.hints]
+default = "Paiton ist laut Anleitung nur mit Linux 6.17 und amdgpu 7.1.3 geprüft; auf Kernel 7.0.x wurde ein Hänger berichtet (nicht belegt)."

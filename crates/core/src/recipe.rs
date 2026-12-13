@@ -28,6 +28,8 @@ pub enum Purpose {
     Register,
     /// Bezug über das Produkt
     Install,
+    /// Prüfung vor dem Start (ENG-030/AK6); nur ausdrücklich genannt
+    Start,
 }
 
 /// Ein Schritt: Titel und Befehl ohne Shell.
@@ -97,8 +99,22 @@ pub struct Variant {
     /// woher geladen wird; die Oberfläche nennt es vor dem Bezug (DIST-005/AK5)
     #[serde(default)]
     pub source: String,
-    /// zu registrierendes Programm, innerhalb von `{dir}`
+    /// Laufzeit der entstehenden Installation (ENG-025/AK1); gespeicherte Rezepte ohne das
+    /// Feld sind lokal
+    #[serde(default, skip_serializing_if = "crate::container::Runtime::is_local")]
+    #[ts(as = "Option<crate::container::Runtime>", optional)]
+    pub runtime: crate::container::Runtime,
+    /// Prüfstand der Angaben, etwa „Startskript …, gelesen 13.12.2026“ (CLAUDE.md)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
+    pub checked: String,
+    /// zu registrierendes Programm, innerhalb von `{dir}`; bei Laufzeit „Container“ leer
+    #[serde(default)]
     pub program: String,
+    /// Startoptionen für die Laufzeit „Container“ (ENG-026/AK1)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub container: Option<crate::container::ContainerSpec>,
     /// Umgebung für alle Schritte
     #[serde(default)]
     pub env: BTreeMap<String, String>,
@@ -117,6 +133,81 @@ pub struct Variant {
     /// Eingaben, die vor dem Bezug sichtbar und änderbar sind (ENG-016/AK1)
     #[serde(default)]
     pub inputs: Vec<Input>,
+    /// Parameter der Engine, falls sie keine auswertbare Hilfe ausgibt (ENG-029/AK3)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parameters: Vec<RecipeParam>,
+}
+
+/// Ein Parameter aus dem Rezept (ENG-029/AK3, Spec v1.10 §3).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct RecipeParam {
+    /// Name, wie die Engine ihn erwartet, etwa `--weights`
+    pub name: String,
+    /// `bool`, `string`, `integer`, `float` oder `enum`
+    #[serde(rename = "type")]
+    pub kind: String,
+    /// erlaubte Werte bei `enum`
+    #[serde(default)]
+    pub values: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub default: Option<String>,
+    #[serde(default)]
+    pub help: String,
+    /// Stand der Angabe, etwa „Startskript, gelesen 13.12.2026“
+    pub stand: String,
+}
+
+/// Schema aus der Parameterliste des Rezepts; jeder Parameter trägt den Vermerk „aus dem
+/// Rezept, nicht aus der Engine ermittelt“ mit seinem Stand (ENG-029/AK3).
+pub fn recipe_schema(params: &[RecipeParam]) -> Result<crate::schema::ParamSchema, String> {
+    use crate::schema::{ParamDef, ParamSchema, SchemaSource, SectionDef, ValueType};
+    let mut defs = Vec::new();
+    for p in params {
+        let value_type = match p.kind.as_str() {
+            "bool" => ValueType::Bool { negation: None },
+            "string" => ValueType::String,
+            "integer" => ValueType::Integer,
+            "float" => ValueType::Float,
+            "enum" if !p.values.is_empty() => ValueType::Enum {
+                choices: p.values.clone(),
+            },
+            other => {
+                return Err(format!(
+                    "Parameter {:?}: unbekannter Typ {other:?} (bool, string, integer, float, enum mit values)",
+                    p.name
+                ));
+            }
+        };
+        let default = match (&p.default, &value_type) {
+            (None, _) => None,
+            (Some(d), ValueType::Integer) => Some(serde_json::json!(
+                d.parse::<i64>()
+                    .map_err(|_| format!("Parameter {:?}: Vorgabe {d:?} ist keine Zahl", p.name))?
+            )),
+            (Some(d), ValueType::Bool { .. }) => Some(serde_json::json!(d == "true")),
+            (Some(d), _) => Some(serde_json::json!(d)),
+        };
+        let mut def = ParamDef::new(p.name.clone(), value_type);
+        def.default = default;
+        def.help = format!(
+            "{}{}(aus dem Rezept, nicht aus der Engine ermittelt; Stand: {})",
+            p.help,
+            if p.help.is_empty() { "" } else { " " },
+            p.stand
+        );
+        defs.push(def);
+    }
+    Ok(ParamSchema {
+        source: SchemaSource::Recipe,
+        sections: vec![SectionDef {
+            key: String::new(),
+            repeatable: false,
+            params: defs,
+        }],
+    })
 }
 
 impl Variant {
@@ -126,6 +217,15 @@ impl Variant {
             .iter()
             .chain(&self.update_steps)
             .any(|s| s.run.iter().any(|w| w.contains(VERSION)))
+            || self
+                .container
+                .as_ref()
+                .is_some_and(|c| c.image.contains(VERSION))
+    }
+
+    /// Läuft die entstehende Installation im Container?
+    pub fn is_container(&self) -> bool {
+        self.runtime == crate::container::Runtime::Container
     }
 }
 
@@ -243,7 +343,7 @@ fn check_latest(latest: &Latest, at: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn check_inputs(inputs: &[Input], at: &str) -> Result<(), String> {
+fn check_inputs(inputs: &[Input], at: &str, home_allowed: bool) -> Result<(), String> {
     let mut seen = std::collections::BTreeSet::new();
     for input in inputs {
         let here = format!("{at}, Eingabe {:?}", input.id);
@@ -266,16 +366,90 @@ fn check_inputs(inputs: &[Input], at: &str) -> Result<(), String> {
         for word in &input.detect {
             check_placeholders(word, &here, &[])?;
         }
-        if !input.default.is_empty() && !safe_value(&input.default) {
+        // Container: `{home}` in der Vorgabe wird beim Bezug eingesetzt (Spec v1.10 §2.4)
+        let default = if home_allowed {
+            input.default.replace("{home}", "/home")
+        } else {
+            input.default.clone()
+        };
+        if !default.is_empty() && !safe_value(&default) {
             return Err(format!("{here}: die Vorgabe enthält unzulässige Zeichen"));
         }
     }
     Ok(())
 }
 
+/// Abschnitt `container` einer Variante (ENG-026/AK1): Image vorhanden, nur bekannte
+/// Platzhalter. Beschreibbar ist nur, was unter `volumes` steht (AK3).
+fn check_container(v: &Variant, at: &str) -> Result<(), String> {
+    let Some(c) = &v.container else {
+        return Err(format!(
+            "{at}: runtime = \"container\" verlangt den Abschnitt container"
+        ));
+    };
+    if c.image.trim().is_empty() {
+        return Err(format!("{at}: Image fehlt (container.image)"));
+    }
+    let inputs = v.inputs.iter().map(|i| format!("{{{}}}", i.id));
+    let image_allowed: Vec<String> = [VERSION.to_string()]
+        .into_iter()
+        .chain(inputs.clone())
+        .collect();
+    check_placeholders(&c.image, &format!("{at}, container.image"), &image_allowed)?;
+    let allowed: Vec<String> = ["{render}", "{listen}", "{port}", "{home}", VERSION]
+        .iter()
+        .map(|s| s.to_string())
+        .chain(inputs)
+        .collect();
+    let words = c
+        .devices
+        .iter()
+        .chain(&c.group_add)
+        .chain(&c.options)
+        .chain(&c.volumes)
+        .chain(c.ipc.iter())
+        .chain(c.entrypoint.iter())
+        .chain(c.command.iter().flatten())
+        .chain(c.schema_command.iter().flatten())
+        .chain(c.needs_space.iter().map(|n| &n.path));
+    for word in words {
+        check_placeholders(word, &format!("{at}, container"), &allowed)?;
+    }
+    for g in &c.group_add {
+        if g.contains("{gid:") && !g.ends_with('}') {
+            return Err(format!(
+                "{at}, container.group_add: {g:?} nicht geschlossen"
+            ));
+        }
+    }
+    for vol in &c.volumes {
+        if !vol.contains(':') {
+            return Err(format!(
+                "{at}, container.volumes: {vol:?} braucht die Form Quelle:Ziel"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Warnungen der Prüfung eines Rezepts (ENG-026/AK8): Optionen, die einen Container weit
+/// öffnen. Sie verhindern nichts.
+pub fn warnings(recipe: &crate::prereq::Recipe) -> Vec<String> {
+    recipe
+        .variants
+        .iter()
+        .filter_map(|v| v.container.as_ref().map(|c| (v, c)))
+        .flat_map(|(v, c)| {
+            crate::container::wide_open(c)
+                .into_iter()
+                .map(move |w| format!("Variante {:?}: {w}", v.id))
+        })
+        .collect()
+}
+
 /// Werte, die in Befehle eingesetzt werden, bestehen nur aus Zeichen, die dort nichts
 /// anderes bedeuten können.
-fn safe_value(value: &str) -> bool {
+pub fn safe_value(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 200
         && value
@@ -372,20 +546,35 @@ pub fn validate_variants(variants: &[Variant]) -> Result<(), String> {
                 "{at}: Quelle fehlt (source) – die Oberfläche nennt sie vor dem Bezug"
             ));
         }
-        if !v.program.starts_with(DIR) {
-            return Err(format!(
-                "{at}: das Programm muss im eigenen Verzeichnis liegen und mit {DIR} beginnen"
-            ));
-        }
         let only_dir = [DIR.to_string()];
-        check_placeholders(&v.program, &at, &only_dir)?;
+        if v.is_container() {
+            check_container(v, &at)?;
+        } else {
+            if v.container.is_some() {
+                return Err(format!(
+                    "{at}: Abschnitt container nur mit runtime = \"container\""
+                ));
+            }
+            if !v.program.starts_with(DIR) {
+                return Err(format!(
+                    "{at}: das Programm muss im eigenen Verzeichnis liegen und mit {DIR} beginnen"
+                ));
+            }
+            check_placeholders(&v.program, &at, &only_dir)?;
+            if v.steps.is_empty() {
+                return Err(format!("{at}: keine Schritte"));
+            }
+        }
         for (key, value) in v.env.iter().chain(&v.default_env) {
             check_placeholders(value, &format!("{at}, Umgebung {key}"), &only_dir)?;
         }
-        if v.steps.is_empty() {
-            return Err(format!("{at}: keine Schritte"));
+        check_inputs(&v.inputs, &at, v.is_container())?;
+        if !v.parameters.is_empty() {
+            recipe_schema(&v.parameters).map_err(|e| format!("{at}: {e}"))?;
+            if let Some(p) = v.parameters.iter().find(|p| p.stand.trim().is_empty()) {
+                return Err(format!("{at}: Parameter {:?} ohne Stand", p.name));
+            }
         }
-        check_inputs(&v.inputs, &at)?;
         let allowed: Vec<String> = [DIR.to_string(), VERSION.to_string()]
             .into_iter()
             .chain(v.inputs.iter().map(|i| format!("{{{}}}", i.id)))

@@ -101,12 +101,21 @@ impl InstallationStore {
             fingerprint: String::new(),
             default_env: Default::default(),
             origin: InstallOrigin::External,
+            runtime: Default::default(),
+            container: None,
         };
         inst.fingerprint = adapter.fingerprint(&inst);
         let mut file = self.load()?;
         file.installations.push(inst.clone());
         self.save(&file)?;
         Ok(inst)
+    }
+
+    /// Trägt eine fertig erkannte Installation ein, etwa ein Image (ENG-025/AK1).
+    pub fn add(&self, inst: &EngineInstallation) -> Result<(), StoreError> {
+        let mut file = self.load()?;
+        file.installations.push(inst.clone());
+        self.save(&file)
     }
 
     /// Ändert Bezeichnung, Umgebung o. Ä. einer bestehenden Installation.

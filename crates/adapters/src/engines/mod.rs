@@ -4,9 +4,11 @@
 //! Prozesse braucht: Erkennung, Fingerabdruck, Schema-Ermittlung.
 
 mod mock;
+mod paiton;
 mod radiance;
 mod vllm;
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use infvr_core::catalog::{ModelFormat, ModelLocation};
@@ -16,10 +18,12 @@ use infvr_core::settings::LaunchSettings;
 use infvr_core::vram::VramInputs;
 
 pub use mock::{MockAdapter, MockConfigAdapter};
+pub use paiton::PaitonAdapter;
 pub use radiance::{RadianceAdapter, parse_radiance_help};
 pub use vllm::{VllmAdapter, interpreter_of};
 
 use crate::run::RunError;
+use crate::runner::{InImage, Local, Runner};
 
 /// Ergebnis der Erkennung einer Installation (ENG-006/AK1).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,12 +58,26 @@ fn describe(primary: &str, fallback: &Option<String>) -> String {
 
 pub trait EngineAdapter: Send + Sync {
     fn profile(&self) -> AdapterProfile;
+    /// Prüft die Engine und ermittelt die Version; `run` führt die Aufrufe lokal oder im
+    /// kurzlebigen Container aus (ENG-027/AK4).
+    fn detect_in(&self, run: &dyn Runner) -> Result<Detection, DetectError>;
     /// Prüft ein angegebenes Programm und ermittelt die Version.
-    fn detect(&self, program: &Path) -> Result<Detection, DetectError>;
+    fn detect(&self, program: &Path) -> Result<Detection, DetectError> {
+        self.detect_in(&Local(program))
+    }
     /// Billiger Fingerabdruck des installierten Stands, ohne Engine-Prozess (ENG-007/AK2).
     fn fingerprint(&self, install: &EngineInstallation) -> String;
-    /// Schema über den Hauptweg, ersatzweise über die Hilfeausgabe (ENG-003).
-    fn read_schema(&self, install: &EngineInstallation) -> Result<ParamSchema, SchemaReadError>;
+    /// Schema über den Hauptweg, ersatzweise über die Hilfeausgabe (ENG-003), ausgeführt von
+    /// `run` (ENG-027/AK4).
+    fn read_schema_in(
+        &self,
+        run: &dyn Runner,
+        env: &BTreeMap<String, String>,
+    ) -> Result<ParamSchema, SchemaReadError>;
+    /// Schema einer lokalen Installation.
+    fn read_schema(&self, install: &EngineInstallation) -> Result<ParamSchema, SchemaReadError> {
+        self.read_schema_in(&Local(Path::new(&install.program)), &install.default_env)
+    }
     /// Zuordnungsdatei mit Kategorien (FLAG-012), als mitgelieferte Vorlage.
     fn default_overlay(&self) -> Option<&'static str> {
         None
@@ -116,7 +134,78 @@ pub fn all() -> Vec<Box<dyn EngineAdapter>> {
         Box::new(RadianceAdapter),
         Box::new(MockAdapter),
         Box::new(MockConfigAdapter),
+        Box::new(PaitonAdapter),
     ]
+}
+
+/// Ausführung für eine Installation: lokal oder im kurzlebigen Container ihres Images,
+/// möglichst über die Kennung des Inhalts (ENG-027/AK1, ENG-028/AK4).
+pub fn runner_for(install: &EngineInstallation) -> Box<dyn Runner + '_> {
+    match &install.container {
+        Some(c) if !install.runtime.is_local() => Box::new(InImage {
+            program: c.program.clone(),
+            image: image_ref(c),
+            entrypoint: None,
+            label: c.image.clone(),
+        }),
+        _ => Box::new(Local(Path::new(&install.program))),
+    }
+}
+
+/// Image, mit dem gestartet und ermittelt wird: die festgehaltene Kennung des Inhalts, sonst
+/// der Name mit Marke (ENG-028/AK4).
+pub fn image_ref(c: &infvr_core::container::ContainerInstall) -> String {
+    if c.digest.is_empty() {
+        c.image.clone()
+    } else {
+        c.digest.clone()
+    }
+}
+
+/// Kennung, die eine Installation festhält (ENG-028/AK4): die Kennung in der Registry
+/// (`name@sha256:…`), damit Vorschau und Befehl den Namen des Images zeigen; ohne sie, etwa
+/// bei einem selbst gebauten Image, die Kennung des Inhalts.
+pub fn pinned(image: &str, info: &infvr_core::container::ImageInfo) -> String {
+    let repo = image
+        .rsplit_once('@')
+        .map(|(r, _)| r)
+        .or_else(|| {
+            image
+                .rsplit_once(':')
+                .filter(|(_, tag)| !tag.contains('/'))
+                .map(|(r, _)| r)
+        })
+        .unwrap_or(image);
+    info.digests
+        .iter()
+        .find(|d| d.split_once('@').is_some_and(|(r, _)| r == repo))
+        .cloned()
+        .unwrap_or_else(|| info.id.clone())
+}
+
+/// Fingerabdruck einer Installation: bei Containern die Kennung des Image-Inhalts, sodass
+/// ein anderes Image unter derselben Marke neu ermittelt wird (ENG-027/AK2).
+pub fn install_fingerprint(adapter: &dyn EngineAdapter, install: &EngineInstallation) -> String {
+    match &install.container {
+        Some(c) if !install.runtime.is_local() => format!("image {}", image_ref(c)),
+        _ => adapter.fingerprint(install),
+    }
+}
+
+/// Version einer Installation über ihre Ausführung.
+pub fn detect_install(
+    adapter: &dyn EngineAdapter,
+    install: &EngineInstallation,
+) -> Result<Detection, DetectError> {
+    adapter.detect_in(runner_for(install).as_ref())
+}
+
+/// Schema einer Installation über ihre Ausführung.
+pub fn read_install_schema(
+    adapter: &dyn EngineAdapter,
+    install: &EngineInstallation,
+) -> Result<ParamSchema, SchemaReadError> {
+    adapter.read_schema_in(runner_for(install).as_ref(), &install.default_env)
 }
 
 /// Adapter zu einer Kennung.

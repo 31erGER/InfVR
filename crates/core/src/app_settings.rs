@@ -79,6 +79,10 @@ pub struct AppSettings {
     pub gpu_release_wait_s: u64,
     /// Verhalten bei Ablauf der Wartefrist (PROC-014/AK3)
     pub gpu_release_on_timeout: ReleaseTimeout,
+    /// Ablageort der Downloads, absolut; leer heißt `<Datenverzeichnis>/modelle` (DL-007/AK1)
+    pub download_dir: String,
+    /// Reserve über dem Platzbedarf eines Downloads in GB (DL-004/AK1)
+    pub download_reserve_gb: u64,
 }
 
 /// Verhalten, wenn der GPU-Speicher innerhalb der Wartefrist nicht frei wird (PROC-014/AK3).
@@ -165,6 +169,8 @@ impl Default for AppSettings {
             gpu_release_tolerance_mib: 512,
             gpu_release_wait_s: 30,
             gpu_release_on_timeout: ReleaseTimeout::Fail,
+            download_dir: String::new(),
+            download_reserve_gb: 10,
         }
     }
 }
@@ -199,10 +205,12 @@ pub enum Setting {
     GpuReleaseToleranceMib,
     GpuReleaseWaitS,
     GpuReleaseOnTimeout,
+    DownloadDir,
+    DownloadReserveGb,
 }
 
 impl Setting {
-    pub const ALL: [Setting; 27] = [
+    pub const ALL: [Setting; 29] = [
         Setting::RingLines,
         Setting::SessionLogs,
         Setting::LogSessionsKept,
@@ -230,6 +238,8 @@ impl Setting {
         Setting::GpuReleaseToleranceMib,
         Setting::GpuReleaseWaitS,
         Setting::GpuReleaseOnTimeout,
+        Setting::DownloadDir,
+        Setting::DownloadReserveGb,
     ];
 
     pub fn key(self) -> &'static str {
@@ -261,6 +271,8 @@ impl Setting {
             Setting::GpuReleaseToleranceMib => "gpu_release_tolerance_mib",
             Setting::GpuReleaseWaitS => "gpu_release_wait_s",
             Setting::GpuReleaseOnTimeout => "gpu_release_on_timeout",
+            Setting::DownloadDir => "download_dir",
+            Setting::DownloadReserveGb => "download_reserve_gb",
         }
     }
 
@@ -280,7 +292,9 @@ impl Setting {
             Setting::StallRestartWindowS => Some((0, 86_400)),
             Setting::GpuReleaseToleranceMib => Some((0, 1_048_576)),
             Setting::GpuReleaseWaitS => Some((1, 3_600)),
-            Setting::SessionLogs
+            Setting::DownloadReserveGb => Some((0, 10_000)),
+            Setting::DownloadDir
+            | Setting::SessionLogs
             | Setting::SetupGuide
             | Setting::UpdateSearch
             | Setting::GatewayEnabled
@@ -366,6 +380,11 @@ fn valid_origin(origin: &str) -> bool {
         && rest
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '[' | ']'))
+}
+
+/// Leer oder ein absoluter Pfad ohne `..` (DL-007/AK1).
+fn valid_download_dir(dir: &str) -> bool {
+    dir.is_empty() || (dir.starts_with('/') && !dir.split('/').any(|c| c == ".."))
 }
 
 fn check_range(setting: Setting, n: u64) -> Result<u64, SettingError> {
@@ -510,6 +529,23 @@ impl AppSettings {
                         expected: "fail oder start",
                     })?
             }
+            Setting::DownloadDir => {
+                let dir = value.as_str().ok_or(SettingError::WrongType {
+                    key: setting.key(),
+                    expected: "Text",
+                })?;
+                let dir = dir.trim();
+                if !valid_download_dir(dir) {
+                    return Err(SettingError::WrongType {
+                        key: setting.key(),
+                        expected: "absoluter Pfad oder leer",
+                    });
+                }
+                self.download_dir = dir.to_string();
+            }
+            Setting::DownloadReserveGb => {
+                self.download_reserve_gb = check_range(setting, number()?)?
+            }
         }
         Ok(())
     }
@@ -549,6 +585,8 @@ impl AppSettings {
             }
             Setting::GpuReleaseWaitS => self.gpu_release_wait_s = d.gpu_release_wait_s,
             Setting::GpuReleaseOnTimeout => self.gpu_release_on_timeout = d.gpu_release_on_timeout,
+            Setting::DownloadDir => self.download_dir = d.download_dir,
+            Setting::DownloadReserveGb => self.download_reserve_gb = d.download_reserve_gb,
         }
     }
 
@@ -581,6 +619,13 @@ impl AppSettings {
             self.gpu_release_tolerance_mib,
         )?;
         check_range(Setting::GpuReleaseWaitS, self.gpu_release_wait_s)?;
+        check_range(Setting::DownloadReserveGb, self.download_reserve_gb)?;
+        if !valid_download_dir(&self.download_dir) {
+            return Err(SettingError::WrongType {
+                key: Setting::DownloadDir.key(),
+                expected: "absoluter Pfad oder leer",
+            });
+        }
         if !self.gateway_fixed_name.is_empty()
             && self.gateway_fixed_name == self.gateway_active_name
         {

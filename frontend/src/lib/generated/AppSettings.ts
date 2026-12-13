@@ -112,4 +112,12 @@ gpu_release_wait_s: number,
 /**
  * Verhalten bei Ablauf der Wartefrist (PROC-014/AK3)
  */
-gpu_release_on_timeout: ReleaseTimeout, };
+gpu_release_on_timeout: ReleaseTimeout, 
+/**
+ * Ablageort der Downloads, absolut; leer heißt `<Datenverzeichnis>/modelle` (DL-007/AK1)
+ */
+download_dir: string, 
+/**
+ * Reserve über dem Platzbedarf eines Downloads in GB (DL-004/AK1)
+ */
+download_reserve_gb: number, };

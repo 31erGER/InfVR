@@ -54,6 +54,8 @@ fn install() -> EngineInstallation {
             ("B".into(), "install".into()),
         ]),
         origin: InstallOrigin::External,
+        runtime: Default::default(),
+        container: None,
     }
 }
 

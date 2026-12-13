@@ -79,8 +79,14 @@ impl Drop for Guard {
 
 /// Hauptschleife des Wächters: wartet auf Entschärfen oder Dateiende auf `input`.
 /// Bei Dateiende ohne Entschärfen wird die Gruppe `pgid` beendet (SIGTERM, nach `grace`
-/// SIGKILL). Rückgabe: Exit-Code des Wächters.
-pub fn run_guard(mut input: impl Read, pgid: u32, grace: Duration) -> i32 {
+/// SIGKILL), danach ein Engine-Container `(Programm der Laufzeit, Name)` entfernt.
+/// Rückgabe: Exit-Code des Wächters.
+pub fn run_guard(
+    mut input: impl Read,
+    pgid: u32,
+    grace: Duration,
+    container: Option<(String, String)>,
+) -> i32 {
     let mut byte = [0u8; 1];
     loop {
         match input.read(&mut byte) {
@@ -92,6 +98,12 @@ pub fn run_guard(mut input: impl Read, pgid: u32, grace: Duration) -> i32 {
         }
     }
     kill_group_blocking(pgid, grace);
+    // ENG-025/AK4: Ob die Laufzeit das Signal an den Container weitergibt, ist offen (E-009);
+    // der Container wird deshalb zusätzlich entfernt.
+    if let Some((program, name)) = container {
+        use infvr_core::container::ContainerRuntime;
+        let _ = crate::container::CliRuntime::new(&program).remove(&name);
+    }
     if group_members(pgid).is_empty() { 0 } else { 1 }
 }
 

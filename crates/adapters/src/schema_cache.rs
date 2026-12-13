@@ -71,7 +71,19 @@ impl SchemaCache {
         inst: &EngineInstallation,
         refresh: bool,
     ) -> Result<SchemaOutcome, SchemaReadError> {
-        let fingerprint = adapter.fingerprint(inst);
+        self.get_with(adapter, inst, refresh, None)
+    }
+
+    /// Wie [`SchemaCache::get`]; scheitert die Ermittlung, gilt `fallback`, etwa die
+    /// Parameterliste eines Rezepts (ENG-029/AK3).
+    pub fn get_with(
+        &self,
+        adapter: &dyn EngineAdapter,
+        inst: &EngineInstallation,
+        refresh: bool,
+        fallback: Option<ParamSchema>,
+    ) -> Result<SchemaOutcome, SchemaReadError> {
+        let fingerprint = crate::engines::install_fingerprint(adapter, inst);
         let path = self.path(inst);
         let cached: Option<Entry> = std::fs::read_to_string(&path)
             .ok()
@@ -90,11 +102,14 @@ impl SchemaCache {
             }
         }
 
-        let version = adapter
-            .detect(std::path::Path::new(&inst.program))
+        let version = crate::engines::detect_install(adapter, inst)
             .map(|d| d.version)
             .unwrap_or_else(|_| inst.detected_version.clone());
-        let schema = adapter.read_schema(inst)?;
+        let schema = match (crate::engines::read_install_schema(adapter, inst), fallback) {
+            (Ok(schema), _) => schema,
+            (Err(_), Some(fallback)) => fallback,
+            (Err(e), None) => return Err(e),
+        };
         let changes = cached.and_then(|old| {
             let d = diff(&old.schema, &schema);
             (!d.is_empty() || old.version != version).then(|| SchemaChange {

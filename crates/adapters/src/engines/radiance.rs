@@ -16,7 +16,8 @@ use infvr_core::schema::{ParamDef, ParamSchema, SchemaSource, SectionDef, ValueT
 use infvr_core::settings::{LaunchSettings, ParamPath};
 
 use super::{DetectError, Detection, EngineAdapter, SchemaReadError};
-use crate::run::{Fingerprint, run_capture};
+use crate::run::Fingerprint;
+use crate::runner::Runner;
 
 const RECIPE: &str = include_str!("../../assets/radiance-recipe.toml");
 /// `--help` startet keine GPU und kein Netz; gemessen unter einer Sekunde.
@@ -97,11 +98,11 @@ impl EngineAdapter for RadianceAdapter {
     /// Erkennt Radiance an seiner Hilfeausgabe. Radiance selbst kennt kein `--version`;
     /// die Version liefert das Startskript eines über das Produkt bezogenen Radiance,
     /// sonst bleibt sie leer.
-    fn detect(&self, program: &Path) -> Result<Detection, DetectError> {
-        let help = run_capture(program, &["--help"], &BTreeMap::new(), TIMEOUT)?;
+    fn detect_in(&self, run: &dyn Runner) -> Result<Detection, DetectError> {
+        let help = run.engine(&["--help"], &BTreeMap::new(), TIMEOUT)?;
         if !help.stdout.contains(USAGE) {
             return Err(DetectError::NotThisEngine {
-                program: program.display().to_string(),
+                program: run.describe(),
                 cause: format!(
                     "keine Hilfeausgabe von Radiance ab 2.0 ({:?} fehlt; letzte Zeile: {:?})",
                     USAGE,
@@ -109,7 +110,8 @@ impl EngineAdapter for RadianceAdapter {
                 ),
             });
         }
-        let version = run_capture(program, &["--version"], &BTreeMap::new(), TIMEOUT)
+        let version = run
+            .engine(&["--version"], &BTreeMap::new(), TIMEOUT)
             .ok()
             .filter(|out| out.success())
             .and_then(|out| {
@@ -129,18 +131,18 @@ impl EngineAdapter for RadianceAdapter {
             .hex()
     }
 
-    fn read_schema(&self, install: &EngineInstallation) -> Result<ParamSchema, SchemaReadError> {
+    fn read_schema_in(
+        &self,
+        run: &dyn Runner,
+        env: &BTreeMap<String, String>,
+    ) -> Result<ParamSchema, SchemaReadError> {
         let fail = |primary: String| SchemaReadError {
             primary,
             fallback: None,
         };
-        let out = run_capture(
-            Path::new(&install.program),
-            &["--help"],
-            &install.default_env,
-            TIMEOUT,
-        )
-        .map_err(|e| fail(e.to_string()))?;
+        let out = run
+            .engine(&["--help"], env, TIMEOUT)
+            .map_err(|e| fail(e.to_string()))?;
         if !out.success() {
             return Err(fail(format!(
                 "--help endete mit Exit-Code {:?}: {}",

@@ -162,6 +162,8 @@ pub async fn run(opts: DaemonOptions) -> io::Result<RunOutcome> {
     if let Some(source) = infvr_adapters::telemetry::source_by_name(&opts.telemetry) {
         app.set_telemetry_source(source);
     }
+    // ENG-025/AK4: verbliebene Engine-Container entfernen, bevor Befehle angenommen werden
+    app.remove_container_leftovers().await;
     // GW-010/AK2: ein eingeschalteter Modell-Endpunkt lauscht ab dem Start des Dienstes
     app.apply_gateway().await;
     let clients = Arc::new(AtomicUsize::new(0));
@@ -190,6 +192,7 @@ pub async fn run(opts: DaemonOptions) -> io::Result<RunOutcome> {
                 if clients.load(Ordering::SeqCst) == 0
                     && !supervisor.has_process()
                     && !supervisor.job_running()
+                    && !app.downloads_busy()
                     && !app.gateway_enabled()
                     && idle_since.elapsed() >= opts.idle_timeout
                 {

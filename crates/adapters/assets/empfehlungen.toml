@@ -1,0 +1,128 @@
+# Empfehlungsliste (DL-001; Spec v1.10 §7). Mitgelieferte Vorlage; eine eigene Fassung im
+# Datenverzeichnis (empfehlungen.toml) geht vor und ist über recommendations.reset
+# wiederherstellbar (DL-009).
+#
+# Jede Angabe nennt ihre Quelle; `checked` zählt die Felder auf, die an der Quelle belegt sind
+# (Stand: Spec v1.8 §6). Alles Übrige ist ungeprüft und stammt aus dem Steering-Brief vom
+# 13.12.2026, §4.
+
+version = 1
+
+# Befehle der Werkzeuge je Art; jedes Argument einzeln, kein Shell-Aufruf (DL-003/AK1).
+[actions.docker_pull]
+tool = "container"
+run = ["pull", "{image}"]
+hint = "Docker oder Podman nach der Anleitung der Distribution einrichten; InfVR installiert die Container-Laufzeit nicht."
+
+# Form des Befehls ungeprüft: an der installierten Version von hf zu belegen (Spec v1.10 §10.4).
+[actions.hf_download]
+tool = "hf"
+run = ["download", "{repo}", "{file}", "--local-dir", "{target}"]
+secret_env = { HF_TOKEN = "hf_token" }
+hint = "Kommandozeile von Hugging Face (Programm hf) nach der Anleitung von Hugging Face installieren; InfVR installiert sie nicht."
+
+[actions.git_clone]
+tool = "git"
+run = ["clone", "--depth", "1", "{url}", "{target}"]
+hint = "git über die Paketverwaltung der Distribution installieren; InfVR installiert es nicht."
+
+# Gruppe A: Paiton
+
+[[entries]]
+id = "paiton-image-qwen4"
+group = "A"
+title = "Paiton: Image für Qwen4-35B-A3B (ROCm)"
+action = "docker_pull"
+image = "ghcr.io/eliovp/paiton-vllm-plugin:qwen4-35b-a3b-rocm10-vllm029-20261211-r2.3"
+source_url = "https://github.com/Eliovp-BV/paiton-vllm-plugin"
+engine = "paiton"
+tier = "empfohlen"
+disk_bytes = 42000000000
+why = "Image des Startskripts run-qwen4-35b.sh; lädt die Gewichte beim ersten Start selbst in den Cache."
+checked = ["image", "disk_bytes"]
+
+[[entries]]
+id = "paiton-repository"
+group = "A"
+title = "Paiton: Repository mit Startskripten und Anleitung"
+action = "manual_only"
+source_url = "https://github.com/Eliovp-BV/paiton-vllm-plugin"
+engine = "paiton"
+tier = "verweis"
+why = "Nur zum Nachlesen; InfVR startet das Image selbst nach dem Rezept."
+checked = ["source_url"]
+
+# Gruppe B: Radiance
+
+[[entries]]
+id = "radiance-image"
+group = "B"
+title = "Radiance: Image"
+action = "docker_pull"
+image = "stilldeadcode/radiance:latest"
+source_url = "https://codeberg.org/StillDeadcode/radiance"
+engine = "radiance"
+tier = "empfohlen"
+disk_bytes = 410000000
+why = "Radiance als Container; die Optionen des Containers folgen, wenn die Compose-Dateien gelesen sind (Spec v1.10 §4)."
+checked = ["image", "source_url"]
+
+[[entries]]
+id = "radiance-qwen4-iq4r-v4"
+group = "B"
+title = "Qwen4-35B-A3B IQ4R v4 (Radiance)"
+action = "hf_download"
+repo = "StillDeadcode/qwen4-35b-a3b-iqr-v4"
+file = "qwen4-35b-a3b-iq4r-v4-df2.rad"
+source_url = "https://huggingface.co/StillDeadcode/qwen4-35b-a3b-iqr-v4"
+engine = "radiance"
+tier = "empfohlen"
+disk_bytes = 40520000000
+vram_mib = 22016
+why = "Vorgabe des Briefs für die R9700: kleinster Speicherbedarf der drei Fassungen."
+checked = []
+
+[[entries]]
+id = "radiance-qwen4-iq4r-l-v4"
+group = "B"
+title = "Qwen4-35B-A3B IQ4R-L v4 (Radiance)"
+action = "hf_download"
+repo = "StillDeadcode/qwen4-35b-a3b-iqr-v4"
+file = "qwen4-35b-a3b-iq4r-l-v4-df2.rad"
+source_url = "https://huggingface.co/StillDeadcode/qwen4-35b-a3b-iqr-v4"
+engine = "radiance"
+tier = "alternative"
+disk_bytes = 41770000000
+vram_mib = 23245
+why = "Laut Brief etwas genauer als IQ4R bei rund 1,2 GiB mehr GPU-Speicher (ungeprüft)."
+checked = []
+
+[[entries]]
+id = "radiance-qwen4-iq5r-s-v4"
+group = "B"
+title = "Qwen4-35B-A3B IQ5R-S v4 (Radiance)"
+action = "hf_download"
+repo = "StillDeadcode/qwen4-35b-a3b-iqr-v4"
+file = "qwen4-35b-a3b-iq5r-s-v4-df2.rad"
+source_url = "https://huggingface.co/StillDeadcode/qwen4-35b-a3b-iqr-v4"
+engine = "radiance"
+tier = "alternative"
+disk_bytes = 43020000000
+vram_mib = 24576
+why = "Laut Brief die genaueste der drei Fassungen; braucht am meisten GPU-Speicher (ungeprüft)."
+checked = []
+
+[[entries]]
+id = "radiance-qwen4-iq4r-rkcth"
+group = "B"
+title = "Qwen4-35B-A3B IQ4R v4, Spiegel rkcth (Radiance)"
+action = "hf_download"
+repo = "rkcth/Qwen4-35B-A3B-Radiance-IQ4R-v4"
+file = "qwen4-35b-a3b-iq4r-v4-df2.rad"
+source_url = "https://huggingface.co/rkcth/Qwen4-35B-A3B-Radiance-IQ4R-v4"
+engine = "radiance"
+tier = "alternative"
+disk_bytes = 40500000000
+vram_mib = 22016
+why = "Laut Brief dieselbe Datei wie IQ4R v4 in einem zweiten Repository (ungeprüft)."
+checked = []

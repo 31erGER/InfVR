@@ -121,6 +121,11 @@ pub enum Event {
     Control {
         event: Box<ControlEvent>,
     },
+    /// Stand eines Downloads, höchstens einmal je Sekunde; Abschluss und Fehler mit Grund
+    /// (DL-005/AK3, AK5)
+    Download {
+        job: Box<infvr_core::recommend::DownloadJob>,
+    },
 }
 
 /// Ereignis der Steuerungsebene; ohne Inhalte von Nachrichten (GW-014).
@@ -239,6 +244,10 @@ pub struct CatalogItem {
     pub last_used: Option<String>,
     /// Modell des laufenden Servers (MDL-010/AK5)
     pub running: bool,
+    /// Eintrag der Empfehlungsliste, aus dem das Modell geladen wurde (DL-007/AK2)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub recommendation: Option<String>,
 }
 
 /// Eine Quelle, wie die Oberfläche sie zeigt.
@@ -438,6 +447,16 @@ pub struct LaunchRequest {
     /// erste Zeile im Terminal des neuen Servers, z. B. ein Modellwechsel (GW-012/AK4)
     #[serde(default)]
     pub banner: Option<String>,
+    /// Engine im Container: Stopp und Aufräumen über die Laufzeit (ENG-025/AK3, AK6)
+    #[serde(default)]
+    pub container: Option<ContainerControl>,
+}
+
+/// Name des Engine-Containers und Kommandozeilenprogramm seiner Laufzeit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContainerControl {
+    pub program: String,
+    pub name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -446,6 +465,10 @@ pub struct Precheck {
     pub port: Option<u16>,
     /// eigene Prüfung der Engine; Exit-Code ungleich 0 verhindert den Start (AK4)
     pub command: Option<CommandSpec>,
+    /// vom Dienst vorab festgestellte Mängel, die den Start verhindern, etwa ein fehlendes
+    /// Image oder eine fehlende Gerätedatei (ENG-025/AK8, ENG-026/AK7)
+    #[serde(default)]
+    pub blockers: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -58,6 +58,9 @@ fn res_006_ak1_res_001_ak1_einstellungen_und_standard() {
             "gpu_release_tolerance_mib",
             "gpu_release_wait_s",
             "gpu_release_on_timeout",
+            // Downloads (DL-004, DL-007)
+            "download_dir",
+            "download_reserve_gb",
         ]
     );
 }

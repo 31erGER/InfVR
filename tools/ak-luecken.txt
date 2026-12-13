@@ -21,7 +21,9 @@ UI-003/AK5    Abnahme der umgestalteten Ansichten an Bildschirmfotos durch den A
 DEV-006/AK3   Bedingung für Phase 11: gilt erst mit Phase 10 als prüfbar (Gesamtprüfung und tools/check-ak.sh 10); bis dahin bestehen alle Tests der Phase 9 gegen simulierte Gegenstellen.
 DEV-006/AK5   Die Freigabe als Entscheidung mit Datum und Nachweis entsteht nach Phase 10 vor Beginn von Phase 11 (E-003); sie ist ein Dokument, kein Test.
 DEV-007/AK1   Phase 9: Belegung des GPU-Speichers über die Telemetrie-Schnittstelle, in den Tests aus hinterlegten Dateien (--telemetry file:, PROC-014- und GW-022-Tests). Kernel, Modulparameter, Bildschirme, Speicherplatz und Container-Laufzeit liest erst die Systemprüfung der Phase 10 (START-007).
-DEV-007/AK2   Vorlagen und Rezepte mit rechnerabhängigen Vorgaben entstehen in Phase 10 (Preset-Vorlagen, Rezepte für Container-Engines); der einzige Regelsatz der Phase 9 trägt checked = false.
 DEV-007/AK3   Organisatorisch: E-004 führt die offenen Vorgaben und Tatsachen auf; erhoben wird vor dem ersten Test mit echter GPU beim Auftraggeber.
 DEV-008/AK4   Die Kennzeichnung als Vorschlag prüft decisions/_tools/build-index.ps1 (Status „vorgeschlagen“, Liste im Index); ob ein Requirement auf einem Vorschlag beruht, ist nicht maschinell feststellbar. req/18 nennt die Entscheidung unter „Quelle“.
 DIST-018/AK1  Vorgehensregel: Die Abnahme der Phasen 9 bis 11 erfolgt am Server-Modus (tools/server-archiv.sh, tools/pi-schleife.sh); der Bau der Desktop-Pakete ist dafür keine Bedingung.
+
+# Phase 10
+ENG-029/AK2   Hilfeausgabe des Paiton-Startprogramms: ungeprüft, ob es `--help` kennt und in welcher Form (Spec v1.10 §10, E-004). Bis das am Image belegt ist, gilt die Parameterliste des Rezepts mit Kennzeichnung (ENG-029/AK3, getestet in rezepte_container.rs); ein Leser für die Hilfe entsteht erst mit einer belegten Ausgabe.

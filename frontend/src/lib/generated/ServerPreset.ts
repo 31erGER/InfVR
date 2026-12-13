@@ -27,4 +27,13 @@ single_model?: boolean,
 /**
  * Regelsatz der Leitplanken (GW-018); in der Vorgabe keiner (AK1)
  */
-guard?: GuardRef, };
+guard?: GuardRef, 
+/**
+ * vorläufige Werte aus einer Vorlage, bis der Benutzer sie bestätigt oder ändert
+ * (CMD-009/AK4, DEV-007/AK2)
+ */
+provisional?: Array<string>, 
+/**
+ * Vorlage, aus der das Preset entstand; nur ein Vermerk (CMD-009/AK6)
+ */
+template?: string, };

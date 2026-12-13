@@ -4,7 +4,7 @@
 - **Bezug:** ergänzt v1.1 (Engines beziehen, Voraussetzungen), v1.2 (Modellkatalog), v1.5 (Engines verwalten); Phase 10; Rahmen in [v1.8](infvr-v1.8-nachsteuerung.md)
 - **Anlass:** Steering-Brief vom 13.12.2026, §2 bis §4 und §6 Phase 2
 - **Verhalten im Einzelnen:** [`req/18`](../req/18-zielprodukt-engine-launcher.md): ENG-025 bis ENG-030, START-007, CMD-009, DL-001 bis DL-009; zurückgestellt ENG-031, DL-010
-- **Entscheidungen:** E-008 (Wissen in Daten), E-009 (Engines im Container), E-010 (empfohlene Downloads), E-012 (llama.cpp zurückgestellt), E-015 (ungeprüfte Angaben)
+- **Entscheidungen:** E-008 (Wissen in Daten), E-009 (Engines im Container), E-010 (empfohlene Downloads), E-012 (llama.cpp zurückgestellt), E-015 (ungeprüfte Angaben); aus der Umsetzung als Vorschläge E-020 (Images festhalten), E-021 (Radiance-Container zurückgestellt), E-022 (Ablage), E-023 (Vorlagen), E-024 (Kernelversion)
 - **Gilt für diese Phase:** keine Ansichten (DEV-006). Angaben zu Paiton und Radiance sind am 13.12.2026 an den Anleitungen gelesen, soweit in v1.8 §6 als bestätigt geführt; alles andere ist ungeprüft.
 
 ## 1 — Überblick
@@ -46,11 +46,11 @@ Die Umsetzung für Docker ruft das Kommandozeilenprogramm auf, jedes Argument ei
 |---|---|
 | verfügbar | `docker version --format {{.Server.Version}}` |
 | Image vorhanden | `docker image inspect <image>` (Ausgabe als JSON) |
-| Start | `docker run --rm --name <name> --label infvr.dienst=<kennung> <Optionen> <image> <Argumente>` |
+| Start | `docker run --rm --pull never --name <name> --label infvr.dienst=<kennung> <Optionen> <image@digest> <Argumente>` (E-020) |
 | Stopp | `docker stop -t <frist in s> <name>` |
 | Entfernen | `docker rm -f <name>` |
 | Reste finden | `docker ps -aq --filter label=infvr.dienst=<kennung>` |
-| Schema, Version | `docker run --rm --network none <image> <Schema-Befehl>` |
+| Schema, Version | `docker run --rm --pull never --network none <image@digest> <Schema-Befehl>` |
 | Laden | `docker pull <image>` |
 
 Die Form der Ausgaben (`version`, `image inspect`, Fortschritt von `pull`) ist an der eingesetzten Docker-Version zu belegen und in den Tests als hinterlegte Ausgabe geführt.
@@ -108,7 +108,7 @@ Werte der Platzhalter prüft die vorhandene Prüfung der Rezepte (`safe_value`);
 **Gebildeter Befehl**, in dieser festen Reihenfolge (Solldatei je mitgeliefertem Rezept, ENG-026/AK5):
 
 ```text
-docker run --rm --name infvr-engine --label infvr.dienst=<kennung>
+docker run --rm --pull never --name infvr-engine-<kennung> --label infvr.dienst=<kennung>
   --device /dev/kfd --device /dev/dri/renderD128
   --group-add 993 --group-add 992
   --ipc host
@@ -132,7 +132,7 @@ Der Adapter liefert wie bisher Schema-Befehl und Auswertung; die Laufzeit führt
 
 ### 2.6 Beziehen, aktualisieren, zurückgehen (ENG-028)
 
-Der Bezug einer Container-Variante ist ein Download-Auftrag der Art `docker_pull` (§8) und trägt danach die Installation ein. Die Suche nach einer neueren Marke nutzt den Mechanismus `latest` der Rezepte (ENG-018). Nach einer Aktualisierung bleibt das vorige Image bei der Laufzeit liegen und ist als Vorversion wählbar (ENG-021); das Entfernen ist eine eigene Aktion.
+Der Bezug einer Container-Variante ist ein Download-Auftrag der Art `docker_pull` (§8) und trägt danach die Installation ein (Befehl `engines.install` mit einer Variante der Laufzeit `container`; die Antwort ist der Auftrag). Die Suche nach einer neueren Marke nutzt den Mechanismus `latest` der Rezepte (ENG-018). Nach einer Aktualisierung bleibt das vorige Image bei der Laufzeit liegen und ist als Vorversion wählbar (ENG-021); das Entfernen ist eine eigene Aktion. Umsetzung: `engines.upgrade { id, version? }` lädt als Auftrag (mit `version` die neue Marke, sonst dieselbe), danach stellt der Dienst auf die neue Kennung um und hält die vorige mit Version und Größe unter `container.previous`; `engines.rollback` tauscht, `engines.previous.remove` entfernt die Vorversion bei der Laufzeit (E-020).
 
 ## 3 — Paiton (ENG-029)
 
@@ -158,6 +158,8 @@ Geprüft am 13.12.2026 an Anleitung und Startskript des Repositories `Eliovp-BV/
 Radiance ist seit Phase 6 als lokales Programm beziehbar (vorgebaut aus dem Image entpackt oder aus dem Quellcode gebaut, ENG-023). Hinzu kommt eine Variante `container` desselben Rezepts: Image `stilldeadcode/radiance`, erzeugte `radiance.yaml` nur lesend eingehängt, Start mit `--config`. Die Optionen des Containers (Geräte, Gruppen, weitere) werden aus den Compose-Dateien des Repositories (`tp1.yaml`) übernommen; diese waren am 13.12.2026 nicht lesbar und sind vor der Umsetzung zu lesen. Der Adapter (`crates/adapters/src/engines/radiance.rs`) bleibt unverändert; Schema und Prüfung der Konfiguration (`--check`) laufen im kurzlebigen Container.
 
 Welcher Weg auf dem Zielrechner der bessere ist (lokal entpackt oder Container), entscheidet die Messung bei der Abnahme (ENG-016/AK4).
+
+**Stand der Umsetzung:** zurückgestellt, bis die Compose-Dateien gelesen sind (E-021). Ein geladenes Image (`radiance-image`) lässt sich über `engines.register` eintragen; Adapter und Laufzeit sind dafür vorbereitet (ENG-027/AK4).
 
 ## 5 — Prüfungen des Rechners (ENG-030, START-007)
 
@@ -200,7 +202,7 @@ Die Systemprüfung (START-005) erhält weitere eingespeiste Tatsachen. Jede hat 
 
 | Tatsache | Quelle auf dem Rechner |
 |---|---|
-| Kernelversion | Systemaufruf `uname` (Feld `release`) |
+| Kernelversion | Datei `/proc/sys/kernel/osrelease`, gleich dem Feld `release` von `uname` (E-024) |
 | Container-Laufzeit | §2.2 „verfügbar"; dazu Name des Betriebssystems der Laufzeit, um Docker Desktop zu erkennen (`docker info --format {{.OperatingSystem}}`) |
 | Gerätedateien und Gruppen | `/dev/kfd`, `/dev/dri/renderD*`; Gruppen des Benutzers |
 | Bildschirme je GPU | Einträge `/sys/class/drm/card<N>-<Anschluss>/status` mit Inhalt `connected`; am Zielrechner zu belegen |
@@ -347,22 +349,25 @@ Höchstens ein Auftrag läuft; weitere warten in der Reihenfolge ihres Eingangs.
 
 ### 8.3 Ablage (DL-007)
 
-- Einstellung `download_dir`, Vorgabe `<Datenverzeichnis>/modelle`.
+- Einstellung `download_dir`, Vorgabe `<Datenverzeichnis>/modelle`; Reserve beim Platz `download_reserve_gb`, Vorgabe 10 (E-022).
+- Eigene Fassung der Liste `<Datenverzeichnis>/empfehlungen.toml`, Vermerke je Eintrag `<Datenverzeichnis>/downloads.json`, eigene Vorlagen `<Datenverzeichnis>/vorlagen/*.toml` (E-022).
 - Modelle: `<download_dir>/<Herausgeber>/<Repository>/<Datei>`; Repositories: `<download_dir>/_quellen/<Name>`; Images liegen bei der Laufzeit.
 - `download_dir` ist von selbst eine Quelle des Modellkatalogs (MDL-004). Ein geladenes Modell erscheint dort mit dem Verweis auf seinen Eintrag; danach bietet der Dienst die zugehörige Vorlage an (§6).
 - Innerhalb von `download_dir` schreibt und löscht der Dienst nur, was er selbst geladen hat; für alle anderen Orte gilt weiter der nur lesende Zugriff (MDL-015). Ein geladenes Modell löscht nur eine eigene Aktion mit Rückfrage, und nicht, solange das laufende Preset es nutzt.
 
 ### 8.4 Befehle und Ereignisse
 
+Befehle in Punktschreibweise wie die vorhandenen (E-017):
+
 | Befehl | Wirkung | `infvr-ctl` |
 |---|---|---|
-| `recommendations` | Liste mit Zustand, Pfad, freiem Platz, Vermerken | `infvr-ctl empfehlungen` |
-| `download_start { entry, confirm }` | Auftrag anlegen | `infvr-ctl laden <eintrag>` |
-| `download_cancel { id }` | abbrechen | `infvr-ctl laden --abbrechen <auftrag>` |
-| `download_remove_partial { entry }`, `download_delete { entry }` | Teile entfernen; geladenes Modell löschen | – |
-| `downloads` | Aufträge mit Fortschritt und letzten Zeilen | `infvr-ctl laden --stand` |
-| `recommendations_get`, `recommendations_save`, `recommendations_reset` | Liste lesen, als eigene Fassung speichern (mit Prüfung), zurücksetzen (DL-009) | – |
-| `templates`, `preset_from_template { template, installation, entry }` | Vorlagen; Preset anlegen (§6) | `infvr-ctl vorlage <vorlage>` |
+| `recommendations.list` | Liste mit Zustand, Pfad, freiem Platz, Vermerken | `infvr-ctl empfehlungen` |
+| `downloads.start { entry, confirm }` | ohne `confirm` nur Quelle, Größe, Ziel und Befehl; mit `confirm` Auftrag anlegen | `infvr-ctl laden <eintrag> [--ja]` |
+| `downloads.cancel { id }` | abbrechen | `infvr-ctl laden --abbrechen <auftrag>` |
+| `downloads.remove_partial { entry }`, `downloads.delete { entry, confirm }` | Teile entfernen; geladenes Modell löschen (ohne `confirm` nur Pfad und Größe) | `infvr-ctl call …` |
+| `downloads.list` | Aufträge mit Fortschritt und letzten Zeilen | `infvr-ctl laden --stand` |
+| `recommendations.get`, `recommendations.save { text }`, `recommendations.reset` | Liste lesen, als eigene Fassung speichern (mit Prüfung), zurücksetzen (DL-009) | `infvr-ctl call …` |
+| `templates.list`, `templates.preset { template, installation, entry?, card?, name? }` | Vorlagen; Preset anlegen (§6) | `infvr-ctl vorlagen`, `infvr-ctl vorlage <vorlage> --installation <id> [--eintrag …] [--karte cardN] [--name …]` |
 
 Ereignisse `download` gehen über den bestehenden Ereigniskanal.
 
@@ -383,13 +388,13 @@ Alle ohne Docker, ohne Netz, ohne GPU.
 
 ## 10 — Offene Punkte
 
-1. Startprogramm von Paiton: Hilfeausgabe und deren Form (§3).
-2. Optionen des Radiance-Containers aus den Compose-Dateien (§4).
+1. Startprogramm von Paiton: Hilfeausgabe und deren Form (§3). Bis dahin gilt die Parameterliste des Rezepts (ENG-029/AK3; Lücke für AK2 in `tools/ak-luecken.txt`).
+2. Optionen des Radiance-Containers aus den Compose-Dateien (§4; E-021).
 3. Verhalten der Laufzeit beim Signal an den `run`-Prozess (§2.3).
 4. Form der Fortschrittszeilen von `docker pull` ohne Terminal und Befehlsform von `hf download` (§7, §8).
 5. Größen, Dateinamen und Speicherbedarf der Radiance-Modelle (§7).
 6. Erkennung der Bildschirme über sysfs auf der R9700 (§5.2).
-7. `cwsr_enable` und der Kernelhinweis für Paiton (§5.1, v1.8 §6).
+7. `cwsr_enable` und der Kernelhinweis für Paiton (§5.1, v1.8 §6). Der Kernelhinweis steht als ungeprüfter Hinweis im Rezept von Paiton; `cwsr_enable` gehört zur zurückgestellten Container-Variante von Radiance.
 
 ## 11 — Zurückgestellt: llama.cpp (ENG-031, DL-010)
 

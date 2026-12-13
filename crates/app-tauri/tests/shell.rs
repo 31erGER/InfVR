@@ -210,6 +210,7 @@ impl EventSink for Collect {
             Event::ForeignDaemon { .. } => "foreign_daemon",
             Event::Gateway { .. } => "gateway",
             Event::Control { .. } => "control",
+            Event::Download { .. } => "download",
         };
         self.seen.lock().unwrap().push(kind.into());
     }

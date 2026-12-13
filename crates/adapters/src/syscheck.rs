@@ -4,7 +4,12 @@
 
 use std::path::{Path, PathBuf};
 
-use infvr_core::syscheck::{DeviceFact, DirFact, PortFact};
+use infvr_core::container::ContainerRuntime;
+use infvr_core::syscheck::{
+    DeviceFact, DirFact, HostFacts, PortFact, RuntimeFact, SpaceFact, displays_from,
+};
+
+use crate::container::CliRuntime;
 
 /// Prüft, ob das Verzeichnis vorhanden (oder anlegbar) und beschreibbar ist.
 pub fn dir_fact(title: &str, variable: &str, path: &Path) -> DirFact {
@@ -111,6 +116,14 @@ pub struct SystemEnv {
     pub model_root: PathBuf,
     /// üblicherweise `/proc/self/mountinfo`
     pub mountinfo: PathBuf,
+    /// üblicherweise `/sys`; Anschlüsse der GPUs unter `class/drm` (START-007/AK3)
+    pub sys_root: PathBuf,
+    /// üblicherweise `/proc/sys/kernel/osrelease`, derselbe Wert wie das Feld `release` von
+    /// `uname` (START-007/AK1)
+    pub osrelease: PathBuf,
+    /// Programme der Container-Laufzeit, die die Prüfung befragt; dazu kommen die der
+    /// registrierten Installationen (START-007/AK2)
+    pub container_programs: Vec<String>,
 }
 
 /// Ort der Modellordner im Container (Spec v1.4 §4).
@@ -123,8 +136,95 @@ impl SystemEnv {
             dev_root: "/dev".into(),
             model_root: MODEL_ROOT.into(),
             mountinfo: "/proc/self/mountinfo".into(),
+            sys_root: "/sys".into(),
+            osrelease: "/proc/sys/kernel/osrelease".into(),
+            container_programs: vec![infvr_core::container::DEFAULT_PROGRAM.into()],
         }
     }
+}
+
+/// Freier Platz am Pfad oder an seinem nächsten vorhandenen Elternverzeichnis.
+#[cfg(unix)]
+pub fn free_bytes(path: &Path) -> Option<u64> {
+    let existing = path.ancestors().find(|p| p.exists())?;
+    let st = nix::sys::statvfs::statvfs(existing).ok()?;
+    #[allow(clippy::useless_conversion)]
+    Some(u64::from(st.blocks_available()) * u64::from(st.fragment_size()))
+}
+
+#[cfg(not(unix))]
+pub fn free_bytes(_path: &Path) -> Option<u64> {
+    None
+}
+
+/// Tatsachen für Engines im Container (START-007, Spec v1.10 §5.2): Kernel, Laufzeiten,
+/// Bildschirme je GPU, freier Platz der genannten Verzeichnisse und der Ablage jeder
+/// erreichbaren Laufzeit. Gelesen wird nur.
+pub fn host_facts(env: &SystemEnv, programs: &[String], dirs: &[(String, PathBuf)]) -> HostFacts {
+    let kernel = std::fs::read_to_string(&env.osrelease)
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let mut space: Vec<SpaceFact> = dirs
+        .iter()
+        .map(|(title, path)| SpaceFact {
+            title: title.clone(),
+            path: path.display().to_string(),
+            free_bytes: free_bytes(path),
+        })
+        .collect();
+    let mut runtimes = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    for program in programs.iter().chain(&env.container_programs) {
+        if !seen.insert(program.clone()) {
+            continue;
+        }
+        let rt = CliRuntime::new(program);
+        match rt.version() {
+            Ok(v) => {
+                if let Some(root) = rt.root_dir() {
+                    space.push(SpaceFact {
+                        title: format!("Ablage von {program}"),
+                        free_bytes: free_bytes(Path::new(&root)),
+                        path: root,
+                    });
+                }
+                runtimes.push(RuntimeFact {
+                    program: program.clone(),
+                    version: Some(v),
+                    error: None,
+                    operating_system: rt.operating_system(),
+                });
+            }
+            Err(e) => runtimes.push(RuntimeFact {
+                program: program.clone(),
+                version: None,
+                error: Some(e),
+                operating_system: None,
+            }),
+        }
+    }
+    HostFacts {
+        kernel,
+        runtimes,
+        displays: displays(env),
+        space,
+    }
+}
+
+/// Anschlüsse aller GPUs aus `<sys>/class/drm/card<N>-<Anschluss>/status` (START-007/AK3).
+pub fn displays(env: &SystemEnv) -> Vec<infvr_core::syscheck::DisplayFact> {
+    let entries: Vec<(String, String)> = std::fs::read_dir(env.sys_root.join("class/drm"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            let status = std::fs::read_to_string(e.path().join("status")).ok()?;
+            Some((name, status))
+        })
+        .collect();
+    displays_from(&entries)
 }
 
 /// Einhängepunkte aus dem Text von `/proc/self/mountinfo` (fünftes Feld; Sonderzeichen

@@ -3,4 +3,4 @@
 /**
  * Wofür eine Voraussetzung gilt; ohne Angabe für beides.
  */
-export type Purpose = "register" | "install";
+export type Purpose = "register" | "install" | "start";

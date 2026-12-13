@@ -71,6 +71,13 @@ mod unix {
             "[Schalter] call METHODE [JSON|-]    beliebige Methode aufrufen (- liest JSON von der Eingabe)",
             "[Schalter] ziel [PRESET|keins] [--starten]",
             "                                    Ziel des festen Modellnamens zeigen oder setzen (Name oder Kennung)",
+            "[Schalter] empfehlungen             Empfehlungsliste mit Zustand, Pfad und freiem Platz (DL-002)",
+            "[Schalter] laden EINTRAG [--ja]     Eintrag laden; ohne --ja nur Quelle, Größe und Ziel (DL-003)",
+            "[Schalter] laden --stand | --abbrechen AUFTRAG",
+            "                                    Aufträge mit Fortschritt zeigen oder einen abbrechen",
+            "[Schalter] vorlagen                 Preset-Vorlagen mit Quelle und Prüfstand (CMD-009)",
+            "[Schalter] vorlage VORLAGE --installation ID [--eintrag E] [--karte cardN] [--name NAME]",
+            "                                    Preset aus einer Vorlage anlegen",
         ],
         opts: &[Opt {
             flag: "",
@@ -190,11 +197,91 @@ mod unix {
                         .await?,
                 );
             }
+            "empfehlungen" => print(
+                &client
+                    .call::<serde_json::Value>("recommendations.list", serde_json::Value::Null)
+                    .await?,
+            ),
+            "laden" => {
+                // Spec v1.10 §8.4
+                let (method, params) = match args
+                    .iter()
+                    .map(String::as_str)
+                    .collect::<Vec<_>>()
+                    .as_slice()
+                {
+                    ["--stand"] => ("downloads.list", serde_json::Value::Null),
+                    ["--abbrechen", id] => ("downloads.cancel", serde_json::json!({ "id": id })),
+                    [entry] if !entry.starts_with('-') => (
+                        "downloads.start",
+                        serde_json::json!({ "entry": entry, "confirm": false }),
+                    ),
+                    [entry, "--ja"] | ["--ja", entry] => (
+                        "downloads.start",
+                        serde_json::json!({ "entry": entry, "confirm": true }),
+                    ),
+                    _ => {
+                        return Err(ClientError::Protocol(
+                            "laden EINTRAG [--ja] | laden --stand | laden --abbrechen AUFTRAG"
+                                .into(),
+                        ));
+                    }
+                };
+                let answer: serde_json::Value = client.call(method, params).await?;
+                print(&answer);
+                if answer.get("confirm").is_some() {
+                    eprintln!("Nichts geladen. Mit --ja wird der Auftrag angelegt.");
+                }
+            }
+            "vorlagen" => print(
+                &client
+                    .call::<serde_json::Value>("templates.list", serde_json::Value::Null)
+                    .await?,
+            ),
+            "vorlage" => {
+                let usage = || {
+                    ClientError::Protocol(
+                        "vorlage VORLAGE --installation ID [--eintrag E] [--karte cardN] [--name NAME]".into(),
+                    )
+                };
+                let mut it = args.iter();
+                let template = it
+                    .next()
+                    .filter(|t| !t.starts_with('-'))
+                    .ok_or_else(usage)?;
+                let mut params = serde_json::Map::new();
+                params.insert(
+                    "template".into(),
+                    serde_json::Value::String(template.clone()),
+                );
+                while let Some(flag) = it.next() {
+                    let key = match flag.as_str() {
+                        "--installation" => "installation",
+                        "--eintrag" => "entry",
+                        "--karte" => "card",
+                        "--name" => "name",
+                        _ => return Err(usage()),
+                    };
+                    let value = it.next().ok_or_else(usage)?;
+                    params.insert(key.into(), serde_json::Value::String(value.clone()));
+                }
+                if !params.contains_key("installation") {
+                    return Err(usage());
+                }
+                print(
+                    &client
+                        .call::<serde_json::Value>(
+                            "templates.preset",
+                            serde_json::Value::Object(params),
+                        )
+                        .await?,
+                );
+            }
             "stop" => print(&client.stop().await?),
             "ack" => print(&client.acknowledge().await?),
             other => {
                 return Err(ClientError::Protocol(format!(
-                    "unbekannter Befehl {other:?} (status, check, attach, hold, start, stop, ack, call, ziel)"
+                    "unbekannter Befehl {other:?} (status, check, attach, hold, start, stop, ack, call, ziel, empfehlungen, laden, vorlagen, vorlage)"
                 )));
             }
         }
@@ -296,6 +383,7 @@ mod unix {
             display: None,
             mask: vec![],
             banner: None,
+            container: None,
         })
     }
 }

@@ -86,6 +86,8 @@ fn main() -> ExitCode {
             std::io::stdin().lock(),
             pgid,
             Duration::from_millis(grace),
+            args.value("--container-program")
+                .zip(args.value("--container-name")),
         );
         return ExitCode::from(u8::try_from(code).unwrap_or(1));
     }

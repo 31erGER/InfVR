@@ -2,7 +2,9 @@
 //! Preset-Ablage, Prozesstreiber mit Pseudo-Terminal, Bereitschaftsprüfung und Schutz vor
 //! verwaisten Prozessen.
 
+pub mod assets;
 pub mod catalog;
+pub mod container;
 pub mod engines;
 pub mod files;
 #[cfg(unix)]
@@ -19,6 +21,7 @@ pub mod preset_store;
 pub mod process;
 pub mod registry;
 pub mod run;
+pub mod runner;
 pub mod schema_cache;
 pub mod secrets;
 pub mod smoke;

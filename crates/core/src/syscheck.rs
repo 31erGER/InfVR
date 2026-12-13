@@ -119,6 +119,206 @@ pub struct SecretStoreFact {
     pub error: Option<String>,
 }
 
+/// Eine Container-Laufzeit, wie die Prüfung sie vorfand (START-007/AK2).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RuntimeFact {
+    pub program: String,
+    /// Version des Servers der Laufzeit, wenn erreichbar
+    pub version: Option<String>,
+    /// Grund, wenn nicht gefunden oder nicht erreichbar
+    pub error: Option<String>,
+    /// Betriebssystem der Laufzeit, um Docker Desktop zu erkennen
+    pub operating_system: Option<String>,
+}
+
+/// Ein Anschluss einer GPU (START-007/AK3): `/sys/class/drm/card<N>-<Anschluss>/status`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DisplayFact {
+    /// etwa `card1`
+    pub card: String,
+    /// etwa `DP-1`
+    pub connector: String,
+    pub connected: bool,
+}
+
+/// Freier Platz eines Zielverzeichnisses (START-007/AK4).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpaceFact {
+    pub title: String,
+    pub path: String,
+    pub free_bytes: Option<u64>,
+}
+
+/// Tatsachen des Rechners für Engines im Container (START-007, Spec v1.10 §5.2).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct HostFacts {
+    /// `uname -r`
+    pub kernel: Option<String>,
+    pub runtimes: Vec<RuntimeFact>,
+    /// alle Anschlüsse aller GPUs; leer, wenn keine Einträge gefunden wurden
+    pub displays: Vec<DisplayFact>,
+    pub space: Vec<SpaceFact>,
+}
+
+/// Bildschirme je GPU aus den Einträgen des sysfs: Name `card<N>-<Anschluss>`, Inhalt der
+/// Datei `status` (`connected`, `disconnected`). Woran Bildschirme am Zielrechner sicher zu
+/// erkennen sind, ist dort zu belegen (DEV-007).
+pub fn displays_from(entries: &[(String, String)]) -> Vec<DisplayFact> {
+    let mut out: Vec<DisplayFact> = entries
+        .iter()
+        .filter_map(|(name, status)| {
+            let rest = name.strip_prefix("card")?;
+            let (num, connector) = rest.split_once('-')?;
+            if num.is_empty() || !num.chars().all(|c| c.is_ascii_digit()) {
+                return None;
+            }
+            Some(DisplayFact {
+                card: format!("card{num}"),
+                connector: connector.to_string(),
+                connected: status.trim() == "connected",
+            })
+        })
+        .collect();
+    out.sort_by(|a, b| (&a.card, &a.connector).cmp(&(&b.card, &b.connector)));
+    out
+}
+
+/// Läuft die Laufzeit in einer virtuellen Maschine ohne die Gerätedateien des Rechners?
+fn docker_desktop(os: &str) -> bool {
+    os.contains("Docker Desktop")
+}
+
+fn host_items(facts: &SystemFacts, out: &mut Vec<CheckItem>) {
+    let host = &facts.host;
+    let area = "Rechner";
+    // START-007/AK1
+    out.push(match &host.kernel {
+        Some(k) => item(area, "Kernel", CheckStatus::Ok, k.clone(), None),
+        None => item(area, "Kernel", CheckStatus::Info, "nicht ermittelbar", None),
+    });
+    // START-007/AK7
+    if facts.container {
+        out.push(item(
+            area,
+            "Engines im Container",
+            CheckStatus::Info,
+            "Der Dienst läuft selbst in einem Container; Engine-Container startet er dort nicht",
+            Some(
+                "Für Engines im Container den Server-Modus ohne Container verwenden (eigenständiges Programm, DIST-019)."
+                    .into(),
+            ),
+        ));
+    }
+    // START-007/AK2
+    for rt in &host.runtimes {
+        let title = format!("Container-Laufzeit {}", rt.program);
+        match (&rt.version, &rt.error) {
+            (Some(v), _) => {
+                let os = rt.operating_system.clone().unwrap_or_default();
+                if docker_desktop(&os) {
+                    out.push(item(
+                        area,
+                        title,
+                        CheckStatus::Warning,
+                        format!("Version {v}, ohne Administratorrechte erreichbar · {os}: virtuelle Maschine ohne die Gerätedateien des Rechners"),
+                        Some("Docker Engine der Distribution verwenden (etwa `docker context use default`); Docker Desktop reicht die GPU nicht durch.".into()),
+                    ));
+                } else {
+                    out.push(item(
+                        area,
+                        title,
+                        CheckStatus::Ok,
+                        format!(
+                            "Version {v}, ohne Administratorrechte erreichbar{}",
+                            if os.is_empty() {
+                                String::new()
+                            } else {
+                                format!(" · {os}")
+                            }
+                        ),
+                        None,
+                    ));
+                }
+            }
+            (None, error) => {
+                let error = error.clone().unwrap_or_default();
+                let not_found = error.contains("nicht gefunden");
+                out.push(item(
+                    area,
+                    title,
+                    if not_found {
+                        CheckStatus::Info
+                    } else {
+                        CheckStatus::Warning
+                    },
+                    if not_found {
+                        "nicht gefunden – nur für Engines im Container nötig".to_string()
+                    } else {
+                        format!("nicht erreichbar: {error}")
+                    },
+                    Some(if not_found {
+                        "Docker oder Podman nach der Anleitung der Distribution einrichten; InfVR installiert die Laufzeit nicht.".to_string()
+                    } else {
+                        format!("Benutzer des Dienstes Zugriff auf {} geben (etwa Gruppe docker: `sudo usermod -aG docker $USER`, danach neu anmelden).", rt.program)
+                    }),
+                ));
+            }
+        }
+    }
+    // START-007/AK3
+    if host.displays.is_empty() {
+        out.push(item(
+            area,
+            "Bildschirme",
+            CheckStatus::Info,
+            "keine Anschlüsse im sysfs gefunden",
+            None,
+        ));
+    }
+    let mut cards: Vec<&str> = host.displays.iter().map(|d| d.card.as_str()).collect();
+    cards.dedup();
+    for card in cards {
+        let connected: Vec<&str> = host
+            .displays
+            .iter()
+            .filter(|d| d.card == card && d.connected)
+            .map(|d| d.connector.as_str())
+            .collect();
+        out.push(item(
+            area,
+            format!("Bildschirm an {card}"),
+            CheckStatus::Ok,
+            if connected.is_empty() {
+                "kein Bildschirm angeschlossen".to_string()
+            } else {
+                format!("angeschlossen an {}", connected.join(", "))
+            },
+            None,
+        ));
+    }
+    // START-007/AK4
+    for s in &host.space {
+        out.push(item(
+            area,
+            format!("Freier Platz · {}", s.title),
+            if s.free_bytes.is_some() {
+                CheckStatus::Ok
+            } else {
+                CheckStatus::Info
+            },
+            format!(
+                "{}: {}",
+                s.path,
+                s.free_bytes.map_or_else(
+                    || "nicht ermittelbar".into(),
+                    |b| format!("{} frei", gib(b))
+                )
+            ),
+            None,
+        ));
+    }
+}
+
 /// Alles, was die Systemprüfung über den Rechner wissen muss.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SystemFacts {
@@ -136,6 +336,8 @@ pub struct SystemFacts {
     pub dirs: Vec<DirFact>,
     pub ports: Vec<PortFact>,
     pub secrets: SecretStoreFact,
+    /// Kernel, Container-Laufzeit, Bildschirme, freier Platz (START-007)
+    pub host: HostFacts,
 }
 
 fn item(
@@ -291,8 +493,19 @@ fn prereq_items(facts: &SystemFacts, out: &mut Vec<CheckItem>) {
             detail.push_str(match check.needed_for.as_slice() {
                 [Purpose::Install] => " · nötig für den Bezug über InfVR",
                 [Purpose::Register] => " · nötig für eine selbst installierte Engine",
+                [Purpose::Start] => " · nötig für den Start",
                 _ => "",
             });
+            // START-007/AK5: Schwere, Prüfstand, Quelle
+            if p.severity == crate::prereq::Severity::Hint {
+                detail.push_str(" · Hinweis");
+            }
+            if !p.checked {
+                detail.push_str(" · Angabe ungeprüft");
+            }
+            if !p.source.is_empty() {
+                detail.push_str(&format!(" · Quelle: {}", p.source));
+            }
             let remedy = p.status.blocks().then(|| {
                 p.hint.clone().unwrap_or_else(|| {
                     format!(
@@ -448,6 +661,7 @@ pub fn report(facts: &SystemFacts) -> SystemReport {
         None,
     )];
     gpu_items(facts, &mut items);
+    host_items(facts, &mut items);
     engine_items(facts, &mut items);
     prereq_items(facts, &mut items);
     dir_items(facts, &mut items);
@@ -497,6 +711,10 @@ mod tests {
                         found: Some("3.12.3".into()),
                         required: Some(">= 3.10".into()),
                         hint: None,
+                        blocking: false,
+                        severity: Default::default(),
+                        checked: true,
+                        source: String::new(),
                     },
                     needed_for: vec![Purpose::Register],
                 }],
@@ -520,6 +738,25 @@ mod tests {
                 persistent: true,
                 error: None,
             },
+            host: HostFacts {
+                kernel: Some("6.17.0-14-generic".into()),
+                runtimes: vec![RuntimeFact {
+                    program: "docker".into(),
+                    version: Some("29.1.3".into()),
+                    error: None,
+                    operating_system: Some("Ubuntu 24.04.3 LTS".into()),
+                }],
+                displays: vec![DisplayFact {
+                    card: "card1".into(),
+                    connector: "DP-1".into(),
+                    connected: false,
+                }],
+                space: vec![SpaceFact {
+                    title: "Datenverzeichnis".into(),
+                    path: "/home/a/.local/share/infvr".into(),
+                    free_bytes: Some(500_000_000_000),
+                }],
+            },
         }
     }
 
@@ -535,6 +772,7 @@ mod tests {
         for area in [
             "Betriebsart",
             "GPU",
+            "Rechner",
             "Engines",
             "Voraussetzungen",
             "Verzeichnisse",

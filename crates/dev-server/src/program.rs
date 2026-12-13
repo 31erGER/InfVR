@@ -132,6 +132,8 @@ fn guard(args: &Args) -> ExitCode {
         std::io::stdin().lock(),
         pgid,
         Duration::from_millis(grace),
+        args.value("--container-program")
+            .zip(args.value("--container-name")),
     );
     ExitCode::from(u8::try_from(code).unwrap_or(1))
 }
@@ -354,6 +356,8 @@ pub fn run(setup: Setup) -> ExitCode {
             app.set_telemetry_source(source);
         }
 
+        // ENG-025/AK4: verbliebene Engine-Container entfernen, bevor Befehle angenommen werden
+        app.remove_container_leftovers().await;
         // GW-001/AK2: Der Modell-Endpunkt lauscht an derselben Adresse wie die Oberfläche;
         // im Container veröffentlicht die Compose-Datei ihn nur an 127.0.0.1 (DIST-013/AK3).
         app.set_gateway_host(config.listen.ip());

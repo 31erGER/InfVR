@@ -1,0 +1,30 @@
+# Preset-Vorlage (CMD-009; Spec v1.10 §6). Werte aus dem Steering-Brief vom 13.12.2026, §3 B:
+# Die Schlüssel sind an der Hilfeausgabe von Radiance 2.7.0 belegt, die Werte als Empfehlung
+# nicht. `fp16` für kv-cache-dtype ist nicht übernommen, weil 2.7.0 es nicht kennt (v1.8 §6).
+# Gleichzeitige Anfragen und Kontext hängen vom Rechner ab und sind vorläufig (DEV-007/AK2).
+
+id = "radiance-qwen4-iq4r-l"
+title = "Qwen4-35B-A3B IQ4R-L v4 mit Radiance"
+engine = "radiance"
+entry = "radiance-qwen4-iq4r-l-v4"
+guard = "qwen4-denken"
+model_name = "qwen4-35b-a3b"
+checked = false
+source = "Steering-Brief vom 13.12.2026, §3 B"
+provisional = ["max-num-seqs", "max-model-len"]
+
+[values]
+model = "{model_path}"
+max-model-len = 131072
+num-speculative-tokens = 3
+ngram-placement = "disk"
+checkpoint-slots = 0
+tp = 1
+
+[[variants]]
+when = "display_on_gpu"
+values = { max-num-seqs = 4 }
+
+[[variants]]
+when = "gpu_headless"
+values = { max-num-seqs = 8 }

@@ -80,6 +80,9 @@ impl Env {
             dev_root: self.root.join("dev"),
             model_root: self.root.join("modelle"),
             mountinfo: self.root.join("mountinfo"),
+            sys_root: PathBuf::from("/nicht-vorhanden/sys"),
+            osrelease: PathBuf::from("/nicht-vorhanden/osrelease"),
+            container_programs: Vec::new(),
         }
     }
 }
@@ -368,4 +371,178 @@ async fn start_005_ak4_befehl_und_schnittstelle_liefern_dasselbe() {
             std::thread::sleep(Duration::from_millis(20));
         }
     }
+}
+
+/// Simulierte Container-Laufzeit hinter einem Startskript mit eigenem Zustand.
+fn mock_runtime(root: &Path) -> (PathBuf, PathBuf) {
+    let program = Path::new(DAEMON)
+        .ancestors()
+        .map(|a| a.join("mock-container"))
+        .find(|p| p.is_file())
+        .expect("mock-container nicht gefunden");
+    let state = root.join("laufzeit");
+    std::fs::create_dir_all(&state).unwrap();
+    let wrapper = root.join("docker");
+    std::fs::write(
+        &wrapper,
+        format!(
+            "#!/bin/sh\nexport MOCK_CONTAINER_STATE='{}'\nexec '{}' \"$@\"\n",
+            state.display(),
+            program.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
+    (wrapper, state)
+}
+
+/// START-007/AK1, AK3, AK4, AK5, AK6, AK8: Kernel, Bildschirme je GPU und freier Platz aus
+/// hinterlegten Dateien, im kopierbaren Text; Voraussetzungen mit Schwere, Quelle und
+/// Prüfstand, darunter ein Modulparameter.
+#[tokio::test]
+async fn start_007_ak1_ak3_ak4_ak5_ak6_ak8_tatsachen_des_rechners() {
+    let env = Env::new("rechner");
+    let app = env.app(Box::new(MemoryStore::default()));
+    let drm = env.root.join("sys/class/drm");
+    for (name, status) in [
+        ("card0-DP-1", Some("connected\n")),
+        ("card0-HDMI-A-1", Some("disconnected\n")),
+        ("card1-DP-2", Some("disconnected\n")),
+        ("card1", None),
+        ("renderD128", None),
+    ] {
+        std::fs::create_dir_all(drm.join(name)).unwrap();
+        if let Some(s) = status {
+            std::fs::write(drm.join(name).join("status"), s).unwrap();
+        }
+    }
+    std::fs::write(env.root.join("osrelease"), "7.0.3-12-generic\n").unwrap();
+    let param = env.root.join("cwsr_enable");
+    std::fs::write(&param, "0\n").unwrap();
+    std::fs::create_dir_all(env.dirs.config.join("recipes")).unwrap();
+    std::fs::write(
+        env.dirs.config.join("recipes/mock.toml"),
+        format!(
+            r#"format = 1
+engine = "mock"
+title = "Simulierte Engine"
+
+[[prerequisites]]
+id = "cwsr"
+title = "amdgpu: cwsr_enable"
+kind = "file"
+path = "{}"
+expect = ["1", "Y"]
+severity = "hint"
+checked = false
+source = "Steering-Brief vom 13.12.2026"
+needed_for = ["start"]
+"#,
+            param.display()
+        ),
+    )
+    .unwrap();
+    let mut system = env.system(false);
+    system.sys_root = env.root.join("sys");
+    system.osrelease = env.root.join("osrelease");
+    app.set_system_env(system);
+
+    let r = check(&app).await;
+    let find = |title: &str| {
+        r.items
+            .iter()
+            .find(|i| i.title == title)
+            .unwrap_or_else(|| panic!("{title} fehlt\n{}", r.text))
+    };
+    assert_eq!(find("Kernel").detail, "7.0.3-12-generic");
+    assert_eq!(find("Bildschirm an card0").detail, "angeschlossen an DP-1");
+    assert_eq!(
+        find("Bildschirm an card1").detail,
+        "kein Bildschirm angeschlossen"
+    );
+    let downloads = find("Freier Platz · Ablage der Downloads");
+    assert!(downloads.detail.contains("/data/modelle: ") && downloads.detail.contains("frei"));
+    assert!(
+        find("Freier Platz · Datenverzeichnis")
+            .detail
+            .contains(" frei")
+    );
+    let cwsr = find("Simulierte Engine · amdgpu: cwsr_enable");
+    for part in [
+        "gefunden 0",
+        "nötig für den Start",
+        "Hinweis",
+        "Angabe ungeprüft",
+        "Quelle: Steering-Brief",
+    ] {
+        assert!(cwsr.detail.contains(part), "{part} fehlt: {}", cwsr.detail);
+    }
+    // AK6: alles im kopierbaren Text
+    for part in [
+        "Kernel: 7.0.3-12-generic",
+        "card0: angeschlossen an DP-1",
+        "gefunden 0",
+    ] {
+        assert!(r.text.contains(part), "{part} fehlt im Text\n{}", r.text);
+    }
+}
+
+/// START-007/AK2, AK4, AK7: Laufzeit gefunden mit Version, Docker Desktop als Hinweis mit
+/// Abhilfe, nicht erreichbar, nicht gefunden; freier Platz der Ablage der Laufzeit; Dienst im
+/// Container.
+#[tokio::test]
+async fn start_007_ak2_ak4_ak7_container_laufzeit() {
+    let env = Env::new("laufzeit");
+    let app = env.app(Box::new(MemoryStore::default()));
+    let (docker, state) = mock_runtime(&env.root);
+    let docker_s = docker.display().to_string();
+    let mut system = env.system(false);
+    system.container_programs = vec![docker_s.clone(), "/nicht-vorhanden/podman".into()];
+    app.set_system_env(system.clone());
+    let title = format!("Container-Laufzeit {docker_s}");
+
+    let r = check(&app).await;
+    let find = |r: &SystemReport, title: &str| {
+        r.items
+            .iter()
+            .find(|i| i.title == title)
+            .cloned()
+            .unwrap_or_else(|| panic!("{title} fehlt\n{}", r.text))
+    };
+    let rt = find(&r, &title);
+    assert_eq!(rt.status, CheckStatus::Ok);
+    assert!(rt.detail.contains("Version 29.1.3") && rt.detail.contains("ohne Administratorrechte"));
+    let root = find(&r, &format!("Freier Platz · Ablage von {docker_s}"));
+    assert!(
+        root.detail.contains("laufzeit/root") && root.detail.contains(" frei"),
+        "{}",
+        root.detail
+    );
+    let podman = find(&r, "Container-Laufzeit /nicht-vorhanden/podman");
+    assert_eq!(podman.status, CheckStatus::Info);
+    assert!(podman.detail.contains("nicht gefunden"));
+    assert!(!r.items.iter().any(|i| i.title == "Engines im Container"));
+
+    std::fs::write(state.join("os"), "Docker Desktop\n").unwrap();
+    let rt = find(&check(&app).await, &title);
+    assert_eq!(rt.status, CheckStatus::Warning);
+    assert!(rt.detail.contains("virtuelle Maschine"));
+    assert!(rt.remedy.unwrap().contains("Docker Desktop"));
+
+    std::fs::write(state.join("unavailable"), "").unwrap();
+    let rt = find(&check(&app).await, &title);
+    assert_eq!(rt.status, CheckStatus::Warning);
+    assert!(rt.detail.contains("nicht erreichbar"));
+    assert!(rt.remedy.is_some());
+
+    system.container = true;
+    app.set_system_env(system);
+    let r = check(&app).await;
+    let inside = find(&r, "Engines im Container");
+    assert!(
+        inside
+            .remedy
+            .unwrap()
+            .contains("Server-Modus ohne Container")
+    );
 }

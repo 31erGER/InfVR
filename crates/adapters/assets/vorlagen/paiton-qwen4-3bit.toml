@@ -1,0 +1,17 @@
+# Preset-Vorlage (CMD-009; Spec v1.10 §6). Werte aus dem Steering-Brief vom 13.12.2026, §3 A:
+# Gewichte und Kontext; beide Optionen gibt das Startskript run-qwen4-35b.sh an das Image
+# weiter (belegt), die Werte als Empfehlung nicht. Der Kontext hängt vom Rechner ab und ist
+# vorläufig (DEV-007/AK2). Das Image lädt die Gewichte selbst; daher kein Modellpfad.
+
+id = "paiton-qwen4-3bit"
+title = "Paiton Qwen4-35B-A3B, Gewichte 3bit"
+engine = "paiton"
+entry = "paiton-image-qwen4"
+guard = "qwen4-denken"
+checked = false
+source = "Steering-Brief vom 13.12.2026, §3 A"
+provisional = ["max-model-len"]
+
+[values]
+weights = "3bit"
+max-model-len = 499712

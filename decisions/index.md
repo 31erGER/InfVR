@@ -23,6 +23,11 @@ Erzeugt von `_tools/build-index.ps1` — nicht von Hand bearbeiten. Regeln und V
 | [E-017](017-befehlsnamen-punktschreibweise.md) | Befehle des Dienstes in Punktschreibweise | 13.12.2026 | vorgeschlagen | Claude (Vorschlag) | – |
 | [E-018](018-messfenster-stillstand.md) | Messfenster des Stillstandswächters | 13.12.2026 | vorgeschlagen | Claude (Vorschlag) | – |
 | [E-019](019-server-modus-ohne-container.md) | Server-Modus ohne Container: Schnellstart, Sperre, Archiv | 13.12.2026 | vorgeschlagen | Claude (Vorschlag) | ja |
+| [E-020](020-images-festhalten.md) | Images festhalten und nie selbst ziehen | 13.12.2026 | vorgeschlagen | Claude (Vorschlag) | – |
+| [E-021](021-radiance-container-zurueckgestellt.md) | Container-Variante von Radiance zurückgestellt | 13.12.2026 | vorgeschlagen | Claude (Vorschlag) | ja |
+| [E-022](022-ablage-der-downloads.md) | Ablage von Empfehlungsliste, Vermerken, Vorlagen und Modellen | 13.12.2026 | vorgeschlagen | Claude (Vorschlag) | – |
+| [E-023](023-vorlagen-zuordnung-der-schluessel.md) | Vorlagen: Zuordnung der Schlüssel und Wahl der Variante | 13.12.2026 | vorgeschlagen | Claude (Vorschlag) | – |
+| [E-024](024-kernelversion-aus-osrelease.md) | Kernelversion aus `/proc/sys/kernel/osrelease` | 13.12.2026 | vorgeschlagen | Claude (Vorschlag) | – |
 
 ## Bestätigung des Auftraggebers offen
 
@@ -30,3 +35,8 @@ Erzeugt von `_tools/build-index.ps1` — nicht von Hand bearbeiten. Regeln und V
 - [E-017](017-befehlsnamen-punktschreibweise.md) — Befehle des Dienstes in Punktschreibweise
 - [E-018](018-messfenster-stillstand.md) — Messfenster des Stillstandswächters
 - [E-019](019-server-modus-ohne-container.md) — Server-Modus ohne Container: Schnellstart, Sperre, Archiv
+- [E-020](020-images-festhalten.md) — Images festhalten und nie selbst ziehen
+- [E-021](021-radiance-container-zurueckgestellt.md) — Container-Variante von Radiance zurückgestellt
+- [E-022](022-ablage-der-downloads.md) — Ablage von Empfehlungsliste, Vermerken, Vorlagen und Modellen
+- [E-023](023-vorlagen-zuordnung-der-schluessel.md) — Vorlagen: Zuordnung der Schlüssel und Wahl der Variante
+- [E-024](024-kernelversion-aus-osrelease.md) — Kernelversion aus `/proc/sys/kernel/osrelease`

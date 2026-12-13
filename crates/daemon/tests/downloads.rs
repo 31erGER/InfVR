@@ -1,0 +1,983 @@
+//! Empfehlungsliste, Downloads, Image-Bezug und Vorlagen im Dienst gegen simulierte Werkzeuge
+//! ohne Netz (DL-003/AK8; DL-001 bis DL-009, ENG-028, CMD-009; Spec v1.10 §9). Alle Aufträge
+//! laufen ohne verbundene Oberfläche; die Abfrage `downloads.list` zeigt sie (DL-003/AK4).
+#![cfg(target_os = "linux")]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
+
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use infvr_adapters::files::DataDirs;
+use infvr_adapters::secrets::{MemoryStore, SecretStore};
+use infvr_adapters::syscheck::SystemEnv;
+use infvr_core::preset::ServerPreset;
+use infvr_core::recommend::{DownloadJob, DownloadState};
+use infvr_core::settings::ParamPath;
+use infvr_core::state::StateKind;
+use infvr_daemon::app::App;
+use infvr_daemon::paths::Paths;
+use infvr_daemon::protocol::{Event, Snapshot};
+use infvr_daemon::supervisor::Supervisor;
+use serde_json::{Value, json};
+
+const DAEMON: &str = env!("CARGO_BIN_EXE_infvr-daemon");
+const TOKEN: &str = "hf_geheim_0815";
+
+fn sibling(name: &str) -> PathBuf {
+    Path::new(DAEMON)
+        .ancestors()
+        .map(|a| a.join(name))
+        .find(|p| p.is_file())
+        .unwrap_or_else(|| panic!("{name} nicht gefunden"))
+}
+
+fn script(path: &Path, body: &str) {
+    std::fs::write(path, format!("#!/bin/sh\n{body}")).unwrap();
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+struct Env {
+    root: PathBuf,
+    rt: PathBuf,
+    app: App,
+}
+
+impl Env {
+    fn new(name: &str) -> Env {
+        let root = std::env::temp_dir().join(format!("infvr-dl-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let rt = root.join("rt");
+        std::fs::create_dir_all(&rt).unwrap();
+        std::fs::create_dir_all(root.join("dev/dri")).unwrap();
+        std::fs::write(root.join("dev/dri/renderD128"), b"").unwrap();
+        script(
+            &root.join("docker"),
+            &format!(
+                "export MOCK_CONTAINER_STATE='{}'\nexport MOCK_CONTAINER_ENGINE='{}'\nexport MOCK_PULL_DELAY_MS=${{MOCK_PULL_DELAY_MS:-0}}\nexec '{}' \"$@\"\n",
+                rt.display(),
+                sibling("mock-engine").display(),
+                sibling("mock-container").display()
+            ),
+        );
+        // Werkzeuge hf und git: Verhalten aus Dateien, damit jeder Aufruf es neu liest
+        for tool in ["hf", "git"] {
+            script(
+                &root.join(tool),
+                &format!(
+                    "export MOCK_DL_MODE=$(cat '{r}/mode' 2>/dev/null || echo ok)\nexport MOCK_DL_BYTES=$(cat '{r}/bytes' 2>/dev/null || echo 300000)\nexport MOCK_DL_STEP_MS=$(cat '{r}/step' 2>/dev/null || echo 100)\nexport MOCK_DL_LOG='{r}/aufrufe.log'\nexec '{}' \"$@\"\n",
+                    sibling("mock-download").display(),
+                    r = root.display()
+                ),
+            );
+        }
+        let secrets = MemoryStore::default();
+        secrets.set("hf_token", TOKEN).unwrap();
+        let app = Env::app_at(&root, Box::new(secrets));
+        Env { root, rt, app }
+    }
+
+    fn app_at(root: &Path, secrets: Box<dyn SecretStore>) -> App {
+        let app = App::with_secrets(
+            DataDirs {
+                config: root.join("config"),
+                cache: root.join("cache"),
+                data: root.join("data"),
+            },
+            Paths {
+                runtime_dir: root.join("run"),
+                state_dir: root.join("state"),
+            },
+            Supervisor::new(Default::default()),
+            secrets,
+        );
+        app.set_telemetry_source(infvr_adapters::telemetry::source_by_name("none").unwrap());
+        app.set_system_env(SystemEnv {
+            container: false,
+            dev_root: root.join("dev"),
+            model_root: root.join("modelle"),
+            mountinfo: root.join("mountinfo"),
+            sys_root: root.join("sys"),
+            osrelease: root.join("osrelease"),
+            container_programs: vec![root.join("docker").display().to_string()],
+        });
+        app
+    }
+
+    fn set(&self, file: &str, value: &str) {
+        std::fs::write(self.root.join(file), value).unwrap();
+    }
+
+    /// Eigene Liste mit den simulierten Werkzeugen (DL-009)
+    fn list(&self, extra: &str) -> String {
+        format!(
+            r#"version = 1
+
+[actions.docker_pull]
+tool = "container"
+run = ["pull", "{{image}}"]
+
+[actions.hf_download]
+tool = "{r}/hf"
+run = ["download", "{{repo}}", "{{file}}", "--local-dir", "{{target}}"]
+secret_env = {{ HF_TOKEN = "hf_token" }}
+hint = "hf nach der Anleitung installieren"
+
+[actions.git_clone]
+tool = "{r}/git"
+run = ["clone", "--depth", "1", "{{url}}", "{{target}}"]
+
+[[entries]]
+id = "modell-a"
+group = "B"
+title = "Modell A"
+action = "hf_download"
+repo = "pub/repo-a"
+file = "a.rad"
+source_url = "https://example.org/a"
+engine = "radiance"
+why = "Test"
+disk_bytes = 300000
+
+[[entries]]
+id = "modell-b"
+group = "B"
+title = "Modell B"
+action = "hf_download"
+repo = "pub/repo-b"
+file = "b.rad"
+source_url = "https://example.org/b"
+engine = "radiance"
+why = "Test"
+disk_bytes = 300000
+
+[[entries]]
+id = "quelle"
+group = "A"
+title = "Quelle"
+action = "git_clone"
+url = "https://example.org/quelle.git"
+source_url = "https://example.org/quelle"
+engine = "paiton"
+why = "Test"
+disk_bytes = 300000
+
+[[entries]]
+id = "paiton-image-qwen4"
+group = "A"
+title = "Paiton-Image"
+action = "docker_pull"
+image = "example/paiton:qwen4-test"
+source_url = "https://example.org/paiton"
+engine = "paiton"
+why = "Test"
+disk_bytes = 1000
+
+[[entries]]
+id = "nur-verweis"
+group = "A"
+title = "Nur ein Verweis"
+action = "manual_only"
+source_url = "https://example.org/verweis"
+engine = "paiton"
+why = "Test"
+{extra}"#,
+            r = self.root.display()
+        )
+    }
+
+    async fn call(&self, method: &str, p: Value) -> Result<Value, String> {
+        self.app.dispatch(method, p).await.map_err(|e| e.message)
+    }
+
+    async fn setup(&self) {
+        let text = self.list("");
+        self.call("recommendations.save", json!({ "text": text }))
+            .await
+            .unwrap();
+        self.call(
+            "settings.set",
+            json!({ "key": "download_reserve_gb", "value": 0 }),
+        )
+        .await
+        .unwrap();
+    }
+
+    async fn jobs(&self) -> Vec<DownloadJob> {
+        serde_json::from_value(self.call("downloads.list", Value::Null).await.unwrap()).unwrap()
+    }
+
+    async fn job(&self, id: &str) -> DownloadJob {
+        self.jobs().await.into_iter().find(|j| j.id == id).unwrap()
+    }
+
+    async fn wait_state(&self, id: &str, state: DownloadState) -> DownloadJob {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        loop {
+            let j = self.job(id).await;
+            if j.state == state {
+                return j;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "Zustand {state:?} nicht erreicht: {j:?}"
+            );
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+
+    async fn start(&self, entry: &str) -> DownloadJob {
+        let v = self
+            .call(
+                "downloads.start",
+                json!({ "entry": entry, "confirm": true }),
+            )
+            .await
+            .unwrap();
+        serde_json::from_value(v).unwrap()
+    }
+
+    async fn state_of(&self, entry: &str) -> Value {
+        let v = self
+            .call("recommendations.list", Value::Null)
+            .await
+            .unwrap();
+        v["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["entry"]["id"] == entry)
+            .unwrap()
+            .clone()
+    }
+
+    fn model(&self, rel: &str) -> PathBuf {
+        self.root.join("data/modelle").join(rel)
+    }
+
+    async fn status(&self) -> Snapshot {
+        serde_json::from_value(self.call("status", Value::Null).await.unwrap()).unwrap()
+    }
+
+    async fn wait_server(&self, kind: StateKind) -> Snapshot {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            let s = self.status().await;
+            if s.state.kind() == kind {
+                return s;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "Zustand {kind:?} nicht erreicht: {:?}
+{}",
+                s.state,
+                s.lines.join(
+                    "
+"
+                )
+            );
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+}
+
+fn free_port() -> u16 {
+    std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
+}
+
+impl Drop for Env {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.root);
+    }
+}
+
+/// DL-003/AK1, AK3, AK5, AK7; DL-005/AK1, AK3, AK5; DL-007/AK1, AK2, AK3; DL-002/AK2, AK3, AK4;
+/// DL-008/AK4: Rückfrage ohne Bezug; zwei Aufträge nacheinander in der Reihenfolge des
+/// Eingangs, nur mit dem Werkzeug der Liste; Fortschritt aus der Größe am Ziel, höchstens ein
+/// Ereignis je Sekunde; Ablage nach Herausgeber und Repository; danach „vorhanden“ und im
+/// Katalog mit Verweis; gelöscht wird nur Eigenes, mit Rückfrage.
+#[tokio::test]
+async fn dl_003_dl_005_dl_007_auftraege_nacheinander() {
+    let env = Env::new("reihe");
+    env.setup().await;
+    let (_, mut events) = env.app.supervisor().attach();
+
+    let ask = env
+        .call("downloads.start", json!({ "entry": "modell-a" }))
+        .await
+        .unwrap();
+    assert_eq!(ask["confirm"]["source"], "https://example.org/a");
+    assert_eq!(ask["confirm"]["size_bytes"], 300000);
+    let target = env.model("pub/repo-a");
+    assert_eq!(ask["confirm"]["target"], target.display().to_string());
+    assert!(env.jobs().await.is_empty(), "ohne Bestätigung kein Auftrag");
+
+    let a = env.start("modell-a").await;
+    let b = env.start("modell-b").await;
+    assert_eq!(env.job(&b.id).await.state, DownloadState::Queued);
+    assert!(
+        env.call(
+            "downloads.start",
+            json!({ "entry": "modell-a", "confirm": true })
+        )
+        .await
+        .unwrap_err()
+        .contains("schon ein Auftrag")
+    );
+    let state = env.state_of("modell-a").await;
+    assert_eq!(state["state"]["kind"], "downloading");
+    env.wait_state(&a.id, DownloadState::Done).await;
+    let b_done = env.wait_state(&b.id, DownloadState::Done).await;
+    assert_eq!(b_done.bytes_done, Some(300000));
+    // Reihenfolge: A vor B
+    let log = std::fs::read_to_string(env.root.join("aufrufe.log")).unwrap();
+    let order: Vec<&str> = log.lines().map(|l| l.split(' ').nth(2).unwrap()).collect();
+    assert_eq!(order, ["a.rad", "b.rad"]);
+    // Ablage und Zustand
+    assert!(env.model("pub/repo-a/a.rad").is_file());
+    let state = env.state_of("modell-a").await;
+    assert_eq!(state["state"]["kind"], "installed");
+    assert_eq!(
+        state["path"],
+        env.model("pub/repo-a/a.rad").display().to_string()
+    );
+    assert!(state["free_bytes"].as_u64().unwrap() > 0);
+    // nur das Werkzeug der Liste (DL-008/AK4)
+    assert!(
+        a.command
+            .starts_with(&format!("{}/hf ", env.root.display())),
+        "{}",
+        a.command
+    );
+    // letzte Zeilen mit dem Befehl, ohne Token
+    let job = env.job(&a.id).await;
+    assert!(
+        job.lines
+            .iter()
+            .any(|l| l.starts_with("$ ") && l.contains("download pub/repo-a a.rad"))
+    );
+    // Ereignisse: Fortschritt höchstens einmal je Sekunde, Abschluss eigenes Ereignis
+    let mut progress = Vec::new();
+    let mut done = false;
+    while let Ok(ev) = events.try_recv() {
+        if let Event::Download { job } = ev
+            && job.id == a.id
+        {
+            match job.state {
+                DownloadState::Running if job.bytes_done.is_some() => {
+                    progress.push((Instant::now(), job.bytes_done.unwrap()));
+                }
+                DownloadState::Done => done = true,
+                _ => {}
+            }
+        }
+    }
+    assert!(done, "Abschluss fehlt");
+    assert!(!progress.is_empty(), "kein Fortschritt");
+    let ratio = progress
+        .iter()
+        .filter(|(_, b)| *b > 0 && *b < 300000)
+        .count();
+    assert!(ratio >= 1, "Zwischenstand fehlt: {progress:?}");
+    assert!(
+        progress.len() <= 6,
+        "zu viele Ereignisse: {}",
+        progress.len()
+    );
+    // DL-007/AK2: im Katalog mit Verweis auf den Eintrag
+    let cat = env.call("catalog.scan", Value::Null).await.unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut found = false;
+    while Instant::now() < deadline && !found {
+        let cat = env.call("catalog.list", Value::Null).await.unwrap();
+        found = cat["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["recommendation"] == "modell-a");
+        if !found {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
+    assert!(found, "nicht im Katalog: {cat}");
+
+    // DL-007/AK3, AK4: Fremdes wird nicht gelöscht; Eigenes nur nach Rückfrage
+    std::fs::create_dir_all(env.model("pub/fremd")).unwrap();
+    std::fs::write(env.model("pub/fremd/f.rad"), b"fremd").unwrap();
+    let e = env
+        .call(
+            "downloads.delete",
+            json!({ "entry": "quelle", "confirm": true }),
+        )
+        .await
+        .unwrap_err();
+    assert!(e.contains("nicht selbst geladen"), "{e}");
+    let ask = env
+        .call("downloads.delete", json!({ "entry": "modell-a" }))
+        .await
+        .unwrap();
+    assert_eq!(ask["confirm"]["size_bytes"], 300000);
+    assert!(env.model("pub/repo-a/a.rad").is_file());
+    let gone = env
+        .call(
+            "downloads.delete",
+            json!({ "entry": "modell-a", "confirm": true }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(gone["freed_bytes"], 300000);
+    assert!(!env.model("pub/repo-a/a.rad").exists());
+    assert!(env.model("pub/fremd/f.rad").is_file());
+    assert!(env.model("pub/repo-b/b.rad").is_file());
+    assert_eq!(
+        env.state_of("modell-a").await["state"]["kind"],
+        "not_installed"
+    );
+}
+
+/// DL-006/AK1, AK2, AK3: Abbruch beendet das Werkzeug rasch, der Eintrag ist „unvollständig“;
+/// ein neuer Auftrag setzt fort; Teile entfernt nur die eigene Aktion mit Angabe des Platzes.
+#[tokio::test]
+async fn dl_006_ak1_ak2_ak3_abbrechen_und_fortsetzen() {
+    let env = Env::new("abbruch");
+    env.setup().await;
+    env.set("mode", "hang");
+    let a = env.start("modell-a").await;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let j = env.job(&a.id).await;
+        if j.bytes_done.unwrap_or(0) > 0 {
+            break;
+        }
+        assert!(Instant::now() < deadline, "kein Fortschritt: {j:?}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let t0 = Instant::now();
+    env.call("downloads.cancel", json!({ "id": a.id }))
+        .await
+        .unwrap();
+    let j = env.wait_state(&a.id, DownloadState::Cancelled).await;
+    assert!(t0.elapsed() < Duration::from_secs(10));
+    assert!(j.message.contains("abgebrochen"));
+    assert_eq!(env.state_of("modell-a").await["state"]["kind"], "partial");
+    let part = env.model("pub/repo-a/.cache/huggingface/download/a.rad.incomplete");
+    let size = std::fs::metadata(&part).unwrap().len();
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(
+        std::fs::metadata(&part).unwrap().len(),
+        size,
+        "Werkzeug schreibt weiter"
+    );
+
+    // fortsetzen
+    env.set("mode", "ok");
+    let again = env.start("modell-a").await;
+    let done = env.wait_state(&again.id, DownloadState::Done).await;
+    assert!(
+        done.lines.iter().any(|l| l.contains("Resuming download")),
+        "{:?}",
+        done.lines
+    );
+    assert_eq!(env.state_of("modell-a").await["state"]["kind"], "installed");
+
+    // Teile entfernen: nur bei unvollständigen Einträgen, mit Platzangabe
+    env.set("mode", "hang");
+    let b = env.start("modell-b").await;
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    env.call("downloads.cancel", json!({ "id": b.id }))
+        .await
+        .unwrap();
+    env.wait_state(&b.id, DownloadState::Cancelled).await;
+    assert!(
+        env.call("downloads.remove_partial", json!({ "entry": "modell-a" }))
+            .await
+            .unwrap_err()
+            .contains("nicht unvollständig")
+    );
+    let r = env
+        .call("downloads.remove_partial", json!({ "entry": "modell-b" }))
+        .await
+        .unwrap();
+    assert!(r["freed_bytes"].as_u64().unwrap() > 0);
+    assert!(!env.model("pub/repo-b/.cache").exists());
+    assert_eq!(
+        env.state_of("modell-b").await["state"]["kind"],
+        "not_installed"
+    );
+}
+
+/// DL-006/AK5, DL-008/AK3: Scheitert das Werkzeug (etwa ohne Netz), ist der Eintrag „Fehler“
+/// mit den letzten Zeilen, die den Grund nennen; kein Wiederholversuch. DL-008/AK2: Das Token geht über die Umgebung und erscheint nirgends.
+#[tokio::test]
+async fn dl_006_ak5_dl_008_ak2_fehler_und_token() {
+    let env = Env::new("fehler");
+    env.setup().await;
+    env.set("mode", "fail");
+    let a = env.start("modell-a").await;
+    let j = env.wait_state(&a.id, DownloadState::Failed).await;
+    assert!(j.message.contains("Connection refused"), "{}", j.message);
+    let state = env.state_of("modell-a").await;
+    assert_eq!(state["state"]["kind"], "error");
+    assert!(
+        state["state"]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("Connection refused")
+    );
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let log = std::fs::read_to_string(env.root.join("aufrufe.log")).unwrap();
+    assert_eq!(log.lines().count(), 1, "kein Wiederholversuch");
+
+    env.set("mode", "token");
+    env.set("bytes", "20000");
+    let (_, mut events) = env.app.supervisor().attach();
+    let b = env.start("modell-b").await;
+    let j = env.wait_state(&b.id, DownloadState::Done).await;
+    assert!(
+        j.lines.iter().any(|l| l == "using token ***"),
+        "{:?}",
+        j.lines
+    );
+    let mut seen = String::new();
+    while let Ok(ev) = events.try_recv() {
+        seen.push_str(&serde_json::to_string(&ev).unwrap());
+    }
+    let all = format!(
+        "{seen}{}",
+        serde_json::to_string(&env.jobs().await).unwrap()
+    );
+    assert!(!all.contains(TOKEN), "Token sichtbar");
+    assert!(!j.command.contains(TOKEN));
+}
+
+/// DL-004/AK1, AK4: zu wenig Platz verhindert den Beginn, die Meldung nennt Bedarf, freien
+/// Platz und Ziel; geprüft wird beim Beginn, eingereiht ist der Auftrag schon. DL-003/AK2: fehlendes Werkzeug mit Hinweis. DL-001/AK4, AK6: nur Einträge der
+/// Liste, `manual_only` ohne Bezug.
+#[tokio::test]
+async fn dl_004_dl_003_ak2_dl_001_ak6_sperren() {
+    let env = Env::new("sperren");
+    let huge = env.list("").replace(
+        "disk_bytes = 300000\n\n[[entries]]\nid = \"modell-b\"",
+        "disk_bytes = 900000000000000000\n\n[[entries]]\nid = \"modell-b\"",
+    );
+    env.call("recommendations.save", json!({ "text": huge }))
+        .await
+        .unwrap();
+    let a = env.start("modell-a").await;
+    let j = env.wait_state(&a.id, DownloadState::Failed).await;
+    assert!(
+        j.message.contains("zu wenig Platz") && j.message.contains("pub/repo-a"),
+        "{}",
+        j.message
+    );
+    assert!(!env.root.join("aufrufe.log").exists(), "Werkzeug gestartet");
+
+    let e = env
+        .call(
+            "downloads.start",
+            json!({ "entry": "gibt-es-nicht", "confirm": true }),
+        )
+        .await
+        .unwrap_err();
+    assert!(e.contains("steht nicht in der Empfehlungsliste"));
+    let e = env
+        .call(
+            "downloads.start",
+            json!({ "entry": "nur-verweis", "confirm": true }),
+        )
+        .await
+        .unwrap_err();
+    assert!(e.contains("nur die Quelle https://example.org/verweis"));
+    assert_eq!(env.state_of("nur-verweis").await["state"]["kind"], "manual");
+
+    let missing = env.list("").replace(
+        &format!("{}/git", env.root.display()),
+        "/nicht-vorhanden/git",
+    );
+    env.call("recommendations.save", json!({ "text": missing }))
+        .await
+        .unwrap();
+    let e = env
+        .call(
+            "downloads.start",
+            json!({ "entry": "quelle", "confirm": true }),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        e.contains("Werkzeug /nicht-vorhanden/git nicht gefunden"),
+        "{e}"
+    );
+}
+
+/// DL-009/AK1, AK2, AK3; DL-001/AK3; DL-008/AK1: eigene Fassung vor der Vorlage, fehlerhafte
+/// wird nicht übernommen, zurücksetzen stellt die Vorlage her; die Liste ruft kein Werkzeug
+/// auf. DL-002/AK5: Vermerke überleben einen
+/// Neustart; ein unterbrochener Auftrag ist „unvollständig“.
+#[tokio::test]
+async fn dl_009_dl_002_ak5_pflege_und_neustart() {
+    let env = Env::new("pflege");
+    let shipped = env.call("recommendations.list", Value::Null).await.unwrap();
+    assert_eq!(shipped["origin"], "shipped");
+    let e = env
+        .call(
+            "recommendations.save",
+            json!({ "text": "version = 1\n[[entries]]\nid = \"x\"\naction = \"git_clone\"\n" }),
+        )
+        .await
+        .unwrap_err();
+    assert!(e.contains("Eintrag „x“"), "{e}");
+    assert_eq!(
+        env.call("recommendations.list", Value::Null).await.unwrap()["origin"],
+        "shipped"
+    );
+    let text = env.list("").replace("version = 1", "version = 0");
+    env.call("recommendations.save", json!({ "text": text }))
+        .await
+        .unwrap();
+    let own = env.call("recommendations.list", Value::Null).await.unwrap();
+    assert_eq!(own["origin"], "own");
+    assert!(own["notes"].to_string().contains("neuer als die eigene"));
+    let got = env.call("recommendations.get", Value::Null).await.unwrap();
+    assert!(got["text"].as_str().unwrap().contains("modell-a"));
+
+    // unterbrochener Auftrag aus einem früheren Lauf
+    std::fs::create_dir_all(env.root.join("data")).unwrap();
+    std::fs::write(
+        env.root.join("data/downloads.json"),
+        r#"{ "modell-a": { "running": true } }"#,
+    )
+    .unwrap();
+    let restarted = Env::app_at(&env.root, Box::new(MemoryStore::default()));
+    let v = restarted
+        .dispatch("recommendations.list", Value::Null)
+        .await
+        .unwrap();
+    let a = v["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["entry"]["id"] == "modell-a")
+        .unwrap();
+    assert_eq!(a["state"]["kind"], "partial");
+
+    // DL-008/AK1: Liste und Zustände ohne Werkzeug und ohne Bezug
+    assert!(!env.root.join("aufrufe.log").exists());
+    let calls = std::fs::read_to_string(env.rt.join("calls.log")).unwrap_or_default();
+    assert!(!calls.contains("\"pull\""), "{calls}");
+
+    env.call("recommendations.reset", Value::Null)
+        .await
+        .unwrap();
+    assert_eq!(
+        env.call("recommendations.list", Value::Null).await.unwrap()["origin"],
+        "shipped"
+    );
+}
+
+const RECIPE: &str = r#"format = 1
+engine = "mock"
+title = "Simulierte Engine"
+
+[[variants]]
+id = "bild"
+title = "Image"
+runtime = "container"
+source = "Test"
+checked = "Test"
+
+[variants.container]
+image = "example/mock:{tag}"
+container_port = 8000
+
+[variants.latest]
+run = ["sh", "-c", "echo 'tags: 1.0.0 2.0.0'"]
+extract = { regex = '([0-9][0-9.]+)' }
+source = "Test"
+
+[[variants.inputs]]
+id = "tag"
+title = "Marke"
+default = "1"
+"#;
+
+/// ENG-028/AK1, AK2, AK3, AK4: Bezug einer Container-Variante als Auftrag und Eintragen; eine
+/// Aktualisierung behält das vorige Image als Vorversion; Zurückgehen tauscht; Entfernen
+/// nennt vorher den Platz und entfernt das Image bei der Laufzeit.
+#[tokio::test]
+async fn eng_028_bezug_aktualisierung_vorversion() {
+    let env = Env::new("bild");
+    env.setup().await;
+    std::fs::create_dir_all(env.root.join("config/recipes")).unwrap();
+    std::fs::write(env.root.join("config/recipes/mock.toml"), RECIPE).unwrap();
+    let v = env
+        .call(
+            "engines.install",
+            json!({ "kind": "mock", "variant": "bild", "inputs": {} }),
+        )
+        .await
+        .unwrap();
+    let job: DownloadJob = serde_json::from_value(v).unwrap();
+    assert_eq!(job.entry, "engine:mock/bild");
+    assert!(
+        job.command.ends_with("pull example/mock:1"),
+        "{}",
+        job.command
+    );
+    let done = env.wait_state(&job.id, DownloadState::Done).await;
+    assert!(done.message.contains("eingetragen"), "{}", done.message);
+    assert_eq!(done.layers_done, Some(2));
+    let list = env.call("engines.list", Value::Null).await.unwrap();
+    let inst = list.as_array().unwrap()[0].clone();
+    let id = inst["id"].as_str().unwrap().to_string();
+    let first = inst["container"]["digest"].as_str().unwrap().to_string();
+    assert!(first.starts_with("example/mock@sha256:"), "{first}");
+
+    // Aktualisierung derselben Marke: neuer Inhalt
+    let v = env
+        .call("engines.upgrade", json!({ "id": id }))
+        .await
+        .unwrap();
+    let job: DownloadJob = serde_json::from_value(v).unwrap();
+    let done = env.wait_state(&job.id, DownloadState::Done).await;
+    assert!(done.message.contains("Vorversion"), "{}", done.message);
+    let inst = env.call("engines.list", Value::Null).await.unwrap()[0].clone();
+    let second = inst["container"]["digest"].as_str().unwrap().to_string();
+    assert_ne!(first, second);
+    assert_eq!(inst["container"]["previous"]["digest"], first.as_str());
+    assert!(
+        inst["container"]["previous"]["size_bytes"]
+            .as_u64()
+            .unwrap()
+            > 0
+    );
+
+    let back = env
+        .call("engines.rollback", json!({ "id": id }))
+        .await
+        .unwrap();
+    assert_eq!(back["container"]["digest"], first.as_str());
+    assert_eq!(back["container"]["previous"]["digest"], second.as_str());
+
+    let removed = env
+        .call("engines.previous.remove", json!({ "id": id }))
+        .await
+        .unwrap();
+    assert!(removed["container"]["previous"].is_null());
+    let calls = std::fs::read_to_string(env.rt.join("calls.log")).unwrap();
+    assert!(
+        calls.contains(&format!("[\"image\",\"rm\",\"{second}\"]")),
+        "{calls}"
+    );
+
+    // AK2: Suche nach dem Rezept der Variante; aktualisiert wird erst auf Aktion
+    let found = env
+        .call("engines.updates.check", Value::Null)
+        .await
+        .unwrap();
+    let info = found
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|u| u["installation_id"] == id.as_str())
+        .unwrap()
+        .clone();
+    assert_eq!(info["available"], "2.0.0", "{info}");
+    let inst = env.call("engines.list", Value::Null).await.unwrap()[0].clone();
+    assert_eq!(inst["container"]["digest"], first.as_str());
+    let v = env
+        .call("engines.upgrade", json!({ "id": id, "version": "2.0.0" }))
+        .await
+        .unwrap();
+    let job: DownloadJob = serde_json::from_value(v).unwrap();
+    assert!(
+        job.command.ends_with("pull example/mock:2.0.0"),
+        "{}",
+        job.command
+    );
+    env.wait_state(&job.id, DownloadState::Done).await;
+    let inst = env.call("engines.list", Value::Null).await.unwrap()[0].clone();
+    assert_eq!(inst["container"]["image"], "example/mock:2.0.0");
+    assert_eq!(inst["container"]["previous"]["digest"], first.as_str());
+}
+
+/// CMD-009/AK2, AK3, AK4, AK5, AK6, AK8 und DL-007/AK5: Vorlagen mit Quelle und Prüfstand; nach dem
+/// Bezug werden die Vorlagen des Eintrags angeboten; das Preset trägt vorläufige Werte und
+/// den abgeschalteten Regelsatz und ist ein gewöhnliches Preset.
+#[tokio::test]
+async fn cmd_009_dl_007_ak5_vorlage_nach_dem_bezug() {
+    let env = Env::new("vorlage");
+    env.setup().await;
+    let t = env.call("templates.list", Value::Null).await.unwrap();
+    let ids: Vec<&str> = t["templates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["template"]["id"].as_str().unwrap())
+        .collect();
+    assert!(ids.contains(&"paiton-qwen4-4bit") && ids.contains(&"radiance-qwen4-iq4r"));
+    assert!(t["templates"][0]["template"]["source"].as_str().is_some());
+
+    // Paiton-Image laden: danach die Vorlagen des Eintrags
+    let job = env.start("paiton-image-qwen4").await;
+    let done = env.wait_state(&job.id, DownloadState::Done).await;
+    assert_eq!(done.templates, ["paiton-qwen4-3bit", "paiton-qwen4-4bit"]);
+
+    // Installation eintragen (ohne /dev/kfd im Testcontainer)
+    let shipped = infvr_adapters::engines::by_kind("paiton")
+        .unwrap()
+        .default_recipe()
+        .unwrap()
+        .replace(
+            r#"devices = ["/dev/kfd", "{render}"]"#,
+            r#"devices = ["{render}"]"#,
+        )
+        .replace(
+            r#"group_add = ["{gid:/dev/kfd}", "{gid:{render}}"]"#,
+            r#"group_add = ["{gid:{render}}"]"#,
+        );
+    std::fs::create_dir_all(env.root.join("config/recipes")).unwrap();
+    std::fs::write(env.root.join("config/recipes/paiton.toml"), shipped).unwrap();
+    let v = env
+        .call(
+            "engines.register",
+            json!({
+                "image": "example/paiton:qwen4-test",
+                "name": "Paiton",
+                "kind": "paiton",
+                "container_program": env.root.join("docker"),
+                "options": "qwen4-35b",
+            }),
+        )
+        .await
+        .unwrap();
+    let inst = v["installation"]["id"].as_str().unwrap().to_string();
+
+    // eine GPU mit Bildschirm
+    let drm = env.root.join("sys/class/drm/card1-DP-1");
+    std::fs::create_dir_all(&drm).unwrap();
+    std::fs::write(drm.join("status"), "connected\n").unwrap();
+    let r = env
+        .call(
+            "templates.preset",
+            json!({ "template": "paiton-qwen4-4bit", "installation": inst }),
+        )
+        .await
+        .unwrap();
+    let preset = &r["preset"];
+    assert_eq!(preset["template"], "paiton-qwen4-4bit");
+    assert_eq!(preset["settings"]["values"]["--weights"], "4bit");
+    assert_eq!(preset["settings"]["values"]["--max-model-len"], 262144);
+    assert_eq!(preset["provisional"], json!(["--max-model-len"]));
+    assert_eq!(
+        preset["guard"],
+        json!({ "id": "qwen4-denken", "enabled": false })
+    );
+    assert!(r["deviations"].as_array().unwrap().is_empty(), "{r}");
+    assert!(r["notes"].to_string().contains("ungeprüft"));
+    // gewöhnliches Preset: in der Liste; eine Änderung nimmt den Vermerk „vorläufig“
+    let list = env.call("presets.list", Value::Null).await.unwrap();
+    assert!(list.to_string().contains("paiton-qwen4-4bit"));
+    let mut changed = preset.clone();
+    changed["settings"]["values"]["--max-model-len"] = json!(131072);
+    env.call("presets.save", json!({ "preset": changed }))
+        .await
+        .unwrap();
+    let list = env.call("presets.list", Value::Null).await.unwrap();
+    let text = list.to_string();
+    assert!(
+        text.contains("paiton-qwen4-4bit"),
+        "Vermerk der Vorlage fehlt: {text}"
+    );
+    assert!(!text.contains("\"provisional\""), "noch vorläufig: {text}");
+}
+
+/// DL-003/AK6: Ein laufender Server wird durch einen Auftrag weder beendet noch neu gestartet.
+/// DL-007/AK4: Ein Modell, das das laufende Preset nutzt, wird nicht gelöscht.
+#[tokio::test]
+async fn dl_003_ak6_dl_007_ak4_laufender_server() {
+    let env = Env::new("server");
+    env.setup().await;
+    env.set("step", "10");
+    let a = env.start("modell-a").await;
+    env.wait_state(&a.id, DownloadState::Done).await;
+
+    let docker = env.root.join("docker");
+    let pulled = std::process::Command::new(&docker)
+        .args(["pull", "example/mock:1"])
+        .output()
+        .unwrap();
+    assert!(pulled.status.success(), "{pulled:?}");
+    let v = env
+        .call(
+            "engines.register",
+            json!({
+                "image": "example/mock:1",
+                "name": "Mock im Container",
+                "kind": "mock",
+                "container_program": docker,
+                "options": "",
+            }),
+        )
+        .await
+        .unwrap();
+    let engine = serde_json::from_value(v["installation"]["id"].clone()).unwrap();
+    let path = env.model("pub/repo-a/a.rad").display().to_string();
+    let mut p = ServerPreset::new(uuid::Uuid::new_v4(), "Mit Modell A", engine);
+    p.settings.model_ref = Some(path.clone());
+    p.settings.set(ParamPath::top("--port"), json!(free_port()));
+    env.call("server.start", json!({ "preset": p }))
+        .await
+        .unwrap();
+    let before = env.wait_server(StateKind::Ready).await;
+
+    let b = env.start("modell-b").await;
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let s = env.status().await;
+        assert_eq!(
+            s.state.kind(),
+            StateKind::Ready,
+            "Server angetastet: {:?}",
+            s.state
+        );
+        if env.job(&b.id).await.state == DownloadState::Done {
+            break;
+        }
+        assert!(Instant::now() < deadline);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let after = env.status().await;
+    assert_eq!(
+        serde_json::to_value(&before.state).unwrap(),
+        serde_json::to_value(&after.state).unwrap(),
+        "Server neu gestartet"
+    );
+
+    let e = env
+        .call(
+            "downloads.delete",
+            json!({ "entry": "modell-a", "confirm": true }),
+        )
+        .await
+        .unwrap_err();
+    assert!(e.contains("nutzt der laufende Server"), "{e}");
+    assert!(env.model("pub/repo-a/a.rad").is_file());
+    env.call("stop", Value::Null).await.unwrap();
+    env.wait_server(StateKind::Idle).await;
+    env.call(
+        "downloads.delete",
+        json!({ "entry": "modell-a", "confirm": true }),
+    )
+    .await
+    .unwrap();
+}

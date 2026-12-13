@@ -3,4 +3,4 @@
 /**
  * Woher das Schema stammt (ENG-003/AK1, AK2).
  */
-export type SchemaSource = "introspection" | "help_output" | "help_output_fallback";
+export type SchemaSource = "introspection" | "help_output" | "help_output_fallback" | "recipe";

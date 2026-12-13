@@ -1,0 +1,2 @@
+GPU: 0000:03:00.0 /dev/dri/renderD128
+docker run --rm --name paiton-qwen4-35b-8000 --device /dev/kfd --device /dev/dri/renderD128 --group-add 993 --group-add 992 --ipc host -p 127.0.0.1:8000:8000 -v /home/u/paiton-models/qwen4-35b:/models/cache ghcr.io/eliovp/paiton-vllm-plugin:qwen4-35b-a3b-rocm10-vllm029-20261211-r2.3 --weights 4bit --max-num-seqs 8

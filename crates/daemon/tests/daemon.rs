@@ -154,6 +154,7 @@ fn launch(args: &[&str], port: u16, grace_ms: u64) -> LaunchRequest {
         display: None,
         mask: vec![],
         banner: None,
+        container: None,
     }
 }
 
@@ -729,4 +730,172 @@ async fn dist_009_ak2_werkzeug_ruft_methoden_auf() {
         .unwrap();
     assert!(!bad.status.success());
     assert!(String::from_utf8_lossy(&bad.stderr).contains("kein JSON"));
+}
+
+/// DL-003/AK3 und Spec v1.10 §8.4: `infvr-ctl` bedient Empfehlungsliste, Aufträge und
+/// Vorlagen; `laden` ohne `--ja` nennt nur Quelle, Größe und Ziel und lädt nichts.
+#[tokio::test]
+async fn dl_003_ak3_werkzeug_empfehlungen_laden_vorlagen() {
+    let mut env = TestEnv::new("ctl-laden");
+    let _c = env.client().await;
+    let json = |out: std::process::Output| -> serde_json::Value {
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        serde_json::from_slice(&out.stdout).unwrap()
+    };
+    let list = json(env.ctl(&["empfehlungen"]).output().unwrap());
+    assert_eq!(list["origin"], "shipped");
+    let entry = list["entries"][0]["entry"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let ask = json(env.ctl(&["laden", &entry]).output().unwrap());
+    assert!(
+        ask["confirm"]["source"]
+            .as_str()
+            .is_some_and(|s| s.starts_with("https://"))
+    );
+    let jobs = json(env.ctl(&["laden", "--stand"]).output().unwrap());
+    assert_eq!(jobs, serde_json::json!([]));
+    let templates = json(env.ctl(&["vorlagen"]).output().unwrap());
+    assert!(!templates["templates"].as_array().unwrap().is_empty());
+    let unknown = env
+        .ctl(&["laden", "gibt-es-nicht", "--ja"])
+        .output()
+        .unwrap();
+    assert!(!unknown.status.success());
+    assert!(String::from_utf8_lossy(&unknown.stderr).contains("nicht in der Empfehlungsliste"));
+    let usage = env.ctl(&["vorlage", "x"]).output().unwrap();
+    assert!(!usage.status.success());
+}
+
+/// DL-003/AK4: Ein Auftrag gehört dem Dienst und läuft ohne verbundene Oberfläche weiter; eine
+/// wieder verbundene zeigt ihn. DL-006/AK4: Endet der Dienst, endet der Auftrag mit ihm; kein
+/// Werkzeug bleibt verwaist, und der Eintrag ist danach „unvollständig“.
+#[tokio::test]
+async fn dl_003_ak4_dl_006_ak4_auftrag_gehoert_dem_dienst() {
+    let mut env = TestEnv::new("dl-dienst");
+    let data = env.root.join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    let tool = env.root.join("hf");
+    let mock = mock_engine().with_file_name("mock-download");
+    std::fs::write(
+        &tool,
+        format!(
+            "#!/bin/sh\necho $$ > '{}/pid'\nexport MOCK_DL_MODE=hang MOCK_DL_BYTES=300000 MOCK_DL_STEP_MS=20\nexec '{}' \"$@\"\n",
+            env.root.display(),
+            mock.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::write(
+        data.join("empfehlungen.toml"),
+        format!(
+            r#"version = 1
+
+[actions.hf_download]
+tool = "{}"
+run = ["download", "{{repo}}", "{{file}}", "--local-dir", "{{target}}"]
+
+[[entries]]
+id = "modell"
+group = "B"
+title = "Modell"
+action = "hf_download"
+repo = "pub/repo"
+file = "m.rad"
+source_url = "https://example.org/m"
+engine = "radiance"
+why = "Test"
+disk_bytes = 300000
+"#,
+            tool.display()
+        ),
+    )
+    .unwrap();
+    let args: Vec<String> = [
+        ("--data-dir", "data"),
+        ("--config-dir", "config"),
+        ("--cache-dir", "cache"),
+    ]
+    .iter()
+    .flat_map(|(flag, dir)| {
+        [
+            (*flag).to_string(),
+            env.root.join(dir).display().to_string(),
+        ]
+    })
+    .chain(["--idle-timeout-ms".to_string(), "200".to_string()])
+    .collect();
+    let spawn = |paths: Paths, args: Vec<String>| async move {
+        Client::connect_or_spawn_with(&paths, Path::new(DAEMON), &args)
+            .await
+            .unwrap()
+    };
+    let mut c = spawn(env.paths.clone(), args.clone()).await;
+    let daemon = c.welcome.daemon_pid;
+    env.daemon_pid = Some(daemon);
+    let _: serde_json::Value = c
+        .call(
+            "settings.set",
+            serde_json::json!({ "key": "download_reserve_gb", "value": 0 }),
+        )
+        .await
+        .unwrap();
+    let job: serde_json::Value = c
+        .call(
+            "downloads.start",
+            serde_json::json!({ "entry": "modell", "confirm": true }),
+        )
+        .await
+        .unwrap();
+    let part = data.join("modelle/pub/repo/.cache/huggingface/download/m.rad.incomplete");
+    let pidfile = env.root.join("pid");
+    assert!(
+        wait_until(Duration::from_secs(10), || {
+            pidfile.exists() && std::fs::metadata(&part).is_ok_and(|m| m.len() > 0)
+        }),
+        "Werkzeug schreibt nicht"
+    );
+    let tool_pid: u32 = std::fs::read_to_string(&pidfile)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+
+    // ohne Oberfläche läuft der Auftrag weiter, länger als die Leerlaufzeit
+    drop(c);
+    tokio::time::sleep(Duration::from_millis(1000)).await;
+    assert!(alive(daemon), "Dienst endete trotz laufendem Auftrag");
+    assert!(alive(tool_pid), "Werkzeug endete ohne Oberfläche");
+    let mut c = spawn(env.paths.clone(), args.clone()).await;
+    assert_eq!(c.welcome.daemon_pid, daemon);
+    let jobs: serde_json::Value = c
+        .call("downloads.list", serde_json::Value::Null)
+        .await
+        .unwrap();
+    assert_eq!(jobs[0]["id"], job["id"]);
+    assert_eq!(jobs[0]["state"], "running");
+    drop(c);
+
+    // der Dienst endet hart: das Werkzeug endet mit ihm
+    let _ = Command::new("kill")
+        .args(["-9", &daemon.to_string()])
+        .status();
+    assert!(wait_until(Duration::from_secs(10), || !alive(daemon)));
+    assert!(
+        wait_until(Duration::from_secs(10), || !alive(tool_pid)),
+        "Werkzeug verwaist"
+    );
+    let mut c = spawn(env.paths.clone(), args).await;
+    env.daemon_pid = Some(c.welcome.daemon_pid);
+    let list: serde_json::Value = c
+        .call("recommendations.list", serde_json::Value::Null)
+        .await
+        .unwrap();
+    assert_eq!(list["entries"][0]["state"]["kind"], "partial", "{list}");
 }

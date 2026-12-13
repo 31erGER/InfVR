@@ -37,6 +37,15 @@ pub struct ServerPreset {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub guard: Option<crate::guardrail::GuardRef>,
+    /// vorläufige Werte aus einer Vorlage, bis der Benutzer sie bestätigt oder ändert
+    /// (CMD-009/AK4, DEV-007/AK2)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub provisional: Vec<crate::settings::ParamPath>,
+    /// Vorlage, aus der das Preset entstand; nur ein Vermerk (CMD-009/AK6)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub template: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -67,6 +76,10 @@ struct PresetFile {
     single_model: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     guard: Option<crate::guardrail::GuardRef>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    provisional: Vec<crate::settings::ParamPath>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    template: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     model_ref: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -94,6 +107,8 @@ impl ServerPreset {
             aliases: Vec::new(),
             single_model: false,
             guard: None,
+            provisional: Vec::new(),
+            template: None,
         }
     }
 
@@ -109,6 +124,8 @@ impl ServerPreset {
             aliases: self.aliases.clone(),
             single_model: self.single_model,
             guard: self.guard.clone(),
+            provisional: self.provisional.clone(),
+            template: self.template.clone(),
             model_ref: self.settings.model_ref.clone(),
             model_entry: self.settings.model_entry,
             raw_extra: self.settings.raw_extra.clone(),
@@ -138,6 +155,8 @@ impl ServerPreset {
             aliases: file.aliases,
             single_model: file.single_model,
             guard: file.guard,
+            provisional: file.provisional,
+            template: file.template,
             settings: LaunchSettings {
                 model_ref: file.model_ref,
                 model_entry: file.model_entry,
@@ -172,6 +191,16 @@ impl ServerPreset {
             || self.aliases != other.aliases
             || self.single_model != other.single_model
             || self.guard != other.guard
+            || self.provisional != other.provisional
+            || self.template != other.template
+    }
+
+    /// Vermerk „vorläufig“ entfällt für Werte, die der Benutzer gegenüber `before` geändert
+    /// hat (CMD-009/AK4).
+    pub fn settle_provisional(&mut self, before: &ServerPreset) {
+        let settings = &self.settings;
+        self.provisional
+            .retain(|p| settings.values.get(p) == before.settings.values.get(p));
     }
 }
 

@@ -95,7 +95,10 @@ async fn dev_002_ak1_dieselbe_anwendungslogik() {
         .iter()
         .map(|a| a["kind"].as_str().unwrap())
         .collect();
-    assert_eq!(kinds, vec!["vllm", "radiance", "mock", "mock-config"]);
+    assert_eq!(
+        kinds,
+        vec!["vllm", "radiance", "mock", "mock-config", "paiton"]
+    );
 
     let (_, body) = rpc(
         router(app("err"), None),
