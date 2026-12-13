@@ -47,7 +47,7 @@ Das Zielprodukt ist bewusst viel schmaler als LM Studio. LM Studio bettet Engine
 
 | Referenz | Klasse | Im Ziel |
 |---|---|---|
-| DISC-001 bis DISC-005, DISC-007 bis DISC-013 | Entfällt | Das Produkt sucht und lädt keine Modelle; aus dem Netz bezieht es nur Engines (ENG-014) |
+| DISC-001 bis DISC-005, DISC-007 bis DISC-013 | Entfällt, seit 13.12.2026 mit einer Ausnahme | Das Produkt sucht keine Modelle. Es lädt nur Einträge einer gepflegten Empfehlungsliste auf ausdrückliche Aktion, mit Fortschritt und Abbruch (DL-001 bis DL-009); sinngemäß entspricht das dem Download-Manager der Referenz ohne dessen Suche |
 | DISC-006 (Download) | Engine | Die Engine lädt ein per Bezeichner angegebenes Modell selbst; das Produkt zeigt nur den Fortschritt (PROC-010, TERM-002) |
 
 ### 04 — Modellverwaltung
@@ -188,4 +188,4 @@ Referenzbereiche mit dem engsten Bezug zum Zielbild, die weder in Datei 18 entha
 2. **Modelldateien löschen** (MOD-005) als Ergänzung zum Modellkatalog; derzeit durch MDL-015 ausgeschlossen.
 3. **Sprache und Farbschema** (APP-010, APP-011).
 
-Modellsuche und Download (DISC) sowie ein vollwertiger Chat (CHAT) bleiben nach Spec §1.3 und DIST-005 ausgeschlossen.
+Die Modellsuche (DISC) und ein vollwertiger Chat (CHAT) bleiben nach Spec §1.3 und DIST-005 ausgeschlossen. Der Download ist seit dem 13.12.2026 auf die Einträge der Empfehlungsliste beschränkt zugelassen (DL-003, Entscheidung E-010).

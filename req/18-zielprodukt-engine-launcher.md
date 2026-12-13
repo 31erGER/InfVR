@@ -2,7 +2,7 @@
 
 Diese Datei beschreibt das **zu bauende Produkt**. Die Dateien 01–17 beschreiben den Referenzumfang von LM Studio; welche Teile davon für das Ziel gelten, steht in `19-zielabgleich.md`.
 
-Präfixe: `ENG` (Engine-Anbindung), `PROC` (Prozesssteuerung), `FLAG` (Parameter-Oberfläche), `CMD` (Presets), `TERM` (Terminalausgabe), `RES` (Ressourcen, Telemetrie, Fehlertoleranz), `MDL` (Modelle und Zugangsdaten), `SMK` (Smoke-Test), `GW` (Modell-Endpunkt und Modellwechsel auf Anfrage), `START` (Inbetriebnahme), `UI` (Gestaltung der Oberfläche), `DEV` (Entwicklungsmodus und Vorgehen), `DIST` (Auslieferung, Installationswege und Technologie).
+Präfixe: `ENG` (Engine-Anbindung), `PROC` (Prozesssteuerung), `FLAG` (Parameter-Oberfläche), `CMD` (Presets), `TERM` (Terminalausgabe), `RES` (Ressourcen, Telemetrie, Fehlertoleranz), `MDL` (Modelle und Zugangsdaten), `SMK` (Smoke-Test), `GW` (Modell-Endpunkt und Modellwechsel auf Anfrage), `START` (Inbetriebnahme), `UI` (Gestaltung der Oberfläche), `DEV` (Entwicklungsmodus und Vorgehen), `DIST` (Auslieferung, Installationswege und Technologie), `DL` (Empfehlungsliste und Downloads), `CTL` (Steuerschnittstelle über HTTP).
 
 ## Quellen und ihr Rang
 
@@ -11,7 +11,9 @@ Präfixe: `ENG` (Engine-Anbindung), `PROC` (Prozesssteuerung), `FLAG` (Parameter
 | **Spec** | [`spec/infvr-v1.0.md`](../spec/infvr-v1.0.md) — Requirements- und Architekturspezifikation, Draft v1.0 | maßgeblich; bei Widerspruch geht sie den übrigen Quellen vor |
 | **CLAUDE.md** | Zielvorstellung im Projektstamm | Ausgangspunkt; von der Spec präzisiert und teils eingeschränkt |
 | **REQUEST** | `REQUEST_TO_SPEC.md` — alle Einstellungen der Engine sollen sichtbar sein; die Oberfläche darf von LM Studio abweichen | ergänzend |
-| **Präzisierung** | Aussagen des Auftraggebers vom 04.12.2026: (a) lose Kopplung heißt auch, nach neuen Parametern zu suchen und sich an Engine-Updates anzupassen; (b) Radiance läuft als kompiliertes Programm bzw. Container; (c) es besteht keine Bindung an eine Radiance-Version, bisher wird LM Studio genutzt; (d) die lokale Ausführung erfolgt unter Linux, andere Betriebssysteme sind vorerst nachrangig und nur für die Open-Source-Gemeinschaft von Belang; (e) die App darf Engines zum Download anbieten, ähnlich wie LM Studio seine Backends; (f) es soll eine Prüfung der Voraussetzungen (z. B. Python) mit Installationshinweisen geben, falls etwas fehlt oder veraltet ist; (g) Radiance soll kompiliert und performant laufen; (h) mehrere Server sind vorerst nicht vorgesehen; (i) das Schließen der App wird mit einer Warnung quittiert, der Server darf weiterlaufen, das Schließen der Oberfläche spart Ressourcen, und beim Wiederöffnen zeigt die Oberfläche dieselbe Instanz; (j) echtes vLLM läuft im Entwicklungsprojekt höchstens im Container, für Tests genügt das; (k) Rezeptdateien als Vorlagen sind gewünscht, sollen aber über die Oberfläche verwaltet werden; (l) Grenzen für Protokolle und Verlauf sollen im Einstellungsbereich bearbeitbar sein, in greifbaren Größen wie einer Zeilenzahl; (m) holt ein zweites Öffnen das bestehende Fenster nach vorn, ist das in Ordnung; (n) das Änderungsdokument v1.1 ist abgenommen. Vom 07.12.2026: (o) die Anwendung soll einen Modellkatalog führen, in dem der Benutzer auf Modelle auf dem Datenträger zeigen kann. Vom 09.12.2026: (p) die Inbetriebnahme ist zu kompliziert erklärt und soll einfacher und verständlicher werden; (q) die Installationswege sind `.deb`, AppImage und Container, möglichst einfach und flexibel; das Container-Image bleibt schlank, vLLM und Radiance werden aus der App heraus bezogen; (r) Updates für Engines sollen in der App gesucht und eingespielt werden können; nach einmaliger Zustimmung darf die App selbsttätig danach suchen; (s) es soll immer nur ein Modell geladen sein; eine Anfrage mit einem anderen Modellnamen soll das laufende Modell entladen und das angefragte laden, etwa über ein als Standard markiertes Preset; der Client läuft auf demselben Rechner; zunächst wird vollständig entladen; (t) die Oberfläche bekommt den Stil des Entwurfs E (Kacheln im Raster, flache Anzeigen, leicht plastische Bedienelemente) mit hellem und dunklem Modus | jünger als die Spec und geht ihr vor, wo beide sich widersprechen |
+| **Präzisierung** | Aussagen des Auftraggebers vom 04.12.2026: (a) lose Kopplung heißt auch, nach neuen Parametern zu suchen und sich an Engine-Updates anzupassen; (b) Radiance läuft als kompiliertes Programm bzw. Container; (c) es besteht keine Bindung an eine Radiance-Version, bisher wird LM Studio genutzt; (d) die lokale Ausführung erfolgt unter Linux, andere Betriebssysteme sind vorerst nachrangig und nur für die Open-Source-Gemeinschaft von Belang; (e) die App darf Engines zum Download anbieten, ähnlich wie LM Studio seine Backends; (f) es soll eine Prüfung der Voraussetzungen (z. B. Python) mit Installationshinweisen geben, falls etwas fehlt oder veraltet ist; (g) Radiance soll kompiliert und performant laufen; (h) mehrere Server sind vorerst nicht vorgesehen; (i) das Schließen der App wird mit einer Warnung quittiert, der Server darf weiterlaufen, das Schließen der Oberfläche spart Ressourcen, und beim Wiederöffnen zeigt die Oberfläche dieselbe Instanz; (j) echtes vLLM läuft im Entwicklungsprojekt höchstens im Container, für Tests genügt das; (k) Rezeptdateien als Vorlagen sind gewünscht, sollen aber über die Oberfläche verwaltet werden; (l) Grenzen für Protokolle und Verlauf sollen im Einstellungsbereich bearbeitbar sein, in greifbaren Größen wie einer Zeilenzahl; (m) holt ein zweites Öffnen das bestehende Fenster nach vorn, ist das in Ordnung; (n) das Änderungsdokument v1.1 ist abgenommen. Vom 07.12.2026: (o) die Anwendung soll einen Modellkatalog führen, in dem der Benutzer auf Modelle auf dem Datenträger zeigen kann. Vom 09.12.2026: (p) die Inbetriebnahme ist zu kompliziert erklärt und soll einfacher und verständlicher werden; (q) die Installationswege sind `.deb`, AppImage und Container, möglichst einfach und flexibel; das Container-Image bleibt schlank, vLLM und Radiance werden aus der App heraus bezogen; (r) Updates für Engines sollen in der App gesucht und eingespielt werden können; nach einmaliger Zustimmung darf die App selbsttätig danach suchen; (s) es soll immer nur ein Modell geladen sein; eine Anfrage mit einem anderen Modellnamen soll das laufende Modell entladen und das angefragte laden, etwa über ein als Standard markiertes Preset; der Client läuft auf demselben Rechner; zunächst wird vollständig entladen; (t) die Oberfläche bekommt den Stil des Entwurfs E (Kacheln im Raster, flache Anzeigen, leicht plastische Bedienelemente) mit hellem und dunklem Modus. Vom 13.12.2026: (u) die Arbeit konzentriert sich auf die Weboberfläche, eine native Anwendung folgt später; langfristig bleibt sie aus Leistungsgründen gefordert; (v) ab jetzt wird ein Ordner `decisions` geführt, in dem alle Entscheidungen dokumentiert sind; (w) der Steering-Brief vom selben Tag gilt als Nachsteuerung, aus der Anforderungen und Specs abzuleiten sind; (x) die daraus abgeleiteten Entscheidungen E-001 bis E-015 sind bestätigt und die Specs v1.8 bis v1.11 zur Umsetzung freigegeben; (y) am Zielrechner hängen die Monitore an der R9700, die Kernelversion wird nachgereicht | jünger als die Spec und geht ihr vor, wo beide sich widersprechen |
+| **Steering-Brief** | „Project Steering Brief" vom 13.12.2026, vom Auftraggeber mit Gemini erarbeitet und als Nachsteuerung übergeben (Präzisierung (w)); ausgewertet in [Spec v1.8](../spec/infvr-v1.8-nachsteuerung.md) | Richtung und Umfang gelten wie eine Präzisierung. Seine Angaben zu Engines, Modellen und Kernel sind keine Tatsachen, bis sie an Dokumentation oder Installation belegt sind (E-015); wo er bestehenden Grundsätzen widerspricht, gilt die Auflösung in `decisions/` |
+| **Entscheidungen** | [`decisions/`](../decisions/index.md), geführt seit dem 13.12.2026 (DEV-008) | halten fest, was entschieden ist und was als Vorschlag noch bestätigt werden muss; wirksam wird eine Entscheidung erst mit dem geänderten Requirement |
 | **abgeleitet** | In keiner Quelle wörtlich gefordert, aber nötig, damit eine Forderung erfüllbar oder prüfbar ist | Vorschlag; vor Umsetzung zu bestätigen |
 
 Die Spec legt Architektur und Technologie fest (Rust, Tauri v2, hexagonaler Aufbau, Datenmodell). Diese Datei wiederholt das nicht, sondern formuliert das **beobachtbare Verhalten** so, dass jedes Akzeptanzkriterium ein Test werden kann. Konkrete Bezeichner (Signale, Pfade, Zeitwerte) stehen dort, wo die Spec sie verbindlich nennt.
@@ -30,7 +32,11 @@ Zusätzlich zu den Attributen aus der README trägt jede Anforderung eine **Phas
 | 6 | Engines in der App verwalten: Updates suchen und einspielen, Vorversion, Radiance beziehen ([Spec v1.5](../spec/infvr-v1.5-engine-verwaltung.md)) | Ausbau |
 | 7 | Modell-Endpunkt: Modellwechsel auf Anfrage, immer nur ein Modell geladen ([Spec v1.6](../spec/infvr-v1.6-modellwechsel.md)) | Ausbau |
 | 8 | Gestaltung der Oberfläche: Stil des Entwurfs E, helles und dunkles Farbschema ([Spec v1.7](../spec/infvr-v1.7-oberflaechenstil.md)) | Ausbau |
-| 9 | Weitere Laufzeitumgebungen (Container als Laufzeit der Engine, SSH, WSL2), macOS und Windows — in Spec v1.0 §7 als „Phase 4", in Spec v1.2 als „Phase 5", bis zum 09.12.2026 hier als Phase 8 geführt | nach dem MVP |
+| 9 | Steuerungsebene ohne Oberfläche: fester Modellname, Leitplanken, Freigabe des GPU-Speichers, Stillstandswächter; Server-Modus ohne Container; Regeln des Vorgehens ([Spec v1.8](../spec/infvr-v1.8-nachsteuerung.md), [Spec v1.9](../spec/infvr-v1.9-steuerungsebene.md)) | Nachsteuerung |
+| 10 | Engines im Container, Prüfungen des Rechners, Preset-Vorlagen, Empfehlungsliste und Downloads, ohne Oberfläche ([Spec v1.10](../spec/infvr-v1.10-container-engines-und-downloads.md)) | Nachsteuerung |
+| 11 | Steuerschnittstelle über HTTP und Ansichten für die Phasen 9 und 10; erst nach der Freigabe nach DEV-006 ([Spec v1.11](../spec/infvr-v1.11-steuerschnittstelle-und-oberflaeche.md)) | Nachsteuerung |
+| 12 | Desktop-Pakete nachziehen (Spec v1.11 §4) | Nachsteuerung |
+| 13 | Weitere Laufzeitumgebungen (SSH, WSL2), macOS und Windows, llama.cpp — in Spec v1.0 §7 als „Phase 4", in Spec v1.2 als „Phase 5", bis zum 09.12.2026 hier als Phase 8, bis zum 13.12.2026 als Phase 9 geführt | nach dem MVP |
 
 Die Phasennummer bestimmt auch, was `tools/check-ak.ps1 -Phase <n>` prüft: alle Requirements mit Phase ≤ n.
 
@@ -54,13 +60,17 @@ Die Phasennummer bestimmt auch, was `tools/check-ak.ps1 -Phase <n>` prüft: alle
 | NFR-04 | DIST-002 |
 | NFR-05 | RES-005 |
 | §6 Teststrategie | DEV-003, DEV-004 sowie Prüf-AKs in FLAG-010, PROC-003, RES-004, FLAG-009 |
-| §7 Phase 4 (hier Phase 9) | ENG-010, DIST-007 |
+| §7 Phase 4 (hier Phase 13) | ENG-010, DIST-007; der Container als Laufzeit ist nach Phase 10 vorgezogen (ENG-025) |
 | Spec v1.2 Modellkatalog | MDL-003 bis MDL-017 |
 | Spec v1.3 Inbetriebnahme | START-001 bis START-006 |
 | Spec v1.4 Installationswege | DIST-008 bis DIST-017 |
 | Spec v1.5 Engines verwalten | ENG-018 bis ENG-024; geändert: ENG-008, DIST-005 |
 | Spec v1.6 Modellwechsel | GW-001 bis GW-014, CMD-008; geändert: PROC-009, PROC-012, ENG-016, DIST-005 |
 | Spec v1.7 Oberflächenstil | UI-001 bis UI-005 |
+| Spec v1.8 Nachsteuerung | DEV-006 bis DEV-008, DIST-018, DIST-019; geändert: DIST-005, Phase von ENG-010, DIST-007, PROC-004, TERM-004 |
+| Spec v1.9 Steuerungsebene | GW-016 bis GW-022, PROC-014; geändert: GW-007, RES-003 |
+| Spec v1.10 Container-Engines und Downloads | ENG-025 bis ENG-031, START-007, CMD-009, DL-001 bis DL-010; geändert: ENG-010, PROC-010 |
+| Spec v1.11 Steuerschnittstelle und Oberfläche | CTL-001 bis CTL-003, UI-006 bis UI-008, DIST-020 |
 | nicht in Spec v1.0 | ENG-008, ENG-012 bis ENG-017, PROC-006, PROC-007, PROC-011 bis PROC-013, RES-006, CMD-007, DEV-005 (Folgen der Präzisierungen, siehe Spec v1.1); PROC-004, TERM-004 (zurückgestellt) |
 
 ## Abweichungen, Lücken und Risiken
@@ -69,7 +79,7 @@ Punkte, an denen die Spec von anderen Quellen oder von recherchierten Fakten abw
 
 1. **Radiance ist kein Python-Paket** — vom Auftraggeber am 04.12.2026 bestätigt: Radiance läuft als kompiliertes Programm bzw. Container. Die Spec behandelt Radiance dagegen als „vLLM-Derivat" mit Python-Interpreter und `argparse`-Introspektion. Die daraus nötigen Änderungen an der Spec stehen im nächsten Abschnitt. Das README eines Forks von `StillDeadcode/radiance` (Stand 1.6.0, 14.10.2026) beschreibt dagegen einen eigenständigen, kompilierten Server in C++ und HIP: Start `radiance --model <.rad | HF-Repo-ID | Checkpoint-Ordner> --port <n> [flags]`, Installation per Container-Image oder Quellcode-Build, eigenes Containerformat `.rad` mit Konverter. Viele Flags heißen wie bei vLLM (`--max-model-len`, `--max-num-seqs`, `--kv-cache-dtype`), andere sind eigen (`--tp`, `--gpu-headroom-mib`). Folgen, falls das für die eingesetzte Radiance-Version zutrifft:
    - `python_executable` und Python-Introspektion (Spec §3.1, FR-02, FR-03) greifen für Radiance nicht; der Weg über die Hilfeausgabe ist dort der einzige. Laut Anleitung liefert `radiance --help` „das vollständige Schema"; dessen Format ist nicht dokumentiert.
-   - Das Container-Image ist der erstgenannte Installationsweg, der Container-Treiber ist aber erst Phase 9 (ENG-010).
+   - Das Container-Image ist der erstgenannte Installationsweg, der Container-Treiber war zunächst nach dem MVP eingeplant (ENG-010) und ist seit dem 13.12.2026 Phase 10 (ENG-025).
    - Die VRAM-Schätzung aus `config.json` (FR-08) hat für `.rad`-Container keine Grundlage.
    - Die Anleitung nennt die Endpunkte `/health`, `/ping`, `/version` und `/v1/models`; was `/health` vor Abschluss des Ladens antwortet, ist nicht beschrieben.
    - **Seit Radiance 2.0 gibt es keine Flags mehr.** Laut Anleitung im Hauptzweig wird der Server ausschließlich über eine YAML-Datei konfiguriert (`radiance --config radiance.yaml`, Prüfung mit `--check`); frühere Kommandozeilen-Flags werden mit Verweis auf den YAML-Schlüssel abgewiesen. Die Datei ist gegliedert (`server`, `memory`, `scheduler`, `models.<id>`) und beschreibt mehrere Modelle je Server. Das zuvor gelesene README eines Forks mit Stand 1.6.0 zeigte noch Flags. **Entschieden am 04.12.2026:** Da keine Bindung an eine bestehende Radiance-Installation besteht, zielt der Radiance-Adapter auf die aktuelle Form (ab 2.0, Konfigurationsdatei); die Flags der 1.x-Reihe werden nicht unterstützt.
@@ -95,6 +105,12 @@ Punkte, an denen die Spec von anderen Quellen oder von recherchierten Fakten abw
 20. **Ungeprüfte Annahmen der Ergänzungen vom 09.12.2026.** Nicht an Installation oder Zielhardware belegt sind: der GPU-Zugriff aus dem Container für AMD und NVIDIA und die Übernahme der Gerätegruppen (DIST-013); die Versionsabfrage für die ROCm-Variante von vLLM und die Angabe einer bestimmten Version im Bezug (ENG-018, ENG-022); ob das vorgebaute Radiance außerhalb eines Containers läuft und welche Versionsmarken es gibt (ENG-023); ob `--served-model-name` mehrere Namen annimmt (GW-003); wie schnell der GPU-Speicher nach dem Ende von vLLM frei ist (GW-004). Die Listen stehen in Spec v1.4 §9, v1.5 §6 und v1.6 §13.
 21. **Der Radiance-Adapter kam erst in Phase 6.** ENG-012, ENG-013 und ENG-016 waren seit Phase 2 und 3 gefordert und bis dahin als begründete Lücken geführt; ENG-023 und GW-013 setzen den Adapter voraus. Er ist umgesetzt (`crates/adapters/src/engines/radiance.rs`); offen bleibt nur ENG-016/AK4, der Leistungsvergleich auf der Zielhardware (`tools/ak-luecken.txt`).
 22. **Der neue Stil ist nur für das Dashboard gezeichnet (09.12.2026).** Entwurf E1 zeigt Rahmen und Dashboard in beiden Farbschemata; für die übrigen Ansichten und die Dialoge gelten die Regeln der Spec v1.7, gezeichnet sind sie nicht. UI-003 AK5 verlangt deshalb, dass der Auftraggeber die umgestalteten Ansichten an Bildschirmfotos abnimmt, bevor die Phase als erledigt gilt. Bei der Umsetzung belegt (Spec v1.7 §5.3): WebKitGTK meldet das Farbschema aus der GTK-Einstellung und gibt Änderungen weiter (UI-001 AK2); ob eine echte Arbeitsumgebung diese Einstellung setzt, ist ungeprüft. Inter, Manrope und JetBrains Mono stehen unter der SIL Open Font License 1.1 und liegen samt Lizenztext bei (UI-005 AK1). Weil WebKitGTK ohne beschleunigte Komposition keine Unschärfe zeichnet, sind Dialoge und Menüs deckend (UI-005 AK2).
+23. **Web zuerst (13.12.2026).** Die Spec nennt die native Anwendung als Auslieferungsform (DIST-001, DIST-002). **Entschieden** (Präzisierung (u), E-001): Neue Funktionen werden zuerst im Server-Modus mit der Oberfläche im Browser abgenommen (DIST-018); die Desktop-Pakete bleiben erhalten, werden bis Phase 12 nicht erweitert und dann nachgezogen (DIST-020). Weil Engine-Container vom Rechner aus gestartet werden, wird der Server-Modus auch ohne Container ausgeliefert (DIST-019).
+24. **Leitplanken gegen die unveränderte Durchleitung (13.12.2026).** Der Steering-Brief verlangt, Anfragen zu korrigieren und Schleifen abzubrechen; GW-007 und CLAUDE.md verlangen die unveränderte Durchleitung. **Aufgelöst (E-007, vom Auftraggeber am 13.12.2026 bestätigt):** Die unveränderte Durchleitung bleibt die Vorgabe; ein Regelsatz wirkt nur an Presets, an denen der Benutzer ihn anwendet, nur in benannten Feldern, und jede Wirkung ist als Ereignis und Kopfzeile sichtbar (GW-018 bis GW-021). GW-007 AK1 nennt die Ausnahme.
+25. **Empfohlene Downloads heben ein Nicht-Ziel teilweise auf (13.12.2026).** Bisher lud das Produkt nie Modelle (PROC-010, Spec §1.3). **Entschieden** (Steering-Brief §4, E-010): Einträge einer gepflegten Empfehlungsliste werden auf ausdrückliche Aktion geladen (DL-001 bis DL-009); eine Modellsuche gibt es weiterhin nicht. DIST-005 nennt die neue Ausnahme.
+26. **Wissen über Engines und Modelle im Steering-Brief gegen „keine Engine-Kenntnis im Programm" (13.12.2026).** Der Brief nennt Container-Optionen, Parameterwerte, Sampling-Vorgaben und Prüfungen des Rechners für bestimmte Engines und ein bestimmtes Modell. **Aufgelöst (E-008, vom Auftraggeber am 13.12.2026 bestätigt):** Das Programm setzt nur allgemeine Mechanismen um; das Wissen steht in Rezepten, Vorlagen, Regelsätzen und der Empfehlungsliste, jeweils mit Quelle und Prüfvermerk (ENG-026, ENG-030, CMD-009, GW-018, DL-001).
+27. **Ungeprüfte und abweichende Angaben des Steering-Briefs (13.12.2026).** Eine Stichprobe an den Anleitungen ergab: Paiton wird über ein eigenes Startprogramm im Image gestartet, nicht über `vllm serve`, und seine Vorgabe für die Gewichte ist 3 Bit; der Wert `fp16` für den KV-Zwischenspeicher von Radiance kommt in der Hilfeausgabe 2.7.0 nicht vor; `cwsr_enable` und Hänger auf Kernel 7.0.x sind in keiner der beiden Anleitungen belegt; die Sampling-Werte und die Denkstufen für Qwen4 ebenfalls nicht. Vollständige Liste: Spec v1.8 §6. Ungeprüfte Angaben werden gekennzeichnet und blockieren nie (E-015, ENG-030 AK3).
+28. **Engines im Container verlangen den Dienst auf dem Rechner (13.12.2026).** Das Container-Image des Produkts (DIST-011) kann keine weiteren Container starten, ohne ihm die Rechte des Rechners zu geben. **Aufgelöst (E-009, vom Auftraggeber am 13.12.2026 bestätigt):** Container-Engines startet nur der Server-Modus ohne Container (DIST-019); die Systemprüfung sagt das, wenn der Dienst selbst im Container läuft (START-007 AK7). Docker Desktop unter Linux reicht die Gerätedateien der GPU nicht durch (beobachtet am 10.12.2026); auch das meldet die Systemprüfung.
 
 ## Erforderliche Änderungen an der Spec
 
@@ -232,14 +248,14 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
 - **Quelle:** Spec §3.1, §3.3, FR-05
 
 ### ENG-010 — Weitere Laufzeitumgebungen
-- **Priorität:** SOLL  ·  **Phase:** 9  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Priorität:** SOLL  ·  **Phase:** 13  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
 - **Anforderung:** Das System MUSS Engines außer lokal auch in einem Container, über SSH auf einem entfernten Rechner und in einem Linux-Subsystem starten können.
 - **Akzeptanzkriterien:**
   - AK1: GEGEBEN eine Installation mit anderer Laufzeitumgebung, DANN verhalten sich Start, Stopp, Zustand und Terminalausgabe wie bei lokalem Start.
   - AK2: WENN ein Server in einem Container gestoppt wird, DANN ist auch der Container beendet.
   - AK3: Im Container sind die GPU-Geräte der gewählten Plattform verfügbar.
   - AK4: Im MVP ist die Laufzeitumgebung so gekapselt, dass eine weitere ohne Änderung der Kernlogik hinzukommt.
-- **Details:** Bleibt nach dem MVP (Phase 9; in Spec v1.0 als Phase 4 geführt). Gemeint ist die Engine in einem eigenen Container, gesteuert von der App; dass die App selbst als Container läuft, regelt DIST-011. Für das MVP wird Radiance als lokal gebautes Programm betrieben (Quellcode-Build unter Linux laut Anleitung möglich); das Container-Image ist damit keine Voraussetzung (ENG-016). Tests gegen echtes vLLM im Container brauchen diese Anforderung nicht (DEV-005). SSH und Linux-Subsystem dienen Clients unter anderen Betriebssystemen und sind entsprechend nachrangig (DIST-007).
+- **Details:** Seit dem 13.12.2026 ist der Container als Laufzeit nach Phase 10 vorgezogen und in ENG-025 bis ENG-029 ausgeführt; AK2 und AK3 werden dort nachgewiesen. Für SSH und Linux-Subsystem bleibt die Anforderung nach dem MVP (Phase 13; in Spec v1.0 als Phase 4 geführt). Gemeint ist die Engine in einem eigenen Container, gesteuert von der App; dass die App selbst als Container läuft, regelt DIST-011. Für das MVP wird Radiance als lokal gebautes Programm betrieben (Quellcode-Build unter Linux laut Anleitung möglich); das Container-Image ist damit keine Voraussetzung (ENG-016). Tests gegen echtes vLLM im Container brauchen diese Anforderung nicht (DEV-005). SSH und Linux-Subsystem dienen Clients unter anderen Betriebssystemen und sind entsprechend nachrangig (DIST-007).
 - **Quelle:** Spec §7 Phase 4, §2.2 · Präzisierung
 
 ### ENG-011 — Zwischenspeicher für Schemata
@@ -417,6 +433,101 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
 - **Abhängigkeiten:** ENG-008, PROC-002, FLAG-009
 - **Quelle:** abgeleitet
 
+### ENG-025 — Engine im Container ausführen
+- **Priorität:** MUSS  ·  **Phase:** 10  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Das System MUSS eine Engine in einem eigenen Container starten, überwachen und beenden können, mit demselben Verhalten wie bei einer lokal installierten Engine.
+- **Akzeptanzkriterien:**
+  - AK1: Eine Installation trägt die Laufzeit „lokal" oder „Container"; bei „Container" nennt sie das Image und das Kommandozeilenprogramm der Container-Laufzeit (Vorgabe `docker`, wählbar).
+  - AK2: Start, Zustände (PROC-003), Bereitschaft, Terminalausgabe (TERM-001) und Stopp verhalten sich wie bei lokalem Start; die Ausgabe des Containers ist die Terminalausgabe.
+  - AK3: WENN der Server gestoppt wird, DANN ist der Container beendet und entfernt; es gilt die Frist nach PROC-002, danach wird er hart beendet.
+  - AK4: FALLS der Dienst unerwartet endet, DANN endet der Container innerhalb der Frist nach PROC-008; einen dennoch verbliebenen Container mit der Marke des Dienstes entfernt der Dienst bei seinem nächsten Start, bevor er Befehle annimmt.
+  - AK5: Der Port der Engine ist nur an der Adresse des Presets erreichbar, in der Vorgabe 127.0.0.1 (PROC-009).
+  - AK6: Zu keinem Zeitpunkt laufen zwei Engine-Container des Dienstes; ein Container gleichen Namens aus einem früheren Lauf wird vor dem Start entfernt.
+  - AK7: Die Kernlogik kennt die Container-Laufzeit nur über eine Schnittstelle; alle Tests laufen gegen ein simuliertes Laufzeitprogramm ohne Docker.
+  - AK8: Das Produkt installiert und ändert die Container-Laufzeit nie; fehlt sie oder ist sie für den Benutzer nicht erreichbar, nennt die Prüfung vor dem Start das mit einem Hinweis.
+- **Details:** Gesteuert wird über das Kommandozeilenprogramm der Laufzeit, nicht über deren Socket (E-009). Damit sind ENG-010 AK2 und AK3 für den Container nachgewiesen. Der Dienst läuft dafür auf dem Rechner (DIST-019); aus dem Container-Image des Produkts heraus werden keine Engine-Container gestartet. Ablauf und Aufrufe: Spec v1.10 §2.
+- **Abhängigkeiten:** ENG-010, PROC-001, PROC-002, PROC-003, PROC-008, DIST-019
+- **Quelle:** Steering-Brief vom 13.12.2026, §2 und §3 · Spec v1.10 · E-009
+
+### ENG-026 — Startoptionen des Containers aus dem Rezept
+- **Priorität:** MUSS  ·  **Phase:** 10  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Das System MUSS die Optionen des Containerstarts (Geräte, Gruppen, Einhängepunkte, Netz, Umgebung) aus dem Rezept der Engine und dem Preset bilden und DARF keine davon fest im Programm tragen.
+- **Akzeptanzkriterien:**
+  - AK1: Das Rezept nennt je Variante Image, Geräte, zusätzliche Gruppen, weitere Optionen, beschreibbare Einhängepunkte und den Port im Container, mit Platzhaltern für Werte des Rechners (Gruppennummer einer Gerätedatei, Render-Gerät der gewählten GPU) und des Presets (Adresse, Port, Verzeichnisse).
+  - AK2: Pfade, die ein Preset als Modell oder Datei nennt, werden nur lesend unter demselben Pfad im Container eingehängt, sodass die Werte des Presets unverändert gelten; dasselbe gilt für eine erzeugte Konfigurationsdatei (ENG-012).
+  - AK3: Beschreibbar ist im Container nur, was das Rezept ausdrücklich nennt.
+  - AK4: Die Vorschau (FLAG-006) zeigt den vollständigen Befehl der Container-Laufzeit, wie er ausgeführt wird; ein Geheimnis erscheint darin nur mit seinem Namen (FLAG-011).
+  - AK5: Für jedes mitgelieferte Rezept mit Container-Variante vergleicht ein Test den erzeugten Befehl und die erzeugte Konfigurationsdatei mit hinterlegten Solldateien.
+  - AK6: Jedes Argument wird einzeln übergeben, ohne Shell; ein Wert eines Platzhalters kann keine weitere Option einschleusen (wie ENG-014).
+  - AK7: FALLS eine im Rezept genannte Gerätedatei fehlt oder für den Benutzer nicht zugänglich ist, DANN nennt die Prüfung vor dem Start (PROC-007) sie mit Abhilfe und startet nicht.
+  - AK8: Optionen, die den Container weit öffnen (privilegierter Betrieb, Einhängen des Sockets der Laufzeit), kennzeichnet die Prüfung des Rezepts (ENG-017) als Warnung; die mitgelieferten Rezepte enthalten keine davon.
+- **Details:** Form des Rezepts, Platzhalter und Reihenfolge der Optionen: Spec v1.10 §2.4.
+- **Abhängigkeiten:** ENG-025, ENG-014, ENG-017, PROC-007
+- **Quelle:** Steering-Brief vom 13.12.2026, §3 und §6 · Spec v1.10 · E-008
+
+### ENG-027 — Schema und Version aus dem Image
+- **Priorität:** MUSS  ·  **Phase:** 10  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Das System MUSS Parameter-Schema und Version einer Engine im Container aus dem Image ermitteln, ohne den Server zu starten.
+- **Akzeptanzkriterien:**
+  - AK1: Die Ermittlung führt den Schema-Befehl des Adapters in einem kurzlebigen Container des Images aus, ohne GPU-Geräte und ohne Netz.
+  - AK2: Das Schema wird unter der Kennung des Image-Inhalts zwischengespeichert (ENG-011); ein anderes Image unter derselben Marke führt zu einer neuen Ermittlung.
+  - AK3: FALLS das Image bei der Laufzeit fehlt, DANN nennt die Meldung den Bezug; geladen wird nichts von selbst.
+  - AK4: Die Adapter für vLLM und Radiance liefern Befehl und Auswertung unverändert für beide Laufzeiten; nur die Ausführung unterscheidet sich.
+- **Abhängigkeiten:** ENG-025, ENG-003, ENG-011
+- **Quelle:** abgeleitet (ENG-003, lose Kopplung) · Spec v1.10
+
+### ENG-028 — Image beziehen, aktualisieren und zurückgehen
+- **Priorität:** SOLL  ·  **Phase:** 10  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Das System MUSS das Image einer Container-Installation auf ausdrückliche Aktion laden und aktualisieren und die vorherige Fassung behalten können.
+- **Akzeptanzkriterien:**
+  - AK1: Der Bezug einer Container-Variante lädt das Image als Auftrag der Download-Verwaltung (DL-003) und trägt danach die Installation ein.
+  - AK2: Die Suche nach einer neueren Fassung folgt ENG-018 und ENG-019; aktualisiert wird nie selbsttätig.
+  - AK3: Nach einer Aktualisierung bleibt das vorherige Image erhalten und ist nach ENG-021 wählbar; das Entfernen ist eine eigene Aktion, die den frei werdenden Platz nennt.
+  - AK4: Zu jeder Installation ist die Kennung des Image-Inhalts festgehalten; ein Start verwendet dieses Image, bis der Benutzer aktualisiert, auch bei einer beweglichen Marke wie `latest`.
+- **Abhängigkeiten:** ENG-014, ENG-018, ENG-019, ENG-021, DL-003
+- **Quelle:** abgeleitet · Steering-Brief vom 13.12.2026, §4 · Spec v1.10
+
+### ENG-029 — Engine mit eigenem Startprogramm im Image (Paiton)
+- **Priorität:** MUSS  ·  **Phase:** 10  ·  **Engine-Bezug:** Paiton  ·  **Status:** Entwurf
+- **Anforderung:** Das System MUSS eine Engine betreiben können, deren Image ein eigenes Startprogramm mit eigenen Argumenten hat, und diese Argumente als Parameter anbieten.
+- **Akzeptanzkriterien:**
+  - AK1: Für Paiton gibt es ein mitgeliefertes Rezept mit Container-Variante; nach dem Bezug des Images ist die Installation ohne weitere Angaben startbar.
+  - AK2: Die Argumente des Startprogramms erscheinen als Parameter mit Typ, Vorgabe und Beschreibung (FLAG-001 bis FLAG-004); Quelle ist die Hilfeausgabe des Startprogramms im Image.
+  - AK3: FALLS das Startprogramm keine auswertbare Hilfe ausgibt, DANN verwendet das System die Parameterliste aus dem Rezept und kennzeichnet diese Parameter als „aus dem Rezept, nicht aus der Engine ermittelt" mit dem Stand der Liste.
+  - AK4: Freitext-Argumente (FLAG-008) sind immer möglich; ein Argument, das in keiner Liste steht, verhindert den Start nicht.
+  - AK5: Der erzeugte Befehl stimmt mit dem des Startskripts des Anbieters (Aufruf mit `--dry-run`) in Image, Geräten, Gruppen, Optionen, Einhängepunkten und Argumenten überein; abweichen dürfen Name, Marke des Dienstes und Terminal-Option. Geprüft gegen eine hinterlegte Ausgabe.
+  - AK6: Lädt die Engine beim ersten Start Gewichte, gilt PROC-010; die Prüfung vor dem Start nennt Platzbedarf laut Rezept und freien Platz des Zielverzeichnisses.
+- **Details:** Geprüft am 13.12.2026 an Anleitung und Startskript (`models/Qwen4-35B-A3B/run-qwen4-35b.sh`): Das Image wird nicht mit `vllm serve` gestartet; sein Startprogramm kennt `--weights 3bit|4bit|3bit-lowrefusal|4bit-lowrefusal` (Vorgabe `3bit`), `--kv`, `--max-model-len`, `--max-num-seqs`, `--thinking`, `--api-key`, `--fast-prefill`, `--prefix-cache`, `--vision`, `--low-ram`, `--vision-max-pixels`. Ungeprüft: ob das Startprogramm `--help` kennt und in welcher Form. Die hinterlegte Ausgabe für AK5 wird am Zielrechner erzeugt (DEV-007). Abweichungen vom Brief: Spec v1.8 §6.
+- **Abhängigkeiten:** ENG-025, ENG-026, ENG-027, PROC-010
+- **Quelle:** Steering-Brief vom 13.12.2026, §3 A · https://github.com/Eliovp-BV/paiton-vllm-plugin · Spec v1.10 §3
+
+### ENG-030 — Prüfungen des Rechners als Rezeptdaten
+- **Priorität:** MUSS  ·  **Phase:** 10  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Das System MUSS Voraussetzungen, die den Rechner betreffen (Kernel, Modulparameter, Gerätedateien, Gruppen), als Daten im Rezept führen und wie die übrigen Voraussetzungen prüfen.
+- **Akzeptanzkriterien:**
+  - AK1: Eine Voraussetzung kann außer einem Prüfbefehl (ENG-015) sein: Inhalt einer Datei gegen erlaubte Werte, Kernelversion gegen erlaubte und zu meidende Bereiche, Vorhandensein und Zugriff auf eine Gerätedatei, Mitgliedschaft in einer Gruppe.
+  - AK2: Jede Voraussetzung trägt eine Schwere: „blockiert" (Start oder Bezug wird mit Meldung verweigert) oder „Hinweis" (Meldung, nichts wird verweigert).
+  - AK3: Jede Voraussetzung nennt ihre Quelle und ob die Angabe geprüft ist; eine ungeprüfte Angabe wirkt höchstens als Hinweis.
+  - AK4: GEGEBEN die Voraussetzung „Datei `/sys/module/amdgpu/parameters/cwsr_enable` enthält `1` oder `Y`", WENN die hinterlegte Datei `0` enthält, DANN meldet die Prüfung den Mangel mit dem Abhilfetext des Rezepts.
+  - AK5: GEGEBEN die Voraussetzung „Kernel 7.0.x meiden", DANN führt `7.0.3-12-generic` zur Meldung und `7.3.1` und `6.17.0-14-generic` nicht.
+  - AK6: Voraussetzungen können für den Start gelten; dann prüft sie auch die Prüfung vor dem Start (PROC-007).
+  - AK7: Das Produkt ändert keinen Kernelparameter und keine Gruppenmitgliedschaft; es gibt nur kopierbare Hinweise (ENG-015 AK4).
+  - AK8: Jede Prüfart ist gegen hinterlegte Dateien und Ausgaben testbar (ENG-015 AK7).
+- **Details:** Die Angaben des Briefs zu `cwsr_enable` (Radiance) und zu Hängern auf Kernel 7.0.x (Paiton) sind in den Anleitungen beider Engines nicht belegt (gelesen 13.12.2026) und werden deshalb als Hinweis ausgeliefert (E-015). Form: Spec v1.10 §5.
+- **Abhängigkeiten:** ENG-015, PROC-007
+- **Quelle:** Steering-Brief vom 13.12.2026, §0, §3 B und §6 · Spec v1.10 · E-008, E-015
+
+### ENG-031 — llama.cpp als weitere Engine
+- **Priorität:** KANN  ·  **Phase:** 13  ·  **Engine-Bezug:** llama.cpp  ·  **Status:** Entwurf
+- **Anforderung:** Das System MUSS `llama-server` aus llama.cpp als weitere Engine hinter der Adapter-Schnittstelle betreiben können.
+- **Akzeptanzkriterien:**
+  - AK1: Der Adapter ermittelt das Parameter-Schema aus der installierten Version; Start, Stopp, Zustand und Terminalausgabe verhalten sich wie bei den übrigen Engines.
+  - AK2: Ein Bau für Vulkan ist eine eigene Installation (ENG-005).
+  - AK3: Eine mitgelieferte Vorlage (CMD-009) lagert das Modell vollständig auf die GPU aus; die Prüfung vor dem Start warnt bei teilweiser Auslagerung.
+- **Details:** Zurückgestellt bis nach den Phasen 9 bis 12 (E-012). Alle Angaben des Briefs dazu sind ungeprüft: Vulkan mit RADV als einziger Weg auf der R9700, geteilte GGUF-Dateien, Dateinamen und Größen. „Kein Vulkan im MVP" aus CLAUDE.md bleibt.
+- **Abhängigkeiten:** ENG-004, ENG-005
+- **Quelle:** Steering-Brief vom 13.12.2026, §3 C · E-012
+
 ## Prozesssteuerung
 
 ### PROC-001 — Server starten
@@ -455,7 +566,7 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
 - **Quelle:** Spec §3.4, FR-06, §6.1
 
 ### PROC-004 — Mehrere Server gleichzeitig
-- **Priorität:** KANN  ·  **Phase:** 9  ·  **Engine-Bezug:** neutral  ·  **Status:** zurückgestellt
+- **Priorität:** KANN  ·  **Phase:** 13  ·  **Engine-Bezug:** neutral  ·  **Status:** zurückgestellt
 - **Anforderung:** Das System MUSS mehrere Server gleichzeitig starten und unabhängig voneinander verwalten können.
 - **Akzeptanzkriterien:**
   - AK1: GEGEBEN ein laufender Server, WENN ein zweites Preset mit anderem Port gestartet wird, DANN laufen beide und sind einzeln beendbar.
@@ -519,7 +630,7 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
 - **Akzeptanzkriterien:**
   - AK1: WENN die Engine Download-Fortschritt ausgibt, DANN zeigt der Zustand Prozentwert und aktuelle Datei, soweit erkennbar.
   - AK2: FALLS der Fortschritt nicht erkennbar ist, DANN bleibt der Zustand „startet" und die Terminalausgabe zeigt den Verlauf.
-- **Details:** Modelle lädt das Produkt nie selbst herunter; das ist Sache der Engine.
+- **Details:** Diese Anforderung betrifft das Laden durch die Engine. Das Produkt selbst lädt Modelle nur als Eintrag der Empfehlungsliste auf ausdrückliche Aktion (DL-003, seit 13.12.2026); bis dahin galt: nie.
 - **Quelle:** Spec §3.4
 
 ### PROC-011 — Oberfläche wieder mit dem laufenden Server verbinden
@@ -559,6 +670,21 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
   - AK4: GEGEBEN kein laufender Server, DANN schließt die Oberfläche ohne Warnung.
 - **Abhängigkeiten:** PROC-011, PROC-012
 - **Quelle:** Präzisierung (i)
+
+### PROC-014 — GPU-Speicher frei vor dem nächsten Start
+- **Priorität:** MUSS  ·  **Phase:** 9  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** WENN ein Server gestartet werden soll, nachdem ein anderer beendet wurde, MUSS das System warten, bis der GPU-Speicher des beendeten Servers freigegeben ist, bevor es den neuen startet.
+- **Akzeptanzkriterien:**
+  - AK1: GEGEBEN ein Wechsel von A nach B, WENN der Prozess von A beendet ist, die Belegung des GPU-Speichers aber noch über der Schwelle liegt, DANN startet B nicht; sobald sie darunter liegt, startet B.
+  - AK2: Die Schwelle ist je GPU die Belegung unmittelbar vor dem Start von A zuzüglich einer einstellbaren Toleranz (Vorgabe 512 MiB).
+  - AK3: FALLS die Schwelle innerhalb der Wartefrist (Vorgabe 30 s) nicht erreicht wird, DANN schlägt der Start mit einer Meldung fehl, die Belegung, Schwelle und die zuständige Einstellung nennt; mit der Einstellung „trotzdem starten" wird stattdessen mit einer Warnung gestartet.
+  - AK4: Die Prüfung gilt für den Wechsel über den Modell-Endpunkt, den Neustart (PROC-006) und den Start von Hand, sobald in derselben Laufzeit des Dienstes zuvor ein Server beendet wurde; beim ersten Start entfällt sie.
+  - AK5: FALLS die Belegung nicht ermittelbar ist, DANN entfällt die Prüfung mit einem Vermerk in der Terminalausgabe; nichts wird blockiert.
+  - AK6: Während des Wartens ist der Zustand „startet" mit dem Vermerk „wartet auf GPU-Speicher"; Dauer und Werte stehen danach in der Terminalausgabe.
+  - AK7: Ein Test mit simulierter Telemetrie führt viele Wechsel aus und prüft, dass nie gestartet wird, solange die Belegung über der Schwelle liegt.
+- **Details:** Bisher galt ein Wechsel als sicher, sobald der alte Prozess beendet war (GW-004 AK2); wie schnell der Speicher danach frei ist, war als ungeprüft geführt (Abweichung 20). Quelle der Werte ist die Telemetrie nach RES-003; die Abfrage läuft dafür auch ohne verbundene Oberfläche. Die Vorgaben sind am Zielrechner zu messen (E-011). Ablauf: Spec v1.9 §6.
+- **Abhängigkeiten:** PROC-002, PROC-006, RES-003, GW-004
+- **Quelle:** Steering-Brief vom 13.12.2026, §2 · Spec v1.9 · E-011
 
 ## Parameter-Oberfläche
 
@@ -770,6 +896,22 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
 - **Abhängigkeiten:** CMD-002, MDL-012
 - **Quelle:** Präzisierung (s) · Spec v1.6
 
+### CMD-009 — Preset-Vorlagen
+- **Priorität:** MUSS  ·  **Phase:** 10  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Das System MUSS Vorlagen anbieten, aus denen für ein Modell und eine Installation mit einem Handgriff ein Preset entsteht.
+- **Akzeptanzkriterien:**
+  - AK1: Vorlagen sind Textdateien außerhalb des Programms, mitgeliefert und vom Benutzer kopier- und änderbar; sie nennen Art der Engine, Parameterwerte, wahlweise einen Regelsatz der Leitplanken (GW-018) und den Eintrag der Empfehlungsliste, zu dem sie gehören.
+  - AK2: WENN ein Preset aus einer Vorlage angelegt wird, DANN prüft das System die Werte gegen das Schema der gewählten Installation (FLAG-009); unbekannte Parameter und unzulässige Werte sind am Preset gekennzeichnet und nicht stillschweigend verworfen.
+  - AK3: Eine Vorlage kann Werte von einer Tatsache des Rechners abhängig machen (Bildschirm an der gewählten GPU oder nicht); das System wählt die passende Fassung und nennt die Tatsache, die den Ausschlag gab. FALLS sie nicht ermittelbar ist, bleiben die betroffenen Werte ungesetzt.
+  - AK4: Werte, die die Vorlage als vorläufig kennzeichnet, trägt das Preset mit diesem Vermerk, bis der Benutzer sie bestätigt oder ändert (DEV-007).
+  - AK5: Ein in der Vorlage genannter Regelsatz wird am Preset eingetragen, aber nicht angewandt (GW-018 AK1).
+  - AK6: Das entstandene Preset ist ein gewöhnliches Preset (CMD-001); spätere Änderungen der Vorlage wirken nicht darauf.
+  - AK7: Für jede mitgelieferte Vorlage vergleicht ein Test die erzeugte Konfigurationsdatei oder den erzeugten Befehl mit einer hinterlegten Solldatei.
+  - AK8: Jede Vorlage nennt ihre Quelle und ob ihre Werte geprüft sind; die Abfrage liefert den Vermerk mit.
+- **Details:** Die Werte des Briefs für Radiance (`num-speculative-tokens`, `ngram-placement`, `checkpoint-slots`, `tp`, `max-model-len`, `max-num-seqs`) sind als Schlüssel an der Hilfeausgabe 2.7.0 belegt, als Empfehlung ungeprüft; `fp16` für `kv-cache-dtype` gibt es dort nicht. Form: Spec v1.10 §6.
+- **Abhängigkeiten:** CMD-001, FLAG-009, DL-001, DEV-007
+- **Quelle:** Steering-Brief vom 13.12.2026, §3 und §6 · Spec v1.10 · E-008
+
 ## Terminalausgabe
 
 ### TERM-001 — Ausgabe live anzeigen
@@ -802,7 +944,7 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
 - **Quelle:** Spec NFR-02 · abgeleitet
 
 ### TERM-004 — Ausgabe je Server
-- **Priorität:** KANN  ·  **Phase:** 9  ·  **Engine-Bezug:** neutral  ·  **Status:** zurückgestellt
+- **Priorität:** KANN  ·  **Phase:** 13  ·  **Engine-Bezug:** neutral  ·  **Status:** zurückgestellt
 - **Anforderung:** WO mehrere Server laufen, MUSS die Oberfläche die Ausgabe jedes Servers getrennt führen.
 - **Akzeptanzkriterien:**
   - AK1: WENN zwischen Servern gewechselt wird, DANN zeigt die Ansicht nur die Ausgabe des gewählten.
@@ -854,7 +996,7 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
   - AK4: Die Abfrage benötigt keine Administratorrechte.
   - AK5: FALLS ein Wert nicht ermittelbar ist, DANN wird er als „nicht verfügbar" angezeigt und nicht als Null.
   - AK6: Die Logik ist gegen eine simulierte Telemetriequelle ohne GPU testbar.
-  - AK7: SOLANGE keine Oberfläche verbunden ist, werden keine Telemetriewerte abgefragt.
+  - AK7: SOLANGE keine Oberfläche verbunden ist, werden keine Telemetriewerte abgefragt. Ausnahmen seit Phase 9: das Warten auf die Freigabe des GPU-Speichers (PROC-014) und der Stillstandswächter, solange eine Anfrage schweigt (GW-022 AK7).
 - **Details:** Quellen laut Spec: `amdsmi` bzw. `sysfs` für AMD, NVML für NVIDIA. Bezug zur Referenz: HW-001, HW-002. Umsetzung (05.12.2026, abgeleitet): AMD über sysfs (`mem_info_vram_used`/`_total` in Bytes, `gpu_busy_percent`, hwmon `temp*_input` in Milligrad, `power1_average` bzw. `power1_input` in Mikrowatt; geprüft an der Kernel-Dokumentation; ungeprüft sind die Kanalbeschriftungen wie „junction“). NVIDIA über `nvidia-smi --query-gpu`, das selbst auf NVML aufsetzt, statt einer direkten NVML-Anbindung: kein Bibliothekscode im Programm und testbar über die Textausgabe. Feldnamen und Einheiten von `nvidia-smi` stehen nicht in der offiziellen Dokumentation und sind bis zur Abnahme auf echter Hardware (DEV-004) ungeprüft. Die Oberfläche fragt den Dienst, solange die Anzeige sichtbar ist; der Dienst fragt die Quellen höchstens einmal je Sekunde und nie von sich aus.
 - **Quelle:** Spec FR-08
 
@@ -1195,7 +1337,7 @@ Ablauf, Begriffe und Begründung stehen in [`spec/infvr-v1.6-modellwechsel.md`](
 - **Priorität:** MUSS  ·  **Phase:** 7  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
 - **Anforderung:** Der Modell-Endpunkt MUSS aus einer Anfrage nur den Modellnamen lesen und Anfrage wie Antwort im Übrigen unverändert zwischen Client und Engine weiterreichen.
 - **Akzeptanzkriterien:**
-  - AK1: Der Körper einer Anfrage kommt Byte für Byte gleich bei der Engine an, außer im Fall GW-003 AK4.
+  - AK1: Der Körper einer Anfrage kommt Byte für Byte gleich bei der Engine an, außer im Feld `model` in den Fällen GW-003 AK4, GW-016 AK3 und GW-017 AK2 und, wo der Benutzer am Preset einen Regelsatz anwendet, in den dort genannten Feldern (GW-018).
   - AK2: Eine gestreamte Antwort erreicht den Client Stück für Stück in der Reihenfolge und Stückelung der Engine, ohne Zwischenspeichern der gesamten Antwort.
   - AK3: Pfad, Methode, Statuscode und Kopfzeilen bleiben erhalten; jeder Pfad wird weitergereicht, nicht nur bekannte.
   - AK4: Das Modell wird aus dem Feld `model` auf oberster Ebene des JSON-Körpers gelesen; das gilt für alle Pfade gleich.
@@ -1293,6 +1435,107 @@ Ablauf, Begriffe und Begründung stehen in [`spec/infvr-v1.6-modellwechsel.md`](
 - **Abhängigkeiten:** DIST-015, GW-007, GW-012
 - **Quelle:** Review der Phasen 5 bis 8 (Befund 1) · CLAUDE.md („lokal und privat")
 
+Die folgenden Anforderungen (Phase 9, ohne Oberfläche) stehen in [`spec/infvr-v1.9-steuerungsebene.md`](../spec/infvr-v1.9-steuerungsebene.md): fester Modellname, Leitplanken, Wächter.
+
+### GW-016 — Fester Modellname
+- **Priorität:** MUSS  ·  **Phase:** 9  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Der Modell-Endpunkt MUSS einen festen, einstellbaren Modellnamen anbieten, der auf ein vom Benutzer gewähltes Ziel-Preset zeigt, damit Clients weder Engine noch Modell kennen müssen.
+- **Akzeptanzkriterien:**
+  - AK1: Die Vorgabe des Namens ist `local-default`; Name und Ziel sind über die Befehle des Dienstes les- und setzbar, ohne dass eine Oberfläche verbunden ist.
+  - AK2: GEGEBEN ein Ziel, WENN eine Anfrage den festen Namen nennt, DANN wird sie behandelt wie eine Anfrage mit einem Modellnamen des Ziel-Presets (GW-004 bis GW-006, GW-011).
+  - AK3: Der Endpunkt ersetzt in der Anfrage ausschließlich das Feld `model` durch den Namen, den die Engine kennt; die Antwort bleibt unverändert.
+  - AK4: WENN das Ziel geändert wird, DANN gehen danach eintreffende Anfragen mit dem festen Namen an das neue Ziel; laufende enden nach GW-006.
+  - AK5: `GET /v1/models` nennt den festen Namen, sobald ein Ziel gesetzt ist.
+  - AK6: FALLS kein Ziel gesetzt ist oder das Ziel-Preset nicht mehr besteht, DANN antwortet der Endpunkt mit 404 in der Form nach GW-008 und nennt die Einstellung; es wird nichts gestartet oder beendet.
+  - AK7: FALLS der feste Name mit einem Modellnamen eines Presets zusammenfiele, DANN verhindert das System das Speichern der Einstellung wie des Presets und nennt beide Seiten.
+  - AK8: Als Ziel ist jedes startbare Preset wählbar, auch eines, das kein Standard-Preset ist.
+  - AK9: Ein Test sendet über den festen Namen je eine Anfrage mit Streaming, mit Bildanteil (`image_url`) und mit Werkzeugschemata an die simulierte Engine und stellt fest, dass der Körper außer im Feld `model` Byte für Byte gleich ankommt und die gestreamte Antwort unverändert zurückkommt.
+- **Details:** Der Port bleibt in der Vorgabe 8788 und einstellbar; der Brief nennt 8000 als Beispiel, das ist aber die Vorgabe von Radiance und des Paiton-Starters (geprüft 13.12.2026). Wer ein anderes Preset von Hand startet, ändert das Ziel nicht (E-005).
+- **Abhängigkeiten:** GW-001, GW-002, GW-003, GW-004, GW-006, GW-008, GW-011
+- **Quelle:** Steering-Brief vom 13.12.2026, §1 · Spec v1.9 §2 · E-005
+
+### GW-017 — Name für den laufenden Server
+- **Priorität:** SOLL  ·  **Phase:** 9  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Der Modell-Endpunkt MUSS einen zweiten festen Namen anbieten, der immer den gerade laufenden Server meint und nie einen Wechsel auslöst.
+- **Akzeptanzkriterien:**
+  - AK1: Die Vorgabe des Namens ist `active`; er ist einstellbar, ein leerer Wert schaltet ihn ab.
+  - AK2: GEGEBEN ein laufender Server, WENN eine Anfrage diesen Namen nennt, DANN geht sie an ihn, mit dem Feld `model` ersetzt wie in GW-016 AK3; es wird nichts beendet oder gestartet.
+  - AK3: Im Übrigen verhält sich eine solche Anfrage wie eine ohne Modellangabe (GW-007 AK5): FALLS kein Server läuft, DANN antwortet der Endpunkt mit 503.
+  - AK4: `GET /v1/models` nennt den Namen, solange ein Server läuft; GW-016 AK7 gilt entsprechend.
+- **Details:** Der Brief nennt `local-default` und `active` als Beispiele für einen Namen; die Trennung in zwei Bedeutungen hat der Auftraggeber am 13.12.2026 bestätigt (E-005).
+- **Abhängigkeiten:** GW-016, GW-007
+- **Quelle:** Steering-Brief vom 13.12.2026, §1 (abgeleitet) · Spec v1.9 §2 · E-005
+
+### GW-018 — Leitplanken je Preset
+- **Priorität:** MUSS  ·  **Phase:** 9  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Das System MUSS je Preset einen Regelsatz zuschalten können, nach dem der Modell-Endpunkt Anfragen an dieses Preset prüft und in benannten Feldern ändert; ohne Regelsatz gilt die unveränderte Durchleitung.
+- **Akzeptanzkriterien:**
+  - AK1: In der Vorgabe wendet kein Preset einen Regelsatz an; dann gilt GW-007 AK1 unverändert.
+  - AK2: Regelsätze sind Textdateien außerhalb des Programms, mitgeliefert und vom Benutzer kopier- und änderbar; das Programm kennt weder Parameter- noch Modellnamen.
+  - AK3: Ein Regelsatz ändert ausschließlich die Felder, die er nennt; jedes andere Byte des Körpers kommt gleich an.
+  - AK4: Regeln gelten nur für Anfragen mit einem JSON-Objekt als Körper an die im Regelsatz genannten Pfade (Vorgabe `/v1/chat/completions` und `/v1/completions`); alle anderen Anfragen bleiben unberührt.
+  - AK5: Jede Änderung und jede Warnung erzeugt ein Ereignis mit Regel, Feld, altem und neuem Wert, und die Antwort trägt die Kopfzeile `X-InfVR-Leitplanken` mit den Kennungen der wirksam gewordenen Regeln. Ereignisse enthalten keine Inhalte von Nachrichten und liegen in einem begrenzten Speicher (GW-014).
+  - AK6: FALLS ein angewandter Regelsatz fehlerhaft ist (unlesbar, unbekannte Regelart, falscher Typ), DANN nennt die Prüfung vor dem Start Datei, Regel und Grund, und das Preset startet nicht.
+  - AK7: Ein Regelsatz lässt sich am Preset abschalten, ohne ihn zu entfernen.
+- **Details:** Ausnahme von GW-007, nur auf ausdrückliche Wahl des Benutzers (E-007). Regelarten: GW-019 und GW-020; Wächter für Ströme: GW-021. Form der Datei und des Ereignisses: Spec v1.9 §3.
+- **Abhängigkeiten:** GW-007, GW-014, CMD-001, PROC-007
+- **Quelle:** Steering-Brief vom 13.12.2026, §5 · Spec v1.9 · E-007, E-008
+
+### GW-019 — Vorgaben und Grenzen für Felder einer Anfrage
+- **Priorität:** MUSS  ·  **Phase:** 9  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** WO ein Regelsatz Vorgaben oder Grenzen für Felder einer Anfrage nennt, MUSS der Modell-Endpunkt fehlende Felder mit der Vorgabe ergänzen und Werte außerhalb der Grenzen je nach Regel melden, auf die Grenze setzen oder die Anfrage abweisen.
+- **Akzeptanzkriterien:**
+  - AK1: GEGEBEN die Regel „Vorgabe für `temperature` ist 1.0", WENN eine Anfrage das Feld nicht enthält, DANN enthält die Anfrage an die Engine es mit diesem Wert; ein vom Client gesetzter Wert bleibt.
+  - AK2: GEGEBEN die Regel „`repetition_penalty` höchstens 1.3, begrenzen", WENN eine Anfrage 1.5 nennt, DANN erhält die Engine 1.3; mit „warnen" bleibt 1.5 stehen und ein Ereignis entsteht; mit „abweisen" antwortet der Endpunkt mit 400 in der Form nach GW-008 und nennt Feld, Wert und Grenze.
+  - AK3: Eine Regel kann ein Feld in einem verschachtelten Objekt nennen.
+  - AK4: FALLS ein Feld nicht den Typ hat, den die Regel erwartet, DANN bleibt es unverändert und ein Ereignis nennt das.
+  - AK5: Regeln wirken in der Reihenfolge der Datei.
+- **Details:** Die Werte des Briefs für Qwen4 (`temperature` 1.0, `top_p` 0.95, `top_k` 20, `min_p` 0.0, `presence_penalty` 0.0, `repetition_penalty` 1.0; unsicher ab 1.3) sind ungeprüft; die Anleitung von Paiton nennt keine Empfehlung, ihr Leistungstest lief mit `temperature` 0.7. Der mitgelieferte Regelsatz ist deshalb als ungeprüft gekennzeichnet.
+- **Abhängigkeiten:** GW-018, GW-008
+- **Quelle:** Steering-Brief vom 13.12.2026, §5 Nr. 1 · Spec v1.9 §3
+
+### GW-020 — Abbildung von Feldwerten
+- **Priorität:** SOLL  ·  **Phase:** 9  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** WO ein Regelsatz für ein Feld eine Abbildung von Werten nennt, MUSS der Modell-Endpunkt einen genannten Wert durch den zugeordneten ersetzen.
+- **Akzeptanzkriterien:**
+  - AK1: GEGEBEN die Regel „`reasoning_effort`: `medium` wird `high`", WENN eine Anfrage `medium` nennt, DANN erhält die Engine `high`; jeder andere Wert bleibt.
+  - AK2: Eine Abbildung kann ein Feld auch streichen.
+  - AK3: Jede Abbildung erzeugt ein Ereignis nach GW-018 AK5.
+- **Details:** Die Angabe des Briefs, Qwen4 nehme `off`, `low`, `high` und `xhigh` an und `medium` nicht, ist ungeprüft; die Anleitung von Paiton nennt `--thinking off|on` und `enable_thinking`.
+- **Abhängigkeiten:** GW-018
+- **Quelle:** Steering-Brief vom 13.12.2026, §5 Nr. 2 · Spec v1.9 §3
+
+### GW-021 — Abbruch bei Endlosschleifen in gestreamten Antworten
+- **Priorität:** SOLL  ·  **Phase:** 9  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** WO ein Regelsatz es verlangt, MUSS der Modell-Endpunkt eine gestreamte Antwort beenden, wenn sie sich fortlaufend wiederholt oder ihr Denkanteil eine Höchstmenge überschreitet.
+- **Akzeptanzkriterien:**
+  - AK1: GEGEBEN eine Regel für Wiederholungen, WENN der Schluss der Antwort aus der geforderten Zahl unmittelbar aufeinanderfolgender gleicher Abschnitte besteht, DANN schließt der Endpunkt die Anfrage an die Engine und beendet die Antwort an den Client wohlgeformt: ein letztes Ereignis mit `finish_reason` `length`, danach `[DONE]`.
+  - AK2: GEGEBEN eine Höchstmenge für den Denkanteil in Zeichen, WENN sie überschritten wird, DANN gilt dasselbe.
+  - AK3: Bis zum Auslösen erreicht der Strom den Client unverändert und ohne Verzögerung (GW-007 AK2).
+  - AK4: Gezählt werden Zeichen, nicht Bytes; Wiederholungen aus chinesischen, japanischen oder koreanischen Zeichen werden genauso erkannt.
+  - AK5: Hinterlegte Ströme ohne Schleife lösen nicht aus: langer Quelltext mit gleichen kurzen Zeilen, Tabelle mit Trennzeilen, Aufzählung mit gleichem Zeilenanfang, langer Text ohne Wiederholung.
+  - AK6: Das Auslösen erzeugt ein Ereignis mit Grund und Zählwerten, ohne Text aus der Antwort; der Endpunkt hält Text nur im Arbeitsspeicher und nur bis zum Ende der Anfrage (GW-014).
+  - AK7: Nicht gestreamte Antworten und Presets ohne diese Regel bleiben unberührt.
+- **Details:** Welche Felder des Stroms Inhalt und Denkanteil tragen, nennt der Regelsatz; welche eine Engine verwendet, ist an ihr zu belegen. Ob die Engine beim Schließen der Verbindung die Erzeugung abbricht, ist für vLLM und Radiance ungeprüft. Verfahren und Vorgaben: Spec v1.9 §4.
+- **Abhängigkeiten:** GW-018, GW-007, GW-014
+- **Quelle:** Steering-Brief vom 13.12.2026, §5 Nr. 3 · Spec v1.9
+
+### GW-022 — Stillstandswächter
+- **Priorität:** MUSS  ·  **Phase:** 9  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** SOLANGE Anfragen über den Modell-Endpunkt offen sind, MUSS das System erkennen, wenn die Engine länger als eine einstellbare Frist keine Daten liefert und die GPU dabei unbeschäftigt ist, und das als Stillstand melden.
+- **Akzeptanzkriterien:**
+  - AK1: GEGEBEN offene Anfragen, WENN alle seit der Frist (Vorgabe 60 s) kein Byte von der Engine erhalten haben UND die Auslastung der GPU in dieser Zeit durchgehend höchstens die Schwelle (Vorgabe 5 %) betrug, DANN entsteht ein Ereignis „Stillstand" mit Preset, Zahl offener Anfragen, Dauer und Auslastung.
+  - AK2: SOLANGE die GPU arbeitet, entsteht kein Ereignis, gleich wie lange die erste Antwort ausbleibt.
+  - AK3: SOLANGE mindestens eine offene Anfrage Daten erhält, entsteht kein Ereignis, auch wenn eine andere wartet.
+  - AK4: WO „bei Stillstand neu starten" eingeschaltet ist (Vorgabe aus), beendet das System den Server und startet dasselbe Preset neu; offene Anfragen enden mit einem Fehler nach GW-008, der den Stillstand nennt, und neu eintreffende warten wie bei einem Wechsel.
+  - AK5: In einem einstellbaren Zeitraum (Vorgabe 10 min) gibt es höchstens einen selbsttätigen Neustart; danach wird nur gemeldet.
+  - AK6: FALLS die Auslastung nicht ermittelbar ist, DANN entsteht das Ereignis mit dem Vermerk „Auslastung nicht verfügbar", und es wird nie selbsttätig neu gestartet.
+  - AK7: Der Wächter fragt die Auslastung nur ab, solange eine offene Anfrage länger als die halbe Frist schweigt.
+  - AK8: Die Erkennung ist mit einer schweigenden simulierten Engine und simulierter Telemetrie testbar.
+- **Details:** Frist und Schwelle sind Einstellungen des Dienstes; ein Regelsatz kann sie für sein Preset überschreiben. Der Brief nennt als Anlass Hänger von Paiton auf Kernel 7.0.x („0 tok/s"); in dessen Anleitung nicht belegt. Verfahren: Spec v1.9 §5.
+- **Abhängigkeiten:** RES-003, GW-008, PROC-006, PROC-014
+- **Quelle:** Steering-Brief vom 13.12.2026, §3 A und §5 Nr. 4 · Spec v1.9 · E-011
+
 ## Inbetriebnahme
 
 Aufbau der Dokumentation, Ersteinrichtung und Systemprüfung stehen in [`spec/infvr-v1.3-inbetriebnahme.md`](../spec/infvr-v1.3-inbetriebnahme.md).
@@ -1362,6 +1605,22 @@ Aufbau der Dokumentation, Ersteinrichtung und Systemprüfung stehen in [`spec/in
 - **Abhängigkeiten:** DEV-001, DEV-005
 - **Quelle:** Präzisierung (p) · Spec v1.3
 
+### START-007 — Rechnerprüfung für Engines im Container
+- **Priorität:** MUSS  ·  **Phase:** 10  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Die Systemprüfung (START-005) MUSS zusätzlich Kernelversion, Container-Laufzeit, GPU-Gerätedateien und Gruppen, angeschlossene Bildschirme je GPU und den freien Speicherplatz der Zielverzeichnisse zeigen.
+- **Akzeptanzkriterien:**
+  - AK1: Das Ergebnis nennt die Kernelversion.
+  - AK2: Es nennt, ob eine Container-Laufzeit gefunden wurde, ihre Version und ob der Benutzer des Dienstes sie ohne Administratorrechte erreicht; läuft sie in einer virtuellen Maschine ohne die Gerätedateien des Rechners (Docker Desktop unter Linux), steht das als Hinweis mit Abhilfe dabei.
+  - AK3: Es nennt je GPU, ob ein Bildschirm angeschlossen ist.
+  - AK4: Es nennt den freien Platz des Ablageorts der Downloads, des Datenverzeichnisses und, soweit ermittelbar, der Ablage der Container-Laufzeit.
+  - AK5: Es enthält die Voraussetzungen nach ENG-030 aller registrierten und beziehbaren Engines mit Schwere, Quelle und dem Vermerk, ob die Angabe geprüft ist.
+  - AK6: Kernelversion, Modulparameter und Bildschirme stehen im kopierbaren Text (START-005 AK3), sodass der Benutzer sie ohne weitere Befehle weitergeben kann.
+  - AK7: FALLS der Dienst selbst in einem Container läuft, DANN nennt die Prüfung, dass Engine-Container dort nicht gestartet werden, und verweist auf den Server-Modus ohne Container (DIST-019).
+  - AK8: Jede Tatsache ist gegen hinterlegte Dateien und Ausgaben testbar (START-005 AK5, DEV-007).
+- **Details:** Woran die Bildschirme erkannt werden (Einträge der Anschlüsse im sysfs), ist am Zielrechner zu belegen. Quellen der Tatsachen: Spec v1.10 §5.2.
+- **Abhängigkeiten:** START-005, ENG-030, ENG-025, DEV-007, DIST-019
+- **Quelle:** Steering-Brief vom 13.12.2026, §0 und §6 · Spec v1.10 · E-004
+
 ## Gestaltung der Oberfläche
 
 Aussehen und Farbschema nach [Spec v1.7](../spec/infvr-v1.7-oberflaechenstil.md) und Entwurf E1 (`design/leinwand/BentoDashboard.dc.html`). Die Anforderungen ändern keine Funktion; sie legen fest, wie vorhandene Inhalte dargestellt werden.
@@ -1426,6 +1685,44 @@ Aussehen und Farbschema nach [Spec v1.7](../spec/infvr-v1.7-oberflaechenstil.md)
 - **Abhängigkeiten:** DIST-005, RES-002
 - **Quelle:** CLAUDE.md (lokal und privat, sparsam) · Spec v1.7 §3, §7
 
+Die folgenden Ansichten (Phase 11) entstehen erst nach der Freigabe nach DEV-006; was sie leisten, steht in [`spec/infvr-v1.11-steuerschnittstelle-und-oberflaeche.md`](../spec/infvr-v1.11-steuerschnittstelle-und-oberflaeche.md), ihr Aufbau wird vorher gezeichnet.
+
+### UI-006 — Umschalter für das Ziel des festen Modellnamens
+- **Priorität:** MUSS  ·  **Phase:** 11  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Die Oberfläche MUSS das Ziel des festen Modellnamens von jeder Ansicht aus zeigen und mit einem Handgriff umschalten lassen.
+- **Akzeptanzkriterien:**
+  - AK1: Der Rahmen zeigt festen Namen, Ziel (Engine, Modell, Preset) und Zustand des Servers.
+  - AK2: WENN der Benutzer ein anderes startbares Preset wählt, DANN wird es Ziel und gestartet; FALLS dafür ein laufender Server endet, fragt die Oberfläche vorher.
+  - AK3: Läuft ein anderes Preset als das Ziel, zeigt die Oberfläche das und bietet an, es als Ziel zu setzen.
+  - AK4: Adresse des Modell-Endpunkts und fester Name sind kopierbar.
+- **Abhängigkeiten:** GW-016, GW-012, DEV-006
+- **Quelle:** Steering-Brief vom 13.12.2026, §6 Phase 3 · Spec v1.11 §3
+
+### UI-007 — Ansicht „Empfehlungen"
+- **Priorität:** MUSS  ·  **Phase:** 11  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Die Oberfläche MUSS die Empfehlungsliste mit Zustand zeigen und den Bezug mit Fortschritt und Abbruch anbieten.
+- **Akzeptanzkriterien:**
+  - AK1: Die Einträge erscheinen als Karten, gruppiert wie in der Liste, mit Titel, Engine, Einstufung, geschätztem GPU-Speicher, Größe, Begründung und Zustand.
+  - AK2: „Laden" zeigt vor dem Beginn Quelle, Größe, Ziel und freien Platz; danach laufend Fortschritt, Geschwindigkeit und Restzeit; „Abbrechen" beendet den Auftrag.
+  - AK3: „Quelle öffnen" öffnet die Adresse des Eintrags in einem neuen Tab ohne Bezug zur öffnenden Seite (`rel="noopener noreferrer"`); die Oberfläche lädt selbst nichts von dort.
+  - AK4: Angaben, die nicht an der Quelle geprüft sind, sind als solche erkennbar.
+  - AK5: Nach dem Bezug eines Modells bietet die Ansicht an, aus der zugehörigen Vorlage ein Preset anzulegen.
+  - AK6: Die Ansicht folgt UI-001 bis UI-005.
+- **Abhängigkeiten:** DL-001, DL-002, DL-003, DL-005, DL-006, CMD-009, DEV-006
+- **Quelle:** Steering-Brief vom 13.12.2026, §4 und §6 Phase 3 · Spec v1.11 §3
+
+### UI-008 — Steuerungsebene in der Oberfläche
+- **Priorität:** SOLL  ·  **Phase:** 11  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Die Oberfläche MUSS Leitplanken, Ereignisse der Wächter und die Tatsachen des Rechners zeigen.
+- **Akzeptanzkriterien:**
+  - AK1: Am Preset lässt sich ein Regelsatz wählen, anwenden und abschalten; seine Regeln sind lesbar.
+  - AK2: Die Ereignisse der Leitplanken und Wächter erscheinen als begrenzte Liste, ohne Inhalte von Anfragen.
+  - AK3: Die Systemprüfung zeigt die Tatsachen nach START-007.
+  - AK4: Die Oberfläche zeigt den Durchsatz in Token je Sekunde, soweit die Engine ihn meldet; sonst „nicht verfügbar".
+- **Details:** Welche Kennzahl den Durchsatz liefert, nennt der Adapter; an den Engines zu belegen.
+- **Abhängigkeiten:** GW-018, GW-022, START-007, DEV-006
+- **Quelle:** Steering-Brief vom 13.12.2026, §6 Phase 3 · Spec v1.11 §3
+
 ## Entwicklungsmodus und Vorgehen
 
 ### DEV-001 — Entwicklungsmodus im Browser
@@ -1478,6 +1775,41 @@ Aussehen und Farbschema nach [Spec v1.7](../spec/infvr-v1.7-oberflaechenstil.md)
 - **Details:** Start bis „bereit" und Inferenz mit echtem vLLM sind ohne GPU nicht Teil dieser Tests; dafür gilt DEV-004. Die erste Stufe braucht weder Python noch eine Engine (DEV-003 AK4).
 - **Quelle:** Präzisierung (j) (abgeleitet)
 
+### DEV-006 — Dienst zuerst
+- **Priorität:** MUSS  ·  **Phase:** 9  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Die Funktionen der Phasen 9 und 10 MÜSSEN vollständig im Hintergrunddienst umgesetzt, ohne Oberfläche bedienbar und geprüft sein, bevor Ansichten für sie entstehen.
+- **Akzeptanzkriterien:**
+  - AK1: Jede Funktion der Phasen 9 und 10 ist über die Befehle des Dienstes und über `infvr-ctl` auslösbar und abfragbar.
+  - AK2: Ein Skript stellt fest, dass seit Beginn der Phase 9 unter `frontend/src` nichts geändert wurde außer den erzeugten Schnittstellentypen und ihrem Re-Export; es endet sonst mit einem Exit-Code ungleich 0.
+  - AK3: Bedingung für Phase 11: Alle Tests der Phasen 9 und 10 bestehen gegen simulierte Engine, simulierte Container-Laufzeit, simulierte Download-Werkzeuge und hinterlegte Dateien des Rechners, und `tools/check-ak.ps1 -Phase 10` meldet keine unbegründete Lücke.
+  - AK4: Bedingung für Phase 11: Ein echter Pi-Client führt über den Modell-Endpunkt und den festen Modellnamen eine Schleife mit Werkzeugaufruf und gestreamter Antwort vollständig aus; als Engine genügt die simulierte Engine mit hinterlegtem Gesprächsverlauf.
+  - AK5: Die Freigabe ist mit Datum und Nachweis als Entscheidung in `decisions/` festgehalten, bevor Phase 11 beginnt.
+- **Details:** Fehlerbehebungen an der bestehenden Oberfläche der Phasen 1 bis 8 bleiben erlaubt. Dass die simulierte Engine für AK4 genügt, hat der Auftraggeber am 13.12.2026 bestätigt (E-003); Einrichtung und Aufruf von Pi sind an dessen Dokumentation zu belegen. Ablauf: Spec v1.8 §4.1.
+- **Abhängigkeiten:** DEV-003, GW-016
+- **Quelle:** Steering-Brief vom 13.12.2026, §0 Gate 1 · Spec v1.8 · E-003
+
+### DEV-007 — Rechnerabhängige Vorgaben erst nach Erhebung
+- **Priorität:** MUSS  ·  **Phase:** 9  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Das System DARF Vorgaben, die vom Zielrechner abhängen, nicht fest im Programm tragen und MUSS die Tatsachen des Rechners über austauschbare Schnittstellen ermitteln.
+- **Akzeptanzkriterien:**
+  - AK1: Kernelversion, Modulparameter, Belegung des GPU-Speichers, angeschlossene Bildschirme, freier Speicherplatz und Erreichbarkeit der Container-Laufzeit werden über Schnittstellen gelesen, für die Tests hinterlegte Dateien und Ausgaben einsetzen.
+  - AK2: Vorgaben, die vom Rechner abhängen (gleichzeitige Anfragen, Speicherreserve, bevorzugte Engine), stehen in Vorlagen und Rezepten und sind dort als vorläufig gekennzeichnet, bis sie am Zielrechner belegt sind.
+  - AK3: Die offenen Vorgaben und die dafür nötigen Tatsachen sind in einer Entscheidung aufgeführt; vor einem Test mit echter GPU werden die Tatsachen beim Auftraggeber erhoben.
+- **Details:** Liste: E-004. Stand 13.12.2026: Die Bildschirme hängen an der R9700 (Präzisierung (y)); Kernelversion und Modulparameter sind offen. Ab Phase 10 gibt die Systemprüfung die Tatsachen selbst aus (START-007 AK6).
+- **Abhängigkeiten:** DEV-003, DEV-004
+- **Quelle:** Steering-Brief vom 13.12.2026, §0 Gate 2 · Spec v1.8 §4.2 · E-004
+
+### DEV-008 — Entscheidungen festhalten
+- **Priorität:** MUSS  ·  **Phase:** 9  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Jede Entscheidung zu Umfang, Architektur, Technik oder Vorgehen MUSS im Ordner `decisions` als eigene Datei festgehalten werden.
+- **Akzeptanzkriterien:**
+  - AK1: Jede Datei nennt Nummer, Titel, Datum, Status, wer entschieden hat, was sie betrifft, Anlass, Entscheidung, Begründung, verworfene Alternativen und Folgen.
+  - AK2: `pwsh decisions/_tools/build-index.ps1` prüft Dateinamen, Pflichtfelder, Status und Verweise, erzeugt `decisions/index.md` und endet bei Verstößen mit einem Exit-Code ungleich 0.
+  - AK3: Eine überholte Entscheidung bleibt stehen und verweist auf ihre Nachfolgerin.
+  - AK4: Ein Vorschlag, den der Auftraggeber noch nicht bestätigt hat, ist als solcher gekennzeichnet; Requirements und Specs, die darauf beruhen, nennen ihn.
+- **Details:** Regeln und Vorlage: `decisions/README.md`. Geführt seit dem 13.12.2026; ältere Entscheidungen stehen in den Abschnitten „Quellen und ihr Rang" und „Abweichungen, Lücken und Risiken" dieser Datei.
+- **Quelle:** Präzisierung (v) · E-002
+
 ## Auslieferung und Technologie
 
 ### DIST-001 — Native Linux-Anwendung
@@ -1516,12 +1848,12 @@ Aussehen und Farbschema nach [Spec v1.7](../spec/infvr-v1.7-oberflaechenstil.md)
 
 ### DIST-005 — Lokal und ohne Datenabfluss
 - **Priorität:** MUSS  ·  **Phase:** 3  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
-- **Anforderung:** Das System MUSS alle Daten lokal halten und DARF Verbindungen ins Netz nur für den Bezug und die Aktualisierung einer Engine auf ausdrückliche Aktion des Benutzers sowie für die Suche nach neuen Engine-Versionen nach dessen Zustimmung veranlassen und in der ausgelieferten Anwendung keinen Netzwerkport öffnen.
+- **Anforderung:** Das System MUSS alle Daten lokal halten und DARF Verbindungen ins Netz nur für den Bezug und die Aktualisierung einer Engine und den Bezug eines Eintrags der Empfehlungsliste auf ausdrückliche Aktion des Benutzers sowie für die Suche nach neuen Engine-Versionen nach dessen Zustimmung veranlassen und in der ausgelieferten Anwendung keinen Netzwerkport öffnen.
 - **Akzeptanzkriterien:**
   - AK1: WENN der Netzwerkverkehr des Produkts (ohne den der Engine und ohne den Smoke-Test gegen den lokalen Server) über eine Sitzung ohne Engine-Bezug mitgeschnitten wird, DANN enthält er keine Verbindung zu externen Hosts.
   - AK2: Es gibt keine Nutzungsdatenerhebung. Für das Produkt selbst gibt es keine selbsttätige Prüfung auf Aktualisierungen; für Engines nur nach Zustimmung des Benutzers (ENG-019), in der Vorgabe nicht.
   - AK3: GEGEBEN die ausgelieferte Anwendung in der Vorgabe, DANN lauschen weder Oberfläche noch Hintergrunddienst auf einem TCP-Port. Ausnahmen, beide nur an der Loopback-Adresse: der vom Benutzer eingeschaltete Modell-Endpunkt (GW-001) und der Server-Modus des Container-Wegs (DIST-012).
-  - AK4: GEGEBEN ein Rechner ohne Netzverbindung mit installierter Engine und Modellen im lokalen Cache, DANN sind alle Funktionen außer ENG-014 und ENG-008 nutzbar.
+  - AK4: GEGEBEN ein Rechner ohne Netzverbindung mit installierter Engine und Modellen im lokalen Cache, DANN sind alle Funktionen außer ENG-014, ENG-008 und dem Bezug nach DL-003 nutzbar.
   - AK5: Vor einem Bezug oder einer Aktualisierung nennt die Oberfläche die Quelle, von der geladen wird.
 - **Details:** Bezug zur Referenz: NFR-002, NFR-003, APP-025. Nachweis (05.12.2026): Die Ende-zu-Ende-Prüfung der gebauten App läuft in einem Container ohne Netz (AK4); eine Sitzung mit Start, Registrieren, Serverstart, Smoke-Test und Leerlauf wird mit `strace` über alle Prozesse mitgeschnitten, erlaubt sind nur Loopback und lokale Sockets (AK1, AK2). Jede Variante eines Rezepts nennt ihre Quelle (`source`), die vor dem Bezug angezeigt wird (AK5).
 - **Quelle:** CLAUDE.md · Spec NFR-03, FR-01
@@ -1538,7 +1870,7 @@ Aussehen und Farbschema nach [Spec v1.7](../spec/infvr-v1.7-oberflaechenstil.md)
 - **Quelle:** CLAUDE.md („performant") · abgeleitet
 
 ### DIST-007 — macOS und Windows
-- **Priorität:** SOLL  ·  **Phase:** 9  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Priorität:** SOLL  ·  **Phase:** 13  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
 - **Anforderung:** Das System MUSS als installierbare, native Anwendung auch für macOS und Windows ausgeliefert werden.
 - **Akzeptanzkriterien:**
   - AK1: Je Betriebssystem existiert ein Installationspaket (macOS: `.dmg`, Windows: `.msi`).
@@ -1672,3 +2004,203 @@ Drei Wege führen zur laufenden Anwendung: `.deb`, AppImage und Container. Aufba
   - AK3: Ohne Annahme des Angebots bleibt der alte Dienst unberührt; die Oberfläche arbeitet nicht gegen ihn (PROC-012 AK6).
 - **Abhängigkeiten:** PROC-012
 - **Quelle:** Spec v1.4 (abgeleitet)
+
+Seit dem 13.12.2026 gilt „Web zuerst" ([Spec v1.8](../spec/infvr-v1.8-nachsteuerung.md) §3, E-001): Der Server-Modus mit der Oberfläche im Browser ist der Hauptweg, die Desktop-Pakete folgen in Phase 12.
+
+### DIST-018 — Weboberfläche zuerst
+- **Priorität:** MUSS  ·  **Phase:** 9  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Neue Funktionen MÜSSEN zuerst für den Server-Modus mit der Oberfläche im Browser ausgeliefert und dort nachgewiesen werden; die Desktop-Pakete folgen in einer eigenen Phase.
+- **Akzeptanzkriterien:**
+  - AK1: Die Abnahme der Phasen 9 bis 11 erfolgt am Server-Modus; der Bau und die Prüfung der Desktop-Pakete (`tools/package.ps1`) sind dafür keine Bedingung.
+  - AK2: Die Oberfläche bleibt eine Codebasis und spricht ausschließlich über die Transportschnittstelle mit dem Dienst (DEV-002 AK1).
+  - AK3: Die Hülle der Desktop-Pakete baut in der Gesamtprüfung weiter mit, und ihre Tests ohne Fenster bestehen.
+  - AK4: Bis Phase 12 erhält die Hülle keine neuen Funktionen.
+- **Details:** DIST-001, DIST-002, DIST-009 und DIST-010 bleiben bestehen und umgesetzt; sie sind bis Phase 12 nachrangig. Das langfristige Ziel der nativen Anwendung bleibt (DIST-020).
+- **Abhängigkeiten:** DIST-012, DEV-002
+- **Quelle:** Präzisierung (u) · Spec v1.8 · E-001
+
+### DIST-019 — Server-Modus ohne Container
+- **Priorität:** MUSS  ·  **Phase:** 9  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Das System MUSS den Server-Modus (DIST-012) als eigenständiges Programm für den Rechner ausliefern, das ohne Container und ohne Desktop-Paket läuft.
+- **Akzeptanzkriterien:**
+  - AK1: Eine Version enthält ein Archiv für Linux auf x86_64 mit dem Programm des Server-Modus und dem Befehlsprogramm; nach dem Entpacken startet ein Befehl Dienst und Oberfläche an 127.0.0.1 und nennt die Adresse.
+  - AK2: Das Programm startet auf frischem Debian 13 und Ubuntu 24.04 ohne weitere Pakete außer den Systembibliotheken der Distribution.
+  - AK3: Auf ausdrücklichen Befehl richtet es einen Dienst des Benutzers ein, der mit der Anmeldung startet, und entfernt ihn auf Befehl wieder; beides ohne Administratorrechte.
+  - AK4: Es gelten der Schutz nach DIST-015 und die Konfiguration nach DIST-016; Geheimnisse liegen im Schlüsselbund des Betriebssystems.
+  - AK5: FALLS bereits eine Instanz mit demselben Datenverzeichnis läuft, DANN startet keine zweite; das Programm nennt die Adresse der laufenden.
+  - AK6: Die Installationsanleitung beschreibt diesen Weg; die Prüfung der Dokumentation deckt ihn ab (START-002).
+- **Details:** Nötig, weil Engines im Container vom Rechner aus gestartet werden (ENG-025, E-009). Das Container-Image des Produkts (DIST-011) bleibt für das Ausprobieren und für darin installierte Engines. Aufbau: Spec v1.8 §3.
+- **Abhängigkeiten:** DIST-012, DIST-015, DIST-016, DIST-008, START-002
+- **Quelle:** Spec v1.8 (abgeleitet) · E-001, E-009
+
+### DIST-020 — Desktop-Pakete nachziehen
+- **Priorität:** SOLL  ·  **Phase:** 12  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Die Desktop-Pakete MÜSSEN alle Funktionen der Phasen 9 bis 11 mit derselben Oberfläche anbieten, sobald diese im Server-Modus abgenommen sind.
+- **Akzeptanzkriterien:**
+  - AK1: Die Abnahmetests der Oberfläche laufen unverändert gegen die Hülle (DEV-002 AK2).
+  - AK2: `tools/package.ps1` baut die Pakete und prüft sie Ende zu Ende.
+  - AK3: Die Leistungsziele (DIST-006) sind für Server-Modus und Desktop-Paket gemessen und nebeneinander dokumentiert.
+- **Details:** Hält das langfristige Ziel der nativen Anwendung fest. Was sie über die Hülle hinaus braucht, entscheidet sich an der Messung nach AK3.
+- **Abhängigkeiten:** DIST-018, DIST-002, DIST-006, DEV-002
+- **Quelle:** Präzisierung (u) · Spec v1.11 §4 · E-001
+
+## Empfehlungen und Downloads
+
+Eine gepflegte Liste empfohlener Images, Repositories und Modelldateien und ihr Bezug auf ausdrückliche Aktion; Aufbau in [`spec/infvr-v1.10-container-engines-und-downloads.md`](../spec/infvr-v1.10-container-engines-und-downloads.md) §7 und §8. Die Liste heißt **Empfehlungsliste**, um sie vom Modellkatalog (MDL-003 bis MDL-017) zu unterscheiden. Eine Suche nach Modellen gibt es weiterhin nicht (E-010).
+
+### DL-001 — Empfehlungsliste
+- **Priorität:** MUSS  ·  **Phase:** 10  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Das System MUSS eine gepflegte Liste empfohlener Bestandteile (Engine-Images, Quellcode-Repositories, Modelldateien) führen und über den Dienst ausliefern.
+- **Akzeptanzkriterien:**
+  - AK1: Die Liste ist eine Textdatei außerhalb des Programms; mitgeliefert wird eine Vorlage.
+  - AK2: Jeder Eintrag nennt Kennung, Gruppe, Titel, Art des Bezugs (`docker_pull`, `hf_download`, `git_clone`, `manual_only`), Adresse der Quelle, Engine, Einstufung, Begründung der Empfehlung und die Angaben seiner Art; außer bei `manual_only` auch die Größe auf dem Datenträger, bei Modellen den geschätzten GPU-Speicher.
+  - AK3: FALLS die Liste fehlerhaft ist (Pflichtfeld fehlt, unbekannte Art, doppelte Kennung), DANN nennt die Meldung Datei, Eintrag und Grund; alle übrigen Funktionen bleiben nutzbar.
+  - AK4: Einträge der Art `manual_only` haben keinen Bezug, nur die Quelle.
+  - AK5: Je Eintrag ist vermerkt, welche Angaben an der Quelle geprüft sind; die Abfrage liefert den Vermerk mit.
+  - AK6: Die Liste ist die einzige Auswahl; es gibt keine Suche in fremden Verzeichnissen und keinen Bezug eines Eintrags, der nicht in der Liste steht.
+- **Details:** Mitgelieferte Einträge und ihr Prüfstand: Spec v1.10 §7. Bezug zur Referenz: DISC-001 (dort eine Suche, hier bewusst nicht).
+- **Quelle:** Steering-Brief vom 13.12.2026, §4 · Spec v1.10 · E-010
+
+### DL-002 — Zustand je Eintrag
+- **Priorität:** MUSS  ·  **Phase:** 10  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Das System MUSS je Eintrag der Empfehlungsliste zeigen, ob er auf dem Rechner vorhanden ist.
+- **Akzeptanzkriterien:**
+  - AK1: Die Zustände sind „nicht vorhanden", „lädt", „unvollständig", „vorhanden" und „Fehler" (mit Grund).
+  - AK2: „Vorhanden" heißt: Die Modelldatei liegt am Ablageort und kein unvollständiger Bezug ist vermerkt; das Image ist bei der Container-Laufzeit vorhanden; das Verzeichnis des Repositories existiert.
+  - AK3: Die Abfrage nennt je Eintrag den lokalen Pfad, soweit vorhanden, und den freien Platz des Ziels.
+  - AK4: Der Zustand wird ohne Verbindung ins Netz ermittelt.
+  - AK5: Nach einem Neustart des Dienstes sind die Zustände dieselben wie davor; ein unterbrochener Bezug ist „unvollständig".
+- **Abhängigkeiten:** DL-001
+- **Quelle:** Steering-Brief vom 13.12.2026, §4 · Spec v1.10 §7
+
+### DL-003 — Bezug auf ausdrückliche Aktion
+- **Priorität:** MUSS  ·  **Phase:** 10  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** WENN der Benutzer den Bezug eines Eintrags auslöst, MUSS das System ihn als Auftrag im Hintergrund mit dem dafür vorgesehenen Werkzeug laden.
+- **Akzeptanzkriterien:**
+  - AK1: Je Art des Bezugs gibt es ein Werkzeug (Container-Laufzeit, Kommandozeile von Hugging Face, git); der Befehl je Art steht als Vorlage in der Liste, nicht im Programm, und jedes Argument wird einzeln übergeben, ohne Shell.
+  - AK2: FALLS das Werkzeug fehlt, DANN nennt die Meldung es mit einem Installationshinweis (wie ENG-015); das Produkt installiert es nicht.
+  - AK3: Ohne Aktion des Benutzers wird nichts geladen; vor dem Beginn nennt das System Quelle, Größe und Ziel und verlangt eine Bestätigung (DIST-005 AK5).
+  - AK4: Der Auftrag gehört dem Dienst und läuft weiter, wenn keine Oberfläche verbunden ist; eine wieder verbundene zeigt ihn.
+  - AK5: Höchstens ein Auftrag lädt gleichzeitig; weitere warten in der Reihenfolge ihres Eingangs.
+  - AK6: Ein laufender Server der Engine wird durch einen Auftrag nicht beendet oder neu gestartet.
+  - AK7: Die letzten Zeilen der Ausgabe des Werkzeugs sind einsehbar; ihr Speicher ist begrenzt (RES-001).
+  - AK8: Aufträge sind gegen simulierte Werkzeuge ohne Netz testbar.
+- **Details:** Die Form des Befehls der Kommandozeile von Hugging Face ist an der installierten Version zu belegen.
+- **Abhängigkeiten:** DL-001, ENG-015, DIST-005, PROC-012
+- **Quelle:** Steering-Brief vom 13.12.2026, §4 · Spec v1.10 §8
+
+### DL-004 — Speicherplatz vor dem Bezug prüfen
+- **Priorität:** MUSS  ·  **Phase:** 10  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** FALLS der freie Speicherplatz des Ziels kleiner ist als die Größe des Eintrags zuzüglich einer Reserve, DARF das System den Bezug NICHT beginnen.
+- **Akzeptanzkriterien:**
+  - AK1: Die Reserve ist einstellbar (Vorgabe 10 GB); die Meldung nennt benötigten und freien Platz und das Ziel.
+  - AK2: Bereits vorhandene Teile eines unterbrochenen Bezugs werden vom Bedarf abgezogen.
+  - AK3: Für Images gilt die Ablage der Container-Laufzeit; FALLS sie nicht ermittelbar ist, DANN beginnt der Bezug mit einem Hinweis statt einer Sperre.
+  - AK4: Geprüft wird beim Beginn des Auftrags, nicht beim Einreihen.
+- **Abhängigkeiten:** DL-003
+- **Quelle:** Steering-Brief vom 13.12.2026, §4 · Spec v1.10 §8
+
+### DL-005 — Fortschritt eines Bezugs
+- **Priorität:** MUSS  ·  **Phase:** 10  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** SOLANGE ein Auftrag läuft, MUSS das System Fortschritt, Geschwindigkeit und voraussichtliche Restzeit als fortlaufende Ereignisse liefern.
+- **Akzeptanzkriterien:**
+  - AK1: Für Dateien und Repositories ergibt sich der Fortschritt aus der beobachteten Größe am Ziel gegen die erwartete Größe, unabhängig von der Ausgabe des Werkzeugs.
+  - AK2: Für Images ergibt er sich aus der Zahl abgeschlossener gegen die Zahl aller Schichten; FALLS die Ausgabe der Laufzeit nicht lesbar ist, DANN ist der Fortschritt unbestimmt und nie ein falscher Wert.
+  - AK3: Ereignisse entstehen höchstens einmal je Sekunde; Abschluss und Fehler sind eigene Ereignisse, ein Fehler mit Grund.
+  - AK4: Die Geschwindigkeit ist ein gleitendes Mittel; die Restzeit ist „unbekannt", solange sie nicht bestimmbar ist.
+  - AK5: Die Ereignisse erreichen jede verbundene Oberfläche über den Ereigniskanal des Dienstes.
+- **Abhängigkeiten:** DL-003
+- **Quelle:** Steering-Brief vom 13.12.2026, §4 · Spec v1.10 §8
+
+### DL-006 — Bezug abbrechen und fortsetzen
+- **Priorität:** MUSS  ·  **Phase:** 10  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Das System MUSS einen laufenden oder wartenden Auftrag auf Wunsch abbrechen und einen unterbrochenen Bezug fortsetzen können.
+- **Akzeptanzkriterien:**
+  - AK1: WENN ein laufender Auftrag abgebrochen wird, DANN sind das Werkzeug und seine Kindprozesse innerhalb von 10 s beendet, und der Eintrag ist „unvollständig".
+  - AK2: Ein erneuter Bezug setzt fort, wo das Werkzeug das unterstützt; sonst beginnt er neu.
+  - AK3: Unvollständige Teile entfernt nur eine eigene Aktion, die den frei werdenden Platz nennt.
+  - AK4: FALLS der Dienst endet, DANN endet der laufende Auftrag mit ihm; es bleibt kein Werkzeug verwaist, und der Eintrag ist danach „unvollständig".
+  - AK5: FALLS das Werkzeug scheitert (kein Netz, Zugriff verweigert), DANN ist der Eintrag im Zustand „Fehler" mit den letzten Zeilen der Ausgabe; es gibt keinen selbsttätigen Wiederholversuch.
+- **Abhängigkeiten:** DL-003, PROC-008
+- **Quelle:** Steering-Brief vom 13.12.2026, §4 · Spec v1.10 §8
+
+### DL-007 — Ablage und Aufnahme in den Modellkatalog
+- **Priorität:** MUSS  ·  **Phase:** 10  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Das System MUSS geladene Modelle an einem einstellbaren Ort ablegen und im Modellkatalog führen.
+- **Akzeptanzkriterien:**
+  - AK1: Der Ablageort ist einstellbar; in der Vorgabe liegt er im Datenverzeichnis. Modelle liegen dort nach Herausgeber und Repository geordnet.
+  - AK2: Der Ablageort ist von selbst eine Quelle des Modellkatalogs (MDL-004); ein geladenes Modell erscheint dort ohne weiteres Zutun mit dem Verweis auf seinen Eintrag der Empfehlungsliste.
+  - AK3: Innerhalb des Ablageorts schreibt und löscht das System nur, was es selbst geladen hat; für alle anderen Orte gilt MDL-015 unverändert.
+  - AK4: Ein geladenes Modell löscht nur eine eigene Aktion mit Rückfrage; solange das laufende Preset es nutzt, wird sie verweigert.
+  - AK5: Nach dem Bezug eines Modells bietet das System die zum Eintrag gehörende Vorlage an (CMD-009).
+- **Abhängigkeiten:** DL-003, MDL-004, MDL-015, CMD-009
+- **Quelle:** Steering-Brief vom 13.12.2026, §4 (abgeleitet) · Spec v1.10 §8.3
+
+### DL-008 — Netz und Geheimnisse beim Bezug
+- **Priorität:** MUSS  ·  **Phase:** 10  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Das System DARF beim Bezug nur die Quelle des Eintrags und nur während eines vom Benutzer ausgelösten Auftrags erreichen und MUSS Zugangsdaten dabei geheim halten.
+- **Akzeptanzkriterien:**
+  - AK1: Außerhalb eines laufenden Auftrags veranlasst die Empfehlungsliste keine Verbindung ins Netz (DIST-005 AK1).
+  - AK2: Ein Zugangstoken kommt aus dem Schlüsselbund (MDL-002) und geht über die Umgebung an das Werkzeug; es erscheint weder im angezeigten Befehl noch in Ausgabe, Ereignissen oder Protokollen.
+  - AK3: Ohne Netz bleiben Liste und Zustände nutzbar; ein Bezug endet mit einem Fehler, der das nennt.
+  - AK4: Das Produkt lädt nur über die in der Liste genannten Werkzeuge und führt nichts Geladenes aus, außer einem Image als Engine nach ENG-025.
+- **Abhängigkeiten:** DL-003, DIST-005, MDL-002, FLAG-011
+- **Quelle:** CLAUDE.md („lokal und privat") · Steering-Brief vom 13.12.2026, §4 · E-010
+
+### DL-009 — Empfehlungsliste pflegen
+- **Priorität:** SOLL  ·  **Phase:** 10  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Der Benutzer MUSS die Empfehlungsliste ändern und um eigene Einträge ergänzen können.
+- **Akzeptanzkriterien:**
+  - AK1: Eine eigene Fassung geht der mitgelieferten Vorlage vor; die Vorlage ist wiederherstellbar.
+  - AK2: Beim Speichern gilt die Prüfung nach DL-001 AK3; eine fehlerhafte Fassung wird nicht übernommen.
+  - AK3: Eine neuere mitgelieferte Vorlage ersetzt eine eigene Fassung nicht; das System weist auf den Unterschied hin.
+- **Details:** Gleiches Vorgehen wie bei den Rezepten (ENG-017).
+- **Abhängigkeiten:** DL-001, ENG-017
+- **Quelle:** abgeleitet (Abweichung 14)
+
+### DL-010 — Zweite Teildatei eines geteilten Modells bereitstellen
+- **Priorität:** KANN  ·  **Phase:** 13  ·  **Engine-Bezug:** llama.cpp  ·  **Status:** Entwurf
+- **Anforderung:** WO ein Eintrag der Empfehlungsliste die zweite Teildatei eines geteilten Modells nennt, MUSS das System sie unter dem Namen bereitstellen, den die erste Teildatei erwartet.
+- **Akzeptanzkriterien:**
+  - AK1: Nach dem Bezug beider Teile liegt neben der ersten Teildatei eine Verknüpfung mit dem erwarteten Namen (`<Präfix>-00002-of-00002.gguf`), die auf die zweite zeigt; kopiert wird nichts.
+  - AK2: WENN einer der Teile gelöscht wird, DANN entfernt das System die Verknüpfung.
+  - AK3: Das Verhalten ist in einem Verzeichnis für Tests ohne Engine prüfbar.
+- **Details:** Zurückgestellt mit ENG-031 (E-012); die Angaben des Briefs zu den Dateien sind ungeprüft.
+- **Abhängigkeiten:** DL-007, ENG-031
+- **Quelle:** Steering-Brief vom 13.12.2026, §3 C und §4 · E-012
+
+## Steuerschnittstelle
+
+Benannte HTTP-Adressen für Skripte und andere Werkzeuge, als Abbildung auf die Befehle des Dienstes; Tabelle der Adressen in [`spec/infvr-v1.11-steuerschnittstelle-und-oberflaeche.md`](../spec/infvr-v1.11-steuerschnittstelle-und-oberflaeche.md) §2. Die Oberfläche spricht weiter über ihre Transportschnittstelle (E-013).
+
+### CTL-001 — Steuerschnittstelle über HTTP
+- **Priorität:** SOLL  ·  **Phase:** 11  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Der Dienst MUSS im Server-Modus Zustand, Umschalten des Ziels, Presets, Empfehlungsliste, Downloads und Kennzahlen über benannte HTTP-Adressen anbieten, die ohne Kenntnis seiner Befehlsschnittstelle nutzbar sind.
+- **Akzeptanzkriterien:**
+  - AK1: Es gibt die Adressen der Tabelle in Spec v1.11 §2 mit den dort genannten Methoden.
+  - AK2: Jede Adresse ruft denselben Befehl des Dienstes auf wie die Oberfläche; ein Test je Adresse vergleicht Ergebnis und Wirkung.
+  - AK3: Antworten sind JSON mit festen Feldnamen; ihre Typen entstehen aus derselben Quelle wie die übrigen Schnittstellentypen (DEV-002 AK3), und eine erzeugte Beschreibung liegt der Dokumentation bei.
+  - AK4: Fehler tragen einen passenden Statuscode und die Form nach GW-008.
+- **Abhängigkeiten:** DIST-012, DEV-002, GW-016, DL-001, DL-003, DEV-006
+- **Quelle:** Steering-Brief vom 13.12.2026, §4 und §6 Phase 3 · Spec v1.11 · E-013
+
+### CTL-002 — Fortlaufende Ströme
+- **Priorität:** SOLL  ·  **Phase:** 11  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Der Dienst MUSS Fortschritt der Downloads, Terminalausgabe und Ereignisse der Wächter als fortlaufende Ströme über HTTP anbieten.
+- **Akzeptanzkriterien:**
+  - AK1: Die Ströme sind Server-Sent Events an den Adressen der Tabelle in Spec v1.11 §2.
+  - AK2: WENN ein Client mit der Kennung des letzten erhaltenen Ereignisses wieder verbindet, DANN erhält er, was der begrenzte Speicher noch hält.
+  - AK3: Ein langsamer Client hält den Dienst nicht auf; verlorene Ereignisse meldet der Strom als Lücke.
+  - AK4: WENN ein Client die Verbindung schließt, DANN läuft für ihn nichts weiter.
+- **Abhängigkeiten:** CTL-001, DL-005, TERM-001, RES-001
+- **Quelle:** Steering-Brief vom 13.12.2026, §4 und §6 Phase 3 · Spec v1.11
+
+### CTL-003 — Schutz der Steuerschnittstelle
+- **Priorität:** MUSS  ·  **Phase:** 11  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Für jede Adresse der Steuerschnittstelle MUSS derselbe Schutz gelten wie für den Server-Modus.
+- **Akzeptanzkriterien:**
+  - AK1: Für alle Adressen einschließlich der Ströme gilt DIST-015 unverändert (Prüfung von `Host` und `Origin`, Zugangsschlüssel, Sitzung).
+  - AK2: Ändernde Adressen nehmen nur einen Körper mit `Content-Type: application/json` an.
+  - AK3: Ein Test geht die Tabelle der Adressen durch und stellt fest, dass keine ohne den Schutz antwortet.
+- **Abhängigkeiten:** CTL-001, DIST-015
+- **Quelle:** DIST-015 (abgeleitet) · Abweichung 19

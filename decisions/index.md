@@ -1,0 +1,21 @@
+# Index der Entscheidungen
+
+Erzeugt von `_tools/build-index.ps1` — nicht von Hand bearbeiten. Regeln und Vorlage: [README](README.md).
+
+| Nr. | Titel | Datum | Status | Entschieden von | Offen |
+|---|---|---|---|---|---|
+| [E-001](001-web-zuerst.md) | Weboberfläche zuerst, native Anwendung später | 13.12.2026 | angenommen | Auftraggeber | – |
+| [E-002](002-ordner-decisions.md) | Entscheidungen werden im Ordner `decisions` geführt | 13.12.2026 | angenommen | Auftraggeber | – |
+| [E-003](003-dienst-zuerst.md) | Dienst zuerst: Ansichten für neue Funktionen erst nach Freigabe | 13.12.2026 | angenommen | Auftraggeber (Steering-Brief §0, Gate 1) | ja |
+| [E-004](004-rechnerabhaengige-vorgaben.md) | Rechnerabhängige Vorgaben erst nach Erhebung am Zielrechner | 13.12.2026 | angenommen | Auftraggeber (Steering-Brief §0, Gate 2) | ja |
+| [E-005](005-fester-modellname.md) | Ein fester Modellname für alle Clients | 13.12.2026 | angenommen | Auftraggeber (Steering-Brief §1) | – |
+| [E-006](006-eigener-vermittler-statt-llama-swap.md) | Eigener Vermittler bleibt, llama-swap wird nicht eingebunden | 13.12.2026 | angenommen | Auftraggeber (Vorschlag von Claude, bestätigt am 13.12.2026) | – |
+| [E-007](007-leitplanken.md) | Leitplanken sind eine abschaltbare Ausnahme von der unveränderten Durchleitung | 13.12.2026 | angenommen | Auftraggeber (Vorschlag von Claude, bestätigt am 13.12.2026); der Wunsch nach den Leitplanken stammt aus dem Steering-Brief §5 | – |
+| [E-008](008-engine-wissen-in-daten.md) | Wissen über Engines und Modelle steht in Datendateien, nicht im Programm | 13.12.2026 | angenommen | Auftraggeber (Vorschlag von Claude, bestätigt am 13.12.2026); führt den Grundsatz „lose Kopplung" aus CLAUDE.md fort | – |
+| [E-009](009-engines-im-container.md) | Engines im Container: gesteuert über die Kommandozeile der Laufzeit, vom Rechner aus | 13.12.2026 | angenommen | Auftraggeber (Vorschlag von Claude, bestätigt am 13.12.2026); dass Engines im Container laufen, verlangt der Steering-Brief §2 und §3 | ja |
+| [E-010](010-empfohlene-downloads.md) | Empfohlene Downloads heben das Nicht-Ziel „kein Modell-Download" teilweise auf | 13.12.2026 | angenommen | Auftraggeber (Steering-Brief §4) | – |
+| [E-011](011-gpu-freigabe-und-stillstand.md) | GPU-Speicher wird vor dem nächsten Start geprüft; Stillstand wird erkannt | 13.12.2026 | angenommen | Auftraggeber (Steering-Brief §2, §3 A, §5 Nr. 4) | ja |
+| [E-012](012-llama-cpp-zurueckgestellt.md) | llama.cpp mit Vulkan wird als dritte Engine zurückgestellt | 13.12.2026 | angenommen | Auftraggeber (Vorschlag von Claude, bestätigt am 13.12.2026) | – |
+| [E-013](013-steuerschnittstelle.md) | Die Steuerschnittstelle über HTTP ist eine dünne Abbildung auf die Befehle des Dienstes | 13.12.2026 | angenommen | Auftraggeber (Vorschlag von Claude, bestätigt am 13.12.2026) | – |
+| [E-014](014-phasenplan-nachsteuerung.md) | Phasenplan der Nachsteuerung: Phasen 9 bis 13 | 13.12.2026 | angenommen | Auftraggeber (Vorschlag von Claude, bestätigt am 13.12.2026) | – |
+| [E-015](015-ungepruefte-angaben-des-briefs.md) | Umgang mit ungeprüften Angaben des Steering-Briefs | 13.12.2026 | angenommen | Auftraggeber (Vorschlag von Claude, bestätigt am 13.12.2026); wendet die Regel aus CLAUDE.md an, Angaben zu Engines zu prüfen und Ungeprüftes zu kennzeichnen | – |
