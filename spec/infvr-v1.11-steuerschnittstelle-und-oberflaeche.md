@@ -33,7 +33,7 @@ Benannte Adressen am Port der Oberfläche (`infvr-server`), jede eine Abbildung 
 - **Eine Logik:** Jede Adresse ruft den Befehl auf, den auch die Oberfläche aufruft. Ein Test je Adresse vergleicht Ergebnis und Wirkung mit dem Befehl.
 - **Form:** JSON mit festen Feldnamen. Die Typen entstehen wie alle Schnittstellentypen aus den Rust-Typen (ts-rs); eine erzeugte Beschreibung der Adressen liegt in `docs/`.
 - **Fehler:** Statuscode und ein Feld `error` mit `message` und `code`, in der Form des Modell-Endpunkts (GW-008). Abbildung: Fehler der Anfrage 400, unbekanntes Preset 404, nicht zulässig im jetzigen Zustand 409, falscher `Content-Type` 415, Fehler beim Start oder Lesen 500.
-- **Ströme:** je Ereignis eine laufende Kennung; ein Client, der mit `Last-Event-ID` wiederkommt, erhält, was der Ringspeicher noch hält. Ein langsamer Client verliert Ereignisse, statt den Dienst aufzuhalten; der Strom meldet die Lücke. Endet die Verbindung, läuft für sie nichts weiter.
+- **Ströme:** je Ereignis eine laufende Kennung; ein Client, der mit `Last-Event-ID` wiederkommt, erhält, was der Ringspeicher noch hält (je Strom 512 Ereignisse, zusammen höchstens 1 MiB). Ein langsamer Client verliert Ereignisse, statt den Dienst aufzuhalten; der Strom meldet die Lücke. Endet die Verbindung, läuft für sie nichts weiter.
 - **Schutz:** Für alle Adressen gilt DIST-015 unverändert (Prüfung von `Host` und `Origin`, Zugangsschlüssel, Sitzung). Ändernde Adressen nehmen nur `application/json` an. Ein Test geht die Tabelle der Adressen durch und prüft, dass keine ohne den Schutz antwortet (CTL-003).
 
 ## 3 — Ansichten (UI-006 bis UI-008)

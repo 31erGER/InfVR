@@ -15,7 +15,7 @@ use http_body_util::BodyExt;
 use infvr_daemon::app::App;
 use infvr_daemon::protocol::Event;
 use infvr_dev_server::access::AccessPolicy;
-use infvr_dev_server::control::{Channel, ROUTES};
+use infvr_dev_server::control::{Channel, RING, RING_BYTES, ROUTES};
 use infvr_dev_server::ui::Ui;
 use infvr_dev_server::{serve_router, serve_router_parts};
 use serde_json::{Value, json};
@@ -559,4 +559,41 @@ async fn ctl_002_ak1_downloads_und_waechter() {
         serde_json::from_str::<Value>(&got[0].2).unwrap()["kind"],
         "stall"
     );
+}
+
+/// RES-001/AK4: Der Speicher der Ströme ist nach Größe begrenzt, nicht nur nach Zahl. Große
+/// Bündel der Ausgabe lassen den Dienst nicht wachsen (gemessen im Server-Modus: 8 auf 68 MB
+/// über sechs Fluten, solange nur die Zahl begrenzt war); was herausfällt, meldet der Strom
+/// bei der Wiederkehr als Lücke (CTL-002/AK3).
+#[tokio::test]
+async fn res_001_ak4_stroeme_nach_groesse_begrenzt() {
+    let app = app("groesse");
+    let (router, hub) = serve_router_parts(app.clone(), Ui::None, policy(Some(KEY)));
+    let bundle = "x".repeat(100 * 1024);
+    for _ in 0..RING {
+        hub.push(Channel::Logs, "output", bundle.clone());
+    }
+    let (count, bytes) = hub.retained(Channel::Logs);
+    assert!(bytes <= RING_BYTES, "{bytes} Bytes in {count} Ereignissen");
+    assert!((1..RING).contains(&count), "{count}");
+    // Ein einzelnes Ereignis über der Grenze bleibt als neuestes erhalten.
+    hub.push(Channel::Logs, "output", "y".repeat(RING_BYTES + 1));
+    assert_eq!(hub.retained(Channel::Logs).0, 1);
+    for _ in 0..RING {
+        hub.push(Channel::Logs, "output", bundle.clone());
+    }
+    let count = hub.retained(Channel::Logs).0;
+    // kleine Ereignisse: weiterhin bis zur Zahl
+    for _ in 0..(2 * RING) {
+        hub.push(Channel::Events, "guard", "{}".into());
+    }
+    assert_eq!(hub.retained(Channel::Events).0, RING);
+    // Wiederkehr von weit vorn: zuerst die Lücke, dann das Gehaltene
+    let resp = open_stream(&router, "/api/logs/stream", Some("1")).await;
+    let mut body = resp.into_body();
+    let got = events_of(&mut body, 1).await;
+    assert_eq!(got[0].1, "luecke");
+    let gap: Value = serde_json::from_str(&got[0].2).unwrap();
+    let last = 2 * RING + 1;
+    assert_eq!(gap["lost"].as_u64().unwrap() as usize, last - count - 1);
 }

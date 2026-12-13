@@ -40,6 +40,10 @@ use tokio::sync::broadcast::error::RecvError;
 
 /// Ereignisse je Strom im Speicher (RES-001)
 pub const RING: usize = 512;
+/// Größe der Ereignisse je Strom im Speicher (RES-001/AK4): Ein Bündel der Ausgabe kann viele
+/// Zeilen tragen, die Zahl allein begrenzt den Speicher deshalb nicht. Das neueste Ereignis
+/// bleibt auch dann, wenn es allein größer ist.
+pub const RING_BYTES: usize = 1 << 20;
 /// Puffer zwischen Speicher und Clients; wer weiter zurückliegt, holt aus dem Speicher nach
 const CHANNEL: usize = 256;
 
@@ -508,11 +512,13 @@ struct HubState {
     /// letzte vergebene Kennung je Strom
     last: [u64; 3],
     rings: [VecDeque<Arc<Item>>; 3],
+    /// Größe der gehaltenen Ereignisse je Strom
+    bytes: [usize; 3],
     started: bool,
 }
 
 /// Verteilt die Ereignisse des Dienstes auf die Ströme und hält je Strom die letzten
-/// [`RING`] Ereignisse (CTL-002/AK2).
+/// [`RING`] Ereignisse, zusammen höchstens [`RING_BYTES`] (CTL-002/AK2, RES-001/AK4).
 pub struct StreamHub {
     state: Mutex<HubState>,
     tx: broadcast::Sender<Arc<Item>>,
@@ -539,6 +545,16 @@ impl StreamHub {
     /// Verbundene Clients der Ströme (für Tests von CTL-002/AK4)
     pub fn clients(&self) -> usize {
         self.tx.receiver_count()
+    }
+
+    /// Zahl und Größe der gehaltenen Ereignisse eines Stroms (für Tests von RES-001/AK4)
+    pub fn retained(&self, channel: Channel) -> (usize, usize) {
+        let s = self.lock();
+        let i = channel.index();
+        (
+            s.rings.get(i).map_or(0, VecDeque::len),
+            s.bytes.get(i).copied().unwrap_or(0),
+        )
     }
 
     /// Beginnt, die Ereignisse des Dienstes zu verteilen; nur einmal, nur in einer Laufzeit.
@@ -571,10 +587,14 @@ impl StreamHub {
                 kind,
                 data,
             });
-            if let Some(ring) = s.rings.get_mut(i) {
+            let HubState { rings, bytes, .. } = &mut *s;
+            if let (Some(ring), Some(size)) = (rings.get_mut(i), bytes.get_mut(i)) {
+                *size += item.data.len();
                 ring.push_back(item.clone());
-                while ring.len() > RING {
-                    ring.pop_front();
+                while ring.len() > RING || (*size > RING_BYTES && ring.len() > 1) {
+                    if let Some(old) = ring.pop_front() {
+                        *size = size.saturating_sub(old.data.len());
+                    }
                 }
             }
             item
@@ -783,7 +803,7 @@ pub fn describe() -> String {
          Es gilt derselbe Schutz wie für den Server-Modus: Prüfung von `Host` und `Origin`, Zugangsschlüssel als `Authorization: Bearer …` oder Sitzung (DIST-015). \
          Ändernde Adressen nehmen nur `Content-Type: application/json` an. \
          Fehler: Statuscode und `{ \"error\": { \"message\", \"type\", \"param\", \"code\" } }` (`ControlError`, Form nach GW-008).\n\n\
-         Ströme sind Server-Sent Events mit `id` je Ereignis. Mit `Last-Event-ID` liefert der Strom nach, was der Speicher noch hält (je Strom die letzten 512 Ereignisse); \
+         Ströme sind Server-Sent Events mit `id` je Ereignis. Mit `Last-Event-ID` liefert der Strom nach, was der Speicher noch hält (je Strom die letzten 512 Ereignisse, zusammen höchstens 1 MiB); \
          was fehlt, meldet das Ereignis `luecke` mit den fehlenden Kennungen (`StreamGap`).\n\n\
          Die Typen der Antworten stehen unter `frontend/src/lib/generated/`.\n\n\
          | Methode | Adresse | Körper | Wirkung | Befehl des Dienstes | Antwort |\n\

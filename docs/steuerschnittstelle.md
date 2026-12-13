@@ -4,7 +4,7 @@ Erzeugt aus `crates/dev-server/src/control.rs` (Tabelle `ROUTES`) bei jedem `car
 
 Benannte Adressen am Port des Server-Modus (`infvr-server`), jede eine Abbildung auf einen Befehl des Dienstes (Spec v1.11 §2, E-013). Es gilt derselbe Schutz wie für den Server-Modus: Prüfung von `Host` und `Origin`, Zugangsschlüssel als `Authorization: Bearer …` oder Sitzung (DIST-015). Ändernde Adressen nehmen nur `Content-Type: application/json` an. Fehler: Statuscode und `{ "error": { "message", "type", "param", "code" } }` (`ControlError`, Form nach GW-008).
 
-Ströme sind Server-Sent Events mit `id` je Ereignis. Mit `Last-Event-ID` liefert der Strom nach, was der Speicher noch hält (je Strom die letzten 512 Ereignisse); was fehlt, meldet das Ereignis `luecke` mit den fehlenden Kennungen (`StreamGap`).
+Ströme sind Server-Sent Events mit `id` je Ereignis. Mit `Last-Event-ID` liefert der Strom nach, was der Speicher noch hält (je Strom die letzten 512 Ereignisse, zusammen höchstens 1 MiB); was fehlt, meldet das Ereignis `luecke` mit den fehlenden Kennungen (`StreamGap`).
 
 Die Typen der Antworten stehen unter `frontend/src/lib/generated/`.
 

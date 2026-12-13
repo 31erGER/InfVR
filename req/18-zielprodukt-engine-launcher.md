@@ -2192,6 +2192,7 @@ Benannte HTTP-Adressen für Skripte und andere Werkzeuge, als Abbildung auf die 
   - AK2: WENN ein Client mit der Kennung des letzten erhaltenen Ereignisses wieder verbindet, DANN erhält er, was der begrenzte Speicher noch hält.
   - AK3: Ein langsamer Client hält den Dienst nicht auf; verlorene Ereignisse meldet der Strom als Lücke.
   - AK4: WENN ein Client die Verbindung schließt, DANN läuft für ihn nichts weiter.
+- **Details:** Der Speicher je Strom ist nach Zahl (512 Ereignisse) und Größe (1 MiB) begrenzt, damit RES-001 auch mit gebündelter Ausgabe gilt. Gefunden am 13.12.2026 bei der Messung nach DIST-020/AK3: Solange nur die Zahl begrenzt war, wuchs `infvr-server` über sechs Fluten der simulierten Engine von 8 auf 68 MB; seither bleibt er nach der ersten Flut stehen.
 - **Abhängigkeiten:** CTL-001, DL-005, TERM-001, RES-001
 - **Quelle:** Steering-Brief vom 13.12.2026, §4 und §6 Phase 3 · Spec v1.11
 
