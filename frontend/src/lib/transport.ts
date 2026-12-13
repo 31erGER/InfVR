@@ -27,6 +27,11 @@ export interface ApiTransport {
   exitApp(): Promise<void>;
   /** Ort im Dateimanager zeigen (MDL-010/AK6); nur in der Desktop-App, im Browser fehlt es. */
   showInFileManager?: (path: string) => Promise<void>;
+  /**
+   * Adresse über HTTP(S) im Standardbrowser des Systems öffnen (DIST-020/AK4); nur in der
+   * Desktop-App, deren Web-Ansicht keine weiteren Fenster öffnet. Im Browser fehlt es.
+   */
+  openExternal?: (url: string) => Promise<void>;
 }
 
 export class HttpTransport implements ApiTransport {
@@ -135,6 +140,10 @@ export class TauriTransport implements ApiTransport {
 
   showInFileManager = async (path: string): Promise<void> => {
     await tauriInvoke('show_in_folder', { path });
+  };
+
+  openExternal = async (url: string): Promise<void> => {
+    await tauriInvoke('open_url', { url });
   };
 }
 

@@ -6,7 +6,8 @@
 # E-025) entfällt diese Prüfung.
 # DIST-018/AK4: Bis Phase 12 erhält die Hülle keine neuen Funktionen; unter
 # crates/app-tauri/src ist seit der Basis nichts geändert. Eine Fehlerbehebung dort setzt die
-# Basis mit Begründung neu.
+# Basis mit Begründung neu. Ab Phase 12 (PHASE in tools/test.sh, DIST-020) entfällt auch diese
+# Prüfung.
 #
 # Aufruf:  tools/check-freigabe.sh          (Teil von tools/test.sh; braucht Bash und git)
 #   Betrachtet Commits seit der Basis, den Arbeitsstand und neue, nicht verfolgte Dateien.
@@ -36,6 +37,12 @@ fremd=$(g diff -U0 "$basis" -- frontend/src/lib/types.ts \
     | grep -E '^[+-]' | grep -vE '^(\+\+\+|---) ' \
     | grep -vE "^[+-]export type \{ [A-Za-z0-9_]+( as [A-Za-z0-9_]+)? \} from '\./generated/[A-Za-z0-9_]+';$" \
     | grep -vE '^[+-][[:space:]]*$')
+
+phase=$(grep -oE '^PHASE=[0-9]+' tools/test.sh 2>/dev/null | head -n1 | cut -d= -f2)
+if [ "${phase:-0}" -ge 12 ]; then
+    echo "OK: Phase $phase – Ansichten und Hülle dürfen sich ändern (DEV-006 erfüllt, DIST-018/AK4 gilt bis Phase 12)"
+    exit 0
+fi
 
 huelle=$(g diff --name-only "$basis" -- crates/app-tauri/src; g ls-files --others --exclude-standard -- crates/app-tauri/src)
 if [ -n "$huelle" ]; then

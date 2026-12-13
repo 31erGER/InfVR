@@ -11,6 +11,8 @@
 # Ergebnis in dist/: die Pakete, leistung.txt mit allen Messwerten (DIST-006/AK1) und
 # release/ mit den Dateien unter den Namen der Veröffentlichung. Jede Überschreitung eines
 # Grenzwerts bricht ab (DIST-006/AK2).
+# DIST-020/AK2: Seit Phase 12 bauen und prüfen die Pakete die Oberfläche mit allen Funktionen
+# der Phasen 9 bis 11; die Kette läuft in jeder Gesamtprüfung.
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
 werkzeug "$0" "$@"

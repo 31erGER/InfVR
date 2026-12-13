@@ -9,6 +9,7 @@
 pub mod bridge;
 #[cfg(unix)]
 pub mod daemon_bin;
+pub mod links;
 #[cfg(unix)]
 pub mod menu_entry;
 #[cfg(unix)]

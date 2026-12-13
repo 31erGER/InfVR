@@ -2040,9 +2040,10 @@ Seit dem 13.12.2026 gilt „Web zuerst" ([Spec v1.8](../spec/infvr-v1.8-nachsteu
   - AK1: Die Abnahmetests der Oberfläche laufen unverändert gegen die Hülle (DEV-002 AK2).
   - AK2: `tools/package.ps1` baut die Pakete und prüft sie Ende zu Ende.
   - AK3: Die Leistungsziele (DIST-006) sind für Server-Modus und Desktop-Paket gemessen und nebeneinander dokumentiert.
-- **Details:** Hält das langfristige Ziel der nativen Anwendung fest. Was sie über die Hülle hinaus braucht, entscheidet sich an der Messung nach AK3.
+  - AK4: Was die Oberfläche im Browser in einem neuen Tab öffnet (etwa „Quelle öffnen“, UI-007/AK3), öffnet die Desktop-App im Standardbrowser des Systems; nur Adressen über HTTP(S), andere öffnet sie nicht.
+- **Details:** Hält das langfristige Ziel der nativen Anwendung fest. Was sie über die Hülle hinaus braucht, entscheidet sich an der Messung nach AK3. AK4 (13.12.2026, abgeleitet): Die Web-Ansicht der Hülle öffnet keine weiteren Fenster; belegt an Tauri 2.11.6 und wry 0.55.1, die ohne eigenen Handler auf das Signal „create“ von WebKitGTK nicht reagieren, sodass ein Link mit `target="_blank"` dort ohne Wirkung bliebe. Vorgehen bis zur Abnahme der Ansichten der Phase 11: E-027. Umsetzung (13.12.2026): AK1 – die Abnahmetests der Oberfläche laufen im vitest-Projekt „desktop“ gegen die nachgebildete Hülle, auch die der Phasen 9 bis 11; AK2 – `tools/package.ps1` ist Teil der Gesamtprüfung; AK3 – `tools/leistung-server.sh` misst den Server-Modus mit WebKitGTK als Browser, einmal eingestellt wie die Hülle und einmal mit den Vorgaben, und schreibt `docs/leistung.md`; AK4 – Befehl `open_url` der Hülle über `xdg-open`.
 - **Abhängigkeiten:** DIST-018, DIST-002, DIST-006, DEV-002
-- **Quelle:** Präzisierung (u) · Spec v1.11 §4 · E-001
+- **Quelle:** Präzisierung (u) · Spec v1.11 §4 · E-001 · E-027 (Vorschlag)
 
 ## Empfehlungen und Downloads
 

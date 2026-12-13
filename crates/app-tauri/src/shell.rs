@@ -74,6 +74,13 @@ fn show_in_folder(path: String) -> Result<(), String> {
         .map_err(|e| format!("Dateimanager nicht startbar: {e}"))
 }
 
+/// Öffnet eine Adresse über HTTP(S) im Standardbrowser des Systems (DIST-020/AK4); die
+/// Web-Ansicht selbst öffnet keine weiteren Fenster.
+#[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    crate::links::open(&url)
+}
+
 #[tauri::command]
 fn exit_app(app: AppHandle) {
     eprintln!("infvr: Oberfläche wird beendet");
@@ -224,7 +231,8 @@ pub fn run() -> ExitCode {
             rpc,
             resync,
             exit_app,
-            show_in_folder
+            show_in_folder,
+            open_url
         ])
         .setup(move |app| {
             let handle = app.handle().clone();

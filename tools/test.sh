@@ -17,7 +17,7 @@ set -uo pipefail
 werkzeug "$0" "$@"
 
 # Phase, bis zu der jedes Akzeptanzkriterium einen Test haben muss (DEV-003/AK1)
-PHASE=11
+PHASE=12
 
 # Oberfläche: Typprüfung und Tests
 oberflaeche() {
@@ -72,6 +72,8 @@ if [ "${1:-}" != kurz ]; then
     bash tools/image.sh || exit 1
     bash tools/server-archiv.sh || exit 1
     bash tools/pakete.sh || exit 1
+    # DIST-020/AK3: dieselben Leistungsziele im Server-Modus, neben denen der Desktop-App
+    bash tools/leistung-server.sh || exit 1
     bash tools/schnellstart.sh container || exit 1
     # DIST-008/AK4: Eine Versionsmarke, die nicht zum Quellstand passt, bricht den Ablauf ab.
     if bash tools/release.sh v0.0.0-unpassend >"$log" 2>&1 || ! grep -q 'DIST-008/AK4' "$log"; then

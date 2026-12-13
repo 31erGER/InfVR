@@ -30,6 +30,8 @@ export interface Backend {
   emit(event: ServerEvent): Promise<void>;
   /** Das Fenster soll geschlossen werden, während `label` läuft (nur Desktop-App). */
   requestClose(label: string): Promise<void>;
+  /** Adressen, die die Hülle im Browser des Systems öffnen sollte (nur Desktop-App, DIST-020/AK4). */
+  opened: string[];
 }
 
 export const idleSnapshot: Snapshot = {
@@ -58,9 +60,11 @@ function settle<T>(fn: () => T): Promise<{ ok: true; value: T } | { ok: false; e
 /** Hängt den simulierten Dienst ein; vor dem ersten Import der Transportschicht aufrufen. */
 export function installBackend(handler: Handler, snapshot: Snapshot = idleSnapshot): Backend {
   const calls: Backend['calls'] = [];
+  const opened: string[] = [];
   let exited = false;
   const reset = () => {
     calls.length = 0;
+    opened.length = 0;
     exited = false;
   };
   const record = (method: string, params: unknown) => {
@@ -87,6 +91,9 @@ export function installBackend(handler: Handler, snapshot: Snapshot = idleSnapsh
           case 'exit_app':
             exited = true;
             return null;
+          case 'open_url':
+            opened.push(String((args as { url?: unknown }).url));
+            return null;
           default:
             throw new Error(`unbekannter Befehl ${cmd}`);
         }
@@ -95,6 +102,7 @@ export function installBackend(handler: Handler, snapshot: Snapshot = idleSnapsh
     );
     return {
       calls,
+      opened,
       exited: () => exited,
       reset,
       emit: (event) => emit('infvr-event', event),
@@ -134,6 +142,7 @@ export function installBackend(handler: Handler, snapshot: Snapshot = idleSnapsh
   };
   return {
     calls,
+    opened,
     exited: () => exited,
     reset,
     emit: async (event) => {

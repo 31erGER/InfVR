@@ -2,6 +2,8 @@
   // Rahmen (Spec v1.7 §6.1, Entwurf E1): Kopfzeile mit schwebender Leiste der Reiter,
   // Preset-Leiste als Kachel links.
   import { isRunning, stateLabel, store } from './lib/store.svelte';
+  import { externalLinks } from './lib/links';
+  import { transport } from './lib/transport';
   import Dashboard from './views/Dashboard.svelte';
   import Editor from './views/Editor.svelte';
   import Engines from './views/Engines.svelte';
@@ -16,6 +18,9 @@
   let tab = $state<Tab>('dashboard');
 
   store.start();
+
+  // DIST-020/AK4: In der Desktop-App öffnen Links in einen neuen Tab im Browser des Systems.
+  $effect(() => externalLinks(document, transport.openExternal && ((url: string) => store.attempt(() => transport.openExternal!(url)))));
 
   // Wechsel, den eine Ansicht anfordert (z. B. „Preset anlegen“ im Katalog)
   let focusEntry = $state<string | null>(null);
