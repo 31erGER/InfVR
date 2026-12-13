@@ -28,6 +28,8 @@ Erzeugt von `_tools/build-index.ps1` — nicht von Hand bearbeiten. Regeln und V
 | [E-022](022-ablage-der-downloads.md) | Ablage von Empfehlungsliste, Vermerken, Vorlagen und Modellen | 13.12.2026 | vorgeschlagen | Claude (Vorschlag) | – |
 | [E-023](023-vorlagen-zuordnung-der-schluessel.md) | Vorlagen: Zuordnung der Schlüssel und Wahl der Variante | 13.12.2026 | vorgeschlagen | Claude (Vorschlag) | – |
 | [E-024](024-kernelversion-aus-osrelease.md) | Kernelversion aus `/proc/sys/kernel/osrelease` | 13.12.2026 | vorgeschlagen | Claude (Vorschlag) | – |
+| [E-025](025-freigabe-phase-11.md) | Freigabe der Phase 11 | 13.12.2026 | angenommen | Auftraggeber | – |
+| [E-026](026-ansichten-ohne-vorab-entwurf.md) | Ansichten der Phase 11 ohne vorab abgenommenen Entwurf | 13.12.2026 | vorgeschlagen | Claude (Vorschlag) | ja |
 
 ## Bestätigung des Auftraggebers offen
 
@@ -40,3 +42,4 @@ Erzeugt von `_tools/build-index.ps1` — nicht von Hand bearbeiten. Regeln und V
 - [E-022](022-ablage-der-downloads.md) — Ablage von Empfehlungsliste, Vermerken, Vorlagen und Modellen
 - [E-023](023-vorlagen-zuordnung-der-schluessel.md) — Vorlagen: Zuordnung der Schlüssel und Wahl der Variante
 - [E-024](024-kernelversion-aus-osrelease.md) — Kernelversion aus `/proc/sys/kernel/osrelease`
+- [E-026](026-ansichten-ohne-vorab-entwurf.md) — Ansichten der Phase 11 ohne vorab abgenommenen Entwurf

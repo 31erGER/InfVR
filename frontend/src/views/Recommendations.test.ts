@@ -1,0 +1,160 @@
+// @vitest-environment jsdom
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { DownloadJob, EngineInstallation, EntryView, Recommendations, TemplateInfo } from '../lib/types';
+import { installBackend } from '../test/backend';
+
+const GIB = 1024 ** 3;
+const entry = (over: Partial<EntryView['entry']>, state: EntryView['state'] = { kind: 'not_installed' }): EntryView => ({
+  entry: {
+    id: 'qwen', group: 'Modelle', title: 'Qwen 35B', action: 'hf_download', source_url: 'https://huggingface.co/org/qwen', engine: 'paiton',
+    tier: 'ausgewogen', why: 'Gute Programmierleistung bei 24 GB.', repo: 'org/qwen', disk_bytes: 40 * GIB, vram_mib: 22528, checked: ['source_url', 'disk_bytes'],
+    ...over,
+  },
+  state,
+});
+
+let list: Recommendations;
+let jobs: DownloadJob[];
+const templates: TemplateInfo[] = [
+  {
+    template: { id: 'paiton-qwen', title: 'Paiton: Qwen 35B', engine: 'paiton', entry: 'qwen', checked: false, source: 'Anleitung', provisional: [], values: {}, variants: [] },
+    origin: 'shipped',
+    file: 'mitgeliefert',
+  },
+];
+const engines = [{ id: 'e-paiton', name: 'Paiton', kind: 'paiton', program: 'docker', detected_version: '1', fingerprint: 'f', default_env: {}, origin: { kind: 'external' } }] as unknown as EngineInstallation[];
+const job = (over: Partial<DownloadJob>): DownloadJob => ({ id: 'j1', entry: 'qwen', title: 'Qwen 35B', state: 'running', message: '', command: 'hf download org/qwen', target: '/daten/modelle', ...over });
+
+const backend = installBackend((method, params: { entry?: string; confirm?: boolean; id?: string }) => {
+  switch (method) {
+    case 'recommendations.list':
+      return list;
+    case 'templates.list':
+      return { templates, errors: [] };
+    case 'downloads.list':
+      return jobs;
+    case 'engines.list':
+      return engines;
+    case 'downloads.start':
+      if (!params.confirm) {
+        return {
+          confirm: { entry: params.entry, title: 'Qwen 35B', source: 'https://huggingface.co/org/qwen', size_bytes: 40 * GIB, size: '42,9 GB', target: '/daten/modelle/org/qwen', command: 'hf download org/qwen', free_bytes: 500 * GIB },
+        };
+      }
+      jobs = [job({ state: 'queued' })];
+      return jobs[0];
+    case 'downloads.cancel':
+      return { cancelling: params.id };
+    case 'templates.preset':
+      return { preset: { id: 'neu', name: 'Paiton: Qwen 35B', engine_id: 'e-paiton', settings: {}, schema_version_snapshot: '', updated_at: '' }, unset: ['--gpu-id'], deviations: [], notes: ['Variante nach Bildschirm'] };
+    case 'presets.list':
+      return { groups: [], errors: [] };
+    default:
+      return null;
+  }
+});
+
+const { store } = await import('../lib/store.svelte');
+const { default: View } = await import('./Recommendations.svelte');
+const called = (m: string) => backend.calls.filter((c) => c.method === m);
+const card = (id: string) => screen.getByTestId(`entry-${id}`);
+
+beforeEach(async () => {
+  backend.reset();
+  jobs = [];
+  list = {
+    origin: 'shipped',
+    version: 3,
+    notes: [],
+    entries: [
+      entry({}),
+      entry({ id: 'paiton-img', group: 'Engines', title: 'Paiton-Image', action: 'docker_pull', engine: 'paiton', image: 'example/paiton:1', tier: '', vram_mib: undefined, why: 'Engine im Container.', checked: ['engine', 'why', 'disk_bytes'] }),
+      entry({ id: 'quelle', group: 'Modelle', title: 'Nur Quelle', action: 'manual_only', source_url: 'javascript:alert(1)', disk_bytes: undefined }, { kind: 'manual' }),
+    ],
+  };
+  store.downloads = [];
+  store.engines = engines;
+});
+
+describe('Empfehlungen', () => {
+  it('UI-007/AK1: Karten je Gruppe wie in der Liste mit Titel, Engine, Einstufung, GPU-Speicher, Größe, Begründung und Zustand', async () => {
+    render(View);
+    await waitFor(() => expect(card('qwen')).toBeTruthy());
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Modelle', 'Engines']);
+    const c = card('qwen');
+    for (const text of ['Qwen 35B', 'paiton', 'ausgewogen', 'ca. 22.0 GiB', '40.0 GiB', 'Gute Programmierleistung bei 24 GB.', 'nicht geladen']) {
+      expect(c.textContent).toContain(text);
+    }
+    expect(within(card('quelle')).getByTestId('entry-state').textContent).toBe('nur über die Quelle');
+    // ohne Bezug kein „Laden“
+    expect(within(card('quelle')).queryByRole('button', { name: 'Laden' })).toBeNull();
+  });
+
+  it('UI-007/AK2: „Laden“ zeigt zuerst Quelle, Größe, Ziel und freien Platz; danach Fortschritt, Geschwindigkeit, Restzeit und „Abbrechen“', async () => {
+    // Fortschritt erreicht den Zustand über die Verbindung zum Dienst
+    store.start();
+    await waitFor(() => expect(store.connected).toBe(true));
+    render(View);
+    await fireEvent.click(await waitFor(() => within(card('qwen')).getByRole('button', { name: 'Laden' })));
+    const dialog = await waitFor(() => screen.getByTestId('download-confirm'));
+    for (const text of ['https://huggingface.co/org/qwen', '42,9 GB', '/daten/modelle/org/qwen', '500.0 GiB']) expect(dialog.textContent).toContain(text);
+    expect(called('downloads.start')[0]!.params).toEqual({ entry: 'qwen' });
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Laden' }));
+    await waitFor(() => expect(called('downloads.start').length).toBe(2));
+    expect(called('downloads.start')[1]!.params).toEqual({ entry: 'qwen', confirm: true });
+    // Fortschritt kommt als Ereignis des Dienstes
+    await backend.emit({ kind: 'download', job: job({ bytes_done: 10 * GIB, bytes_total: 40 * GIB, speed_bps: 100 * 1024 ** 2, eta_s: 330 }) });
+    const progress = await waitFor(() => within(card('qwen')).getByTestId('entry-progress'));
+    expect(progress.textContent).toContain('10.0 GiB von 40.0 GiB');
+    expect(progress.textContent).toContain('100 MiB/s');
+    expect(progress.textContent).toContain('noch 5 min 30 s');
+    expect((progress.querySelector('progress') as HTMLProgressElement).value).toBe(10 * GIB);
+    await fireEvent.click(within(card('qwen')).getByRole('button', { name: 'Abbrechen' }));
+    await waitFor(() => expect(called('downloads.cancel').length).toBe(1));
+    expect(called('downloads.cancel')[0]!.params).toEqual({ id: 'j1' });
+  });
+
+  it('UI-007/AK3: „Quelle öffnen“ in einem neuen Tab ohne Bezug zur Seite; nur Adressen über HTTP(S)', async () => {
+    render(View);
+    const link = await waitFor(() => within(card('qwen')).getByRole('link', { name: 'Quelle öffnen' }));
+    expect(link.getAttribute('href')).toBe('https://huggingface.co/org/qwen');
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    // eine andere Art Adresse wird nicht verlinkt
+    expect(within(card('quelle')).queryByRole('link')).toBeNull();
+    // die Oberfläche selbst lädt nichts von der Quelle
+    expect(called('downloads.start').length).toBe(0);
+  });
+
+  it('UI-007/AK4: Angaben ohne Beleg an der Quelle sind als „ungeprüft“ erkennbar', async () => {
+    render(View);
+    await waitFor(() => expect(card('qwen')).toBeTruthy());
+    const facts = (id: string) =>
+      [...card(id).querySelectorAll('dd, .why')].map((d) => [
+        d.classList.contains('why') ? 'Begründung' : d.previousElementSibling?.textContent,
+        d.textContent?.includes('ungeprüft'),
+      ]);
+    // Qwen: nur Größe belegt
+    expect(Object.fromEntries(facts('qwen'))).toEqual({ Engine: true, Einstufung: true, 'GPU-Speicher': true, Größe: false, Begründung: true });
+    // Image: Engine, Begründung, Größe belegt
+    expect(Object.fromEntries(facts('paiton-img'))).toMatchObject({ Engine: false, Größe: false, Begründung: false });
+  });
+
+  it('UI-007/AK5: nach dem Bezug bietet die Ansicht an, aus der Vorlage ein Preset anzulegen', async () => {
+    list.entries[0] = { ...list.entries[0]!, state: { kind: 'installed' }, path: '/daten/modelle/org/qwen' };
+    render(View);
+    const offer = await waitFor(() => within(card('qwen')).getByTestId('entry-template'));
+    expect(offer.textContent).toContain('Paiton: Qwen 35B');
+    await fireEvent.click(within(offer).getByRole('button', { name: 'Preset aus Vorlage anlegen' }));
+    await waitFor(() => expect(called('templates.preset').length).toBe(1));
+    expect(called('templates.preset')[0]!.params).toEqual({ template: 'paiton-qwen', installation: 'e-paiton', entry: 'qwen' });
+    const result = await waitFor(() => screen.getByTestId('template-result'));
+    expect(result.textContent).toContain('--gpu-id');
+    await fireEvent.click(within(result).getByRole('button', { name: 'Im Editor öffnen' }));
+    expect(store.selectedPresetId).toBe('neu');
+    expect(store.navigate).toEqual({ tab: 'editor' });
+    // ohne Bezug keine Vorlage
+    expect(within(card('paiton-img')).queryByTestId('entry-template')).toBeNull();
+  });
+});

@@ -7,10 +7,12 @@
   import Engines from './views/Engines.svelte';
   import Settings from './views/Settings.svelte';
   import Models from './views/Models.svelte';
+  import Recommendations from './views/Recommendations.svelte';
+  import TargetSwitch from './views/TargetSwitch.svelte';
   import CloseDialog from './views/CloseDialog.svelte';
   import DaemonDialog from './views/DaemonDialog.svelte';
 
-  type Tab = 'dashboard' | 'editor' | 'models' | 'engines' | 'settings';
+  type Tab = 'dashboard' | 'editor' | 'models' | 'recommendations' | 'engines' | 'settings';
   let tab = $state<Tab>('dashboard');
 
   store.start();
@@ -40,7 +42,7 @@
       <h1>InfVR</h1>
     </div>
     <nav class="tabs float" aria-label="Ansichten">
-      {#each [['dashboard', 'Dashboard'], ['editor', 'Parameter'], ['models', 'Modelle'], ['engines', 'Engines'], ['settings', 'Einstellungen']] as [id, label]}
+      {#each [['dashboard', 'Dashboard'], ['editor', 'Parameter'], ['models', 'Modelle'], ['recommendations', 'Empfehlungen'], ['engines', 'Engines'], ['settings', 'Einstellungen']] as [id, label]}
         <button class="tab" aria-current={tab === id ? 'page' : undefined} onclick={() => (tab = id as Tab)}>
           {label}{#if id === 'engines' && store.updateCount()}<span class="counter" title="Engine-Updates verfügbar">{store.updateCount()}</span>{/if}
         </button>
@@ -55,6 +57,9 @@
     </span>
   </header>
   <div class="body">
+    <div class="side">
+    <!-- UI-006: Ziel des festen Modellnamens, von jeder Ansicht aus -->
+    <TargetSwitch />
     <aside class="presets card">
       <h2>Presets</h2>
       {#each store.presets as group (group.model)}
@@ -77,10 +82,12 @@
       <span class="grow"></span>
       <button class="new accent-text" onclick={() => open(null)}>+ Neues Preset</button>
     </aside>
+    </div>
     <main class="content">
       {#if tab === 'dashboard'}<Dashboard />
       {:else if tab === 'editor'}<Editor />
       {:else if tab === 'models'}<Models focus={focusEntry} />
+      {:else if tab === 'recommendations'}<Recommendations />
       {:else if tab === 'engines'}<Engines />
       {:else}<Settings />{/if}
     </main>
@@ -134,13 +141,23 @@
     gap: var(--gap);
     min-height: 0;
   }
+  .side {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap);
+    min-height: 0;
+    min-width: 0;
+    overflow: auto;
+  }
+  /* Die Preset-Leiste läuft in sich; das Ziel darüber bleibt stehen. */
   .presets {
+    flex: 1 1 0;
     display: flex;
     flex-direction: column;
     gap: 10px;
     padding: 22px 18px;
     overflow: auto;
-    min-height: 0;
+    min-height: 160px;
   }
   .group {
     display: flex;
@@ -211,6 +228,7 @@
       gap: 16px;
     }
     .presets {
+      flex: 0 0 auto;
       max-height: 40vh;
     }
     .content {

@@ -14,7 +14,7 @@ use infvr_core::help_parser::parse_argparse_help;
 use infvr_core::schema::{ParamSchema, SchemaSource};
 use infvr_core::settings::ParamPath;
 
-use super::{DetectError, Detection, EngineAdapter, SchemaReadError};
+use super::{DetectError, Detection, EngineAdapter, SchemaReadError, ThroughputMetric};
 use crate::run::Fingerprint;
 use crate::runner::Runner;
 
@@ -30,6 +30,14 @@ impl EngineAdapter for MockAdapter {
 
     /// Hugging-Face-Ordner und ein eigenes Dateiformat, damit Formate der Adapter ohne
     /// echte Engine prüfbar sind (Spec v1.2 §10).
+    // die simulierte Engine gibt ihn unter `/metrics` aus wie vLLM
+    fn throughput_metric(&self) -> Option<ThroughputMetric> {
+        Some(ThroughputMetric {
+            path: "/metrics",
+            counter: "mock:generation_tokens_total",
+        })
+    }
+
     fn model_formats(&self) -> Vec<ModelFormat> {
         vec![
             hf_folder_format(),

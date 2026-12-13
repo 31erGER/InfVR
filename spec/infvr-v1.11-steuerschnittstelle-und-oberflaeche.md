@@ -4,11 +4,13 @@
 - **Bezug:** baut auf [v1.9](infvr-v1.9-steuerungsebene.md) und [v1.10](infvr-v1.10-container-engines-und-downloads.md) auf; Stil nach v1.7; Phasen 11 und 12; Rahmen in [v1.8](infvr-v1.8-nachsteuerung.md)
 - **Anlass:** Steering-Brief vom 13.12.2026, §4 und §6 Phase 3; Aussage des Auftraggebers zur nativen Anwendung
 - **Verhalten im Einzelnen:** [`req/18`](../req/18-zielprodukt-engine-launcher.md): CTL-001 bis CTL-003, UI-006 bis UI-008, DIST-020
-- **Entscheidungen:** E-001 (Web zuerst), E-003 (Dienst zuerst), E-013 (Steuerschnittstelle)
+- **Entscheidungen:** E-001 (Web zuerst), E-003 (Dienst zuerst), E-013 (Steuerschnittstelle), E-025 (Freigabe der Phase 11), E-026 (Ansichten ohne vorab abgenommenen Entwurf, vorgeschlagen)
 
 ## 1 — Voraussetzung
 
 Phase 11 beginnt erst nach der Freigabe aus v1.8 §4.1. Bis dahin entsteht für die Funktionen der Phasen 9 und 10 keine Ansicht. Diese Spec legt deshalb nur fest, was die Ansichten leisten müssen; ihr Aufbau wird vor Beginn der Phase als Entwurf in `design/` gezeichnet und vom Auftraggeber abgenommen, wie bei Phase 8.
+
+**Stand:** Freigegeben am 13.12.2026 (E-025). Abweichend vom vorab abgenommenen Entwurf entstehen die Ansichten im Aufbau der Reihe D und im Stil nach E1 und werden nachträglich an Bildschirmfotos abgenommen (E-026, vorgeschlagen).
 
 ## 2 — Steuerschnittstelle über HTTP (CTL-001 bis CTL-003)
 
@@ -16,21 +18,21 @@ Benannte Adressen am Port der Oberfläche (`infvr-server`), jede eine Abbildung 
 
 | Methode und Adresse | Wirkung | Befehl des Dienstes |
 |---|---|---|
-| `GET /api/status` | Zustand des Servers, laufendes Preset, Ziel des festen Modellnamens, Zahl offener Anfragen, laufende Downloads | `status`, `gateway_target`, `downloads` |
-| `POST /api/switch` mit `{ "preset": "…" }` | Ziel setzen und dorthin wechseln | `gateway_set_target` mit `start: true` |
-| `GET /api/profiles` | Presets mit Engine, Modell, Modellnamen und Regelsatz; dazu die Vorlagen | Presets, `templates` |
-| `GET /api/recommendations` | Empfehlungsliste mit Zuständen | `recommendations` |
-| `POST /api/downloads` mit `{ "entry": "…", "confirm": true }` | Auftrag anlegen; Antwort mit der Kennung | `download_start` |
-| `DELETE /api/downloads/{id}` | Auftrag abbrechen | `download_cancel` |
+| `GET /api/status` | Zustand des Servers, laufendes Preset, Ziel des festen Modellnamens, Zahl offener Anfragen, laufende Downloads | `status`, `gateway.target`, `gateway.status`, `downloads.list` |
+| `POST /api/switch` mit `{ "preset": "…" }` (Kennung oder genauer Name) | Ziel setzen und dorthin wechseln | `gateway.set_target` mit `start: true` |
+| `GET /api/profiles` | Presets mit Engine, Modell, Modellnamen und Regelsatz; dazu die Vorlagen | `presets.list`, `templates.list` |
+| `GET /api/recommendations` | Empfehlungsliste mit Zuständen | `recommendations.list` |
+| `POST /api/downloads` mit `{ "entry": "…", "confirm": true }` | ohne `confirm` die Rückfrage (Quelle, Größe, Ziel, freier Platz), mit `confirm: true` Auftrag anlegen; Antwort mit der Kennung | `downloads.start` |
+| `DELETE /api/downloads/{id}` | Auftrag abbrechen | `downloads.cancel` |
 | `GET /api/downloads/stream` | Fortschritt als Server-Sent Events | Ereignisse `download` |
 | `GET /api/logs/stream` | Terminalausgabe der Engine als Server-Sent Events | Ereignisse der Ausgabe |
 | `GET /api/events/stream` | Ereignisse der Leitplanken und Wächter | Ereignisse `guard`, `stall` |
-| `GET /api/metrics` | Telemetrie der GPUs, Zustand, offene Anfragen als JSON | Telemetrie, `status` |
+| `GET /api/metrics` | Telemetrie der GPUs, Zustand, offene Anfragen als JSON | `telemetry.read`, `status`, `gateway.status` |
 
 - **Abweichung vom Brief:** `/api/recommendations` statt `/api/catalog` (in InfVR heißt der Bestand auf dem Datenträger „Modellkatalog"); `/api/events/stream` kommt hinzu.
 - **Eine Logik:** Jede Adresse ruft den Befehl auf, den auch die Oberfläche aufruft. Ein Test je Adresse vergleicht Ergebnis und Wirkung mit dem Befehl.
 - **Form:** JSON mit festen Feldnamen. Die Typen entstehen wie alle Schnittstellentypen aus den Rust-Typen (ts-rs); eine erzeugte Beschreibung der Adressen liegt in `docs/`.
-- **Fehler:** Statuscode und ein Feld `error` mit `message` und `code`, in der Form des Modell-Endpunkts (GW-008).
+- **Fehler:** Statuscode und ein Feld `error` mit `message` und `code`, in der Form des Modell-Endpunkts (GW-008). Abbildung: Fehler der Anfrage 400, unbekanntes Preset 404, nicht zulässig im jetzigen Zustand 409, falscher `Content-Type` 415, Fehler beim Start oder Lesen 500.
 - **Ströme:** je Ereignis eine laufende Kennung; ein Client, der mit `Last-Event-ID` wiederkommt, erhält, was der Ringspeicher noch hält. Ein langsamer Client verliert Ereignisse, statt den Dienst aufzuhalten; der Strom meldet die Lücke. Endet die Verbindung, läuft für sie nichts weiter.
 - **Schutz:** Für alle Adressen gilt DIST-015 unverändert (Prüfung von `Host` und `Origin`, Zugangsschlüssel, Sitzung). Ändernde Adressen nehmen nur `application/json` an. Ein Test geht die Tabelle der Adressen durch und prüft, dass keine ohne den Schutz antwortet (CTL-003).
 
@@ -59,6 +61,14 @@ Alle im Stil nach v1.7 (UI-001 bis UI-005), ohne neue Abhängigkeiten und ohne Z
 - Ereignisse der Leitplanken und Wächter als begrenzte Liste, ohne Inhalte von Anfragen.
 - Systemprüfung mit den Tatsachen des Rechners (Kernel, Modulparameter, Bildschirme, freier Platz, Container-Laufzeit).
 - Durchsatz in Token je Sekunde, soweit die Engine ihn über ihre Kennzahlen meldet; sonst „nicht verfügbar". Welche Kennzahl das je Engine ist, liefert der Adapter; an den Engines zu belegen.
+
+### 3.4 Umsetzung (Stand 13.12.2026)
+
+- **Ort der Ansichten (E-026):** Der Umschalter steht als Karte „Ziel“ über der Liste der Presets in der Seitenleiste und ist so in jeder Ansicht sichtbar; auf schmalen Bildschirmen über der eingeklappten Liste. „Empfehlungen“ ist ein eigener Reiter zwischen „Modelle“ und „Engines“. Die Wahl des Regelsatzes steht im Editor des Presets, die Ereignisse als Kachel „Leitplanken und Wächter“ im Dashboard (nur mit Modell-Endpunkt oder vorhandenen Ereignissen), die Tatsachen des Rechners in der Systemprüfung der Einstellungen (Bereich „Rechner“), der Durchsatz in der Kachel „Server“.
+- **Befehle:** Die Ansichten nutzen nur Befehle des Dienstes, die es seit Phase 9 und 10 gibt (`gateway.target`, `gateway.set_target`, `recommendations.list`, `templates.list`, `templates.preset`, `downloads.start`, `downloads.cancel`, `guards.list`, `guards.get`, `guards.events`, `system.check`), dazu `server.throughput` (neu, nur auf Anfrage, alle 2 s, solange der Server bereit ist).
+- **Ereignisse:** Fortschritt der Downloads, Ereignisse der Steuerungsebene und Wechsel des Ziels kommen über die bestehende Verbindung (`download`, `control`, `gateway`); die Oberfläche hält höchstens 50 Ereignisse der Steuerungsebene.
+- **Durchsatz:** Der Adapter nennt Adresse und Zähler der Kennzahl (vLLM: `/metrics`, `vllm:generation_tokens_total`, an vLLM 0.34.0 belegt); der Dienst bildet die Rate aus zwei Ständen im Abstand von 1 bis 30 s und beginnt neu, wenn der Zähler fällt. Radiance und Paiton: keine belegte Kennzahl, Anzeige „nicht verfügbar“.
+- **Abnahme:** `tools/bildschirmfotos.sh` fotografiert zusätzlich die Ansicht „Empfehlungen“ und die Dialoge „Ziel wechseln?“ und „Laden“ in beiden Schemata.
 
 ## 4 — Desktop-Pakete nachziehen (DIST-020, Phase 12)
 

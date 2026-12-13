@@ -6,9 +6,12 @@ import type {
   Appearance,
   AutoSearch,
   CatalogList,
+  ControlEvent,
   DaemonInfo,
+  DownloadJob,
   EngineInstallation,
   GatewayStatus,
+  GatewayTarget,
   JobView,
   PresetGroup,
   PresetList,
@@ -23,6 +26,9 @@ import type {
   UpdateInfo,
   UpdateSearch,
 } from './types';
+
+/** Ereignisse der Leitplanken und Wächter in der Liste (UI-008/AK2) */
+export const CONTROL_EVENTS = 50;
 
 class AppStore {
   connected = $state(false);
@@ -44,7 +50,7 @@ class AppStore {
   /** Modellkatalog (MDL-010); `null`, bis er einmal geladen ist */
   catalog = $state<CatalogList | null>(null);
   /** Wechsel des Reiters, angestoßen aus einer Ansicht (z. B. „Preset anlegen“) */
-  navigate = $state<{ tab: 'dashboard' | 'editor' | 'models' | 'engines' | 'settings'; entry?: string } | null>(null);
+  navigate = $state<{ tab: 'dashboard' | 'editor' | 'models' | 'recommendations' | 'engines' | 'settings'; entry?: string } | null>(null);
   /** Vorbelegung des nächsten neuen Presets (MDL-011/AK2) */
   presetSeed: { engine_id: string; model_ref: string; model_entry: string } | null = null;
   private catalogTimer: ReturnType<typeof setTimeout> | undefined;
@@ -68,6 +74,12 @@ class AppStore {
   lastUpgrade = $state<string | null>(null);
   /** Modell-Endpunkt (GW-012); `null` bei einem Dienst ohne Endpunkt */
   gateway = $state<GatewayStatus | null>(null);
+  /** Ziel des festen Modellnamens (UI-006); `null`, bis geladen oder bei einem Dienst ohne */
+  target = $state<GatewayTarget | null>(null);
+  /** Download-Aufträge mit ihrem zuletzt gemeldeten Stand (UI-007/AK2) */
+  downloads = $state<DownloadJob[]>([]);
+  /** Ereignisse der Leitplanken und Wächter, älteste zuerst, höchstens CONTROL_EVENTS (UI-008/AK2) */
+  controlEvents = $state<ControlEvent[]>([]);
   /** Erscheinungsbild (UI-001/AK1); maßgeblich ist die Wahl beim Dienst (AK4) */
   appearance = $state<Appearance>('system');
   /** Meldet das System ein Farbschema? Sonst zeigt „System“ dunkel (UI-001 Details). */
@@ -109,6 +121,9 @@ class AppStore {
       (c) => (this.connected = c),
     );
     void this.refreshGateway().catch(() => {});
+    void this.refreshTarget().catch(() => {});
+    void this.refreshDownloads().catch(() => {});
+    void this.refreshControlEvents().catch(() => {});
     void Promise.allSettled([this.refreshPresets(), this.refreshEngines(), this.refreshSetup()]).then(() => {
       this.loaded = true;
       // ENG-019/AK3, AK4: Gesucht wird beim Öffnen nur nach Zustimmung; der Dienst sucht
@@ -181,6 +196,8 @@ class AppStore {
         }
         this.state = e.state;
         if (e.state.state === 'starting' || e.state.state === 'inspecting') void this.refreshStatus();
+        // UI-006/AK3: das laufende Preset gehört zum Ziel-Stand
+        if (['ready', 'idle', 'crashed'].includes(e.state.state)) void this.refreshTarget().catch(() => {});
         break;
       case 'output':
         this.terminal.write(e.text);
@@ -194,6 +211,15 @@ class AppStore {
         break;
       case 'gateway':
         this.gateway = e.status;
+        void this.refreshTarget().catch(() => {});
+        break;
+      case 'download': {
+        const i = this.downloads.findIndex((j) => j.id === e.job.id);
+        this.downloads = i < 0 ? [...this.downloads, e.job] : this.downloads.map((j, k) => (k === i ? e.job : j));
+        break;
+      }
+      case 'control':
+        this.controlEvents = [...this.controlEvents, e.event].slice(-CONTROL_EVENTS);
         break;
     }
   }
@@ -229,7 +255,35 @@ class AppStore {
       this.refreshCatalog(false),
       this.refreshStatus(),
       this.refreshGateway(),
+      this.refreshTarget(),
+      this.refreshDownloads(),
+      this.refreshControlEvents(),
     ]);
+  }
+
+  /** Ziel des festen Modellnamens und laufendes Preset (UI-006/AK1). */
+  async refreshTarget() {
+    const t = await transport.invoke<GatewayTarget | null>('gateway.target');
+    this.target = t && typeof t === 'object' && 'fixed_name' in t ? t : null;
+  }
+
+  /** Ziel setzen; mit `start` wechselt der Dienst dorthin (UI-006/AK2, AK3). */
+  async setTarget(presetId: string, start: boolean): Promise<GatewayTarget | undefined> {
+    const t = await this.attempt(() => transport.invoke<GatewayTarget>('gateway.set_target', { preset_id: presetId, start }));
+    if (t) this.target = t;
+    return t;
+  }
+
+  /** Download-Aufträge (UI-007/AK2). */
+  async refreshDownloads() {
+    const list = await transport.invoke<DownloadJob[] | null>('downloads.list');
+    this.downloads = Array.isArray(list) ? list : [];
+  }
+
+  /** Bisherige Ereignisse der Steuerungsebene (UI-008/AK2). */
+  async refreshControlEvents() {
+    const list = await transport.invoke<ControlEvent[] | null>('guards.events');
+    this.controlEvents = Array.isArray(list) ? list.slice(-CONTROL_EVENTS) : [];
   }
 
   /** Stand des Modell-Endpunkts (GW-012/AK1). */

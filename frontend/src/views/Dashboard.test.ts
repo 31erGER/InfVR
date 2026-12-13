@@ -85,7 +85,8 @@ describe('Dashboard', () => {
     store.gateway = gatewayOn;
     render(Dashboard);
     await waitFor(() => expect(tiles()).toContain('GPU-Speicher'));
-    expect(tiles()).toEqual(['Server', 'GPU-Speicher', 'Auslastung', 'Temperatur und Leistung', 'Terminal', 'Smoke-Test', 'Aktive Parameter', 'Modell-Endpunkt']);
+    // dazu die Ereignisse der Steuerungsebene am Modell-Endpunkt (UI-008/AK2)
+    expect(tiles()).toEqual(['Server', 'GPU-Speicher', 'Auslastung', 'Temperatur und Leistung', 'Terminal', 'Smoke-Test', 'Aktive Parameter', 'Modell-Endpunkt', 'Leitplanken und Wächter']);
     // aktive Parameter: Flag und Wert aus dem Befehl, der Befehl selbst bleibt sichtbar
     const params = screen.getByTestId('tile-params');
     expect(params.textContent).toContain('--max-model-len');

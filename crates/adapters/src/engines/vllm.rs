@@ -23,7 +23,7 @@ use infvr_core::settings::{LaunchSettings, ParamPath};
 use infvr_core::vram::{MaxModelLen, VramInputs, parse_max_model_len};
 use serde_json::Value;
 
-use super::{DetectError, Detection, EngineAdapter, SchemaReadError};
+use super::{DetectError, Detection, EngineAdapter, SchemaReadError, ThroughputMetric};
 use crate::run::{Fingerprint, RunError};
 use crate::runner::Runner;
 
@@ -262,6 +262,17 @@ impl EngineAdapter for VllmAdapter {
     // Formate (etwa GGUF) werden erst gemeldet, wenn sie belegt sind (Spec v1.2 §5).
     fn model_formats(&self) -> Vec<ModelFormat> {
         vec![hf_folder_format()]
+    }
+
+    // Belegt an vLLM 0.34.0 (Test-Image Stufe 2, 13.12.2026): `vllm/v1/metrics/loggers.py`
+    // legt den Zähler `vllm:generation_tokens` („Number of generation tokens processed.“) mit
+    // prometheus_client an; ausgegeben wird er als `vllm:generation_tokens_total` je
+    // `engine` und `model_name`, am Server unter `/metrics`.
+    fn throughput_metric(&self) -> Option<ThroughputMetric> {
+        Some(ThroughputMetric {
+            path: "/metrics",
+            counter: "vllm:generation_tokens_total",
+        })
     }
 }
 

@@ -2,6 +2,8 @@
 # Dienst zuerst (DEV-006/AK2, Spec v1.8 §4.1): Seit Beginn der Phase 9 ist unter frontend/src
 # nichts geändert außer den erzeugten Schnittstellentypen (lib/generated) und ihrem Re-Export
 # in lib/types.ts. Ausgangspunkt ist die Commit-Kennung in tools/freigabe-basis.txt.
+# Mit der Freigabe der Phase 11 (Entscheidung „Freigabe der Phase 11“ mit Status angenommen,
+# E-025) entfällt diese Prüfung.
 # DIST-018/AK4: Bis Phase 12 erhält die Hülle keine neuen Funktionen; unter
 # crates/app-tauri/src ist seit der Basis nichts geändert. Eine Fehlerbehebung dort setzt die
 # Basis mit Begründung neu.
@@ -40,6 +42,13 @@ if [ -n "$huelle" ]; then
     echo "FEHLER: DIST-018/AK4 – die Hülle ist seit $basis geändert (bis Phase 12 keine neuen Funktionen):"
     sort -u <<<"$huelle" | sed 's/^/  /'
     exit 1
+fi
+
+# DEV-006/AK5: Freigabe der Phase 11 als angenommene Entscheidung
+freigabe=$(grep -l '^# E-[0-9]* — Freigabe der Phase 11' decisions/*.md 2>/dev/null | head -n1)
+if [ -n "$freigabe" ] && grep -q '^- \*\*Status:\*\* angenommen' "$freigabe"; then
+    echo "OK: Phase 11 freigegeben ($freigabe), Hülle seit ${basis:0:7} unverändert (DEV-006/AK5, DIST-018/AK4)"
+    exit 0
 fi
 
 if [ -n "$geaendert" ] || [ -n "$fremd" ]; then

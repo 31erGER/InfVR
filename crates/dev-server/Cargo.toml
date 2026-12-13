@@ -18,18 +18,22 @@ path = "src/server_main.rs"
 
 [dependencies]
 infvr-adapters.workspace = true
+infvr-core.workspace = true
 infvr-daemon = { path = "../daemon" }
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 axum = { version = "0.8", features = ["ws"] }
 tower-http = { version = "0.6", features = ["fs"] }
+# Ströme der Steuerschnittstelle (CTL-002); schon über axum im Abhängigkeitsbaum
+futures-util = "0.3"
+ts-rs.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 nix.workspace = true
 
 [dev-dependencies]
-infvr-core.workspace = true
+uuid = { workspace = true, features = ["v4"] }
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
 

@@ -41,6 +41,16 @@ pub enum DetectError {
     Unsupported { found: String, minimum: String },
 }
 
+/// Zähler der Engine, aus dem der Durchsatz entsteht (UI-008/AK4): Adresse am Server und
+/// Name im Textformat von Prometheus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ThroughputMetric {
+    /// Pfad am Server, etwa `/metrics`
+    pub path: &'static str,
+    /// Zähler der erzeugten Tokens, wie er in der Ausgabe steht
+    pub counter: &'static str,
+}
+
 /// Beide Wege der Schema-Ermittlung sind gescheitert (ENG-003/AK6).
 #[derive(Debug, thiserror::Error)]
 #[error("Schema nicht ermittelbar – {}", describe(.primary, .fallback))]
@@ -103,6 +113,11 @@ pub trait EngineAdapter: Send + Sync {
 
     fn model_formats(&self) -> Vec<ModelFormat> {
         Vec::new()
+    }
+    /// Zähler der erzeugten Tokens (UI-008/AK4); erst gemeldet, wenn an Dokumentation oder
+    /// Installation belegt. Ohne Angabe zeigt die Oberfläche „nicht verfügbar“.
+    fn throughput_metric(&self) -> Option<ThroughputMetric> {
+        None
     }
     /// Vom Adapter beigesteuerte Modellorte, z. B. ein eigener Cache der Engine (MDL-005).
     fn model_sources(&self, _env: &dyn Fn(&str) -> Option<String>) -> Vec<PathBuf> {

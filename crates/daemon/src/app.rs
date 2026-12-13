@@ -66,6 +66,7 @@ mod downloads;
 mod gateway;
 mod guardrails;
 mod release;
+mod throughput;
 pub use gateway::{
     SERVER_UNIT, autostart_unit, autostart_unit_path, server_unit, server_unit_path,
 };
@@ -107,6 +108,8 @@ struct AppInner {
     active_guard: Mutex<Option<guardrails::ActiveGuard>>,
     /// Download-Aufträge (DL-003/AK4: gehören dem Dienst)
     downloads: Mutex<downloads::DownloadQueue>,
+    /// Messpunkte des Durchsatzes (UI-008/AK4)
+    throughput: Mutex<throughput::ThroughputState>,
 }
 
 /// Quelle und letzter Stand der Telemetrie.
@@ -272,6 +275,7 @@ impl App {
                 gpu_baseline: Mutex::new(None),
                 active_guard: Mutex::new(None),
                 downloads: Mutex::new(downloads::DownloadQueue::default()),
+                throughput: Mutex::new(throughput::ThroughputState::default()),
             }),
         };
         // PROC-014: vor jedem Start auf freien GPU-Speicher warten
@@ -2918,6 +2922,8 @@ impl App {
                 })
                 .await
             }
+            // UI-008/AK4: Durchsatz aus dem Zähler, den der Adapter nennt
+            "server.throughput" => to_value(self.throughput().await),
             "telemetry.read" => {
                 let app = self.clone();
                 blocking(move || to_value(app.telemetry())).await

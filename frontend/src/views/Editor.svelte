@@ -25,6 +25,7 @@
   import ParamRow from './ParamRow.svelte';
   import VramPanel from './VramPanel.svelte';
   import ModelPicker from './ModelPicker.svelte';
+  import GuardPicker from './GuardPicker.svelte';
 
   const EXPERT_KEY = 'infvr.expert';
 
@@ -390,6 +391,8 @@
           </label>
         {/if}
       </div>
+      <!-- UI-008/AK1: Regelsatz der Leitplanken am Preset -->
+      <GuardPicker guard={draft.guard} onchange={(g) => draft && (draft.guard = g)} />
       {#if modelMissing}
         <p class="changed" data-testid="model-missing">
           Das Modell „{modelItem!.name}“ wurde nicht gefunden ({draft.settings.model_ref}).

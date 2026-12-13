@@ -26,14 +26,16 @@ use infvr_core::recommend::{
 };
 use infvr_core::template::{PresetTemplate, TemplateFacts, instantiate};
 use nix::sys::signal::Signal;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::sync::watch;
 use uuid::Uuid;
 
 use super::container::ImageParams;
 use super::{App, RemoteError, bad, blocking, err, io, params, to_value};
-use crate::protocol::{ErrorKind, Event};
+use crate::protocol::{
+    DownloadConfirm, ErrorKind, Event, TemplateInfo, TemplateList, TemplatePresetResult,
+};
 
 /// Zeilen der Ausgabe je Auftrag (DL-003/AK7, RES-001)
 const LINES_KEPT: usize = 200;
@@ -145,37 +147,6 @@ fn empty_list() -> RecommendationList {
         actions: BTreeMap::new(),
         entries: Vec::new(),
     }
-}
-
-/// Eine Vorlage mit Herkunft, wie die Abfrage `templates.list` sie liefert (CMD-009/AK8).
-#[derive(Debug, Clone, Serialize, ts_rs::TS)]
-#[ts(export)]
-pub struct TemplateInfo {
-    pub template: PresetTemplate,
-    /// `own` oder `shipped`
-    pub origin: String,
-    pub file: String,
-}
-
-/// Antwort auf `templates.list`.
-#[derive(Debug, Clone, Serialize, ts_rs::TS)]
-#[ts(export)]
-pub struct TemplateList {
-    pub templates: Vec<TemplateInfo>,
-    /// fehlerhafte eigene Vorlagen mit Datei und Grund
-    pub errors: Vec<String>,
-}
-
-/// Antwort auf `templates.preset` (CMD-009/AK2 bis AK5).
-#[derive(Debug, Clone, Serialize, ts_rs::TS)]
-#[ts(export)]
-pub struct TemplatePresetResult {
-    pub preset: ServerPreset,
-    #[ts(optional)]
-    pub decided_by: Option<String>,
-    pub unset: Vec<String>,
-    pub deviations: Vec<infvr_core::migration::Deviation>,
-    pub notes: Vec<String>,
 }
 
 impl App {
@@ -717,17 +688,23 @@ impl App {
         };
         let size = entry.disk_bytes.unwrap_or(0);
         if !confirm {
-            return Ok(json!({
-                "confirm": {
-                    "entry": entry.id,
-                    "title": entry.title,
-                    "source": entry.source_url,
-                    "size_bytes": size,
-                    "size": gb(size),
-                    "target": target_text,
-                    "command": line,
-                }
-            }));
+            // UI-007/AK2: freier Platz dort, wo die Daten landen
+            let free = target_path
+                .as_deref()
+                .map(|t| t.parent().unwrap_or(t).to_path_buf())
+                .or_else(|| root.clone().map(PathBuf::from))
+                .and_then(|p| free_bytes(&p).or_else(|| free_bytes(&dir)));
+            let confirm = DownloadConfirm {
+                entry: entry.id.clone(),
+                title: entry.title.clone(),
+                source: entry.source_url.clone(),
+                size_bytes: size,
+                size: gb(size),
+                target: target_text,
+                command: line,
+                free_bytes: free,
+            };
+            return Ok(json!({ "confirm": confirm }));
         }
         // DL-003/AK2: Werkzeug vorhanden?
         if find_program(&cmd.program).is_none() {

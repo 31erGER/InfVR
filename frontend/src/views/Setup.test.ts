@@ -102,6 +102,9 @@ const step = (id: string) => screen.getByTestId(`setup-${id}`);
 async function open() {
   render(App);
   await waitFor(() => expect(store.loaded).toBe(true));
+  // Erst mit der Verbindung ist der erste Stand des Dienstes da; ein später eintreffender
+  // überschriebe sonst, was der Test danach meldet.
+  await waitFor(() => expect(store.connected).toBe(true));
 }
 
 beforeEach(() => {
@@ -113,7 +116,7 @@ beforeEach(() => {
   info = desktop;
   Object.assign(store, {
     loaded: false, engines: [], presets: [], catalog: null, setupGuide: 'guide', info: null,
-    selectedPresetId: null, navigate: null, presetSeed: null, state: { state: 'idle' }, run: null, error: null,
+    selectedPresetId: null, navigate: null, presetSeed: null, state: { state: 'idle' }, run: null, error: null, connected: false,
   });
 });
 
@@ -170,7 +173,7 @@ describe('Ersteinrichtung', () => {
     // Der Dienst meldet den Server als bereit; alle Schritte sind erledigt, die Liste ist weg.
     await backend.emit({ kind: 'state', state: { state: 'ready', pid: 7, started_at_ms: Date.now(), endpoint_url: 'http://127.0.0.1:8000' } });
     await tab('Dashboard');
-    await waitFor(() => expect(screen.getByText('bereit')).toBeTruthy());
+    await waitFor(() => expect(within(screen.getByTestId('tile-server')).getByText('bereit')).toBeTruthy());
     expect(screen.queryByTestId('setup')).toBeNull();
     // Aufgerufen wurden nur die Wege der vorhandenen Ansichten.
     expect(called('engines.register').length).toBe(1);

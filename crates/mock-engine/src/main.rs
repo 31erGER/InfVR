@@ -108,6 +108,11 @@ struct Served {
     silence_after: Option<usize>,
     /// gezählte Anfragen (für Gesprächsverlauf und Ablage)
     seq: std::sync::atomic::AtomicU64,
+    /// erzeugte Tokens für die Kennzahlen unter `/metrics` (UI-008/AK4)
+    tokens: std::sync::atomic::AtomicU64,
+    /// zusätzlich gemeldete Tokens je Sekunde seit dem Start (`MOCK_TOKENS_PER_S`)
+    tokens_per_s: u64,
+    started: Instant,
 }
 
 /// Einträge unter `models:` im einfachen YAML der Konfigurationsdatei.
@@ -341,6 +346,12 @@ fn serve(opts: &Opts) {
             .number("--simulate-silence-after-bytes")
             .map(|n| n as usize),
         seq: std::sync::atomic::AtomicU64::new(0),
+        tokens: std::sync::atomic::AtomicU64::new(0),
+        tokens_per_s: env::var("MOCK_TOKENS_PER_S")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0),
+        started: Instant::now(),
     });
     let startup = Duration::from_millis(opts.number("--simulate-startup-ms").unwrap_or(0));
     let started = Instant::now();
@@ -502,6 +513,22 @@ fn handle(mut stream: TcpStream, ready: bool, served: &Served) {
         "/health" if ready => ("200 OK", String::new()),
         "/health" => ("503 Service Unavailable", "loading".into()),
         "/v1/models" => ("200 OK", models.to_string()),
+        // Kennzahlen im Textformat von Prometheus, wie bei vLLM ein Zähler mit `_total`
+        "/metrics" => {
+            let simulated =
+                served.started.elapsed().as_millis() as u64 * served.tokens_per_s / 1000;
+            let total = served.tokens.load(Ordering::SeqCst) + simulated;
+            let name = served.names.first().cloned().unwrap_or_default();
+            (
+                "200 OK",
+                format!(
+                    "# HELP mock:generation_tokens_total Number of generation tokens processed.\n\
+                     # TYPE mock:generation_tokens_total counter\n\
+                     mock:generation_tokens_total{{model_name=\"{name}\"}} {total}.0\n\
+                     mock:num_requests_running{{model_name=\"{name}\"}} 0.0\n"
+                ),
+            )
+        }
         _ => ("404 Not Found", String::new()),
     };
     let _ = write!(
@@ -572,6 +599,9 @@ fn stream_completion(mut stream: TcpStream, body: &[u8], served: &Served, n: usi
         None => {
             let data = |event: String| format!("data: {event}\n\n");
             let tokens = ["Hallo", " aus", " der", " Mock", "-Engine."];
+            served
+                .tokens
+                .fetch_add(tokens.len() as u64, Ordering::SeqCst);
             for (i, t) in tokens.iter().enumerate() {
                 events.push((
                     data(serde_json::json!({"object": "chat.completion.chunk", "model": model, "choices": [{"index": 0, "delta": {"content": t}}]}).to_string()),

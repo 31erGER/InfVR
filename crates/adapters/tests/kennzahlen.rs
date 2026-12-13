@@ -1,0 +1,27 @@
+//! Zähler für den Durchsatz je Adapter (UI-008/AK4).
+#![allow(clippy::unwrap_used)]
+
+use infvr_adapters::engines::{ThroughputMetric, by_kind};
+
+fn metric(kind: &str) -> Option<ThroughputMetric> {
+    by_kind(kind).unwrap().throughput_metric()
+}
+
+/// Nur belegte Zähler: vLLM (an 0.34.0 belegt), die simulierte Engine. Radiance und Paiton
+/// melden keinen; die Oberfläche zeigt dort „nicht verfügbar“.
+#[test]
+fn ui_008_ak4_zaehler_nur_wo_belegt() {
+    assert_eq!(
+        metric("vllm"),
+        Some(ThroughputMetric {
+            path: "/metrics",
+            counter: "vllm:generation_tokens_total",
+        })
+    );
+    assert_eq!(
+        metric("mock").unwrap().counter,
+        "mock:generation_tokens_total"
+    );
+    assert_eq!(metric("radiance"), None);
+    assert_eq!(metric("paiton"), None);
+}

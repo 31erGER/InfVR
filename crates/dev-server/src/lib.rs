@@ -9,11 +9,13 @@
 //!   Ereignis wie beim Dienst
 //! - `GET /api/bereit`: Zustandsprüfung des Containers, ohne Inhalt
 //! - `POST /api/anmelden`: Sitzung gegen den Zugangsschlüssel (DIST-015/AK2)
+//! - Steuerschnittstelle (CTL-001 bis CTL-003): benannte Adressen und Ströme, [`control`]
 //! - alles andere: die Oberfläche – eingebaut oder aus einem Verzeichnis
 //!
 //! Jede Anfrage durchläuft zuerst die Schutzprüfungen ([`access`], DIST-015).
 
 pub mod access;
+pub mod control;
 #[cfg(unix)]
 pub mod program;
 pub mod ui;
@@ -188,14 +190,26 @@ async fn protect(
 /// Vollständiger Router des Server-Modus: Schnittstelle, Oberfläche und Schutzprüfungen.
 /// Entwicklungsmodus und Server-Modus verwenden denselben (DIST-012/AK6).
 pub fn serve_router(app: App, ui: Ui, policy: AccessPolicy) -> Router {
+    serve_router_parts(app, ui, policy).0
+}
+
+/// Wie [`serve_router`], dazu der Verteiler der Ströme (für Tests von CTL-002).
+pub fn serve_router_parts(
+    app: App,
+    ui: Ui,
+    policy: AccessPolicy,
+) -> (Router, Arc<control::StreamHub>) {
     let policy = Arc::new(policy);
+    let hub = control::StreamHub::new();
+    // CTL-003/AK1: die Steuerschnittstelle liegt unter derselben Schutzschicht
     let api = Router::new()
         .route("/api/hello", get(hello))
         .route("/api/bereit", get(ready))
         .route("/api/rpc", post(rpc))
         .route("/api/events", get(events))
-        .with_state(app)
-        .route("/api/anmelden", post(login).with_state(policy.clone()));
+        .with_state(app.clone())
+        .route("/api/anmelden", post(login).with_state(policy.clone()))
+        .merge(control::routes(app, hub.clone()));
     let with_ui = match ui {
         Ui::None => api,
         Ui::Dir(dir) => api.fallback_service(tower_http::services::ServeDir::new(dir)),
@@ -210,7 +224,10 @@ pub fn serve_router(app: App, ui: Ui, policy: AccessPolicy) -> Router {
             api.fallback(move |uri: Uri| async move { ui::embedded(assets, &uri) })
         }
     };
-    with_ui.layer(axum::middleware::from_fn_with_state(policy, protect))
+    (
+        with_ui.layer(axum::middleware::from_fn_with_state(policy, protect)),
+        hub,
+    )
 }
 
 /// Router mit den Regeln der Vorgabe: nur die Namen der Loopback-Adresse mit dem

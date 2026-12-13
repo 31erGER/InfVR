@@ -300,11 +300,16 @@ Optional danach: den **Modell-Endpunkt** auf dem Dashboard einschalten, um alle 
 - **Engines beziehen und aktualisieren** nach anpassbaren Rezepten – mit Ausgabe wie im Terminal, abbrechbar; scheitert eine Aktualisierung, bleibt die bisherige Installation nutzbar. Nach Updates sucht die App auf Knopfdruck, selbsttätig nur nach einmaliger Zustimmung; installiert wird nur auf ausdrückliche Aktion. Die vorherige Version bleibt vorgehalten, ein Klick geht zu ihr zurück; wo das Rezept es vorsieht, lässt sich eine bestimmte Version beziehen.
 - **Systemprüfung** – zeigt in der Oberfläche und als Befehl, ob GPU, Engines, Voraussetzungen, Verzeichnisse, Ports und Schlüsselbund betriebsbereit sind, und nennt bei einem Mangel die Abhilfe.
 - **Modell-Endpunkt mit Modellwechsel auf Anfrage** – auf Wunsch eine feste Adresse (`http://127.0.0.1:8788/v1`) für alle Modelle: Fragt ein Client ein anderes Modell an, beendet die App den laufenden Server und startet das Standard-Preset des angefragten Modells. Anfragen und Antworten gehen unverändert durch; es ist immer höchstens ein Modell geladen. In der Vorgabe aus und nur am eigenen Rechner erreichbar.
+- **Fester Modellname** – Clients fragen `local-default` an und müssen weder Engine noch Modell kennen; der Name zeigt auf ein wählbares Ziel-Preset, das die Karte „Ziel“ in jeder Ansicht zeigt und mit einem Handgriff umschaltet. Vor jedem Start wartet die App, bis der GPU-Speicher des vorigen Servers frei ist; ein Wächter meldet Anfragen, die ohne Ausgabe hängen.
+- **Leitplanken** – auf Wunsch je Preset ein Regelsatz, der benannte Felder einer Anfrage begrenzt; jede Wirkung erscheint als Ereignis, in der Oberfläche zusammen mit denen des Wächters als Kachel im Dashboard. Dort steht auch der Durchsatz in Token je Sekunde, soweit die Engine ihn meldet (vLLM).
+- **Engines im Container** – Engines wie Paiton laufen in einem eigenen Container, gesteuert über das Kommandozeilenprogramm der Container-Laufzeit (Vorgabe `docker`); das Image bleibt über seine Kennung festgehalten, eine Aktualisierung hält das vorige als Vorversion vor.
+- **Empfehlungsliste** – eine anpassbare Liste von Modellen und Images mit Begründung und geschätztem Bedarf; in der Ansicht „Empfehlungen“ wird ein Eintrag nur auf ausdrückliche Aktion geladen, mit Rückfrage, Fortschritt und Abbruch. Aus Preset-Vorlagen entsteht danach ein passendes Preset.
+- **Steuerschnittstelle über HTTP** – Zustand, Umschalten des Ziels, Presets, Empfehlungen, Downloads und Kennzahlen über benannte Adressen am Port des Server-Modus, Ausgabe und Ereignisse als Server-Sent Events; Beschreibung in [`docs/steuerschnittstelle.md`](docs/steuerschnittstelle.md).
 - **Smoke-Test** mit einem einzelnen Prompt: Zeit bis zum ersten Token, Zeit je Token, Tokens pro Sekunde.
 - **Geheimnisse im Schlüsselbund des Betriebssystems**, nie in Presets oder Exporten; Export als Shell-Skript, systemd-Dienst oder vLLM-Konfigurationsdatei.
 - **Lokal und privat** – keine Telemetrie, ohne Zustimmung keine selbsttätigen Netzwerkzugriffe, kein Port, der außerhalb des eigenen Rechners erreichbar ist; in der Vorgabe gar keiner.
 
-Bewusst **nicht** enthalten: Chat, RAG, Agenten, Modellsuche und Modell-Download.
+Bewusst **nicht** enthalten: Chat, RAG, Agenten, Modellsuche und Modell-Download außer den Einträgen der Empfehlungsliste.
 
 ## Unterstützte Engines
 

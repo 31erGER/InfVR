@@ -39,4 +39,5 @@ pub mod stream_watch;
 pub mod syscheck;
 pub mod telemetry;
 pub mod template;
+pub mod throughput;
 pub mod vram;

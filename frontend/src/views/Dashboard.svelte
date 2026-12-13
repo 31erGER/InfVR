@@ -6,6 +6,8 @@
   import { setupSteps, setupView } from '../lib/setup';
   import { isRunning, stateLabel, store } from '../lib/store.svelte';
   import { transport } from '../lib/transport';
+  import type { Throughput } from '../lib/types';
+  import ControlEvents from './ControlEvents.svelte';
   import Gateway from './Gateway.svelte';
   import Gpus from './Gpus.svelte';
   import Setup from './Setup.svelte';
@@ -35,6 +37,30 @@
     const id = store.runningEngine();
     return id ? (store.updates.find((u) => u.installation_id === id && u.update_available) ?? null) : null;
   });
+
+  // UI-008/AK4: Durchsatz, solange der Server bereit ist und das Dashboard offen
+  let throughput = $state<Throughput | null>(null);
+  $effect(() => {
+    if (s.state !== 'ready') {
+      throughput = null;
+      return;
+    }
+    const read = () =>
+      transport
+        .invoke<Throughput | null>('server.throughput')
+        .then((t) => (throughput = t && typeof t === 'object' && 'available' in t ? t : null))
+        .catch(() => (throughput = null));
+    void read();
+    const timer = setInterval(read, 2000);
+    return () => clearInterval(timer);
+  });
+  let throughputText = $derived(
+    !throughput || !throughput.available
+      ? 'nicht verfügbar'
+      : throughput.tokens_per_s == null
+        ? 'wird gemessen …'
+        : `${throughput.tokens_per_s.toFixed(1)} Token/s`,
+  );
 
   function openPreset(id: string | null) {
     store.selectedPresetId = id;
@@ -111,6 +137,14 @@
               </dd>
             </div>
           {/if}
+          {#if s.state === 'ready'}
+            <div>
+              <dt>Durchsatz</dt>
+              <dd data-testid="throughput" title={throughput?.note ?? throughput?.metric ?? ''}>
+                {throughputText}{#if throughput?.note && !throughput.available}<span class="muted small"> · {throughput.note}</span>{/if}
+              </dd>
+            </div>
+          {/if}
           {#if 'pid' in s}
             <div>
               <dt>Prozess</dt>
@@ -169,6 +203,8 @@
       </section>
     {/if}
     <Gateway />
+    <!-- UI-008/AK2: Leitplanken und Wächter wirken am Modell-Endpunkt; ohne ihn keine Kachel -->
+    {#if store.gateway || store.controlEvents.length}<ControlEvents />{/if}
   </section>
   </div>
 {/if}
@@ -211,7 +247,8 @@
     grid-row: span 2;
   }
   .params,
-  .bento > :global(.gateway) {
+  .bento > :global(.gateway),
+  .bento > :global(.events) {
     grid-column: span 2;
   }
   .guide {
@@ -337,7 +374,8 @@
     .bento > :global(*),
     .bento > :global(.terminal),
     .bento > :global(.smoke),
-    .bento > :global(.gateway) {
+    .bento > :global(.gateway),
+    .bento > :global(.events) {
       grid-column: auto;
       grid-row: auto;
     }

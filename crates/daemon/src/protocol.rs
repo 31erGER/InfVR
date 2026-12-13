@@ -830,3 +830,53 @@ pub enum SwitchResult {
     Ok,
     Failed { message: String },
 }
+
+/// Eine Vorlage mit Herkunft, wie die Abfrage `templates.list` sie liefert (CMD-009/AK8).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct TemplateInfo {
+    pub template: infvr_core::template::PresetTemplate,
+    /// `own` oder `shipped`
+    pub origin: String,
+    pub file: String,
+}
+
+/// Antwort auf `templates.list`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct TemplateList {
+    pub templates: Vec<TemplateInfo>,
+    /// fehlerhafte eigene Vorlagen mit Datei und Grund
+    pub errors: Vec<String>,
+}
+
+/// Antwort auf `templates.preset` (CMD-009/AK2 bis AK5).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct TemplatePresetResult {
+    pub preset: infvr_core::preset::ServerPreset,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub decided_by: Option<String>,
+    pub unset: Vec<String>,
+    pub deviations: Vec<infvr_core::migration::Deviation>,
+    pub notes: Vec<String>,
+}
+
+/// Rückfrage vor einem Download (DL-003/AK3): Antwort von `downloads.start` ohne `confirm`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct DownloadConfirm {
+    pub entry: String,
+    pub title: String,
+    pub source: String,
+    pub size_bytes: u64,
+    /// Größe als Text, etwa „42,0 GB“
+    pub size: String,
+    pub target: String,
+    pub command: String,
+    /// freier Platz am Ziel; `None`, wenn nicht ermittelbar (UI-007/AK2)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub free_bytes: Option<u64>,
+}

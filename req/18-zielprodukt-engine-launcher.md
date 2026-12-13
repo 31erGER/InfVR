@@ -1719,7 +1719,7 @@ Die folgenden Ansichten (Phase 11) entstehen erst nach der Freigabe nach DEV-006
   - AK2: Die Ereignisse der Leitplanken und Wächter erscheinen als begrenzte Liste, ohne Inhalte von Anfragen.
   - AK3: Die Systemprüfung zeigt die Tatsachen nach START-007.
   - AK4: Die Oberfläche zeigt den Durchsatz in Token je Sekunde, soweit die Engine ihn meldet; sonst „nicht verfügbar".
-- **Details:** Welche Kennzahl den Durchsatz liefert, nennt der Adapter; an den Engines zu belegen.
+- **Details:** Welche Kennzahl den Durchsatz liefert, nennt der Adapter; an den Engines zu belegen. Belegt: vLLM, Zähler `vllm:generation_tokens_total` unter `/metrics` (an vLLM 0.34.0 im Test-Image, 13.12.2026). Für Radiance und Paiton ist keine Kennzahl belegt; dort zeigt die Oberfläche „nicht verfügbar“. Der Dienst bildet die Rate aus zwei Ständen des Zählers im Abstand von mindestens einer Sekunde, nur auf Anfrage (`server.throughput`).
 - **Abhängigkeiten:** GW-018, GW-022, START-007, DEV-006
 - **Quelle:** Steering-Brief vom 13.12.2026, §6 Phase 3 · Spec v1.11 §3
 

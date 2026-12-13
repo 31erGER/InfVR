@@ -29,7 +29,7 @@ ZIEL = ARGUMENTE[0] if ARGUMENTE else 'dist/bildschirmfotos'
 NUR_BELEGE = '--nur-belege' in sys.argv
 BREITEN = [(1440, 1000, 'breit'), (1024, 800, 'mittel'), (390, 844, 'schmal')]
 ANSICHTEN = [('Dashboard', 'dashboard'), ('Parameter', 'parameter'), ('Modelle', 'modelle'),
-             ('Engines', 'engines'), ('Einstellungen', 'einstellungen')]
+             ('Empfehlungen', 'empfehlungen'), ('Engines', 'engines'), ('Einstellungen', 'einstellungen')]
 
 bericht: list[str] = []
 befunde: list[str] = []
@@ -67,7 +67,8 @@ def beispieldaten():
     def preset(name, port, extra, standard):
         return {
             'id': str(uuid.uuid4()), 'name': name, 'engine_id': engine_id,
-            'settings': {'model_ref': modell, 'values': {'--port': port}, 'env': {},
+            # Durchsatz für die Anzeige im Dashboard (UI-008/AK4)
+            'settings': {'model_ref': modell, 'values': {'--port': port}, 'env': {'MOCK_TOKENS_PER_S': '180'},
                          'raw_extra': extra, 'secret_env': {}},
             'schema_version_snapshot': '1.0.0', 'updated_at': '', 'default_for_model': standard,
             'aliases': [], 'single_model': False,
@@ -84,6 +85,8 @@ def beispieldaten():
             r = r['preset']
         gespeichert.append(r if isinstance(r, dict) and 'settings' in r else p)
     rpc('server.start', {'preset': gespeichert[0]})
+    # Ziel des festen Modellnamens (UI-006): das laufende Preset
+    rpc('gateway.set_target', {'preset_id': gespeichert[0]['id'], 'start': False})
 
 
 # ---------------------------------------------------------------- Ablaufsteuerung
@@ -389,6 +392,24 @@ def dialoge(vorsilbe):
     yield ('warte', 300)
     yield from pruefe_rand(f'{vorsilbe}-dialog-entfernen')
     yield from foto(f'{vorsilbe}-dialog-entfernen')
+    yield from schliesse_dialog()
+    # Rahmen: Rückfrage beim Wechsel des Ziels, während ein Server läuft (UI-006/AK2)
+    yield js("""const s = document.querySelector('[data-testid=target] select');
+        const o = [...s.options].find((o) => o.value && !o.disabled);
+        if (!o) throw new Error('kein anderes Preset zur Wahl');
+        s.value = o.value; s.dispatchEvent(new Event('change', { bubbles: true })); return true;""")
+    yield from bis("document.querySelector('[role=dialog]')")
+    yield ('warte', 300)
+    yield from pruefe_rand(f'{vorsilbe}-dialog-ziel')
+    yield from foto(f'{vorsilbe}-dialog-ziel')
+    yield from schliesse_dialog()
+    # Empfehlungen: Rückfrage vor dem Laden (UI-007/AK2)
+    yield from reiter('Empfehlungen')
+    yield js("return __k('Laden');")
+    yield from bis("document.querySelector('[role=dialog]')")
+    yield ('warte', 400)
+    yield from pruefe_rand(f'{vorsilbe}-dialog-laden')
+    yield from foto(f'{vorsilbe}-dialog-laden')
     yield from schliesse_dialog()
     # Engines: Bezug
     yield from reiter('Engines')

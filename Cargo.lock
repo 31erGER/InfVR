@@ -1935,6 +1935,7 @@ name = "infvr-dev-server"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "futures-util",
  "http-body-util",
  "infvr-adapters",
  "infvr-core",
@@ -1945,6 +1946,8 @@ dependencies = [
  "tokio",
  "tower",
  "tower-http",
+ "ts-rs",
+ "uuid",
 ]
 
 [[package]]
