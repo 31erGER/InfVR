@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Der Schnellstart der README, geprüft (START-001, START-002).
 #
-#   tools/schnellstart.sh form            Form der drei Wege prüfen (START-001/AK1 bis AK4)
-#   tools/schnellstart.sh befehle <weg>   Befehle eines Wegs wörtlich ausgeben (deb, appimage,
-#                                         container), je Zeile einer
+#   tools/schnellstart.sh form            Form der vier Wege prüfen (START-001/AK1 bis AK4)
+#   tools/schnellstart.sh befehle <weg>   Befehle eines Wegs wörtlich ausgeben (server, deb,
+#                                         appimage, container), je Zeile einer
 #   tools/schnellstart.sh container       Container-Weg ausführen: Befehle aus der README
 #                                         gegen das gebaute Image (START-002/AK1)
 #
-# Die Wege .deb und AppImage führt tools/fresh-start.sh auf frischen Distributionen aus; es
-# holt die Befehle hier ab. Vor einer Veröffentlichung gibt es die Dateien nur lokal:
+# Die Wege .deb und AppImage führt tools/fresh-start.sh auf frischen Distributionen aus, den
+# Weg „Eigenständiges Programm“ tools/server-frisch.sh; beide holen die Befehle hier ab. Vor einer Veröffentlichung gibt es die Dateien nur lokal:
 #   INFVR_DOWNLOAD   ersetzt die Download-Adresse (nur ihren Anfang, START-002/AK3)
 #   INFVR_PROFIL     ersetzt das Profil des Container-Wegs, wo die GPU fehlt
 # Sonst bleiben die Befehle unverändert.
@@ -31,6 +31,7 @@ teile() {
             if ($0 ~ /\.deb/) weg = "deb"
             else if ($0 ~ /AppImage/) weg = "appimage"
             else if ($0 ~ /Container/) weg = "container"
+            else if ($0 ~ /Eigenständiges Programm/) weg = "server"
             next
         }
         weg == "" { next }
@@ -51,7 +52,7 @@ form() {
     local weg fehler=0
     melde() { echo "FEHLER: Schnellstart ${weg:+„$weg“ }in $README: $1"; fehler=1; }
 
-    for weg in deb appimage container; do
+    for weg in server deb appimage container; do
         # START-001/AK1: eine Zeile Voraussetzung, höchstens drei Befehle mit je höchstens
         # 100 Zeichen, ein Satz, was danach zu tun ist – in dieser Reihenfolge.
         [ "$(zahl "$weg" block)" = 1 ] || { melde "genau ein Block mit Befehlen erwartet"; continue; }
@@ -155,10 +156,10 @@ cd "$(dirname "$0")/.." || exit 1
 case "${1:-}" in
     form)
         form || exit 1
-        echo "OK: Schnellstart in $README: drei Wege, je höchstens drei Befehle"
+        echo "OK: Schnellstart in $README: vier Wege, je höchstens drei Befehle"
         ;;
     befehle)
-        case "${2:-}" in deb | appimage | container) befehle "$2" ;; *) echo "Aufruf: schnellstart.sh befehle deb|appimage|container"; exit 2 ;; esac
+        case "${2:-}" in server | deb | appimage | container) befehle "$2" ;; *) echo "Aufruf: schnellstart.sh befehle server|deb|appimage|container"; exit 2 ;; esac
         ;;
     container) container ;;
     *)

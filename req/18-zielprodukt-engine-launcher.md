@@ -680,7 +680,7 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
   - AK3: FALLS die Schwelle innerhalb der Wartefrist (Vorgabe 30 s) nicht erreicht wird, DANN schlägt der Start mit einer Meldung fehl, die Belegung, Schwelle und die zuständige Einstellung nennt; mit der Einstellung „trotzdem starten" wird stattdessen mit einer Warnung gestartet.
   - AK4: Die Prüfung gilt für den Wechsel über den Modell-Endpunkt, den Neustart (PROC-006) und den Start von Hand, sobald in derselben Laufzeit des Dienstes zuvor ein Server beendet wurde; beim ersten Start entfällt sie.
   - AK5: FALLS die Belegung nicht ermittelbar ist, DANN entfällt die Prüfung mit einem Vermerk in der Terminalausgabe; nichts wird blockiert.
-  - AK6: Während des Wartens ist der Zustand „startet" mit dem Vermerk „wartet auf GPU-Speicher"; Dauer und Werte stehen danach in der Terminalausgabe.
+  - AK6: Während des Wartens bleibt der Server im Zustand „prüft" (vor dem Prozess, PROC-007), die Terminalausgabe trägt den Vermerk „wartet auf GPU-Speicher"; Dauer und Werte stehen danach ebenda (E-016).
   - AK7: Ein Test mit simulierter Telemetrie führt viele Wechsel aus und prüft, dass nie gestartet wird, solange die Belegung über der Schwelle liegt.
 - **Details:** Bisher galt ein Wechsel als sicher, sobald der alte Prozess beendet war (GW-004 AK2); wie schnell der Speicher danach frei ist, war als ungeprüft geführt (Abweichung 20). Quelle der Werte ist die Telemetrie nach RES-003; die Abfrage läuft dafür auch ohne verbundene Oberfläche. Die Vorgaben sind am Zielrechner zu messen (E-011). Ablauf: Spec v1.9 §6.
 - **Abhängigkeiten:** PROC-002, PROC-006, RES-003, GW-004
@@ -992,7 +992,7 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
 - **Akzeptanzkriterien:**
   - AK1: GEGEBEN ein Linux-System mit AMD-GPU, DANN werden belegter und gesamter GPU-Speicher, Auslastung, Temperatur und Leistungsaufnahme angezeigt.
   - AK2: GEGEBEN ein Linux-System mit NVIDIA-GPU, DANN gilt dasselbe.
-  - AK3: Die Werte werden höchstens einmal pro Sekunde abgefragt.
+  - AK3: Die Werte werden höchstens einmal pro Sekunde abgefragt. Ausnahme seit Phase 9: Während des Wartens auf die Freigabe des GPU-Speichers (PROC-014) fragt der Dienst alle 250 ms ab (E-016).
   - AK4: Die Abfrage benötigt keine Administratorrechte.
   - AK5: FALLS ein Wert nicht ermittelbar ist, DANN wird er als „nicht verfügbar" angezeigt und nicht als Null.
   - AK6: Die Logik ist gegen eine simulierte Telemetriequelle ohne GPU testbar.
@@ -1542,14 +1542,14 @@ Aufbau der Dokumentation, Ersteinrichtung und Systemprüfung stehen in [`spec/in
 
 ### START-001 — Schnellstart in drei Befehlen
 - **Priorität:** MUSS  ·  **Phase:** 5  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
-- **Anforderung:** Die README MUSS für jeden der drei Installationswege einen Schnellstart enthalten, der mit höchstens drei kopierbaren Befehlen zur laufenden Anwendung führt.
+- **Anforderung:** Die README MUSS für jeden Installationsweg einen Schnellstart enthalten, der mit höchstens drei kopierbaren Befehlen zur laufenden Anwendung führt.
 - **Akzeptanzkriterien:**
-  - AK1: Je Weg (`.deb`, AppImage, Container) besteht der Schnellstart aus einer Zeile Voraussetzung, höchstens drei Befehlen mit je höchstens 100 Zeichen und einem Satz, was danach zu tun ist.
+  - AK1: Je Weg (eigenständiges Programm, `.deb`, AppImage, Container) besteht der Schnellstart aus einer Zeile Voraussetzung, höchstens drei Befehlen mit je höchstens 100 Zeichen und einem Satz, was danach zu tun ist.
   - AK2: Der Schnellstart steht in der README vor allen Angaben für Mitentwickler; Angaben für Mitentwickler stehen in einem eigenen Dokument.
   - AK3: Kein Befehl des Schnellstarts setzt PowerShell, Rust oder Node voraus.
   - AK4: Optionen und Sonderfälle stehen nicht im Schnellstart, sondern in der Installationsanleitung, auf die er verweist.
 - **Abhängigkeiten:** DIST-008
-- **Quelle:** Präzisierung (p) · Spec v1.3
+- **Quelle:** Präzisierung (p) · Spec v1.3 · E-019
 
 ### START-002 — Geprüfte Anleitung
 - **Priorität:** MUSS  ·  **Phase:** 5  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf

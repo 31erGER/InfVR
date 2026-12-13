@@ -4,7 +4,7 @@
 #
 # Aufruf:  tools/check-ak.sh [<Phase>]        (Vorgabe 1; Teil von tools/test.sh)
 #   Betrachtet alle Requirements aus req/18 mit Phase <= <Phase> (ohne zurückgestellte).
-#   Kennungen werden in crates/, tools/, container/, Cargo.toml und den Tests der
+#   Kennungen werden in crates/, tools/, container/, decisions/_tools/, Cargo.toml und den Tests der
 #   Oberfläche gesucht, z. B. "PROC-003/AK4" oder "PROC-008/AK2, AK4".
 #   Bewusste Lücken stehen mit Begründung in tools/ak-luecken.txt ("ID/AKn  Begründung").
 # Exit-Code 1, wenn ein Kriterium weder getestet noch als Lücke begründet ist.
@@ -51,7 +51,7 @@ kennungen() {
 }
 
 {
-    find crates tools container -type f \
+    find crates tools container decisions/_tools -type f \
         \( -name '*.rs' -o -name '*.sh' -o -name '*.ps1' -o -name '*.toml' -o -name '*.Dockerfile' \) \
         ! -name 'check-ak.*' -print
     echo Cargo.toml

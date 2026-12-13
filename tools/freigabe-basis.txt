@@ -1,0 +1,5 @@
+0c3a40fc98a6ff17e0de58f2d9536a5ac30c31e1
+# Ausgangspunkt der Prüfung „Dienst zuerst" (DEV-006/AK2, Spec v1.8 §4.1): letzter Commit vor
+# Beginn der Phase 9 (Nachsteuerung vom 13.12.2026, nur Dokumente). Seitdem darf sich unter
+# frontend/src nur lib/generated und der Re-Export in lib/types.ts ändern, bis die Freigabe
+# für Phase 11 als Entscheidung festgehalten ist. Geprüft von tools/check-freigabe.sh.

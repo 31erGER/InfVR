@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use infvr_daemon::app::App;
+use infvr_daemon::app::{App, SERVER_UNIT, server_unit, server_unit_path};
 use infvr_daemon::cli::{Args, Locations, Opt, Program, answer};
 use infvr_daemon::protocol::RunMode;
 use infvr_daemon::server::LocalChannel;
@@ -60,7 +60,7 @@ pub const OPTS: &[Opt] = &[
         flag: "--telemetry",
         arg: "QUELLE",
         env: "INFVR_TELEMETRY",
-        help: "GPU-Telemetrie: system, simulated, none",
+        help: "GPU-Telemetrie: system, simulated, none, file:PFAD (Werte aus einer JSON-Datei, für Tests)",
     },
     Opt {
         flag: "",
@@ -136,11 +136,143 @@ fn guard(args: &Args) -> ExitCode {
     ExitCode::from(u8::try_from(code).unwrap_or(1))
 }
 
+/// `systemctl --user …`; `Err` mit dem Grund.
+fn systemctl(args: &[&str]) -> Result<(), String> {
+    match std::process::Command::new("systemctl")
+        .arg("--user")
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .status()
+    {
+        Ok(s) if s.success() => Ok(()),
+        Ok(s) => Err(format!(
+            "systemctl --user {} endete mit {s}",
+            args.join(" ")
+        )),
+        Err(e) => Err(format!("systemctl nicht ausführbar: {e}")),
+    }
+}
+
+/// `dienst einrichten [Schalter]` und `dienst entfernen` (DIST-019/AK3): ein Dienst des
+/// Benutzers, der mit der Anmeldung startet, ohne Administratorrechte und nur auf diesen
+/// Befehl hin.
+fn service(name: &str, raw: &[String]) -> ExitCode {
+    let env = |k: &str| std::env::var(k).ok();
+    let Some(path) = server_unit_path(&env) else {
+        eprintln!("{name}: kein Konfigurationsverzeichnis des Benutzers (HOME, XDG_CONFIG_HOME)");
+        return ExitCode::FAILURE;
+    };
+    match raw.get(1).map(String::as_str) {
+        Some("einrichten") => {
+            let exe = match std::env::current_exe() {
+                Ok(exe) => exe,
+                Err(e) => {
+                    eprintln!("{name}: eigener Pfad unbekannt: {e}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            let text = server_unit(&exe, raw.get(2..).unwrap_or_default());
+            let written = path
+                .parent()
+                .map_or(Ok(()), std::fs::create_dir_all)
+                .and_then(|()| std::fs::write(&path, text));
+            if let Err(e) = written {
+                eprintln!("{name}: {}: {e}", path.display());
+                return ExitCode::FAILURE;
+            }
+            println!("Dienstdatei angelegt: {}", path.display());
+            let enabled = systemctl(&["daemon-reload"])
+                .and_then(|()| systemctl(&["enable", "--now", SERVER_UNIT]));
+            match enabled {
+                Ok(()) => {
+                    println!(
+                        "Benutzerdienst {SERVER_UNIT} eingeschaltet: Er startet jetzt und mit jeder Anmeldung. Entfernen mit „{name} dienst entfernen“."
+                    );
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!(
+                        "{name}: {e}. Die Dienstdatei liegt bereit; einschalten mit „systemctl --user enable --now {SERVER_UNIT}“."
+                    );
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        Some("entfernen") => {
+            let disabled = systemctl(&["disable", "--now", SERVER_UNIT]);
+            let existed = match std::fs::remove_file(&path) {
+                Ok(()) => true,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+                Err(e) => {
+                    eprintln!("{name}: {}: {e}", path.display());
+                    return ExitCode::FAILURE;
+                }
+            };
+            let _ = systemctl(&["daemon-reload"]);
+            match (existed, disabled) {
+                (true, _) => {
+                    println!(
+                        "Benutzerdienst {SERVER_UNIT} entfernt ({}).",
+                        path.display()
+                    );
+                    ExitCode::SUCCESS
+                }
+                (false, Ok(())) => {
+                    println!(
+                        "Benutzerdienst {SERVER_UNIT} ausgeschaltet; eine Dienstdatei gab es nicht."
+                    );
+                    ExitCode::SUCCESS
+                }
+                (false, Err(_)) => {
+                    println!("Kein Benutzerdienst {SERVER_UNIT} eingerichtet.");
+                    ExitCode::SUCCESS
+                }
+            }
+        }
+        _ => {
+            eprintln!("Aufruf: {name} dienst einrichten [Schalter] | {name} dienst entfernen");
+            ExitCode::from(2)
+        }
+    }
+}
+
+/// Sperre der Instanz je Datenverzeichnis (DIST-019/AK5); die Datei nennt die Adresse.
+enum Instance {
+    Own(nix::fcntl::Flock<std::fs::File>, PathBuf),
+    /// es läuft schon eine; ihre Adresse, leer während sie startet
+    Running(String),
+}
+
+fn lock_instance(data: &std::path::Path) -> std::io::Result<Instance> {
+    std::fs::create_dir_all(data)?;
+    let path = data.join("infvr-server.lock");
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&path)?;
+    match nix::fcntl::Flock::lock(file, nix::fcntl::FlockArg::LockExclusiveNonblock) {
+        Ok(lock) => Ok(Instance::Own(lock, path)),
+        Err((_, nix::errno::Errno::EWOULDBLOCK)) => Ok(Instance::Running(
+            std::fs::read_to_string(&path)
+                .unwrap_or_default()
+                .trim()
+                .to_string(),
+        )),
+        Err((_, e)) => Err(std::io::Error::from(e)),
+    }
+}
+
 /// Startet das Programm und kehrt zurück, wenn es beendet wird.
 pub fn run(setup: Setup) -> ExitCode {
     let args = Args::from_env();
     if args.0.first().map(String::as_str) == Some("guard") {
         return guard(&args);
+    }
+    if setup.mode == RunMode::Server && args.0.first().map(String::as_str) == Some("dienst") {
+        return service(setup.program.name, &args.0);
     }
     if let Some(text) = answer(&setup.program, &args) {
         print!("{text}");
@@ -155,6 +287,26 @@ pub fn run(setup: Setup) -> ExitCode {
         }
     };
     let locations = Locations::resolve(&args);
+    // DIST-019/AK5: keine zweite Instanz mit demselben Datenverzeichnis
+    let (_instance, lock_path) = match lock_instance(&locations.dirs.data) {
+        Ok(Instance::Own(file, path)) => (file, path),
+        Ok(Instance::Running(address)) => {
+            let dir = locations.dirs.data.display();
+            if address.is_empty() {
+                println!("{name} startet bereits mit dem Datenverzeichnis {dir}.");
+            } else {
+                println!("{name} läuft bereits mit dem Datenverzeichnis {dir}: {address}");
+            }
+            return ExitCode::SUCCESS;
+        }
+        Err(e) => {
+            eprintln!(
+                "{name}: Sperre im Datenverzeichnis {}: {e}",
+                locations.dirs.data.display()
+            );
+            return ExitCode::FAILURE;
+        }
+    };
 
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -209,6 +361,8 @@ pub fn run(setup: Setup) -> ExitCode {
         app.apply_gateway().await;
         let listener = tokio::net::TcpListener::bind(config.listen).await?;
         eprintln!("{name} lauscht auf http://{}", config.listen);
+        // DIST-019/AK5: ein zweiter Start nennt diese Adresse
+        let _ = std::fs::write(&lock_path, format!("http://{}\n", config.listen));
         eprintln!("{name}: {}", config.policy.describe());
         if let Some(warning) = &config.warning {
             eprintln!("{warning}");

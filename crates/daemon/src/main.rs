@@ -34,7 +34,7 @@ const PROGRAM: infvr_daemon::cli::Program = infvr_daemon::cli::Program {
             flag: "--telemetry",
             arg: "QUELLE",
             env: "INFVR_TELEMETRY",
-            help: "GPU-Telemetrie: system, simulated, none",
+            help: "GPU-Telemetrie: system, simulated, none, file:PFAD (Werte aus einer JSON-Datei, für Tests)",
         },
         infvr_daemon::cli::Opt {
             flag: "",

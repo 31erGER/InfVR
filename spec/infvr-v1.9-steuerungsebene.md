@@ -60,8 +60,10 @@ Die Liste nennt zusätzlich den festen Namen, sobald ein Ziel gesetzt ist, und d
 
 | Befehl des Dienstes | Wirkung | `infvr-ctl` |
 |---|---|---|
-| `gateway_target` | liefert festen Namen, Ziel-Preset, laufendes Preset | `infvr-ctl ziel` |
-| `gateway_set_target { preset_id, start }` | setzt das Ziel; mit `start: true` wird sofort dorthin gewechselt (nach den Regeln von GW-004 bis GW-006, GW-011) | `infvr-ctl ziel <preset> [--starten]` |
+| `gateway.target` | liefert festen Namen, Ziel-Preset, laufendes Preset | `infvr-ctl ziel` |
+| `gateway.set_target { preset_id, start }` | setzt das Ziel; mit `start: true` wird sofort dorthin gewechselt (nach den Regeln von GW-004 bis GW-006, GW-011) | `infvr-ctl ziel <preset> [--starten]` |
+
+Befehle in Punktschreibweise wie die vorhandenen (E-017). `infvr-ctl ziel keins` entfernt das Ziel; `<preset>` ist Name oder Kennung.
 
 Ein Wechsel des Ziels gilt für Anfragen, die danach eintreffen. Laufende Anfragen an das alte Ziel enden nach GW-006.
 
@@ -127,9 +129,9 @@ map = { medium = "high" }
 
 | Befehl | Wirkung |
 |---|---|
-| `guards` | Liste der Regelsätze mit Herkunft (mitgeliefert, eigen) und Prüfergebnis |
-| `guard_get { id }`, `guard_save { id, text }`, `guard_reset { id }` | lesen, als eigene Fassung speichern (mit Prüfung), auf die Vorlage zurücksetzen |
-| `guard_events` | die letzten Ereignisse |
+| `guards.list` | Liste der Regelsätze mit Herkunft (mitgeliefert, eigen) und Prüfergebnis |
+| `guards.get { id }`, `guards.save { id, text }`, `guards.reset { id }` | lesen, als eigene Fassung speichern (mit Prüfung), auf die Vorlage zurücksetzen |
+| `guards.events` | die letzten Ereignisse |
 | Preset speichern | trägt `guard: { id, enabled }` |
 
 ## 4 — Schleifenwächter (GW-021)
@@ -177,7 +179,7 @@ Die Werte sind Einstellungen des Dienstes; ein Regelsatz kann sie im Abschnitt `
 
 1. mindestens eine Anfrage offen ist,
 2. **alle** offenen Anfragen seit mindestens `stall_after_s` kein Byte erhalten haben und
-3. alle Messwerte der Auslastung seit Beginn der Abfrage, mindestens aber die der letzten 15 s, höchstens `stall_gpu_idle_percent` betragen.
+3. alle Messwerte der Auslastung im Fenster höchstens `stall_gpu_idle_percent` betragen. Das Fenster umfasst die Messwerte der laufenden Abfrage aus der Frist, mindestens aus den letzten 15 s, und muss mindestens 15 s abdecken; ältere Messwerte verfallen (E-018).
 
 Eine einzelne Anfrage, die wartet, während andere Daten erhalten, ist kein Stillstand (die Engine verarbeitet nur eine begrenzte Zahl gleichzeitig). Eine lange Eingabe ist kein Stillstand, solange die GPU arbeitet.
 
@@ -197,13 +199,13 @@ Eine einzelne Anfrage, die wartet, während andere Daten erhalten, ist kein Stil
 
 **Grundlast.** Unmittelbar bevor der Dienst einen Engine-Prozess startet, liest er je GPU den belegten Speicher und merkt ihn sich, solange dieser Server lebt und bis der nächste gestartet ist.
 
-**Warten.** Soll ein Server starten und hat der Dienst in seiner Laufzeit zuvor einen beendet (Stopp, Absturz, Wechsel, Neustart), prüft er vor dem Start alle 250 ms je GPU: belegt ≤ Grundlast + Toleranz. Sind alle GPUs darunter, startet er. Die Terminalausgabe erhält eine Zeile des Dienstes, etwa „GPU-Speicher frei nach 1,4 s (belegt 612 MiB, Schwelle 1 080 MiB)". Der Zustand bleibt „startet" mit dem Vermerk „wartet auf GPU-Speicher"; ein neuer Zustand im Modell nach PROC-003 entsteht nicht.
+**Warten.** Soll ein Server starten und hat der Dienst in seiner Laufzeit zuvor einen beendet (Stopp, Absturz, Wechsel, Neustart), prüft er vor dem Start alle 250 ms je GPU: belegt ≤ Grundlast + Toleranz. Sind alle GPUs darunter, startet er. Die Terminalausgabe erhält eine Zeile des Dienstes, etwa „GPU-Speicher frei nach 1,4 s (belegt 612 MiB, Schwelle 1 080 MiB)". Das Warten ist ein Schritt des Supervisors nach der Prüfung vor dem Start (PROC-007) und vor dem Prozess; der Zustand bleibt „prüft", die Terminalausgabe trägt den Vermerk „wartet auf GPU-Speicher"; ein neuer Zustand im Modell nach PROC-003 entsteht nicht (E-016). Ein Stopp während des Wartens bricht den Start ab.
 
 **Ablauf der Frist.** Bei `fail` endet der Start mit einem Fehler, der belegten Speicher, Schwelle und die Einstellung nennt; für wartende Anfragen gilt die Regel „Fehlschlag" aus v1.6 §5. Bei `start` wird mit einer Warnzeile gestartet.
 
 **Nicht ermittelbar.** Liefert die Quelle keinen Wert (keine GPU, Werkzeug fehlt), entfällt die Prüfung mit einer Zeile in der Ausgabe.
 
-**Quelle.** Die vorhandene Telemetriequelle (für AMD `mem_info_vram_used`), über die bestehende Schnittstelle; Tests verwenden die simulierte Quelle mit einer Folge von Werten.
+**Quelle.** Die vorhandene Telemetriequelle (für AMD `mem_info_vram_used`), über die bestehende Schnittstelle; Tests verwenden eine Datei als Quelle, die bei jeder Abfrage neu gelesen wird (`--telemetry file:<pfad>`, E-016), und schreiben darin eine Folge von Werten fort.
 
 ## 7 — Tests
 

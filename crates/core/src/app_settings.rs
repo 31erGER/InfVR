@@ -1,11 +1,13 @@
 //! Einstellungen für Grenzen von Verlauf und Protokollen (RES-006), Modell-Endpunkt
-//! (GW-012) und Erscheinungsbild (UI-001).
+//! (GW-012, GW-016, GW-017), Erscheinungsbild (UI-001) und die Wächter der Steuerungsebene
+//! (GW-022, PROC-014).
 //!
 //! Grenzen werden in greifbaren Größen geführt (Zeilen, Sitzungen, Sekunden); den daraus
 //! zu erwartenden Bedarf rechnet [`AppSettings::estimate`] aus (RES-006/AK2, RES-001/AK5).
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use uuid::Uuid;
 
 /// Höchstlänge einer Zeile im Ringspeicher; muss zum Dienst passen.
 pub const MAX_LINE_BYTES: u64 = 1_024;
@@ -55,6 +57,40 @@ pub struct AppSettings {
     pub gateway_allowed_origins: Vec<String>,
     /// Erscheinungsbild der Oberfläche (UI-001/AK1, AK4)
     pub appearance: Appearance,
+    /// fester Modellname für das Ziel-Preset; leer schaltet ihn ab (GW-016/AK1)
+    pub gateway_fixed_name: String,
+    /// Ziel-Preset des festen Modellnamens; ohne Angabe kein Ziel (GW-016)
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gateway_fixed_target: Option<Uuid>,
+    /// Name für den gerade laufenden Server; leer schaltet ihn ab (GW-017/AK1)
+    pub gateway_active_name: String,
+    /// Frist ohne Daten von der Engine bis zum Stillstand (GW-022/AK1)
+    pub stall_after_s: u64,
+    /// höchste Auslastung der GPU in Prozent, die als unbeschäftigt gilt (GW-022/AK1)
+    pub stall_gpu_idle_percent: u64,
+    /// bei Stillstand das Preset neu starten (GW-022/AK4: Vorgabe aus)
+    pub stall_restart: bool,
+    /// höchstens ein selbsttätiger Neustart in diesem Zeitraum (GW-022/AK5)
+    pub stall_restart_window_s: u64,
+    /// zulässiger Rest über der Belegung vor dem letzten Start (PROC-014/AK2)
+    pub gpu_release_tolerance_mib: u64,
+    /// Wartefrist auf die Freigabe des GPU-Speichers (PROC-014/AK3)
+    pub gpu_release_wait_s: u64,
+    /// Verhalten bei Ablauf der Wartefrist (PROC-014/AK3)
+    pub gpu_release_on_timeout: ReleaseTimeout,
+}
+
+/// Verhalten, wenn der GPU-Speicher innerhalb der Wartefrist nicht frei wird (PROC-014/AK3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum ReleaseTimeout {
+    /// Der Start schlägt fehl.
+    #[default]
+    Fail,
+    /// trotzdem starten, mit Warnung
+    Start,
 }
 
 /// Erscheinungsbild der Oberfläche (UI-001/AK1). Es liegt beim Dienst, damit Desktop-App
@@ -119,6 +155,16 @@ impl Default for AppSettings {
             gateway_max_body_mib: 256,
             gateway_allowed_origins: Vec::new(),
             appearance: Appearance::default(),
+            gateway_fixed_name: "local-default".into(),
+            gateway_fixed_target: None,
+            gateway_active_name: "active".into(),
+            stall_after_s: 60,
+            stall_gpu_idle_percent: 5,
+            stall_restart: false,
+            stall_restart_window_s: 600,
+            gpu_release_tolerance_mib: 512,
+            gpu_release_wait_s: 30,
+            gpu_release_on_timeout: ReleaseTimeout::Fail,
         }
     }
 }
@@ -143,10 +189,20 @@ pub enum Setting {
     GatewayMaxBodyMib,
     GatewayAllowedOrigins,
     Appearance,
+    GatewayFixedName,
+    GatewayFixedTarget,
+    GatewayActiveName,
+    StallAfterS,
+    StallGpuIdlePercent,
+    StallRestart,
+    StallRestartWindowS,
+    GpuReleaseToleranceMib,
+    GpuReleaseWaitS,
+    GpuReleaseOnTimeout,
 }
 
 impl Setting {
-    pub const ALL: [Setting; 17] = [
+    pub const ALL: [Setting; 27] = [
         Setting::RingLines,
         Setting::SessionLogs,
         Setting::LogSessionsKept,
@@ -164,6 +220,16 @@ impl Setting {
         Setting::GatewayMaxBodyMib,
         Setting::GatewayAllowedOrigins,
         Setting::Appearance,
+        Setting::GatewayFixedName,
+        Setting::GatewayFixedTarget,
+        Setting::GatewayActiveName,
+        Setting::StallAfterS,
+        Setting::StallGpuIdlePercent,
+        Setting::StallRestart,
+        Setting::StallRestartWindowS,
+        Setting::GpuReleaseToleranceMib,
+        Setting::GpuReleaseWaitS,
+        Setting::GpuReleaseOnTimeout,
     ];
 
     pub fn key(self) -> &'static str {
@@ -185,6 +251,16 @@ impl Setting {
             Setting::GatewayMaxBodyMib => "gateway_max_body_mib",
             Setting::GatewayAllowedOrigins => "gateway_allowed_origins",
             Setting::Appearance => "appearance",
+            Setting::GatewayFixedName => "gateway_fixed_name",
+            Setting::GatewayFixedTarget => "gateway_fixed_target",
+            Setting::GatewayActiveName => "gateway_active_name",
+            Setting::StallAfterS => "stall_after_s",
+            Setting::StallGpuIdlePercent => "stall_gpu_idle_percent",
+            Setting::StallRestart => "stall_restart",
+            Setting::StallRestartWindowS => "stall_restart_window_s",
+            Setting::GpuReleaseToleranceMib => "gpu_release_tolerance_mib",
+            Setting::GpuReleaseWaitS => "gpu_release_wait_s",
+            Setting::GpuReleaseOnTimeout => "gpu_release_on_timeout",
         }
     }
 
@@ -199,6 +275,11 @@ impl Setting {
             Setting::GatewayLoadS => Some((10, 7_200)),
             Setting::GatewayIdleS => Some((10, 86_400)),
             Setting::GatewayMaxBodyMib => Some((1, 4_096)),
+            Setting::StallAfterS => Some((2, 3_600)),
+            Setting::StallGpuIdlePercent => Some((0, 100)),
+            Setting::StallRestartWindowS => Some((0, 86_400)),
+            Setting::GpuReleaseToleranceMib => Some((0, 1_048_576)),
+            Setting::GpuReleaseWaitS => Some((1, 3_600)),
             Setting::SessionLogs
             | Setting::SetupGuide
             | Setting::UpdateSearch
@@ -206,7 +287,12 @@ impl Setting {
             | Setting::GatewayRetryAfter
             | Setting::GatewayAutostart
             | Setting::GatewayAllowedOrigins
-            | Setting::Appearance => None,
+            | Setting::Appearance
+            | Setting::GatewayFixedName
+            | Setting::GatewayFixedTarget
+            | Setting::GatewayActiveName
+            | Setting::StallRestart
+            | Setting::GpuReleaseOnTimeout => None,
         }
     }
 
@@ -231,6 +317,15 @@ pub enum SettingError {
     },
     #[error("Einstellungsdatei ist ungültig: {0}")]
     File(String),
+    /// GW-016/AK7: Die festen Namen fallen zusammen.
+    #[error(
+        "{key}: „{name}“ ist schon der Name in {other}; die festen Namen müssen verschieden sein"
+    )]
+    NameTaken {
+        key: &'static str,
+        name: String,
+        other: &'static str,
+    },
 }
 
 /// Erwarteter Bedarf zu den Einstellungen (RES-006/AK2).
@@ -361,6 +456,60 @@ impl AppSettings {
                         expected: "system, light oder dark",
                     })?
             }
+            Setting::GatewayFixedName | Setting::GatewayActiveName => {
+                let name = value.as_str().ok_or(SettingError::WrongType {
+                    key: setting.key(),
+                    expected: "Text",
+                })?;
+                let (other_key, other) = if setting == Setting::GatewayFixedName {
+                    (Setting::GatewayActiveName.key(), &self.gateway_active_name)
+                } else {
+                    (Setting::GatewayFixedName.key(), &self.gateway_fixed_name)
+                };
+                // GW-016/AK7: genauer Vergleich (GW-003/AK5); leer schaltet ab
+                if !name.is_empty() && name == other.as_str() {
+                    return Err(SettingError::NameTaken {
+                        key: setting.key(),
+                        name: name.to_string(),
+                        other: other_key,
+                    });
+                }
+                if setting == Setting::GatewayFixedName {
+                    self.gateway_fixed_name = name.to_string();
+                } else {
+                    self.gateway_active_name = name.to_string();
+                }
+            }
+            Setting::GatewayFixedTarget => {
+                self.gateway_fixed_target = match value {
+                    Value::Null => None,
+                    _ => Some(serde_json::from_value(value.clone()).map_err(|_| {
+                        SettingError::WrongType {
+                            key: setting.key(),
+                            expected: "Kennung eines Presets oder null",
+                        }
+                    })?),
+                }
+            }
+            Setting::StallAfterS => self.stall_after_s = check_range(setting, number()?)?,
+            Setting::StallGpuIdlePercent => {
+                self.stall_gpu_idle_percent = check_range(setting, number()?)?
+            }
+            Setting::StallRestart => self.stall_restart = flag(setting, value)?,
+            Setting::StallRestartWindowS => {
+                self.stall_restart_window_s = check_range(setting, number()?)?
+            }
+            Setting::GpuReleaseToleranceMib => {
+                self.gpu_release_tolerance_mib = check_range(setting, number()?)?
+            }
+            Setting::GpuReleaseWaitS => self.gpu_release_wait_s = check_range(setting, number()?)?,
+            Setting::GpuReleaseOnTimeout => {
+                self.gpu_release_on_timeout =
+                    serde_json::from_value(value.clone()).map_err(|_| SettingError::WrongType {
+                        key: setting.key(),
+                        expected: "fail oder start",
+                    })?
+            }
         }
         Ok(())
     }
@@ -388,6 +537,18 @@ impl AppSettings {
                 self.gateway_allowed_origins = d.gateway_allowed_origins
             }
             Setting::Appearance => self.appearance = d.appearance,
+            Setting::GatewayFixedName => self.gateway_fixed_name = d.gateway_fixed_name,
+            Setting::GatewayFixedTarget => self.gateway_fixed_target = d.gateway_fixed_target,
+            Setting::GatewayActiveName => self.gateway_active_name = d.gateway_active_name,
+            Setting::StallAfterS => self.stall_after_s = d.stall_after_s,
+            Setting::StallGpuIdlePercent => self.stall_gpu_idle_percent = d.stall_gpu_idle_percent,
+            Setting::StallRestart => self.stall_restart = d.stall_restart,
+            Setting::StallRestartWindowS => self.stall_restart_window_s = d.stall_restart_window_s,
+            Setting::GpuReleaseToleranceMib => {
+                self.gpu_release_tolerance_mib = d.gpu_release_tolerance_mib
+            }
+            Setting::GpuReleaseWaitS => self.gpu_release_wait_s = d.gpu_release_wait_s,
+            Setting::GpuReleaseOnTimeout => self.gpu_release_on_timeout = d.gpu_release_on_timeout,
         }
     }
 
@@ -411,6 +572,23 @@ impl AppSettings {
         check_range(Setting::GatewayMaxBodyMib, self.gateway_max_body_mib)?;
         if let Some(i) = self.gateway_idle_s {
             check_range(Setting::GatewayIdleS, i)?;
+        }
+        check_range(Setting::StallAfterS, self.stall_after_s)?;
+        check_range(Setting::StallGpuIdlePercent, self.stall_gpu_idle_percent)?;
+        check_range(Setting::StallRestartWindowS, self.stall_restart_window_s)?;
+        check_range(
+            Setting::GpuReleaseToleranceMib,
+            self.gpu_release_tolerance_mib,
+        )?;
+        check_range(Setting::GpuReleaseWaitS, self.gpu_release_wait_s)?;
+        if !self.gateway_fixed_name.is_empty()
+            && self.gateway_fixed_name == self.gateway_active_name
+        {
+            return Err(SettingError::NameTaken {
+                key: Setting::GatewayFixedName.key(),
+                name: self.gateway_fixed_name.clone(),
+                other: Setting::GatewayActiveName.key(),
+            });
         }
         Ok(())
     }

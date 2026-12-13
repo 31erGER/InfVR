@@ -1,0 +1,35 @@
+# qwen4-denken.toml — Vorlage für Leitplanken der Anfrage (GW-018 bis GW-020, Spec v1.9 §3).
+#
+# Werte aus dem Steering-Brief vom 13.12.2026, §5; ungeprüft. Die Anleitung von Paiton nennt
+# keine Empfehlung für die Sampling-Werte, ihr Leistungstest lief mit temperature 0.7. Ob
+# Qwen4 „medium“ als Denkstufe annimmt, ist ebenfalls ungeprüft (Spec v1.8 §6).
+#
+# Anwenden: am Preset „Leitplanken“ wählen, oder über den Dienst
+#   infvr-ctl call presets.save … mit "guard": {"id": "qwen4-denken", "enabled": true}
+# Eigene Fassung: als Datei gleichen Namens im Datenverzeichnis unter leitplanken/ ablegen
+# oder mit `guards.save` speichern; sie geht dieser Vorlage vor.
+
+id = "qwen4-denken"
+title = "Qwen4 mit Denkanteil"
+checked = false
+source = "Steering-Brief vom 13.12.2026, §5"
+paths = ["/v1/chat/completions", "/v1/completions"]
+
+[[rules]]
+id = "temperatur"
+kind = "default"            # Feld ergänzen, wenn es fehlt
+field = "temperature"
+value = 1.0
+
+[[rules]]
+id = "wiederholungsstrafe"
+kind = "limit"              # Wert gegen Grenzen prüfen
+field = "repetition_penalty"
+max = 1.3                   # vorläufig; der Brief nennt Werte ab 1.3 als unsicher
+action = "warn"             # warn | clamp | reject
+
+[[rules]]
+id = "denkstufe"
+kind = "map"                # Wert durch einen anderen ersetzen
+field = "reasoning_effort"
+map = { medium = "high" }

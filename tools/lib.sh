@@ -33,6 +33,15 @@ werkzeug() {
     fi
     local script=$1
     shift
+    # Git Bash und andere MSYS-Umgebungen unter Windows schreiben `-v /c/…:/work/src` als
+    # Pfadliste in `C:\…;C:\…` um; Docker legte dann einen leeren Ordner „…;C“ an und hängte
+    # ihn ein. Unter Windows ruft tools/werkzeug.ps1 denselben Container richtig auf.
+    case "$(uname -s)" in
+        MINGW* | MSYS* | CYGWIN*)
+            echo "FEHLER: unter Windows nicht aus Git Bash starten, sondern: pwsh tools/werkzeug.ps1 $(basename "$script") $*"
+            exit 1
+            ;;
+    esac
     command -v docker >/dev/null 2>&1 || { echo "FEHLER: Docker fehlt (https://docs.docker.com/engine/install/)"; exit 1; }
     docker build --quiet -t "$TOOLS_IMAGE" -f "$ROOT/container/tools.Dockerfile" "$ROOT/container" >/dev/null \
         || { echo "FEHLER: Werkzeug-Image ließ sich nicht bauen"; exit 1; }

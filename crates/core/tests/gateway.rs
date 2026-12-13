@@ -13,8 +13,10 @@ use std::collections::{BTreeMap, VecDeque};
 
 use infvr_core::app_settings::{AppSettings, Setting};
 use infvr_core::gateway::{
-    Action, ModelField, ModelNames, Observed, Rejection, SchedConfig, Scheduler, StopReason,
-    defaults_to_clear, name_conflicts, preset_names, read_model, replace_model, with_model_names,
+    Action, FixedConflict, FixedNames, ModelField, ModelNames, Observed, Rejection, Resolution,
+    Route, SchedConfig, Scheduler, StopReason, defaults_to_clear, fixed_name_conflicts,
+    name_conflicts, preset_names, read_model, replace_model, resolve_name, routes,
+    with_model_names,
 };
 use infvr_core::preset::ServerPreset;
 use infvr_core::settings::ParamPath;
@@ -212,6 +214,102 @@ fn gw_003_ak2_ak5_doppelte_namen() {
     c.aliases = vec!["x".into()];
     let names = preset_names(&c, &ModelNames::ModelRef, false);
     assert_eq!(names.len(), 1);
+}
+
+// --- Feste Namen (GW-016, GW-017) ------------------------------------------------------
+
+/// GW-016/AK2, GW-017/AK2, GW-003/AK5: Reihenfolge der Auflösung (Spec v1.9 §2.2): fester
+/// Name, dann der Name für den laufenden Server, dann Namen der Presets; genauer Vergleich.
+/// GW-016/AK6: ohne Ziel bleibt der feste Name erkennbar, damit der Endpunkt 404 nennen kann.
+#[test]
+fn gw_016_ak2_ak6_gw_017_ak2_aufloesung() {
+    let a = preset("Erstes", "qwen");
+    let entries = vec![(&a, preset_names(&a, &ModelNames::ModelRef, false))];
+    let table = routes(&entries);
+    let target = id();
+    let names = FixedNames {
+        fixed: "local-default",
+        target: Some(target),
+        active: "active",
+    };
+    assert_eq!(
+        resolve_name("local-default", &names, &table),
+        Resolution::Fixed(Some(target))
+    );
+    assert_eq!(resolve_name("active", &names, &table), Resolution::Active);
+    assert_eq!(
+        resolve_name("qwen", &names, &table),
+        Resolution::Preset(Route {
+            preset: a.id,
+            rewrite_to: None
+        })
+    );
+    for unknown in ["Local-Default", "local-default ", "ACTIVE", "qwe"] {
+        assert_eq!(
+            resolve_name(unknown, &names, &table),
+            Resolution::Unknown,
+            "{unknown:?}"
+        );
+    }
+    // ohne Ziel: Fixed(None) → 404 mit Hinweis auf die Einstellung
+    let none = FixedNames {
+        target: None,
+        ..names
+    };
+    assert_eq!(
+        resolve_name("local-default", &none, &table),
+        Resolution::Fixed(None)
+    );
+    // leere Namen sind abgeschaltet und passen auf nichts
+    let off = FixedNames {
+        fixed: "",
+        target: Some(target),
+        active: "",
+    };
+    assert_eq!(resolve_name("", &off, &table), Resolution::Unknown);
+    assert_eq!(resolve_name("active", &off, &table), Resolution::Unknown);
+}
+
+/// GW-016/AK7, GW-017/AK4: Ein fester Name, der mit einem Modellnamen eines erreichbaren
+/// Presets zusammenfällt, wird mit beiden Seiten gemeldet; abgeschaltete Namen nie.
+#[test]
+fn gw_016_ak7_gw_017_ak4_namenskonflikt_mit_presets() {
+    let mut a = preset("Erstes", "qwen");
+    a.aliases = vec!["active".into()];
+    let b = preset("Zweites", "local-default");
+    let entries: Vec<_> = [&a, &b]
+        .into_iter()
+        .map(|p| (p, preset_names(p, &ModelNames::ModelRef, false)))
+        .collect();
+    let names = FixedNames {
+        fixed: "local-default",
+        target: None,
+        active: "active",
+    };
+    let conflicts = fixed_name_conflicts(&names, &entries);
+    assert_eq!(
+        conflicts,
+        vec![
+            FixedConflict {
+                setting: "gateway_fixed_name".into(),
+                name: "local-default".into(),
+                presets: vec!["Zweites".into()],
+            },
+            FixedConflict {
+                setting: "gateway_active_name".into(),
+                name: "active".into(),
+                presets: vec!["Erstes".into()],
+            },
+        ]
+    );
+    assert!(conflicts[0].to_string().contains("Zweites"));
+    assert!(conflicts[0].to_string().contains("gateway_fixed_name"));
+    let off = FixedNames {
+        fixed: "",
+        target: None,
+        active: "",
+    };
+    assert!(fixed_name_conflicts(&off, &entries).is_empty());
 }
 
 // --- Feld `model` (GW-007) ------------------------------------------------------------
@@ -784,7 +882,7 @@ impl Sim {
                     self.inflight.insert(id, self.now + 30);
                 }
                 Action::Reject(id, _) => self.rejected.push(id),
-                Action::Abort(id) => {
+                Action::Abort(id) | Action::Stalled(id) => {
                     self.inflight.remove(&id);
                     self.rejected.push(id);
                 }

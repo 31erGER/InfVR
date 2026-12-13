@@ -35,12 +35,22 @@ fn mock_engine() -> PathBuf {
         .expect("mock-engine nicht gefunden")
 }
 
+/// Freier Port unterhalb des Bereichs für ausgehende Verbindungen (unter Linux ab 32768), den
+/// kein anderer Aufruf dieses Testprogramms erhalten hat. Einen Port aus dem flüchtigen Bereich
+/// (`bind` auf Port 0) kann jede ausgehende Verbindung eines parallel laufenden Dienstes belegen,
+/// bevor die Engine an ihn bindet; der Start scheitert dann mit „Port … bereits belegt“.
 fn free_port() -> u16 {
-    TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
+    use std::sync::atomic::{AtomicU16, Ordering};
+    static NEXT: AtomicU16 = AtomicU16::new(0);
+    let start = 20_000 + (std::process::id() % 8_000) as u16;
+    let _ = NEXT.compare_exchange(0, start, Ordering::SeqCst, Ordering::SeqCst);
+    loop {
+        let port = NEXT.fetch_add(1, Ordering::SeqCst);
+        assert!(port < 32_768, "keine freien Ports unterhalb von 32768");
+        if TcpListener::bind(("127.0.0.1", port)).is_ok() {
+            return port;
+        }
+    }
 }
 
 struct Env {
@@ -49,6 +59,8 @@ struct Env {
     pid: Option<u32>,
     /// Kennzeichen in den Argumenten der Engines dieses Tests
     marker: String,
+    /// weitere Argumente des Dienstes
+    extra: Vec<String>,
 }
 
 impl Env {
@@ -63,21 +75,25 @@ impl Env {
             root,
             pid: None,
             marker: format!("--gw-marke={}-{name}", std::process::id()),
+            extra: Vec::new(),
         }
     }
 
     async fn client(&mut self) -> Client {
-        let args: Vec<String> = [
+        let mut args: Vec<String> = [
             "--idle-timeout-ms",
             "500",
             "--config-dir",
             &self.root.join("config").display().to_string(),
             "--cache-dir",
             &self.root.join("cache").display().to_string(),
+            "--data-dir",
+            &self.root.join("data").display().to_string(),
         ]
         .iter()
         .map(|s| s.to_string())
         .collect();
+        args.extend(self.extra.iter().cloned());
         let c = Client::connect_or_spawn_with(&self.paths, Path::new(DAEMON), &args)
             .await
             .unwrap();
@@ -199,6 +215,8 @@ struct Answer {
     body: Vec<u8>,
     /// Zeitpunkte der empfangenen Stücke ab dem Senden
     chunks: Vec<Duration>,
+    /// Körper vollständig: ohne Stückelung oder mit abschließendem leeren Stück
+    complete: bool,
 }
 
 impl Answer {
@@ -264,13 +282,16 @@ async fn http(
         .map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_string()))
         .collect();
     let mut body = raw[split + 4..].to_vec();
+    let mut complete = true;
     if headers.get("transfer-encoding").map(String::as_str) == Some("chunked") {
+        complete = false;
         let mut out = Vec::new();
         let mut rest = &body[..];
         while let Some(pos) = rest.windows(2).position(|w| w == b"\r\n") {
             let size = usize::from_str_radix(std::str::from_utf8(&rest[..pos]).unwrap().trim(), 16)
                 .unwrap_or(0);
             if size == 0 {
+                complete = true;
                 break;
             }
             out.extend_from_slice(&rest[pos + 2..pos + 2 + size]);
@@ -283,6 +304,7 @@ async fn http(
         headers,
         body,
         chunks,
+        complete,
     }
 }
 
@@ -1286,4 +1308,1332 @@ async fn gw_015_ak1_ak2_ak3_ak5_ak6_fremde_seiten() {
     // Ohne Origin, wie ein Programm außerhalb des Browsers: wie bisher
     let a = ask(port, "alpha").await;
     assert_eq!(a.status, 200, "{}", a.text());
+}
+
+// --- Phase 9: fester Modellname (Spec v1.9 §2) ----------------------------------------------
+
+const CTL: &str = env!("CARGO_BIN_EXE_infvr-ctl");
+
+async fn target(c: &mut Client) -> Value {
+    c.call("gateway.target", Value::Null).await.unwrap()
+}
+
+async fn set_target(
+    c: &mut Client,
+    preset: Option<Uuid>,
+    start: bool,
+) -> Result<Value, ClientError> {
+    c.call(
+        "gateway.set_target",
+        json!({ "preset_id": preset, "start": start }),
+    )
+    .await
+}
+
+async fn models(port: u16) -> Vec<String> {
+    http(port, "GET", "/v1/models", &[], b"").await.json()["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["id"].as_str().unwrap().to_string())
+        .collect()
+}
+
+fn ready_pid(snap: &Snapshot) -> u32 {
+    match snap.state {
+        infvr_core::state::ServerState::Ready { pid, .. } => pid,
+        ref other => panic!("{other:?}"),
+    }
+}
+
+/// GW-016/AK1, AK5, AK6, GW-017/AK1, AK3, AK4: Vorgaben der Namen, Ziel über die Befehle des
+/// Dienstes ohne Oberfläche; ohne Ziel 404 mit Hinweis auf die Einstellung und nichts startet;
+/// `active` ohne Server 503; `/v1/models` nennt die festen Namen nur mit Ziel bzw. Server.
+#[tokio::test]
+async fn gw_016_ak1_ak5_ak6_gw_017_ak1_ak3_ak4_namen_und_ziel() {
+    let mut env = Env::new("festname");
+    let mut c = env.client().await;
+    let engine = register(&mut c, "mock").await;
+    let a = standard(&env, engine, "alpha", &[]);
+    save(&mut c, &a).await;
+    let settings: Value = c.call("settings.get", Value::Null).await.unwrap();
+    assert_eq!(settings["settings"]["gateway_fixed_name"], "local-default");
+    assert_eq!(settings["settings"]["gateway_active_name"], "active");
+    let t = target(&mut c).await;
+    assert_eq!(t["fixed_name"], "local-default");
+    assert_eq!(t["active_name"], "active");
+    assert!(t["target"].is_null(), "{t}");
+    assert!(t["running"].is_null(), "{t}");
+
+    let port = enable(&mut c).await;
+    assert_eq!(models(port).await, vec!["alpha".to_string()]);
+    // AK6: kein Ziel
+    let r = ask(port, "local-default").await;
+    assert_eq!(r.status, 404, "{}", r.text());
+    let msg = r.json()["error"]["message"].as_str().unwrap().to_string();
+    assert!(msg.contains("gateway_fixed_target"), "{msg}");
+    assert_eq!(r.json()["error"]["code"], "model_not_found");
+    // GW-017/AK3: kein Server
+    let r = ask(port, "active").await;
+    assert_eq!(r.status, 503, "{}", r.text());
+    assert_eq!(c.status().await.unwrap().state.kind(), StateKind::Idle);
+    assert_eq!(env.engines_alive(), 0);
+
+    // AK1: Ziel setzen über den Befehl des Dienstes
+    let t = set_target(&mut c, Some(a.id), false).await.unwrap();
+    assert_eq!(t["target"]["id"], a.id.to_string());
+    assert_eq!(t["target"]["name"], "Preset alpha");
+    assert_eq!(c.status().await.unwrap().state.kind(), StateKind::Idle);
+    // AK5: der feste Name erscheint, `active` erst mit laufendem Server (GW-017/AK4)
+    let listed = models(port).await;
+    assert!(listed.contains(&"local-default".to_string()), "{listed:?}");
+    assert!(!listed.contains(&"active".to_string()), "{listed:?}");
+    assert_eq!(ask(port, "local-default").await.status, 200);
+    let listed = models(port).await;
+    assert!(listed.contains(&"active".to_string()), "{listed:?}");
+    assert_eq!(target(&mut c).await["running"]["id"], a.id.to_string());
+
+    // AK1: auch über `infvr-ctl ziel`, mit Namen des Presets
+    let out = std::process::Command::new(CTL)
+        .env("INFVR_DAEMON", DAEMON)
+        .arg("--runtime-dir")
+        .arg(&env.paths.runtime_dir)
+        .arg("--state-dir")
+        .arg(&env.paths.state_dir)
+        .args(["ziel", "keins"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(target(&mut c).await["target"].is_null());
+    let out = std::process::Command::new(CTL)
+        .env("INFVR_DAEMON", DAEMON)
+        .arg("--runtime-dir")
+        .arg(&env.paths.runtime_dir)
+        .arg("--state-dir")
+        .arg(&env.paths.state_dir)
+        .args(["ziel", "Preset alpha"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let shown: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(shown["target"]["id"], a.id.to_string());
+
+    // GW-017/AK1: ein leerer Name schaltet `active` ab
+    set(&mut c, "gateway_active_name", json!("")).await;
+    let listed = models(port).await;
+    assert!(!listed.contains(&"active".to_string()), "{listed:?}");
+    assert_eq!(ask(port, "active").await.status, 404);
+}
+
+/// GW-016/AK2, AK3, AK4, AK8, GW-017/AK2: Der feste Name führt zum Ziel, auch zu einem
+/// Preset ohne Standard-Markierung; die Engine sieht ihren eigenen Namen. `active` geht an den
+/// laufenden Server ohne Wechsel. Ein neues Ziel gilt für danach eintreffende Anfragen; mit
+/// „starten" wird sofort gewechselt. Die Sperre gilt auch für den festen Namen (GW-011).
+/// Ein gelöschtes Ziel: 404, nichts wird beendet (AK6).
+#[tokio::test]
+async fn gw_016_ak2_ak3_ak4_ak8_gw_017_ak2_ueber_den_festen_namen() {
+    let mut env = Env::new("festziel");
+    let mut c = env.client().await;
+    let engine = register(&mut c, "mock").await;
+    let a = standard(&env, engine, "alpha", &[]);
+    let mut b = standard(&env, engine, "beta", &[]);
+    b.default_for_model = false;
+    save(&mut c, &a).await;
+    save(&mut c, &b).await;
+    let port = enable(&mut c).await;
+    // AK8: Ziel ohne Standard-Markierung, über die Einstellung selbst (AK1)
+    set(&mut c, "gateway_fixed_target", json!(b.id.to_string())).await;
+    assert!(!models(port).await.contains(&"beta".to_string()));
+
+    // AK2, AK3: wie eine Anfrage nach dem Ziel; die Engine sieht „beta"
+    let r = ask(port, "local-default").await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    assert_eq!(tokens(&r).1, vec!["beta".to_string()]);
+    let snap = c.status().await.unwrap();
+    assert_eq!(snap.run.as_ref().unwrap().preset_id, Some(b.id.to_string()));
+    let pid = ready_pid(&snap);
+
+    // GW-017/AK2: an den laufenden Server, Feld `model` ersetzt, kein Wechsel
+    let r = ask(port, "active").await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    assert_eq!(tokens(&r).1, vec!["beta".to_string()]);
+    assert_eq!(ready_pid(&c.status().await.unwrap()), pid);
+
+    // AK4: neues Ziel für danach eintreffende Anfragen
+    set_target(&mut c, Some(a.id), false).await.unwrap();
+    assert_eq!(
+        ready_pid(&c.status().await.unwrap()),
+        pid,
+        "Setzen allein wechselt nicht"
+    );
+    let r = ask(port, "local-default").await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    assert_eq!(tokens(&r).1, vec!["alpha".to_string()]);
+    assert_eq!(env.engines_alive(), 1);
+
+    // GW-011: gesperrt bleibt das laufende Modell, auch für den festen Namen
+    let _: Value = c
+        .call("gateway.lock", json!({ "locked": true }))
+        .await
+        .unwrap();
+    set_target(&mut c, Some(b.id), false).await.unwrap();
+    let r = ask(port, "local-default").await;
+    assert_eq!(r.status, 503, "{}", r.text());
+    assert!(r.text().contains("gesperrt"), "{}", r.text());
+    let e = set_target(&mut c, Some(b.id), true).await.unwrap_err();
+    assert!(e.to_string().contains("gesperrt"), "{e}");
+    let _: Value = c
+        .call("gateway.lock", json!({ "locked": false }))
+        .await
+        .unwrap();
+
+    // Spec v1.9 §2.5: setzen und sofort wechseln
+    let t = set_target(&mut c, Some(b.id), true).await.unwrap();
+    assert_eq!(t["running"]["id"], b.id.to_string(), "{t}");
+    let snap = c.status().await.unwrap();
+    assert_eq!(snap.run.as_ref().unwrap().preset_id, Some(b.id.to_string()));
+    let pid = ready_pid(&snap);
+    assert_eq!(env.engines_alive(), 1);
+    let history = status(&mut c).await["history"].clone();
+    let last = history.as_array().unwrap().last().unwrap().clone();
+    assert!(
+        last["trigger"].as_str().unwrap().contains("local-default"),
+        "{last}"
+    );
+
+    // AK6: Ziel gelöscht – 404 mit der Einstellung, der laufende Server bleibt
+    let _: Value = c
+        .call("presets.delete", json!({ "id": b.id }))
+        .await
+        .unwrap();
+    let t = target(&mut c).await;
+    assert!(t["target"].is_null(), "{t}");
+    assert_eq!(t["target_missing"], b.id.to_string());
+    assert!(!models(port).await.contains(&"local-default".to_string()));
+    let r = ask(port, "local-default").await;
+    assert_eq!(r.status, 404, "{}", r.text());
+    assert!(r.text().contains("gateway_fixed_target"), "{}", r.text());
+    assert_eq!(ready_pid(&c.status().await.unwrap()), pid);
+}
+
+/// GW-016/AK7, GW-017/AK4: Fiele ein fester Name mit einem Modellnamen eines Presets
+/// zusammen, wird weder die Einstellung noch das Preset gespeichert; die Meldung nennt beide
+/// Seiten.
+#[tokio::test]
+async fn gw_016_ak7_gw_017_ak4_namenskonflikte() {
+    let mut env = Env::new("festkonflikt");
+    let mut c = env.client().await;
+    let engine = register(&mut c, "mock").await;
+    let mut a = standard(&env, engine, "alpha", &[]);
+    a.default_for_model = false;
+    save(&mut c, &a).await;
+    for key in ["gateway_fixed_name", "gateway_active_name"] {
+        let e = c
+            .call::<Value>("settings.set", json!({ "key": key, "value": "alpha" }))
+            .await
+            .unwrap_err();
+        let text = e.to_string();
+        assert!(
+            text.contains(key) && text.contains("Preset alpha") && text.contains("alpha"),
+            "{text}"
+        );
+    }
+    let settings: Value = c.call("settings.get", Value::Null).await.unwrap();
+    assert_eq!(settings["settings"]["gateway_fixed_name"], "local-default");
+    for name in ["local-default", "active"] {
+        let p = standard(&env, engine, name, &[]);
+        let e = c
+            .call::<Value>("presets.save", json!({ "preset": p }))
+            .await
+            .unwrap_err();
+        let text = e.to_string();
+        assert!(text.contains(name) && text.contains(&p.name), "{text}");
+        assert!(text.contains("gateway_"), "{text}");
+    }
+    // beide festen Namen untereinander verschieden
+    let e = c
+        .call::<Value>(
+            "settings.set",
+            json!({ "key": "gateway_active_name", "value": "local-default" }),
+        )
+        .await
+        .unwrap_err();
+    assert!(e.to_string().contains("local-default"), "{e}");
+}
+
+/// GW-016/AK1: Ziel setzen und starten geht auch bei ausgeschaltetem Endpunkt.
+#[tokio::test]
+async fn gw_016_ak1_ziel_starten_ohne_endpunkt() {
+    let mut env = Env::new("festohne");
+    let mut c = env.client().await;
+    let engine = register(&mut c, "mock").await;
+    let a = standard(&env, engine, "alpha", &[]);
+    save(&mut c, &a).await;
+    let t = set_target(&mut c, Some(a.id), true).await.unwrap();
+    assert_eq!(t["target"]["id"], a.id.to_string());
+    let snap = wait_kind(&mut c, StateKind::Ready).await;
+    assert_eq!(snap.run.unwrap().preset_id, Some(a.id.to_string()));
+    let e = set_target(&mut c, Some(Uuid::new_v4()), false)
+        .await
+        .unwrap_err();
+    assert!(e.to_string().contains("gibt es nicht"), "{e}");
+}
+
+/// GW-016/AK9: Über den festen Namen kommen Körper mit Streaming, mit Bildanteil und mit
+/// Werkzeugschemata außer im Feld `model` Byte für Byte bei der Engine an; die gestreamte
+/// Antwort kommt unverändert zurück.
+#[tokio::test]
+async fn gw_016_ak9_koerper_byte_fuer_byte() {
+    let mut env = Env::new("festbytes");
+    let mut c = env.client().await;
+    let engine = register(&mut c, "mock").await;
+    let record = env.root.join("koerper");
+    let record_arg = record.display().to_string();
+    let g = standard(&env, engine, "gamma", &["--record-bodies", &record_arg]);
+    save(&mut c, &g).await;
+    set_target(&mut c, Some(g.id), false).await.unwrap();
+    let port = enable(&mut c).await;
+
+    let bodies = [
+        // Streaming, Feld `model` nicht vorn, Leerraum und Escapes wie von Hand geschrieben
+        "{\"stream\":true, \"stream_options\" : {\"include_usage\":true},\n  \"model\" :  \"local-default\",\n  \"messages\":[{\"role\":\"user\",\"content\":\"Gr\\u00fc\\u00dfe \\\"zitiert\\\" \\ud83d\\ude00 \u{00e4}\"}],\"temperature\":0.70}",
+        // Bildanteil
+        "{\"model\":\"local-default\",\"stream\":true,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Was ist das?\"},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==\",\"detail\":\"low\"}}]}]}",
+        // Werkzeugschemata
+        "{\"messages\":[{\"role\":\"user\",\"content\":\"Wetter?\"}],\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"wetter\",\"description\":\"Wetter für \\\"Ort\\\"\",\"parameters\":{\"type\":\"object\",\"properties\":{\"ort\":{\"type\":\"string\",\"enum\":[\"Köln\",\"Bonn\"]},\"tage\":{\"type\":\"integer\",\"minimum\":1}},\"required\":[\"ort\"]}}}],\"tool_choice\":\"auto\",\"stream\":true,\"model\":\"local-default\"}",
+    ];
+    let engine_port: u16 = {
+        let r = ask(port, "local-default").await;
+        assert_eq!(r.status, 200, "{}", r.text());
+        let run = c.status().await.unwrap().run.unwrap();
+        run.endpoint_url
+            .rsplit(':')
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap()
+    };
+    for (i, body) in bodies.iter().enumerate() {
+        let r = http(
+            port,
+            "POST",
+            "/v1/chat/completions",
+            &[("Content-Type", "application/json")],
+            body.as_bytes(),
+        )
+        .await;
+        assert_eq!(r.status, 200, "{}", r.text());
+        // Nummer 0 war die erste Anfrage oben; jede direkte Anfrage zählt mit
+        let got = std::fs::read(record.join(format!("{:04}.json", 2 * i + 1))).unwrap();
+        let expected = body.replacen("\"local-default\"", "\"gamma\"", 1);
+        assert_eq!(
+            String::from_utf8_lossy(&got),
+            expected,
+            "Körper {i} verändert"
+        );
+        // Antwort unverändert: dieselbe wie direkt von der Engine
+        let direct = http(
+            engine_port,
+            "POST",
+            "/v1/chat/completions",
+            &[("Content-Type", "application/json")],
+            expected.as_bytes(),
+        )
+        .await;
+        assert_eq!(r.body, direct.body, "Antwort {i} verändert");
+        assert!(r.text().contains("data: [DONE]"), "{}", r.text());
+    }
+}
+
+// --- Phase 9: Freigabe des GPU-Speichers vor dem Start (PROC-014, Spec v1.9 §6) ------------
+
+/// Umgebung mit simulierter Telemetrie aus einer Datei, die der Test fortschreibt.
+fn with_vram(name: &str) -> (Env, PathBuf) {
+    let mut env = Env::new(name);
+    std::fs::create_dir_all(&env.root).unwrap();
+    let file = env.root.join("gpu.json");
+    env.extra = vec!["--telemetry".into(), format!("file:{}", file.display())];
+    (env, file)
+}
+
+/// Setzt die simulierte Belegung von GPU 0.
+fn vram(file: &Path, used_mib: u64) {
+    let tmp = file.with_extension("tmp");
+    std::fs::write(
+        &tmp,
+        format!("[{{\"index\": 0, \"used_mib\": {used_mib}, \"total_mib\": 32768}}]"),
+    )
+    .unwrap();
+    std::fs::rename(&tmp, file).unwrap();
+}
+
+/// Wartet, bis eine Zeile mit `text` im Terminal steht.
+async fn wait_line(c: &mut Client, text: &str) -> Snapshot {
+    let deadline = Instant::now() + Duration::from_secs(15);
+    loop {
+        let snap = c.status().await.unwrap();
+        if snap.lines.iter().any(|l| l.contains(text)) {
+            return snap;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "„{text}“ fehlt: {:?} {:?}",
+            snap.state,
+            snap.lines
+        );
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+}
+
+fn line_with<'a>(snap: &'a Snapshot, text: &str) -> &'a str {
+    snap.lines
+        .iter()
+        .find(|l| l.contains(text))
+        .unwrap_or_else(|| panic!("„{text}“ fehlt: {:?}", snap.lines))
+}
+
+/// PROC-014/AK1, AK2, AK4, AK6: Beim Wechsel startet B erst, wenn die Belegung unter die
+/// Grundlast vor dem Start von A zuzüglich Toleranz fällt; währenddessen „prüft“ ohne
+/// Prozess mit dem Vermerk, danach Dauer und Werte. Beim ersten Start wird nicht geprüft.
+#[tokio::test]
+async fn proc_014_ak1_ak2_ak4_ak6_wechsel_wartet_auf_freigabe() {
+    let (mut env, gpu) = with_vram("vramfrei");
+    vram(&gpu, 1000);
+    let mut c = env.client().await;
+    let engine = register(&mut c, "mock").await;
+    let a = standard(&env, engine, "alpha", &[]);
+    let b = standard(&env, engine, "beta", &[]);
+    save(&mut c, &a).await;
+    save(&mut c, &b).await;
+    let port = enable(&mut c).await;
+
+    // AK4: erster Start ohne Prüfung
+    assert_eq!(ask(port, "alpha").await.status, 200);
+    let snap = c.status().await.unwrap();
+    assert!(
+        !snap.lines.iter().any(|l| l.contains("GPU-Speicher")),
+        "{:?}",
+        snap.lines
+    );
+    vram(&gpu, 9000);
+    let pending = tokio::spawn(ask(port, "beta"));
+    // AK1, AK6: A ist beendet, B startet nicht
+    let snap = wait_line(&mut c, "wartet auf GPU-Speicher").await;
+    assert!(
+        line_with(&snap, "wartet auf GPU-Speicher").contains("Schwelle 1 512 MiB"),
+        "{:?}",
+        snap.lines
+    );
+    assert_eq!(snap.state.kind(), StateKind::Inspecting);
+    // AK2: 1 600 MiB liegen noch über 1 000 + 512
+    vram(&gpu, 1600);
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    assert_eq!(
+        c.status().await.unwrap().state.kind(),
+        StateKind::Inspecting
+    );
+    assert_eq!(env.engines_alive(), 0);
+    assert!(!pending.is_finished());
+    vram(&gpu, 1400);
+    let r = pending.await.unwrap();
+    assert_eq!(r.status, 200, "{}", r.text());
+    assert_eq!(tokens(&r).1, vec!["beta".to_string()]);
+    let snap = c.status().await.unwrap();
+    let freed = line_with(&snap, "GPU-Speicher frei nach");
+    assert!(
+        freed.contains("belegt 1 400 MiB") && freed.contains("Schwelle 1 512 MiB"),
+        "{freed}"
+    );
+}
+
+/// PROC-014/AK3: Ohne Freigabe innerhalb der Frist schlägt der Start fehl und nennt
+/// Belegung, Schwelle und Einstellung; mit „trotzdem starten" wird mit Warnung gestartet.
+#[tokio::test]
+async fn proc_014_ak3_frist_abgelaufen() {
+    let (mut env, gpu) = with_vram("vramfrist");
+    vram(&gpu, 1000);
+    let mut c = env.client().await;
+    set(&mut c, "gpu_release_wait_s", json!(1)).await;
+    let engine = register(&mut c, "mock").await;
+    let a = standard(&env, engine, "alpha", &[]);
+    let b = standard(&env, engine, "beta", &[]);
+    save(&mut c, &a).await;
+    save(&mut c, &b).await;
+    let port = enable(&mut c).await;
+    assert_eq!(ask(port, "alpha").await.status, 200);
+    vram(&gpu, 9000);
+    let r = ask(port, "beta").await;
+    assert_eq!(r.status, 503, "{}", r.text());
+    let msg = r.json()["error"]["message"].as_str().unwrap().to_string();
+    for part in [
+        "9 000 MiB",
+        "1 512 MiB",
+        "gpu_release_wait_s",
+        "gpu_release_on_timeout",
+    ] {
+        assert!(msg.contains(part), "{part}: {msg}");
+    }
+    assert_eq!(env.engines_alive(), 0);
+    assert_eq!(c.status().await.unwrap().state.kind(), StateKind::Idle);
+
+    set(&mut c, "gpu_release_on_timeout", json!("start")).await;
+    let r = ask(port, "beta").await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    let snap = c.status().await.unwrap();
+    assert!(
+        line_with(&snap, "Warnung: GPU-Speicher").contains("trotzdem"),
+        "{:?}",
+        snap.lines
+    );
+}
+
+/// PROC-014/AK5: Ist die Belegung nicht ermittelbar, entfällt die Prüfung mit einem Vermerk.
+#[tokio::test]
+async fn proc_014_ak5_nicht_ermittelbar() {
+    let (mut env, gpu) = with_vram("vramunbekannt");
+    std::fs::write(&gpu, "kaputt").unwrap();
+    let mut c = env.client().await;
+    let engine = register(&mut c, "mock").await;
+    save(&mut c, &standard(&env, engine, "alpha", &[])).await;
+    save(&mut c, &standard(&env, engine, "beta", &[])).await;
+    let port = enable(&mut c).await;
+    assert_eq!(ask(port, "alpha").await.status, 200);
+    let began = Instant::now();
+    assert_eq!(ask(port, "beta").await.status, 200);
+    assert!(began.elapsed() < Duration::from_secs(10));
+    let snap = c.status().await.unwrap();
+    assert!(
+        line_with(&snap, "GPU-Speicher nicht ermittelbar").contains("gpu.json"),
+        "{:?}",
+        snap.lines
+    );
+}
+
+/// PROC-014/AK4: Die Prüfung gilt auch für den Neustart (PROC-006) und den Start von Hand.
+#[tokio::test]
+async fn proc_014_ak4_neustart_und_von_hand() {
+    let (mut env, gpu) = with_vram("vramhand");
+    vram(&gpu, 1000);
+    let mut c = env.client().await;
+    let engine = register(&mut c, "mock").await;
+    let a = standard(&env, engine, "alpha", &[]);
+    save(&mut c, &a).await;
+    let _: Value = c
+        .call("server.start", json!({ "preset": a }))
+        .await
+        .unwrap();
+    wait_kind(&mut c, StateKind::Ready).await;
+
+    for step in ["Neustart", "von Hand"] {
+        vram(&gpu, 9000);
+        let file = gpu.clone();
+        let lower = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(800)).await;
+            vram(&file, 1200);
+        });
+        let began = Instant::now();
+        if step == "Neustart" {
+            let _: Value = c
+                .call("server.restart", json!({ "preset": a }))
+                .await
+                .unwrap();
+        } else {
+            c.stop().await.unwrap();
+            wait_kind(&mut c, StateKind::Idle).await;
+            let _: Value = c
+                .call("server.start", json!({ "preset": a }))
+                .await
+                .unwrap();
+        }
+        lower.await.unwrap();
+        assert!(
+            began.elapsed() >= Duration::from_millis(700),
+            "{step}: ohne Warten gestartet"
+        );
+        let snap = wait_kind(&mut c, StateKind::Ready).await;
+        assert!(
+            snap.lines
+                .iter()
+                .any(|l| l.contains("wartet auf GPU-Speicher")),
+            "{step}: {:?}",
+            snap.lines
+        );
+        line_with(&snap, "GPU-Speicher frei nach");
+    }
+}
+
+/// PROC-014/AK7: Viele Wechsel mit simulierter Belegung, die nach dem Ende eines Prozesses
+/// noch eine Weile anhält: Nie startet ein Engine-Prozess, solange die Belegung über der
+/// Schwelle liegt.
+#[tokio::test]
+async fn proc_014_ak7_viele_wechsel_nie_ueber_der_schwelle() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
+
+    let (mut env, gpu) = with_vram("vramviele");
+    vram(&gpu, 1000);
+    let mut c = env.client().await;
+    let engine = register(&mut c, "mock").await;
+    let models = ["eins", "zwei", "drei"];
+    for m in models {
+        save(&mut c, &standard(&env, engine, m, &[])).await;
+    }
+    let port = enable(&mut c).await;
+
+    let stop = Arc::new(AtomicBool::new(false));
+    let violations = Arc::new(Mutex::new(Vec::<String>::new()));
+    let sim = {
+        let (stop, violations, marker, file) = (
+            stop.clone(),
+            violations.clone(),
+            env.marker.clone(),
+            gpu.clone(),
+        );
+        std::thread::spawn(move || {
+            // mit Prozess 9 000 MiB; nach dessen Ende noch 400 ms belegt
+            let (mut used, mut before, mut gone_since) = (1000u64, 0usize, None::<Instant>);
+            let mut starts = 0;
+            while !stop.load(Ordering::SeqCst) {
+                let alive = engines_alive(&marker);
+                if alive > before {
+                    starts += 1;
+                    if used > 1000 + 512 {
+                        violations
+                            .lock()
+                            .unwrap()
+                            .push(format!("Start bei belegten {used} MiB"));
+                    }
+                }
+                if alive > 0 {
+                    if used != 9000 {
+                        used = 9000;
+                        vram(&file, used);
+                    }
+                    gone_since = None;
+                } else if used != 1000 {
+                    let since = *gone_since.get_or_insert_with(Instant::now);
+                    if since.elapsed() >= Duration::from_millis(400) {
+                        used = 1000;
+                        vram(&file, used);
+                    }
+                }
+                if alive > 1 {
+                    violations.lock().unwrap().push(format!("{alive} Prozesse"));
+                }
+                before = alive;
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            starts
+        })
+    };
+    let order = [
+        "eins", "zwei", "drei", "eins", "drei", "zwei", "eins", "zwei",
+    ];
+    for m in order {
+        let r = ask(port, m).await;
+        assert_eq!(r.status, 200, "{m}: {}", r.text());
+        assert_eq!(tokens(&r).1, vec![m.to_string()]);
+        let snap = c.status().await.unwrap();
+        if m != order[0] {
+            line_with(&snap, "GPU-Speicher frei nach");
+        }
+    }
+    stop.store(true, Ordering::SeqCst);
+    let starts = sim.join().unwrap();
+    assert_eq!(starts, order.len(), "jeder Wechsel ein Start");
+    let violations = violations.lock().unwrap();
+    assert!(violations.is_empty(), "{violations:?}");
+}
+
+// --- Phase 9: Leitplanken der Anfrage (Spec v1.9 §3) -----------------------------------------
+
+const RULES: &str = r#"id = "test"
+title = "Test"
+source = "Test"
+
+[[rules]]
+id = "temperatur"
+kind = "default"
+field = "temperature"
+value = 1.0
+
+[[rules]]
+id = "strafe"
+kind = "limit"
+field = "repetition_penalty"
+max = 1.3
+action = "clamp"
+
+[[rules]]
+id = "denkstufe"
+kind = "map"
+field = "reasoning_effort"
+map = { medium = "high" }
+"#;
+
+/// Aufgezeichnete Körper, in der Reihenfolge der Anfragen
+fn recorded(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .map(|d| {
+            d.flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .collect()
+        })
+        .unwrap_or_default();
+    names.sort();
+    names
+        .iter()
+        .map(|n| std::fs::read_to_string(dir.join(n)).unwrap())
+        .collect()
+}
+
+async fn post(port: u16, path: &str, body: &str) -> Answer {
+    http(
+        port,
+        "POST",
+        path,
+        &[("Content-Type", "application/json")],
+        body.as_bytes(),
+    )
+    .await
+}
+
+async fn save_guard(c: &mut Client, text: &str) -> Value {
+    c.call("guards.save", json!({ "id": "test", "text": text }))
+        .await
+        .unwrap()
+}
+
+/// GW-018/AK1, AK3, AK4, AK5, AK7, GW-019/AK1, AK2, GW-020/AK1, AK3: Ohne Regelsatz bleibt
+/// der Körper unverändert; mit Regelsatz ändern sich nur die genannten Felder, die Antwort trägt
+/// die Kopfzeile, Ereignisse nennen die Wirkung ohne Inhalte. Andere Pfade und Körper ohne
+/// JSON-Objekt bleiben unberührt; abgeschaltet gilt wieder die Durchleitung.
+#[tokio::test]
+async fn gw_018_ak1_ak3_ak4_ak5_ak7_leitplanken_im_endpunkt() {
+    let mut env = Env::new("leitplanken");
+    let mut c = env.client().await;
+    let engine = register(&mut c, "mock").await;
+    let record = env.root.join("koerper");
+    let record_arg = record.display().to_string();
+    let mut a = standard(&env, engine, "alpha", &["--record-bodies", &record_arg]);
+    save(&mut c, &a).await;
+    let port = enable(&mut c).await;
+    let body = "{\"model\":\"alpha\", \"stream\":true,\n \"messages\":[{\"role\":\"user\",\"content\":\"Geheimnis\"}],\"repetition_penalty\":1.5,\"reasoning_effort\":\"medium\"\n}";
+
+    // AK1: in der Vorgabe kein Regelsatz
+    let r = post(port, "/v1/chat/completions", body).await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    assert!(!r.headers.contains_key("x-infvr-leitplanken"));
+    assert_eq!(recorded(&record).last().unwrap(), body);
+
+    // Regelsatz anwenden; das Preset läuft, er gilt sofort
+    let doc = save_guard(&mut c, RULES).await;
+    assert_eq!(doc["info"]["origin"], "own");
+    a.guard = Some(infvr_core::guardrail::GuardRef {
+        id: "test".into(),
+        enabled: true,
+    });
+    save(&mut c, &a).await;
+    let r = post(port, "/v1/chat/completions", body).await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    // AK5: Kopfzeile mit den wirksamen Regeln
+    assert_eq!(
+        r.headers["x-infvr-leitplanken"],
+        "temperatur,strafe,denkstufe"
+    );
+    // AK3: nur die genannten Felder
+    let expected = body
+        .replace("1.5", "1.3")
+        .replace("\"medium\"", "\"high\"")
+        .replace("\"high\"\n}", "\"high\",\"temperature\":1.0\n}");
+    assert_eq!(recorded(&record).last().unwrap(), &expected);
+    // AK5: Ereignisse ohne Inhalte
+    let events: Value = c.call("guards.events", Value::Null).await.unwrap();
+    let list = events.as_array().unwrap();
+    let kinds: Vec<&str> = list
+        .iter()
+        .map(|e| e["effect"]["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(kinds, ["ergänzt", "begrenzt", "abgebildet"]);
+    assert_eq!(list[1]["effect"]["old"], json!(1.5));
+    assert_eq!(list[1]["effect"]["new"], json!(1.3));
+    assert_eq!(list[0]["preset"], "Preset alpha");
+    assert_eq!(list[0]["rule_set"], "test");
+    assert_eq!(list[0]["kind"], "guard");
+    assert!(!events.to_string().contains("Geheimnis"));
+
+    // AK4: andere Pfade und Körper ohne JSON-Objekt
+    let echo = post(port, "/echo", body).await;
+    assert_eq!(echo.text(), body);
+    assert!(!echo.headers.contains_key("x-infvr-leitplanken"));
+    let r = post(port, "/v1/chat/completions", "[1,2]").await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    assert_eq!(recorded(&record).last().unwrap(), "[1,2]");
+
+    // GW-019/AK2: abweisen mit 400, die Engine erhält nichts
+    save_guard(&mut c, &RULES.replace("\"clamp\"", "\"reject\"")).await;
+    let before = recorded(&record).len();
+    let r = post(port, "/v1/chat/completions", body).await;
+    assert_eq!(r.status, 400, "{}", r.text());
+    let e = &r.json()["error"];
+    assert_eq!(e["code"], "guard_rejected");
+    assert_eq!(e["param"], "repetition_penalty");
+    let msg = e["message"].as_str().unwrap();
+    assert!(msg.contains("1.5") && msg.contains("1.3"), "{msg}");
+    assert_eq!(recorded(&record).len(), before);
+
+    // AK7: abschalten, ohne ihn zu entfernen
+    a.guard = Some(infvr_core::guardrail::GuardRef {
+        id: "test".into(),
+        enabled: false,
+    });
+    save(&mut c, &a).await;
+    let r = post(port, "/v1/chat/completions", body).await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    assert!(!r.headers.contains_key("x-infvr-leitplanken"));
+    assert_eq!(recorded(&record).last().unwrap(), body);
+}
+
+/// GW-018/AK2, AK6: Regelsätze sind Dateien im Datenverzeichnis neben den mitgelieferten;
+/// ein fehlerhafter angewandter Regelsatz verhindert den Start und die Meldung nennt Datei,
+/// Regel und Grund.
+#[tokio::test]
+async fn gw_018_ak2_ak6_fehlerhafter_regelsatz() {
+    let mut env = Env::new("leitkaputt");
+    let mut c = env.client().await;
+    let dir = env.root.join("data").join("leitplanken");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("kaputt.toml"),
+        "id = \"kaputt\"\n[[rules]]\nid = \"stufe\"\nkind = \"abbilden\"\nfield = \"x\"\n",
+    )
+    .unwrap();
+    let list: Value = c.call("guards.list", Value::Null).await.unwrap();
+    let entries = list.as_array().unwrap();
+    let qwen = entries.iter().find(|g| g["id"] == "qwen4-denken").unwrap();
+    assert_eq!(qwen["origin"], "bundled");
+    assert_eq!(qwen["checked"], false);
+    assert!(qwen["error"].is_null(), "{qwen}");
+    let broken = entries.iter().find(|g| g["id"] == "kaputt").unwrap();
+    assert!(
+        broken["error"].as_str().unwrap().contains("abbilden"),
+        "{broken}"
+    );
+    let doc: Value = c
+        .call("guards.get", json!({ "id": "qwen4-denken" }))
+        .await
+        .unwrap();
+    assert!(doc["text"].as_str().unwrap().contains("ungeprüft"));
+
+    let engine = register(&mut c, "mock").await;
+    let mut b = standard(&env, engine, "beta", &[]);
+    b.guard = Some(infvr_core::guardrail::GuardRef {
+        id: "kaputt".into(),
+        enabled: true,
+    });
+    save(&mut c, &b).await;
+    let e = c
+        .call::<Value>("server.start", json!({ "preset": b }))
+        .await
+        .unwrap_err();
+    let text = e.to_string();
+    for part in ["kaputt.toml", "„stufe“", "abbilden", "startet nicht"] {
+        assert!(text.contains(part), "{part}: {text}");
+    }
+    assert_eq!(c.status().await.unwrap().state.kind(), StateKind::Idle);
+    // über den Endpunkt: 503 mit derselben Meldung
+    let port = enable(&mut c).await;
+    let r = ask(port, "beta").await;
+    assert_eq!(r.status, 503, "{}", r.text());
+    assert!(r.text().contains("kaputt.toml"), "{}", r.text());
+    assert_eq!(env.engines_alive(), 0);
+    // abgeschaltet startet es
+    b.guard = Some(infvr_core::guardrail::GuardRef {
+        id: "kaputt".into(),
+        enabled: false,
+    });
+    save(&mut c, &b).await;
+    assert_eq!(ask(port, "beta").await.status, 200);
+}
+
+// --- Phase 9: Schleifenwächter (Spec v1.9 §4) ------------------------------------------------
+
+/// Ein hinterlegter Strom aus Stücken zu fünf Zeichen.
+fn sse_stream(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::new();
+    for piece in chars.chunks(5) {
+        let piece: String = piece.iter().collect();
+        let event = json!({"id": "chatcmpl-9", "object": "chat.completion.chunk", "created": 5,
+            "model": "alpha", "choices": [{"index": 0, "delta": {"content": piece}, "finish_reason": null}]});
+        out.push_str(&format!("data: {event}\n\n"));
+    }
+    out.push_str("data: [DONE]\n\n");
+    out
+}
+
+/// Gegenprobe Tabelle mit Trennzeilen (Spec v1.9 §4)
+fn table_text() -> String {
+    let mut table = String::from("| Nr | Name | Wert |\n|----|------|------|\n");
+    for i in 0..200 {
+        table.push_str(&format!(
+            "| {i} | Eintrag {i} | {} |\n|----|------|------|\n",
+            i * 7
+        ));
+    }
+    table
+}
+
+const LOOP_UNIT: &str = "Moment, ich prüfe das. ";
+
+async fn loop_setup(
+    name: &str,
+    stream_section: &str,
+    text: &str,
+) -> (Env, Client, ServerPreset, u16) {
+    let mut env = Env::new(name);
+    let mut c = env.client().await;
+    let engine = register(&mut c, "mock").await;
+    let file = env.root.join("strom.txt");
+    std::fs::write(&file, sse_stream(text)).unwrap();
+    let file = file.display().to_string();
+    let mut a = standard(
+        &env,
+        engine,
+        "alpha",
+        &["--simulate-stream", &file, "--stream-delay-ms", "1"],
+    );
+    let rules = format!("id = \"test\"\n{stream_section}");
+    save_guard(&mut c, &rules).await;
+    a.guard = Some(infvr_core::guardrail::GuardRef {
+        id: "test".into(),
+        enabled: true,
+    });
+    save(&mut c, &a).await;
+    let port = enable(&mut c).await;
+    (env, c, a, port)
+}
+
+fn stream_events(events: &Value) -> Vec<Value> {
+    events
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["effect"]["kind"] == "strom beendet")
+        .cloned()
+        .collect()
+}
+
+/// GW-021/AK1, AK3, AK6: Eine Schleife im Strom beendet die Antwort wohlgeformt; bis dahin
+/// kommen die Bytes der Engine unverändert an; das Ereignis nennt Grund und Zählwerte ohne Text.
+#[tokio::test]
+async fn gw_021_ak1_ak3_ak6_schleife_im_endpunkt() {
+    let text = format!("Ich rechne nach. {}", LOOP_UNIT.repeat(300));
+    let (env, mut c, _a, port) = loop_setup("schleife", "[stream]\n", &text).await;
+    let original = sse_stream(&text);
+    let r = ask(port, "alpha").await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    assert!(r.complete);
+    let body = r.text();
+    let events: Vec<&str> = body.split("\n\n").filter(|e| !e.is_empty()).collect();
+    assert_eq!(*events.last().unwrap(), "data: [DONE]");
+    let last: Value =
+        serde_json::from_str(events[events.len() - 2].strip_prefix("data: ").unwrap()).unwrap();
+    assert_eq!(last["id"], "chatcmpl-9");
+    assert_eq!(last["object"], "chat.completion.chunk");
+    assert_eq!(last["model"], "alpha");
+    assert_eq!(last["choices"][0]["finish_reason"], "length");
+    // AK3: alles davor unverändert, deutlich vor dem Ende des Stroms abgeschnitten
+    let forwarded = events[..events.len() - 2].join("\n\n") + "\n\n";
+    assert!(original.starts_with(&forwarded));
+    assert!(forwarded.len() * 3 < original.len());
+    // AK6
+    let list: Value = c.call("guards.events", Value::Null).await.unwrap();
+    let ended = stream_events(&list);
+    assert_eq!(ended.len(), 1, "{list}");
+    let counts = &ended[0]["counts"];
+    assert_eq!(counts["reason"], "wiederholung");
+    assert_eq!(counts["unit_len"], LOOP_UNIT.chars().count());
+    assert!(counts["repeats"].as_u64().unwrap() >= 6);
+    assert_eq!(ended[0]["effect"]["field"], "choices[0]");
+    assert!(!list.to_string().contains("prüfe"), "{list}");
+    // die Anfrage gilt als beendet
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while status(&mut c).await["running"].as_u64().unwrap_or(0) > 0 {
+        assert!(Instant::now() < deadline, "Anfrage bleibt offen");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    drop(env);
+}
+
+/// GW-021/AK1: `on_trigger = "abort"` schließt die Verbindung zum Client ohne Abschluss.
+#[tokio::test]
+async fn gw_021_ak1_abbruch_ohne_abschluss() {
+    let text = LOOP_UNIT.repeat(300);
+    let (_env, mut c, _a, port) =
+        loop_setup("schleifeab", "[stream]\non_trigger = \"abort\"\n", &text).await;
+    let r = ask(port, "alpha").await;
+    assert_eq!(r.status, 200);
+    assert!(!r.complete, "{}", r.text());
+    assert!(!r.text().contains("[DONE]"));
+    assert!(r.text().len() * 3 < sse_stream(&text).len());
+    let list: Value = c.call("guards.events", Value::Null).await.unwrap();
+    assert_eq!(stream_events(&list).len(), 1);
+}
+
+/// GW-021/AK2: Die Höchstmenge des Denkanteils beendet den Strom.
+#[tokio::test]
+async fn gw_021_ak2_hoechstmenge() {
+    let text = table_text();
+    let (_env, mut c, _a, port) = loop_setup(
+        "denkanteil",
+        "[stream]\ncontent_fields = []\nreasoning_fields = [\"content\"]\nreasoning_max_chars = 500\n",
+        &text,
+    )
+    .await;
+    let r = ask(port, "alpha").await;
+    assert!(r.text().ends_with("data: [DONE]\n\n"));
+    let list: Value = c.call("guards.events", Value::Null).await.unwrap();
+    let ended = stream_events(&list);
+    assert_eq!(ended[0]["counts"]["reason"], "denkanteil");
+    let chars = ended[0]["counts"]["chars"].as_u64().unwrap();
+    assert!((501..=505).contains(&chars), "{chars}");
+}
+
+/// GW-021/AK5: Eine Gegenprobe kommt bytegleich und vollständig an.
+#[tokio::test]
+async fn gw_021_ak5_gegenprobe_im_endpunkt() {
+    let text = table_text();
+    let (_env, mut c, _a, port) = loop_setup(
+        "gegenprobe",
+        "[stream]
+",
+        &text,
+    )
+    .await;
+    let r = ask(port, "alpha").await;
+    assert!(r.complete);
+    assert!(r.text() == sse_stream(&text), "Strom verändert");
+    let list: Value = c.call("guards.events", Value::Null).await.unwrap();
+    assert!(stream_events(&list).is_empty(), "{list}");
+}
+
+/// GW-021/AK7: Nicht gestreamte Antworten und Presets ohne Schleifenwächter bleiben unberührt,
+/// auch bei einer Schleife.
+#[tokio::test]
+async fn gw_021_ak7_unberuehrt() {
+    let text = LOOP_UNIT.repeat(300);
+    let (_env, mut c, mut a, port) = loop_setup(
+        "unberuehrt",
+        "[stream]
+",
+        &text,
+    )
+    .await;
+    let r = post(
+        port,
+        "/v1/chat/completions",
+        &json!({"model": "alpha", "stream": false, "messages": []}).to_string(),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    assert!(r.json()["choices"][0]["message"]["content"] == text.as_str());
+    // ohne Abschnitt [stream]: der ganze Strom
+    save_guard(
+        &mut c,
+        "id = \"test\"
+",
+    )
+    .await;
+    a.guard = Some(infvr_core::guardrail::GuardRef {
+        id: "test".into(),
+        enabled: true,
+    });
+    save(&mut c, &a).await;
+    let r = ask(port, "alpha").await;
+    assert!(r.complete);
+    assert!(r.text() == sse_stream(&text), "Strom verändert");
+    let list: Value = c.call("guards.events", Value::Null).await.unwrap();
+    assert!(stream_events(&list).is_empty(), "{list}");
+}
+
+// --- Phase 9: Stillstandswächter (Spec v1.9 §5) ----------------------------------------------
+
+/// Setzt die simulierte Auslastung von GPU 0; `None` ohne Angabe der Auslastung.
+fn busy(file: &Path, pct: Option<f32>) {
+    let tmp = file.with_extension("tmp");
+    let entry = match pct {
+        Some(p) => format!("[{{\"index\": 0, \"used_mib\": 1000, \"busy_pct\": {p}}}]"),
+        None => "[{\"index\": 0, \"used_mib\": 1000}]".to_string(),
+    };
+    std::fs::write(&tmp, entry).unwrap();
+    std::fs::rename(&tmp, file).unwrap();
+}
+
+/// Endpunkt mit simulierter Telemetrie, Frist 2 s; das Preset erhält `extra`.
+async fn stall_setup(
+    name: &str,
+    pct: Option<f32>,
+    restart: bool,
+    extra: &[&str],
+) -> (Env, Client, ServerPreset, PathBuf, u16) {
+    let (mut env, gpu) = with_vram(name);
+    busy(&gpu, pct);
+    let mut c = env.client().await;
+    let engine = register(&mut c, "mock").await;
+    let a = standard(&env, engine, "alpha", extra);
+    save(&mut c, &a).await;
+    set(&mut c, "stall_after_s", json!(2)).await;
+    set(&mut c, "stall_restart", json!(restart)).await;
+    let port = enable(&mut c).await;
+    (env, c, a, gpu, port)
+}
+
+fn stall_events(events: &Value) -> Vec<Value> {
+    events
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["kind"] == "stall")
+        .cloned()
+        .collect()
+}
+
+/// Wartet auf ein Ereignis „Stillstand“.
+async fn wait_stall(c: &mut Client, within: Duration) -> Value {
+    let deadline = Instant::now() + within;
+    loop {
+        let list: Value = c.call("guards.events", Value::Null).await.unwrap();
+        if let Some(e) = stall_events(&list).first() {
+            return e.clone();
+        }
+        assert!(Instant::now() < deadline, "kein Stillstand gemeldet");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+/// GW-022/AK1, AK4, AK8: Schweigt die simulierte Engine bei unbeschäftigter GPU, meldet der
+/// Dienst einen Stillstand (Frist und 15 s Messwerte); mit Neustart endet die offene Anfrage
+/// mit `engine_stalled`, und dasselbe Preset startet neu.
+#[tokio::test]
+async fn gw_022_ak1_ak4_ak8_stillstand_mit_neustart() {
+    let (_env, mut c, a, _gpu, port) = stall_setup(
+        "stillstand",
+        Some(1.0),
+        true,
+        &["--simulate-silence-after-bytes", "0"],
+    )
+    .await;
+    let started = Instant::now();
+    let pending = tokio::spawn(async move { ask(port, "alpha").await });
+    let first = ready_pid(&wait_kind(&mut c, StateKind::Ready).await);
+    let e = wait_stall(&mut c, Duration::from_secs(30)).await;
+    let waited = started.elapsed();
+    assert!(waited >= Duration::from_secs(15), "{waited:?}");
+    assert_eq!(e["preset"], "Preset alpha");
+    assert_eq!(e["open"], 1);
+    assert!(e["silent_ms"].as_u64().unwrap() >= 2_000);
+    assert_eq!(e["gpu_busy_pct"], json!(1.0));
+    assert_eq!(e["restart"], true);
+    // AK4: die offene Anfrage endet mit einem Fehler nach GW-008
+    let r = tokio::time::timeout(Duration::from_secs(10), pending)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(r.text().contains("engine_stalled"), "{}", r.text());
+    // dasselbe Preset läuft wieder, mit neuem Prozess
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        let snap = c.status().await.unwrap();
+        if let infvr_core::state::ServerState::Ready { pid, .. } = snap.state
+            && pid != first
+        {
+            let id = snap.run.unwrap().preset_id;
+            assert_eq!(id.as_deref(), Some(a.id.to_string().as_str()));
+            break;
+        }
+        assert!(Instant::now() < deadline, "kein Neustart: {:?}", snap.state);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    // die Meldung im Terminal stand vor dem Neustart; der Neustart leert den Ringspeicher
+}
+
+/// GW-022/AK2: Solange die GPU arbeitet, entsteht kein Ereignis.
+#[tokio::test]
+async fn gw_022_ak2_gpu_arbeitet_im_dienst() {
+    let (_env, mut c, _a, _gpu, port) = stall_setup(
+        "gpuarbeitet",
+        Some(60.0),
+        true,
+        &["--simulate-silence-after-bytes", "0"],
+    )
+    .await;
+    let pending = tokio::spawn(async move { ask(port, "alpha").await });
+    tokio::time::sleep(Duration::from_secs(19)).await;
+    let list: Value = c.call("guards.events", Value::Null).await.unwrap();
+    assert!(stall_events(&list).is_empty(), "{list}");
+    assert!(!pending.is_finished());
+    pending.abort();
+}
+
+/// GW-022/AK3: Erhält eine von zwei offenen Anfragen Daten, entsteht kein Ereignis.
+#[tokio::test]
+async fn gw_022_ak3_eine_von_zweien_im_dienst() {
+    let (mut env, gpu) = with_vram("einevonzwei");
+    busy(&gpu, Some(0.0));
+    let mut c = env.client().await;
+    let engine = register(&mut c, "mock").await;
+    // erste Anfrage: schweigt; zweite: 30 Ereignisse im Abstand von 0,8 s
+    let file = env.root.join("verlauf.txt");
+    let slow = sse_stream(&"Daten fließen. ".repeat(10));
+    std::fs::write(&file, format!(": schweigen\n\n\n=====\n{slow}")).unwrap();
+    let file = file.display().to_string();
+    let a = standard(
+        &env,
+        engine,
+        "alpha",
+        &["--simulate-conversation", &file, "--stream-delay-ms", "800"],
+    );
+    save(&mut c, &a).await;
+    set(&mut c, "stall_after_s", json!(2)).await;
+    let port = enable(&mut c).await;
+    let silent = tokio::spawn(async move { ask(port, "alpha").await });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let flowing = tokio::spawn(async move { ask(port, "alpha").await });
+    tokio::time::sleep(Duration::from_secs(20)).await;
+    assert!(!flowing.is_finished(), "der Strom sollte noch fließen");
+    let list: Value = c.call("guards.events", Value::Null).await.unwrap();
+    assert!(stall_events(&list).is_empty(), "{list}");
+    silent.abort();
+    flowing.abort();
+}
+
+/// GW-022/AK6: Ohne ermittelbare Auslastung entsteht das Ereignis nach der Frist mit Vermerk,
+/// und es wird nie neu gestartet.
+#[tokio::test]
+async fn gw_022_ak6_auslastung_nicht_verfuegbar() {
+    let (_env, mut c, _a, _gpu, port) = stall_setup(
+        "ohnemesswert",
+        None,
+        true,
+        &["--simulate-silence-after-bytes", "0"],
+    )
+    .await;
+    let pending = tokio::spawn(async move { ask(port, "alpha").await });
+    let first = ready_pid(&wait_kind(&mut c, StateKind::Ready).await);
+    let e = wait_stall(&mut c, Duration::from_secs(10)).await;
+    assert!(e["gpu_busy_pct"].is_null());
+    assert_eq!(e["restart"], false);
+    assert!(
+        e["note"]
+            .as_str()
+            .unwrap()
+            .starts_with("Auslastung nicht verfügbar"),
+        "{e}"
+    );
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(ready_pid(&c.status().await.unwrap()), first);
+    assert!(!pending.is_finished());
+    pending.abort();
+}
+
+// --- DEV-006: Dienst zuerst ----------------------------------------------------------------
+
+/// `infvr-ctl` mit den Verzeichnissen dieses Tests; gibt die JSON-Ausgabe zurück.
+fn ctl(env: &Env, args: &[&str]) -> Value {
+    let out = std::process::Command::new(CTL)
+        .env("INFVR_DAEMON", DAEMON)
+        .arg("--runtime-dir")
+        .arg(&env.paths.runtime_dir)
+        .arg("--state-dir")
+        .arg(&env.paths.state_dir)
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "infvr-ctl {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    serde_json::from_slice(&out.stdout).unwrap_or_else(|e| {
+        panic!(
+            "infvr-ctl {args:?}: keine JSON-Ausgabe ({e}): {}",
+            String::from_utf8_lossy(&out.stdout)
+        )
+    })
+}
+
+/// DEV-006/AK1: Jede Funktion der Phase 9 ist über `infvr-ctl` auslösbar und abfragbar:
+/// fester Modellname (GW-016, GW-017), Freigabe des GPU-Speichers (PROC-014), Leitplanken
+/// (GW-018), Schleifen- und Stillstandswächter (GW-021, GW-022) samt ihrer Ereignisse.
+#[tokio::test]
+async fn dev_006_ak1_phase9_ueber_ctl() {
+    let mut env = Env::new("ctl-phase9");
+    let mut c = env.client().await;
+    let engine = register(&mut c, "mock").await;
+    let a = standard(&env, engine, "alpha", &[]);
+    save(&mut c, &a).await;
+
+    // fester Modellname: Ziel setzen und abfragen, Namen einstellen
+    ctl(&env, &["ziel", "Preset alpha"]);
+    assert_eq!(ctl(&env, &["ziel"])["target"]["id"], a.id.to_string());
+    let t = ctl(&env, &["call", "gateway.target"]);
+    assert_eq!(t["fixed_name"], "local-default");
+    ctl(
+        &env,
+        &[
+            "call",
+            "settings.set",
+            r#"{"key":"gateway_active_name","value":"aktiv"}"#,
+        ],
+    );
+
+    // Freigabe des GPU-Speichers und Stillstandswächter: Einstellungen setzen und lesen
+    for (key, value) in [
+        ("gpu_release_wait_s", "45"),
+        ("gpu_release_tolerance_mib", "512"),
+        ("gpu_release_on_timeout", r#""start""#),
+        ("stall_after_s", "90"),
+        ("stall_gpu_idle_percent", "3"),
+        ("stall_restart", "true"),
+        ("stall_restart_window_s", "600"),
+    ] {
+        let params = format!(r#"{{"key":"{key}","value":{value}}}"#);
+        ctl(&env, &["call", "settings.set", &params]);
+    }
+    let s = ctl(&env, &["call", "settings.get"]);
+    assert_eq!(s["settings"]["gateway_active_name"], "aktiv");
+    assert_eq!(s["settings"]["gpu_release_wait_s"], 45);
+    assert_eq!(s["settings"]["stall_after_s"], 90);
+    assert_eq!(s["settings"]["stall_restart_window_s"], 600);
+    assert_eq!(ctl(&env, &["call", "gateway.status"])["enabled"], false);
+
+    // Leitplanken: auflisten, eigene Fassung speichern, lesen, zurücksetzen; am Preset anwenden
+    let list = ctl(&env, &["call", "guards.list"]);
+    assert!(list.to_string().contains("qwen4-denken"), "{list}");
+    let text = "id = \"eigen\"\ntitle = \"Eigen\"\n[stream]\n";
+    let params = json!({ "id": "eigen", "text": text }).to_string();
+    ctl(&env, &["call", "guards.save", &params]);
+    let doc = ctl(&env, &["call", "guards.get", r#"{"id":"eigen"}"#]);
+    assert_eq!(doc["text"], text, "{doc}");
+    let mut b = a.clone();
+    b.guard = Some(infvr_core::guardrail::GuardRef {
+        id: "eigen".into(),
+        enabled: true,
+    });
+    let params = json!({ "preset": b }).to_string();
+    ctl(&env, &["call", "presets.save", &params]);
+    ctl(&env, &["call", "guards.reset", r#"{"id":"eigen"}"#]);
+
+    // Ereignisse der Leitplanken und der Wächter
+    assert!(ctl(&env, &["call", "guards.events"]).is_array());
+    drop(c);
 }

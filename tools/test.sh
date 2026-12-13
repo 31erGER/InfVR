@@ -3,7 +3,8 @@
 #
 #   tools/test.sh                Gesamtprüfung: Stufe 1 (Formatierung, Clippy, Build, alle
 #                                Tests), Oberfläche, Dokumentation, Entwicklungsmodus,
-#                                Container-Image, Pakete mit Schnellstart, AK-Abdeckung
+#                                Container-Image, Archiv des Server-Modus, Pakete mit
+#                                Schnellstart, AK-Abdeckung
 #   tools/test.sh kurz           ohne Entwicklungsmodus, Image und Pakete – für zwischendurch
 #   tools/test.sh oberflaeche    nur Typprüfung und Tests der Oberfläche
 #   tools/test.sh shell          Shell in der Container-Umgebung Stufe 1
@@ -16,7 +17,7 @@ set -uo pipefail
 werkzeug "$0" "$@"
 
 # Phase, bis zu der jedes Akzeptanzkriterium einen Test haben muss (DEV-003/AK1)
-PHASE=8
+PHASE=9
 
 # Oberfläche: Typprüfung und Tests
 oberflaeche() {
@@ -59,6 +60,8 @@ for programm in pwsh cargo rustc node npm; do
 done
 
 stufe1 bash tools/ci.sh || exit 1
+# DEV-006/AK2: Dienst zuerst – bis zur Freigabe keine Ansichten
+stufe1 bash tools/check-freigabe.sh || exit 1
 
 oberflaeche
 
@@ -67,6 +70,7 @@ bash tools/doku.sh || exit 1
 if [ "${1:-}" != kurz ]; then
     bash tools/dev.sh pruefen || exit 1
     bash tools/image.sh || exit 1
+    bash tools/server-archiv.sh || exit 1
     bash tools/pakete.sh || exit 1
     bash tools/schnellstart.sh container || exit 1
     # DIST-008/AK4: Eine Versionsmarke, die nicht zum Quellstand passt, bricht den Ablauf ab.

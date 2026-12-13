@@ -26,7 +26,8 @@ version() { awk -F'"' '/^\[workspace\.package\]/ { drin = 1 } drin && /^version 
 
 # DIST-008/AK1: gleichbleibende Namen und dieselben Pakete mit Versionsnummer
 namen() {
-    printf '%s\n' infvr_amd64.deb "infvr_$1_amd64.deb" InfVR-x86_64.AppImage "InfVR-$1-x86_64.AppImage" compose.yaml
+    printf '%s\n' infvr_amd64.deb "infvr_$1_amd64.deb" InfVR-x86_64.AppImage "InfVR-$1-x86_64.AppImage" compose.yaml \
+        infvr-server-x86_64-linux.tar.gz "infvr-server-$1-x86_64-linux.tar.gz"
 }
 
 scheitere() { echo "FEHLER: $1"; exit 1; }
@@ -42,6 +43,14 @@ pruefen() {
     cmp -s "$ziel/infvr_amd64.deb" "$ziel/infvr_${v}_amd64.deb" || scheitere "DIST-008/AK1: .deb mit und ohne Versionsnummer unterscheiden sich"
     cmp -s "$ziel/InfVR-x86_64.AppImage" "$ziel/InfVR-${v}-x86_64.AppImage" || scheitere "DIST-008/AK1: AppImage mit und ohne Versionsnummer unterscheiden sich"
     cmp -s "$ziel/compose.yaml" compose.yaml || scheitere "DIST-008/AK1: compose.yaml entspricht nicht dem Quellstand"
+    cmp -s "$ziel/infvr-server-x86_64-linux.tar.gz" "$ziel/infvr-server-${v}-x86_64-linux.tar.gz" \
+        || scheitere "DIST-008/AK1: Archiv des Server-Modus mit und ohne Versionsnummer unterscheiden sich"
+    # DIST-019/AK1: Programm des Server-Modus und Befehlsprogramm
+    # Inhalt erst lesen: `tar … | grep -q` scheitert unter pipefail, sobald grep früh endet.
+    local inhalt
+    inhalt=$(tar -tzf "$ziel/infvr-server-x86_64-linux.tar.gz") || scheitere "DIST-019/AK1: Archiv nicht lesbar"
+    grep -qx 'infvr-server/infvr-server' <<<"$inhalt" && grep -qx 'infvr-server/infvr-ctl' <<<"$inhalt" \
+        || scheitere "DIST-019/AK1: Das Archiv enthält infvr-server und infvr-ctl nicht"
     grep -q "$REGISTRY_IMAGE" "$ziel/compose.yaml" || scheitere "compose.yaml nennt das veröffentlichte Image nicht"
     # Inhalt passt zum Namen und zur Version des Quellstands
     [ "$(dpkg-deb -f "$ziel/infvr_amd64.deb" Package Version Architecture | awk '{print $2}' | paste -sd' ' -)" = "infvr $v amd64" ] \
@@ -57,7 +66,7 @@ pruefen() {
     # nennt eine Datei mit gleichbleibendem Namen, die jede Veröffentlichung enthält.
     for name in $(grep -ohE "$ADRESSE/[A-Za-z0-9._-]+" README.md docs/*.md compose.yaml 2>/dev/null | sed "s|$ADRESSE/||" | sort -u); do
         case "$name" in
-            infvr_amd64.deb | InfVR-x86_64.AppImage | compose.yaml | SHA256SUMS) ;;
+            infvr_amd64.deb | InfVR-x86_64.AppImage | compose.yaml | infvr-server-x86_64-linux.tar.gz | SHA256SUMS) ;;
             *) scheitere "DIST-008/AK2: Die Anleitung nennt $ADRESSE/$name, aber die Veröffentlichung enthält keine Datei dieses Namens" ;;
         esac
     done
@@ -75,7 +84,9 @@ pruefen() {
 zusammenstellen() {
     local v=$1
     local deb="dist/infvr_${v}_amd64.deb" appimage="dist/infvr_${v}_amd64.AppImage"
+    local server="dist/infvr-server-${v}-x86_64-linux.tar.gz"
     [ -f "$deb" ] && [ -f "$appimage" ] || scheitere "Pakete der Version $v fehlen in dist/ (tools/pakete.sh baut sie)"
+    [ -f "$server" ] || scheitere "Archiv des Server-Modus $v fehlt in dist/ (tools/server-archiv.sh baut es)"
     rm -rf "$ziel"
     mkdir -p "$ziel"
     cp "$deb" "$ziel/infvr_amd64.deb"
@@ -84,6 +95,8 @@ zusammenstellen() {
     cp "$appimage" "$ziel/InfVR-${v}-x86_64.AppImage"
     chmod 755 "$ziel"/*.AppImage
     cp compose.yaml "$ziel/compose.yaml"
+    cp "$server" "$ziel/infvr-server-x86_64-linux.tar.gz"
+    cp "$server" "$ziel/infvr-server-${v}-x86_64-linux.tar.gz"
     (cd "$ziel" && sha256sum $(namen "$v") >SHA256SUMS)
     # gehört dem Eigentümer von dist; als root (Docker Desktop) bleibt es, wie es ist
     case "$(stat -c '%u' dist)" in 0) ;; *) chown -R "$(stat -c '%u:%g' dist)" "$ziel" 2>/dev/null ;; esac

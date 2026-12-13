@@ -23,6 +23,16 @@
 //!   --served-model-name <n> [<n> …]   Modellnamen der API; ohne Angabe die Modellangabe,
 //!                                     im Konfigurationsmodus die Einträge unter `models:`
 //!   --simulate-response-ms <n>        Antwortdauer vor dem ersten Token (MOCK_RESPONSE_MS)
+//!   --record-bodies <ordner>          jeden Körper an /v1/chat/completions und /v1/completions
+//!                                     unverändert als Datei ablegen (Spec v1.9 §7)
+//!   --simulate-stream <datei>         statt der fünf Tokens diesen hinterlegten Strom (SSE)
+//!                                     Ereignis für Ereignis senden
+//!   --simulate-conversation <datei>   Gesprächsverlauf: Ströme, getrennt durch eine Zeile
+//!                                     „=====“; die n-te Anfrage erhält den n-ten (Pi-Schleife)
+//!   --stream-delay-ms <n>             Abstand der Ereignisse dabei (Standard 2)
+//!   --simulate-silence-after-bytes <n> nach n Bytes des Stroms schweigen, ohne zu schließen
+//!   Körper mit "stream": false        der gesamte Text als eine Antwort (JSON, nicht gestreamt)
+//!   Ereignis „: schweigen“ im Strom   ab dort schweigen, ohne zu schließen (je Strom, GW-022)
 //!   /echo…                            gibt Körper unverändert zurück, Methode, Pfad und
 //!                                     Kopfzeilen in x-echo-*; /echo/status/<n> mit Status n
 //!   introspect --sections            gegliedertes Schema (MOCK_SECTIONS)
@@ -89,6 +99,15 @@ struct Served {
     names: Vec<String>,
     /// Antwortdauer vor dem ersten Token
     response_ms: u64,
+    /// Ablage der empfangenen Körper
+    record: Option<String>,
+    /// hinterlegte Ströme; die n-te Anfrage erhält den n-ten, danach den letzten
+    streams: Vec<String>,
+    stream_delay_ms: u64,
+    /// nach so vielen Bytes des Stroms schweigen
+    silence_after: Option<usize>,
+    /// gezählte Anfragen (für Gesprächsverlauf und Ablage)
+    seq: std::sync::atomic::AtomicU64,
 }
 
 /// Einträge unter `models:` im einfachen YAML der Konfigurationsdatei.
@@ -288,6 +307,23 @@ fn serve(opts: &Opts) {
         names.push("mock".into());
     }
     println!("INFO Modellnamen: {}", names.join(", "));
+    let read = |path: String| {
+        fs::read_to_string(&path).unwrap_or_else(|e| {
+            eprintln!("\x1b[31mERROR\x1b[0m {path} nicht lesbar: {e}");
+            process::exit(2)
+        })
+    };
+    let mut streams = Vec::new();
+    if let Some(path) = opts.value("--simulate-stream") {
+        streams.push(read(path));
+    }
+    if let Some(path) = opts.value("--simulate-conversation") {
+        streams.extend(
+            read(path)
+                .split("\n=====\n")
+                .map(|s| s.trim_matches('\n').to_string() + "\n\n"),
+        );
+    }
     let served = Arc::new(Served {
         names,
         response_ms: opts
@@ -298,6 +334,13 @@ fn serve(opts: &Opts) {
                     .and_then(|v| v.parse().ok())
             })
             .unwrap_or(0),
+        record: opts.value("--record-bodies"),
+        streams,
+        stream_delay_ms: opts.number("--stream-delay-ms").unwrap_or(2),
+        silence_after: opts
+            .number("--simulate-silence-after-bytes")
+            .map(|n| n as usize),
+        seq: std::sync::atomic::AtomicU64::new(0),
     });
     let startup = Duration::from_millis(opts.number("--simulate-startup-ms").unwrap_or(0));
     let started = Instant::now();
@@ -438,8 +481,17 @@ fn handle(mut stream: TcpStream, ready: bool, served: &Served) {
         echo(stream, &request_line, path, &headers, &body_in);
         return;
     }
-    if path == "/v1/chat/completions" && request_line.starts_with("POST") {
-        stream_completion(stream, &body_in, served);
+    if (path == "/v1/chat/completions" || path == "/v1/completions")
+        && request_line.starts_with("POST")
+    {
+        let n = served.seq.fetch_add(1, Ordering::SeqCst);
+        if let Some(dir) = &served.record {
+            let _ = fs::create_dir_all(dir);
+            if let Err(e) = fs::write(format!("{dir}/{n:04}.json"), &body_in) {
+                eprintln!("ERROR Körper nicht abgelegt: {e}");
+            }
+        }
+        stream_completion(stream, &body_in, served, n as usize);
         return;
     }
     let models = serde_json::json!({
@@ -481,7 +533,7 @@ fn download(files: u64) {
 /// Gestreamte Antwort im Format der OpenAI-kompatiblen API (SSE, `data: …`, `[DONE]`),
 /// übertragen in Stücken (Transfer-Encoding: chunked) wie bei uvicorn. Fünf Tokens im
 /// Abstand von 30 ms, danach die Zählung, wenn `stream_options.include_usage` gesetzt ist.
-fn stream_completion(mut stream: TcpStream, body: &[u8], served: &Served) {
+fn stream_completion(mut stream: TcpStream, body: &[u8], served: &Served, n: usize) {
     let request: serde_json::Value = serde_json::from_slice(body).unwrap_or_default();
     let usage = request["stream_options"]["include_usage"] == true;
     // wie vLLM: ein unbekannter Modellname wird abgewiesen
@@ -506,25 +558,78 @@ fn stream_completion(mut stream: TcpStream, body: &[u8], served: &Served) {
         None => served.names.first().cloned().unwrap_or_default(),
     };
     thread::sleep(Duration::from_millis(served.response_ms));
+    // Ereignisse samt Trennzeile und Abstand davor
+    let mut events: Vec<(String, u64)> = Vec::new();
+    match served.streams.get(n).or(served.streams.last()) {
+        Some(text) => {
+            for event in text
+                .split_inclusive("\n\n")
+                .filter(|e| !e.trim().is_empty())
+            {
+                events.push((event.to_string(), served.stream_delay_ms));
+            }
+        }
+        None => {
+            let data = |event: String| format!("data: {event}\n\n");
+            let tokens = ["Hallo", " aus", " der", " Mock", "-Engine."];
+            for (i, t) in tokens.iter().enumerate() {
+                events.push((
+                    data(serde_json::json!({"object": "chat.completion.chunk", "model": model, "choices": [{"index": 0, "delta": {"content": t}}]}).to_string()),
+                    if i == 0 { 40 } else { 30 },
+                ));
+            }
+            if usage {
+                events.push((data(serde_json::json!({"object": "chat.completion.chunk", "choices": [], "usage": {"prompt_tokens": 3, "completion_tokens": tokens.len(), "total_tokens": 3 + tokens.len()}}).to_string()), 30));
+            }
+            events.push((data("[DONE]".into()), 30));
+        }
+    }
+    if request["stream"] == false {
+        // nicht gestreamt: der gesamte Text in einer Antwort (GW-021/AK7)
+        let mut text = String::new();
+        for (event, _) in &events {
+            let data = event
+                .trim()
+                .strip_prefix("data:")
+                .unwrap_or_default()
+                .trim();
+            let value: serde_json::Value = serde_json::from_str(data).unwrap_or_default();
+            let choice = &value["choices"][0];
+            for part in [&choice["delta"]["content"], &choice["text"]] {
+                text.push_str(part.as_str().unwrap_or_default());
+            }
+        }
+        let reply = serde_json::json!({
+            "id": "chatcmpl-mock", "object": "chat.completion", "model": model,
+            "choices": [{"index": 0, "message": {"role": "assistant", "content": text}, "finish_reason": "stop"}]
+        })
+        .to_string();
+        let _ = write!(
+            stream,
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",
+            reply.len()
+        );
+        let _ = stream.flush();
+        return;
+    }
     let _ = write!(
         stream,
         "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n"
     );
-    let mut send = |event: String| {
-        let data = format!("data: {event}\n\n");
+    let mut sent = 0usize;
+    for (data, delay) in events {
+        thread::sleep(Duration::from_millis(delay));
+        if served.silence_after.is_some_and(|limit| sent >= limit)
+            || data.trim_start().starts_with(": schweigen")
+        {
+            // schweigen, ohne die Verbindung zu schließen (Stillstand)
+            thread::sleep(Duration::from_secs(600));
+            return;
+        }
         let _ = write!(stream, "{:x}\r\n{data}\r\n", data.len());
         let _ = stream.flush();
-    };
-    thread::sleep(Duration::from_millis(40));
-    let tokens = ["Hallo", " aus", " der", " Mock", "-Engine."];
-    for t in tokens {
-        send(serde_json::json!({"object": "chat.completion.chunk", "model": model, "choices": [{"index": 0, "delta": {"content": t}}]}).to_string());
-        thread::sleep(Duration::from_millis(30));
+        sent += data.len();
     }
-    if usage {
-        send(serde_json::json!({"object": "chat.completion.chunk", "choices": [], "usage": {"prompt_tokens": 3, "completion_tokens": tokens.len(), "total_tokens": 3 + tokens.len()}}).to_string());
-    }
-    send("[DONE]".into());
     let _ = write!(stream, "0\r\n\r\n");
     let _ = stream.flush();
     let _ = stream.shutdown(std::net::Shutdown::Write);

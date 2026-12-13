@@ -12,7 +12,7 @@ use std::future::Future;
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
@@ -30,15 +30,19 @@ use hyper::header::{
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use infvr_adapters::files::now_rfc3339;
+use infvr_core::app_settings::AppSettings;
 use infvr_core::gateway::access::{AccessRules, RequestMeta};
 use infvr_core::gateway::{
-    Action, ModelField, ModelName, ModelNames, NameConflict, Observed, Rejection, Route,
-    SchedConfig, Scheduler, StopReason, name_conflicts, preset_names, read_model, replace_model,
-    routes,
+    Action, FixedConflict, FixedNames, ModelField, ModelName, ModelNames, NameConflict, Observed,
+    Rejection, Resolution, Route, SchedConfig, Scheduler, StopReason, fixed_name_conflicts,
+    name_conflicts, preset_names, read_model, replace_model, resolve_name, routes,
 };
+use infvr_core::guardrail::{Effect, EffectKind, OnTrigger};
 use infvr_core::preset::ServerPreset;
 use infvr_core::schema::ValueType;
+use infvr_core::stall::{Need, StallConfig, StallReport, StallWatch, busiest};
 use infvr_core::state::ServerState;
+use infvr_core::stream_watch::{StreamWatch, Trigger};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{broadcast, oneshot};
 use tokio::task::JoinHandle;
@@ -46,7 +50,8 @@ use uuid::Uuid;
 
 use super::{App, RemoteError, err};
 use crate::protocol::{
-    ErrorKind, Event, GatewayState, GatewayStatus, RunInfo, SwitchRecord, SwitchResult,
+    ControlEvent, ErrorKind, Event, GatewayState, GatewayStatus, GatewayTarget, PresetRef, RunInfo,
+    SwitchRecord, SwitchResult,
 };
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
@@ -54,6 +59,10 @@ type Resp = Response<UnsyncBoxBody<Bytes, BoxError>>;
 
 /// so viele Wechsel zeigt die Oberfläche (GW-012/AK2)
 const HISTORY: usize = 20;
+/// Ereignisse der Steuerungsebene im Speicher (Spec v1.9 §3.4)
+const CONTROL_EVENTS: usize = 500;
+/// Kopfzeile mit den wirksamen Regeln (GW-018/AK5)
+const GUARD_HEADER: &str = "x-infvr-leitplanken";
 /// Takt für Fristen
 const TICK: Duration = Duration::from_millis(100);
 /// Hinweis an wiederholende Clients (GW-008/AK4)
@@ -64,8 +73,13 @@ pub(super) struct Gateway {
     sched: Mutex<Scheduler>,
     /// wartende Anfragen und ihr Bescheid
     waiting: Mutex<HashMap<u64, oneshot::Sender<Decision>>>,
-    /// Abbruch weitergegebener Anfragen (GW-006/AK2)
-    aborts: Mutex<HashMap<u64, oneshot::Sender<()>>>,
+    /// Abbruch weitergegebener Anfragen (GW-006/AK2, GW-022/AK4)
+    aborts: Mutex<HashMap<u64, oneshot::Sender<AbortKind>>>,
+    /// offene Anfragen an die Engine: Zeitpunkt des letzten Bytes (GW-022)
+    open: Mutex<HashMap<u64, Arc<AtomicU64>>>,
+    stall: Mutex<StallWatch>,
+    /// eine Messung der Auslastung für den Stillstandswächter läuft
+    stall_sampling: AtomicBool,
     next: AtomicU64,
     epoch: Instant,
     table: Mutex<Option<Arc<Table>>>,
@@ -80,6 +94,8 @@ pub(super) struct Gateway {
     /// erlaubte Namen und Zugangsschlüssel des Server-Modus (GW-015/AK1, AK4)
     access: Mutex<AccessRules>,
     last: Mutex<Option<GatewayStatus>>,
+    /// Ereignisse der Steuerungsebene, älteste zuerst (GW-018/AK5)
+    control: Mutex<std::collections::VecDeque<ControlEvent>>,
 }
 
 struct Listening {
@@ -96,7 +112,8 @@ struct Record {
 #[derive(Default)]
 pub(super) struct Table {
     routes: BTreeMap<String, Route>,
-    /// Namen je Preset, der erste ist der der Engine
+    /// Namen je Preset (aller Presets, auch der Ziele des festen Namens, GW-016/AK8), der
+    /// erste ist der der Engine
     names: BTreeMap<Uuid, Vec<String>>,
     titles: BTreeMap<Uuid, String>,
 }
@@ -105,6 +122,27 @@ enum Decision {
     Forward,
     Reject(Rejection),
 }
+
+/// Grund, eine weitergegebene Anfrage abzubrechen.
+#[derive(Debug, Clone, Copy)]
+enum AbortKind {
+    /// Wechsel des Modells (GW-006/AK2)
+    Switch,
+    /// Stillstand, der Server startet neu (GW-022/AK4)
+    Stall,
+}
+
+impl AbortKind {
+    /// Kennung und Meldung nach GW-008
+    fn text(self) -> (&'static str, &'static str) {
+        match self {
+            AbortKind::Switch => ("model_switch", SWITCH_ABORT),
+            AbortKind::Stall => ("engine_stalled", STALL_ABORT),
+        }
+    }
+}
+
+const STALL_ABORT: &str = "Abgebrochen wegen Stillstands: Die Engine hat seit der Frist keine Daten geliefert, die GPU war unbeschäftigt; der Modell-Endpunkt startet den Server neu.";
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|p| p.into_inner())
@@ -118,6 +156,9 @@ impl Gateway {
             ))),
             waiting: Mutex::new(HashMap::new()),
             aborts: Mutex::new(HashMap::new()),
+            open: Mutex::new(HashMap::new()),
+            stall: Mutex::new(StallWatch::new()),
+            stall_sampling: AtomicBool::new(false),
             next: AtomicU64::new(1),
             epoch: Instant::now(),
             table: Mutex::new(None),
@@ -129,6 +170,7 @@ impl Gateway {
             host: Mutex::new(IpAddr::V4(Ipv4Addr::LOCALHOST)),
             access: Mutex::new(AccessRules::default()),
             last: Mutex::new(None),
+            control: Mutex::new(std::collections::VecDeque::new()),
         }
     }
 
@@ -137,13 +179,18 @@ impl Gateway {
     }
 }
 
-/// Beobachteter Zustand aus dem des Servers.
-fn observed(state: &ServerState, run: Option<&RunInfo>) -> (Observed, Option<String>) {
+/// Beobachteter Zustand aus dem des Servers; `failure` ist der Grund eines vor dem Prozess
+/// gescheiterten Starts (PROC-007, PROC-014).
+fn observed(
+    state: &ServerState,
+    run: Option<&RunInfo>,
+    failure: Option<String>,
+) -> (Observed, Option<String>) {
     let preset = run
         .and_then(|r| r.preset_id.as_deref())
         .and_then(|p| p.parse::<Uuid>().ok());
     match state {
-        ServerState::Idle => (Observed::Down, None),
+        ServerState::Idle => (Observed::Down, failure),
         ServerState::Crashed { last_error, .. } => (Observed::Down, Some(last_error.clone())),
         ServerState::Inspecting
         | ServerState::Downloading { .. }
@@ -167,13 +214,23 @@ fn observed(state: &ServerState, run: Option<&RunInfo>) -> (Observed, Option<Str
 
 /// Fehler in der Form der OpenAI-Schnittstelle (GW-008/AK5).
 fn error_response(status: StatusCode, code: &str, message: &str, retry: bool) -> Resp {
+    error_with_param(status, code, message, retry, None)
+}
+
+fn error_with_param(
+    status: StatusCode,
+    code: &str,
+    message: &str,
+    retry: bool,
+    param: Option<&str>,
+) -> Resp {
     let kind = if status.is_client_error() {
         "invalid_request_error"
     } else {
         "server_error"
     };
     let body = serde_json::json!({
-        "error": { "message": message, "type": kind, "param": null, "code": code }
+        "error": { "message": message, "type": kind, "param": param, "code": code }
     })
     .to_string();
     let mut resp = Response::new(
@@ -234,6 +291,7 @@ impl Drop for Guard {
         let gw = &self.app.inner.gateway;
         lock(&gw.waiting).remove(&self.id);
         lock(&gw.aborts).remove(&self.id);
+        lock(&gw.open).remove(&self.id);
         let acts = lock(&gw.sched).cancel(self.id, gw.now());
         self.app.gw_exec(acts);
     }
@@ -243,10 +301,53 @@ impl Drop for Guard {
 struct Relay {
     inner: Incoming,
     guard: Option<Guard>,
-    abort: Option<oneshot::Receiver<()>>,
+    abort: Option<oneshot::Receiver<AbortKind>>,
     sse: bool,
     ended: bool,
     conn: JoinHandle<()>,
+    /// Zeitpunkt des letzten Bytes für den Stillstandswächter (GW-022)
+    last_byte: Arc<AtomicU64>,
+    epoch: Instant,
+    /// Schleifenwächter des Regelsatzes (GW-021)
+    watch: Option<Box<Watch>>,
+    /// nach dem letzten weitergereichten Stück ohne Abschluss enden (`on_trigger = "abort"`)
+    fail_next: bool,
+}
+
+/// Schleifenwächter einer Antwort und die Meldung beim Auslösen.
+struct Watch {
+    watch: StreamWatch,
+    report: Box<dyn FnOnce(&Trigger) + Send>,
+}
+
+const LOOP_ABORT: &str = "Abgebrochen vom Schleifenwächter: Die Antwort wiederholt sich oder ihr Denkanteil ist zu lang.";
+
+impl Relay {
+    /// Beendet den Strom nach dem auslösenden Ereignis (GW-021/AK1, AK2).
+    fn cut(&mut self, trigger: Trigger, data: Bytes) -> Option<Result<Frame<Bytes>, BoxError>> {
+        // Verbindung zur Engine schließen; die Anfrage gilt als beendet
+        self.conn.abort();
+        self.guard = None;
+        let watch = self.watch.take()?;
+        (watch.report)(&trigger);
+        let prefix = data.slice(..trigger.cut.min(data.len()));
+        match watch.watch.guard().on_trigger {
+            OnTrigger::Finish => {
+                self.ended = true;
+                let mut out = prefix.to_vec();
+                out.extend_from_slice(&watch.watch.finish_events());
+                Some(Ok(Frame::data(Bytes::from(out))))
+            }
+            OnTrigger::Abort if prefix.is_empty() => {
+                self.ended = true;
+                Some(Err(LOOP_ABORT.into()))
+            }
+            OnTrigger::Abort => {
+                self.fail_next = true;
+                Some(Ok(Frame::data(prefix)))
+            }
+        }
+    }
 }
 
 impl Drop for Relay {
@@ -268,23 +369,29 @@ impl Body for Relay {
         if this.ended {
             return Poll::Ready(None);
         }
+        if this.fail_next {
+            this.ended = true;
+            return Poll::Ready(Some(Err(LOOP_ABORT.into())));
+        }
         if let Some(rx) = this.abort.as_mut() {
             match Pin::new(rx).poll(cx) {
-                Poll::Ready(Ok(())) => {
-                    // GW-006/AK2: Abbruch für einen Wechsel
+                Poll::Ready(Ok(kind)) => {
+                    // GW-006/AK2: Abbruch für einen Wechsel; GW-022/AK4: Stillstand
+                    let (code, message) = kind.text();
                     this.abort = None;
                     this.ended = true;
                     this.guard = None;
+                    this.conn.abort();
                     if this.sse {
                         let event = serde_json::json!({"error": {
-                            "message": SWITCH_ABORT, "type": "server_error", "param": null,
-                            "code": "model_switch"
+                            "message": message, "type": "server_error", "param": null,
+                            "code": code
                         }});
                         return Poll::Ready(Some(Ok(Frame::data(Bytes::from(format!(
                             "data: {event}\n\n"
                         ))))));
                     }
-                    return Poll::Ready(Some(Err(SWITCH_ABORT.into())));
+                    return Poll::Ready(Some(Err(message.into())));
                 }
                 Poll::Ready(Err(_)) => this.abort = None,
                 Poll::Pending => {}
@@ -300,7 +407,20 @@ impl Body for Relay {
                 this.guard = None;
                 Poll::Ready(Some(Err(Box::new(e))))
             }
-            Poll::Ready(Some(Ok(frame))) => Poll::Ready(Some(Ok(frame))),
+            Poll::Ready(Some(Ok(frame))) => {
+                let now = u64::try_from(this.epoch.elapsed().as_millis()).unwrap_or(u64::MAX);
+                this.last_byte.store(now, Ordering::Relaxed);
+                // GW-021/AK3: weiterreichen wie bisher, daneben beobachten
+                if this.sse
+                    && let Some(w) = this.watch.as_mut()
+                    && let Some(data) = frame.data_ref()
+                    && let Some(trigger) = w.watch.feed(data)
+                {
+                    let data = data.clone();
+                    return Poll::Ready(this.cut(trigger, data));
+                }
+                Poll::Ready(Some(Ok(frame)))
+            }
             Poll::Pending => Poll::Pending,
         }
     }
@@ -357,13 +477,39 @@ async fn forward(
     }
 }
 
-/// Pfad der Unit für den Start mit der Anmeldung (GW-010/AK3).
-pub fn autostart_unit_path(env: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
+/// Pfad einer Unit des Benutzerdienstes von systemd.
+fn user_unit_path(env: &dyn Fn(&str) -> Option<String>, file: &str) -> Option<PathBuf> {
     let base = env("XDG_CONFIG_HOME")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
         .or_else(|| env("HOME").map(|h| Path::new(&h).join(".config")))?;
-    Some(base.join("systemd/user/infvr-daemon.service"))
+    Some(base.join("systemd/user").join(file))
+}
+
+/// Pfad der Unit für den Start mit der Anmeldung (GW-010/AK3).
+pub fn autostart_unit_path(env: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
+    user_unit_path(env, "infvr-daemon.service")
+}
+
+/// Name der Unit des Server-Modus als Benutzerdienst (DIST-019/AK3).
+pub const SERVER_UNIT: &str = "infvr-server.service";
+
+/// Pfad der Unit des Server-Modus als Benutzerdienst (DIST-019/AK3).
+pub fn server_unit_path(env: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
+    user_unit_path(env, SERVER_UNIT)
+}
+
+/// Unit, die den Server-Modus mit der Anmeldung startet (DIST-019/AK3, Spec v1.8 §3);
+/// `args` sind die Schalter, mit denen er eingerichtet wurde.
+pub fn server_unit(program: &Path, args: &[String]) -> String {
+    let mut exec = systemd_quote(&program.display().to_string());
+    for a in args {
+        exec.push(' ');
+        exec.push_str(&systemd_quote(a));
+    }
+    format!(
+        "[Unit]\nDescription=InfVR im Server-Modus: Oberfläche und Modell-Endpunkt\n\n[Service]\nExecStart={exec}\nRestart=on-failure\n\n[Install]\nWantedBy=default.target\n"
+    )
 }
 
 /// Dienstprogramm, das die Unit starten soll (GW-010/AK3). Aus einem AppImage heraus läuft
@@ -381,11 +527,11 @@ pub fn autostart_daemon(exe: &Path) -> PathBuf {
     }
 }
 
-/// Pfad für `ExecStart` in Anführungszeichen; Leerzeichen, `"`, `\`, `%` und `$` bleiben
+/// Wort für `ExecStart` in Anführungszeichen; Leerzeichen, `"`, `\`, `%` und `$` bleiben
 /// wörtlich (systemd.service, Abschnitt „Command lines“).
-fn systemd_quote(path: &Path) -> String {
+fn systemd_quote(word: &str) -> String {
     let mut out = String::from("\"");
-    for c in path.display().to_string().chars() {
+    for c in word.chars() {
         match c {
             '\\' => out.push_str("\\\\"),
             '"' => out.push_str("\\\""),
@@ -403,7 +549,7 @@ fn systemd_quote(path: &Path) -> String {
 pub fn autostart_unit(daemon: &Path) -> String {
     format!(
         "[Unit]\nDescription=InfVR-Dienst mit Modell-Endpunkt\n\n[Service]\nExecStart={}\nRestart=on-failure\n\n[Install]\nWantedBy=default.target\n",
-        systemd_quote(daemon)
+        systemd_quote(&daemon.display().to_string())
     )
 }
 
@@ -588,8 +734,11 @@ impl App {
         let (snap, mut rx) = self.supervisor().attach();
         self.gw_observe(&snap.state, snap.run.as_ref());
         let mut tick = tokio::time::interval(TICK);
+        // GW-022: Stillstandswächter einmal je Sekunde
+        let mut stall_tick = tokio::time::interval(Duration::from_secs(1));
         loop {
             tokio::select! {
+                _ = stall_tick.tick() => self.gw_stall_check(),
                 ev = rx.recv() => match ev {
                     Ok(Event::State { state }) => {
                         let run = self.supervisor().snapshot().run;
@@ -614,7 +763,10 @@ impl App {
     }
 
     fn gw_observe(&self, state: &ServerState, run: Option<&RunInfo>) {
-        let (obs, error) = observed(state, run);
+        let failure = matches!(state, ServerState::Idle)
+            .then(|| self.supervisor().last_failure())
+            .flatten();
+        let (obs, error) = observed(state, run, failure);
         let acts = {
             let gw = self.gw();
             lock(&gw.sched).observe(obs, error, gw.now())
@@ -640,7 +792,12 @@ impl App {
                 }
                 Action::Abort(id) => {
                     if let Some(tx) = lock(&gw.aborts).remove(&id) {
-                        let _ = tx.send(());
+                        let _ = tx.send(AbortKind::Switch);
+                    }
+                }
+                Action::Stalled(id) => {
+                    if let Some(tx) = lock(&gw.aborts).remove(&id) {
+                        let _ = tx.send(AbortKind::Stall);
                     }
                 }
                 Action::Stop(reason) => {
@@ -798,19 +955,34 @@ impl App {
             .collect()
     }
 
-    fn build_table(&self) -> Table {
-        let listing = self.presets().list();
-        let reachable: Vec<&ServerPreset> = listing
-            .presets
+    /// Feste Namen der Einstellungen, die mit Modellnamen von Presets zusammenfielen
+    /// (GW-016/AK7, GW-017/AK4).
+    pub(super) fn fixed_conflicts_for(
+        &self,
+        settings: &AppSettings,
+        presets: &[ServerPreset],
+    ) -> Vec<FixedConflict> {
+        let entries: Vec<(&ServerPreset, Vec<ModelName>)> = presets
             .iter()
-            .filter(|p| p.default_for_model)
-            .collect();
-        let entries: Vec<(&ServerPreset, Vec<ModelName>)> = reachable
-            .into_iter()
             .filter_map(|p| self.preset_model_names(p).map(|n| (p, n)))
             .collect();
+        fixed_name_conflicts(&FixedNames::from_settings(settings), &entries)
+    }
+
+    fn build_table(&self) -> Table {
+        let listing = self.presets().list();
+        let entries: Vec<(&ServerPreset, Vec<ModelName>)> = listing
+            .presets
+            .iter()
+            .filter_map(|p| self.preset_model_names(p).map(|n| (p, n)))
+            .collect();
+        let reachable: Vec<(&ServerPreset, Vec<ModelName>)> = entries
+            .iter()
+            .filter(|(p, _)| p.default_for_model)
+            .cloned()
+            .collect();
         Table {
-            routes: routes(&entries),
+            routes: routes(&reachable),
             names: entries
                 .iter()
                 .map(|(p, n)| (p.id, n.iter().map(|m| m.name.clone()).collect()))
@@ -902,6 +1074,165 @@ impl App {
         }
     }
 
+    /// Frist, Schwelle und Neustart des Stillstandswächters; ein Regelsatz des bereiten Presets
+    /// überschreibt sie (Spec v1.9 §5).
+    fn stall_config(&self) -> StallConfig {
+        let running = lock(&self.gw().sched).view().current;
+        let over = running
+            .and_then(|p| self.active_guard(p))
+            .map(|a| a.set.stall);
+        StallConfig::new(&self.settings(), over.as_ref())
+    }
+
+    fn gw_open_times(&self) -> Vec<u64> {
+        lock(&self.gw().open)
+            .values()
+            .map(|t| t.load(Ordering::Relaxed))
+            .collect()
+    }
+
+    /// Stillstandswächter (GW-022): fragt die Auslastung nur ab, wenn eine offene Anfrage
+    /// länger als die halbe Frist schweigt (AK7).
+    fn gw_stall_check(&self) {
+        let gw = self.gw();
+        let cfg = self.stall_config();
+        let open = self.gw_open_times();
+        let need = lock(&gw.stall).observe(gw.now(), &open, &cfg);
+        if need != Need::Sample || gw.stall_sampling.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let app = self.clone();
+        tokio::spawn(async move {
+            let busy = app.gpu_busy().await;
+            let gw = app.gw();
+            let open = app.gw_open_times();
+            let report = lock(&gw.stall).sample(gw.now(), &open, busy, &cfg);
+            gw.stall_sampling.store(false, Ordering::Release);
+            if let Some(r) = report {
+                app.gw_stalled(r);
+            }
+        });
+    }
+
+    /// Höchste Auslastung über alle GPUs, dieselbe Quelle wie RES-003.
+    async fn gpu_busy(&self) -> Result<f32, String> {
+        let app = self.clone();
+        super::blocking(move || {
+            let t = app.telemetry_now();
+            let busy: Vec<Option<f32>> = t.gpus.iter().map(|g| g.utilization_pct).collect();
+            Ok(busiest(&busy, &t.notes))
+        })
+        .await
+        .unwrap_or_else(|e| Err(e.message))
+    }
+
+    /// Meldet einen Stillstand und startet, wenn verlangt, neu (GW-022/AK1, AK4).
+    fn gw_stalled(&self, r: StallReport) {
+        let gw = self.gw();
+        let running = lock(&gw.sched).view().current;
+        let preset = running.map(|p| self.gw_title(p)).unwrap_or_default();
+        let busy = r
+            .busy_pct
+            .map_or_else(|| "nicht verfügbar".to_string(), |b| format!("{b:.0} %"));
+        let mut line = format!(
+            "Stillstand: {} offene Anfrage(n) seit {} s ohne Daten, Auslastung der GPU {busy}",
+            r.open,
+            r.silent_ms / 1_000
+        );
+        if let Some(note) = &r.note {
+            line.push_str(&format!(" ({note})"));
+        }
+        if r.restart {
+            line.push_str("; der Server wird neu gestartet");
+        }
+        self.supervisor().announce(line);
+        self.gw_control(ControlEvent::Stall {
+            at: now_rfc3339(),
+            preset,
+            open: r.open,
+            silent_ms: r.silent_ms,
+            gpu_busy_pct: r.busy_pct,
+            note: r.note.clone(),
+            restart: r.restart,
+        });
+        if r.restart {
+            let acts = lock(&gw.sched).restart(gw.now());
+            self.gw_exec(acts);
+        }
+    }
+
+    /// Meldung, wenn der Schleifenwächter einen Strom beendet (GW-021/AK6): Grund und
+    /// Zählwerte, kein Text.
+    fn loop_report(
+        &self,
+        active: &super::guardrails::ActiveGuard,
+    ) -> Box<dyn FnOnce(&Trigger) + Send> {
+        let app = self.clone();
+        let preset = active.preset_name.clone();
+        let rule_set = active.set.id.clone();
+        let finish = active
+            .set
+            .stream
+            .as_ref()
+            .is_none_or(|s| s.on_trigger == OnTrigger::Finish);
+        Box::new(move |t: &Trigger| {
+            let c = &t.counts;
+            let what = if c.reason == "denkanteil" {
+                format!("Denkanteil mit {} Zeichen über der Höchstmenge", c.chars)
+            } else {
+                format!(
+                    "Wiederholung im {}: {} × {} Zeichen nach {} Zeichen",
+                    if t.part == "inhalt" {
+                        "Inhalt"
+                    } else {
+                        "Denkanteil"
+                    },
+                    c.repeats,
+                    c.unit_len,
+                    c.chars
+                )
+            };
+            let how = if finish {
+                "beendet mit finish_reason length"
+            } else {
+                "Verbindung ohne Abschluss geschlossen"
+            };
+            app.gw_control(ControlEvent::Guard {
+                at: now_rfc3339(),
+                preset,
+                rule_set,
+                effect: Effect {
+                    rule: "stream".into(),
+                    field: format!("choices[{}]", t.index),
+                    kind: EffectKind::StreamEnded,
+                    old: None,
+                    new: None,
+                    note: Some(format!("{what}; {how}")),
+                },
+                counts: Some(c.clone()),
+            });
+        })
+    }
+
+    /// Legt ein Ereignis der Steuerungsebene ab und meldet es (GW-018/AK5).
+    pub(super) fn gw_control(&self, event: ControlEvent) {
+        {
+            let mut ring = lock(&self.gw().control);
+            ring.push_back(event.clone());
+            while ring.len() > CONTROL_EVENTS {
+                ring.pop_front();
+            }
+        }
+        self.supervisor().emit(Event::Control {
+            event: Box::new(event),
+        });
+    }
+
+    /// Die letzten Ereignisse der Steuerungsebene, älteste zuerst.
+    pub(super) fn gw_control_events(&self) -> Vec<ControlEvent> {
+        lock(&self.gw().control).iter().cloned().collect()
+    }
+
     /// Meldet einen geänderten Stand an die Oberfläche.
     fn gw_publish(&self) {
         let status = self.gw_status();
@@ -990,24 +1321,60 @@ impl App {
             }
         };
         let table = self.gw_table().await;
+        let settings = self.settings();
+        let fixed = FixedNames::from_settings(&settings);
         // GW-002: alle erreichbaren Namen, gleich ob geladen
         if parts.method == Method::GET && parts.uri.path() == "/v1/models" {
-            let data: Vec<serde_json::Value> = table
-                .routes
-                .keys()
+            let mut names: Vec<&str> = table.routes.keys().map(String::as_str).collect();
+            // GW-016/AK5: der feste Name, sobald ein Ziel gesetzt ist
+            if !fixed.fixed.is_empty() && fixed.target.is_some_and(|t| table.names.contains_key(&t))
+            {
+                names.push(fixed.fixed);
+            }
+            // GW-017/AK4: der Name für den laufenden Server, solange einer läuft
+            if !fixed.active.is_empty() && lock(&self.gw().sched).view().current.is_some() {
+                names.push(fixed.active);
+            }
+            let data: Vec<serde_json::Value> = names
+                .into_iter()
                 .map(|name| {
                     serde_json::json!({"id": name, "object": "model", "created": 0, "owned_by": "infvr"})
                 })
                 .collect();
             return json_response(&serde_json::json!({"object": "list", "data": data}));
         }
+        // `active`: Ersetzung erst, wenn feststeht, welcher Server bereit ist (GW-017/AK2)
+        let mut active = false;
         let (target, rewrite) = match read_model(&body) {
-            ModelField::Name(name) => match table.routes.get(&name) {
-                Some(route) => {
+            ModelField::Name(name) => match resolve_name(&name, &fixed, &table.routes) {
+                Resolution::Preset(route) => {
                     lock(&self.gw().asked).insert(route.preset, name.clone());
                     (Some(route.preset), route.rewrite_to.clone())
                 }
-                None => {
+                // GW-016/AK2, AK3, AK8: wie eine Anfrage mit dem Namen des Ziel-Presets
+                Resolution::Fixed(Some(t)) if table.names.contains_key(&t) => {
+                    lock(&self.gw().asked).insert(t, name.clone());
+                    let engine_name = table.names.get(&t).and_then(|n| n.first()).cloned();
+                    (Some(t), engine_name.filter(|n| *n != name))
+                }
+                Resolution::Fixed(target) => {
+                    // GW-016/AK6: nichts starten, nichts beenden
+                    let why = match target {
+                        None => format!(
+                            "Der feste Modellname „{name}“ hat kein Ziel-Preset (Einstellung gateway_fixed_target). Ziel setzen: infvr-ctl ziel <Preset>."
+                        ),
+                        Some(t) => format!(
+                            "Das Ziel-Preset {t} des festen Modellnamens „{name}“ gibt es nicht mehr oder seine Engine ist nicht registriert (Einstellung gateway_fixed_target). Neues Ziel setzen: infvr-ctl ziel <Preset>."
+                        ),
+                    };
+                    return error_response(StatusCode::NOT_FOUND, "model_not_found", &why, false);
+                }
+                // GW-017/AK2, AK3: wie ohne Modellangabe
+                Resolution::Active => {
+                    active = true;
+                    (None, None)
+                }
+                Resolution::Unknown => {
                     // GW-008/AK1: nichts starten, nichts beenden
                     let known: Vec<&str> = table.routes.keys().map(String::as_str).collect();
                     return error_response(
@@ -1029,7 +1396,7 @@ impl App {
             ModelField::Absent => (None, None),
         };
         let original_len = body.len();
-        let body = match rewrite.and_then(|to| replace_model(&body, &to)) {
+        let mut body = match rewrite.and_then(|to| replace_model(&body, &to)) {
             Some(b) => Bytes::from(b),
             None => body,
         };
@@ -1064,16 +1431,75 @@ impl App {
                 true,
             );
         };
+        if active {
+            // GW-017/AK2: Feld `model` durch den Namen des bereiten Servers ersetzen
+            let running = lock(&gw.sched).view().current;
+            if let Some(to) = running
+                .and_then(|p| table.names.get(&p))
+                .and_then(|n| n.first())
+                && let Some(b) = replace_model(&body, to)
+            {
+                body = Bytes::from(b);
+            }
+        }
+        // GW-018 bis GW-020: Leitplanken des bereiten Presets
+        let mut guard_header = None;
+        let mut watch = None;
+        let running = lock(&gw.sched).view().current;
+        if let Some(active) = running.and_then(|p| self.active_guard(p)) {
+            // GW-021: Schleifenwächter für die Pfade des Regelsatzes
+            if let Some(stream) = active.set.stream.as_ref()
+                && active.set.paths.iter().any(|p| p == parts.uri.path())
+            {
+                watch = Some(Box::new(Watch {
+                    watch: StreamWatch::new(stream.clone()),
+                    report: self.loop_report(&active),
+                }));
+            }
+            let out = infvr_core::guardrail::apply(&active.set, parts.uri.path(), &body);
+            for effect in &out.effects {
+                self.gw_control(ControlEvent::Guard {
+                    at: now_rfc3339(),
+                    preset: active.preset_name.clone(),
+                    rule_set: active.set.id.clone(),
+                    effect: effect.clone(),
+                    counts: None,
+                });
+            }
+            guard_header = infvr_core::guardrail::header_value(&out.effects)
+                .and_then(|h| HeaderValue::from_str(&h).ok());
+            if let Some(rejected) = out.reject {
+                // GW-019/AK2
+                let mut resp = error_with_param(
+                    StatusCode::BAD_REQUEST,
+                    "guard_rejected",
+                    &rejected.message,
+                    false,
+                    Some(&rejected.field),
+                );
+                if let Some(h) = guard_header {
+                    resp.headers_mut().insert(GUARD_HEADER, h);
+                }
+                return resp;
+            }
+            if let Some(b) = out.body {
+                body = Bytes::from(b);
+            }
+        }
         let (abort_tx, mut abort_rx) = oneshot::channel();
         lock(&gw.aborts).insert(id, abort_tx);
+        // GW-022: ohne Antwort zählt der Zeitpunkt des Weiterreichens
+        let last_byte = Arc::new(AtomicU64::new(gw.now()));
+        lock(&gw.open).insert(id, last_byte.clone());
         let upstream = forward(&endpoint_url, parts, body, original_len);
         tokio::pin!(upstream);
         let answer = tokio::select! {
             res = &mut upstream => res,
             r = &mut abort_rx => {
-                if r.is_ok() {
-                    // GW-006/AK2: vor der ersten Antwort abgebrochen
-                    return error_response(StatusCode::SERVICE_UNAVAILABLE, "model_switch", SWITCH_ABORT, true);
+                if let Ok(kind) = r {
+                    // GW-006/AK2, GW-022/AK4: vor der ersten Antwort abgebrochen
+                    let (code, message) = kind.text();
+                    return error_response(StatusCode::SERVICE_UNAVAILABLE, code, message, true);
                 }
                 upstream.await
             }
@@ -1085,7 +1511,10 @@ impl App {
                     .get(CONTENT_TYPE)
                     .and_then(|v| v.to_str().ok())
                     .is_some_and(|v| v.starts_with("text/event-stream"));
-                let (parts, inner) = resp.into_parts();
+                let (mut parts, inner) = resp.into_parts();
+                if let Some(h) = guard_header {
+                    parts.headers.insert(GUARD_HEADER, h);
+                }
                 let relay = Relay {
                     inner,
                     guard: Some(guard),
@@ -1093,6 +1522,10 @@ impl App {
                     sse,
                     ended: false,
                     conn,
+                    watch,
+                    fail_next: false,
+                    last_byte,
+                    epoch: gw.epoch,
                 };
                 Response::from_parts(parts, relay.boxed_unsync())
             }
@@ -1106,44 +1539,169 @@ impl App {
     }
 
     fn rejection(&self, why: Rejection, target: Option<Uuid>) -> Resp {
+        let (code, message, retry) = self.rejection_text(why, target);
+        error_response(StatusCode::SERVICE_UNAVAILABLE, code, &message, retry)
+    }
+
+    /// Kennung, Meldung und ob ein Wiederholen lohnt (GW-008).
+    fn rejection_text(&self, why: Rejection, target: Option<Uuid>) -> (&'static str, String, bool) {
         let title = target.map(|t| self.gw_title(t)).unwrap_or_default();
-        let unavailable = StatusCode::SERVICE_UNAVAILABLE;
         match why {
-            Rejection::NoServer => error_response(
-                unavailable,
+            Rejection::NoServer => (
                 "no_server",
-                "Es läuft kein Server. Anfragen ohne Modellangabe gehen an den laufenden Server; mit Modellangabe startet der Modell-Endpunkt das Modell.",
+                "Es läuft kein Server. Anfragen ohne Modellangabe gehen an den laufenden Server; mit Modellangabe startet der Modell-Endpunkt das Modell.".into(),
                 false,
             ),
-            Rejection::Locked => error_response(
-                unavailable,
+            Rejection::Locked => (
                 "switch_locked",
-                &format!(
+                format!(
                     "Der Modellwechsel ist gesperrt („Modell halten“); „{title}“ wird nicht geladen. Die Sperre lässt sich in der Oberfläche aufheben."
                 ),
                 false,
             ),
-            Rejection::LoadTimeout => error_response(
-                unavailable,
+            Rejection::LoadTimeout => (
                 "load_timeout",
-                &format!(
+                format!(
                     "„{title}“ war nicht innerhalb der Ladefrist von {} s bereit.",
                     self.settings().gateway_load_s
                 ),
                 false,
             ),
-            Rejection::StartFailed(message) => error_response(
-                unavailable,
+            Rejection::StartFailed(message) => (
                 "start_failed",
-                &format!("Der Start von „{title}“ ist gescheitert: {message}"),
+                format!("Der Start von „{title}“ ist gescheitert: {message}"),
                 false,
             ),
-            Rejection::Switching => error_response(
-                unavailable,
+            Rejection::Switching => (
                 "switching",
-                "Der Modell-Endpunkt wechselt gerade das Modell; bitte später wiederholen.",
+                "Der Modell-Endpunkt wechselt gerade das Modell; bitte später wiederholen.".into(),
                 true,
             ),
+        }
+    }
+
+    /// Fester Name, Ziel und bereites Preset (GW-016/AK1, Spec v1.9 §2.5).
+    pub(super) async fn gw_target(&self) -> GatewayTarget {
+        let settings = self.settings();
+        let app = self.clone();
+        let presets = super::blocking(move || Ok(app.presets().list().presets))
+            .await
+            .unwrap_or_default();
+        let find = |id: Uuid| {
+            presets.iter().find(|p| p.id == id).map(|p| PresetRef {
+                id,
+                name: p.name.clone(),
+            })
+        };
+        let target = settings.gateway_fixed_target.and_then(&find);
+        let snap = self.supervisor().snapshot();
+        let running = match snap.state {
+            ServerState::Ready { .. } => snap
+                .run
+                .as_ref()
+                .and_then(|r| r.preset_id.as_deref())
+                .and_then(|p| p.parse::<Uuid>().ok())
+                .and_then(find),
+            _ => None,
+        };
+        GatewayTarget {
+            fixed_name: settings.gateway_fixed_name.clone(),
+            active_name: settings.gateway_active_name.clone(),
+            target_missing: settings.gateway_fixed_target.filter(|_| target.is_none()),
+            target,
+            running,
+        }
+    }
+
+    /// Setzt das Ziel des festen Namens (GW-016/AK1, AK4, AK8); mit `start` wird sofort
+    /// dorthin gewechselt.
+    pub(super) async fn gw_set_target(
+        &self,
+        preset: Option<Uuid>,
+        start: bool,
+    ) -> Result<GatewayTarget, RemoteError> {
+        let chosen = match preset {
+            None => None,
+            Some(id) => {
+                let app = self.clone();
+                Some(
+                    super::blocking(move || {
+                        let p = app
+                            .presets()
+                            .list()
+                            .presets
+                            .into_iter()
+                            .find(|p| p.id == id)
+                            .ok_or_else(|| {
+                                err(ErrorKind::BadRequest, format!("Preset {id} gibt es nicht"))
+                            })?;
+                        // GW-016/AK8: jedes startbare Preset, auch ohne Standard-Markierung
+                        app.install(p.engine_id)?;
+                        Ok(p)
+                    })
+                    .await?,
+                )
+            }
+        };
+        if start && chosen.is_none() {
+            return Err(err(
+                ErrorKind::BadRequest,
+                "Ohne Ziel gibt es nichts zu starten.",
+            ));
+        }
+        self.update_settings(|s| s.gateway_fixed_target = preset)
+            .await?;
+        self.gw_publish();
+        if let (true, Some(p)) = (start, chosen) {
+            self.gw_switch(p).await?;
+        }
+        Ok(self.gw_target().await)
+    }
+
+    /// Wechselt zu einem Preset nach den Regeln des Endpunkts (GW-004 bis GW-006, GW-011),
+    /// als wäre eine Anfrage dafür eingetroffen; lauscht der Endpunkt nicht, direkt.
+    async fn gw_switch(&self, preset: ServerPreset) -> Result<(), RemoteError> {
+        let fixed = self.settings().gateway_fixed_name;
+        if lock(&self.gw().bound).is_none() {
+            let sup = self.supervisor();
+            let snap = sup.snapshot();
+            let running = matches!(snap.state, ServerState::Ready { .. })
+                && snap.run.as_ref().and_then(|r| r.preset_id.as_deref())
+                    == Some(preset.id.to_string().as_str());
+            if running {
+                return Ok(());
+            }
+            if sup.state().has_process() {
+                sup.stop().await?;
+            }
+            let banner = format!(
+                "\x1b[7m ── Ziel des festen Modellnamens „{fixed}“: „{}“ ── \x1b[0m",
+                preset.name
+            );
+            return self
+                .start_preset_with(preset, Some(banner))
+                .await
+                .map(|_| ());
+        }
+        let gw = self.gw();
+        let id = gw.next.fetch_add(1, Ordering::SeqCst);
+        let (tx, rx) = oneshot::channel();
+        lock(&gw.waiting).insert(id, tx);
+        // meldet die Anfrage beim Ende ab, wie bei einer echten
+        let _guard = Guard {
+            app: self.clone(),
+            id,
+        };
+        lock(&gw.asked).insert(preset.id, format!("{fixed} (Ziel gesetzt)"));
+        let acts = lock(&gw.sched).request(id, Some(preset.id), gw.now());
+        self.gw_exec(acts);
+        match rx.await {
+            Ok(Decision::Forward) => Ok(()),
+            Ok(Decision::Reject(why)) => {
+                let (_, message, _) = self.rejection_text(why, Some(preset.id));
+                Err(err(ErrorKind::NotAllowed, message))
+            }
+            Err(_) => Err(err(ErrorKind::Io, "Der Modell-Endpunkt wurde beendet.")),
         }
     }
 }

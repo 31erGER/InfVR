@@ -7,6 +7,7 @@ pub mod engines;
 pub mod files;
 #[cfg(unix)]
 pub mod guard;
+pub mod guardrail_store;
 pub mod health;
 pub mod models;
 pub mod overlay_file;

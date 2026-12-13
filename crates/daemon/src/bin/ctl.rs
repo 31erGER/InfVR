@@ -69,6 +69,8 @@ mod unix {
             "[Schalter] start [--health URL] [--endpoint URL] [--grace-ms N] [--env K=V]… -- PROGRAMM ARG…",
             "[Schalter] stop | ack",
             "[Schalter] call METHODE [JSON|-]    beliebige Methode aufrufen (- liest JSON von der Eingabe)",
+            "[Schalter] ziel [PRESET|keins] [--starten]",
+            "                                    Ziel des festen Modellnamens zeigen oder setzen (Name oder Kennung)",
         ],
         opts: &[Opt {
             flag: "",
@@ -156,15 +158,77 @@ mod unix {
                     .map_err(|e| ClientError::Protocol(format!("Parameter sind kein JSON: {e}")))?;
                 print(&client.call::<serde_json::Value>(method, params).await?);
             }
+            "ziel" => {
+                // GW-016/AK1 (Spec v1.9 §2.5)
+                let start = args.iter().any(|a| a == "--starten");
+                let chosen: Vec<&String> = args.iter().filter(|a| *a != "--starten").collect();
+                let target = match chosen.as_slice() {
+                    [] if !start => {
+                        print(
+                            &client
+                                .call::<serde_json::Value>(
+                                    "gateway.target",
+                                    serde_json::Value::Null,
+                                )
+                                .await?,
+                        );
+                        return Ok(0);
+                    }
+                    [] => return Err(ClientError::Protocol("ziel PRESET --starten".into())),
+                    [word] if word.as_str() == "keins" => serde_json::Value::Null,
+                    [word] => serde_json::Value::String(preset_id(&mut client, word).await?),
+                    _ => {
+                        return Err(ClientError::Protocol(
+                            "ziel [PRESET|keins] [--starten]".into(),
+                        ));
+                    }
+                };
+                let params = serde_json::json!({"preset_id": target, "start": start});
+                print(
+                    &client
+                        .call::<serde_json::Value>("gateway.set_target", params)
+                        .await?,
+                );
+            }
             "stop" => print(&client.stop().await?),
             "ack" => print(&client.acknowledge().await?),
             other => {
                 return Err(ClientError::Protocol(format!(
-                    "unbekannter Befehl {other:?} (status, check, attach, hold, start, stop, ack, call)"
+                    "unbekannter Befehl {other:?} (status, check, attach, hold, start, stop, ack, call, ziel)"
                 )));
             }
         }
         Ok(0)
+    }
+
+    /// Kennung eines Presets aus Kennung oder genauem Namen.
+    async fn preset_id(client: &mut Client, word: &str) -> Result<String, ClientError> {
+        if uuid::Uuid::parse_str(word).is_ok() {
+            return Ok(word.to_string());
+        }
+        let listing: serde_json::Value =
+            client.call("presets.list", serde_json::Value::Null).await?;
+        let all = |v: &serde_json::Value, key: &str| -> Vec<serde_json::Value> {
+            v[key].as_array().cloned().unwrap_or_default()
+        };
+        let presets: Vec<serde_json::Value> = all(&listing, "groups")
+            .iter()
+            .flat_map(|g| all(g, "presets"))
+            .collect();
+        let found: Vec<&str> = presets
+            .iter()
+            .filter(|p| p["name"] == word)
+            .filter_map(|p| p["id"].as_str())
+            .collect();
+        match found.as_slice() {
+            [id] => Ok((*id).to_string()),
+            [] => Err(ClientError::Protocol(format!(
+                "kein Preset mit dem Namen „{word}“"
+            ))),
+            _ => Err(ClientError::Protocol(format!(
+                "mehrere Presets heißen „{word}“; bitte die Kennung angeben"
+            ))),
+        }
     }
 
     fn parse_start(args: &[String]) -> Option<LaunchRequest> {

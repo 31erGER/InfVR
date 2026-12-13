@@ -8,7 +8,7 @@
 )]
 
 use infvr_core::app_settings::{
-    AppSettings, Appearance, Setting, SettingError, SetupGuide, UpdateSearch,
+    AppSettings, Appearance, ReleaseTimeout, Setting, SettingError, SetupGuide, UpdateSearch,
 };
 
 /// RES-001/AK1: Standard 5 000 Zeilen. RES-006/AK1: alle geforderten Einstellungen.
@@ -44,9 +44,125 @@ fn res_006_ak1_res_001_ak1_einstellungen_und_standard() {
             "gateway_max_body_mib",
             "gateway_allowed_origins",
             // Erscheinungsbild (UI-001/AK1)
-            "appearance"
+            "appearance",
+            // fester Modellname (GW-016, GW-017)
+            "gateway_fixed_name",
+            "gateway_fixed_target",
+            "gateway_active_name",
+            // Stillstandswächter (GW-022)
+            "stall_after_s",
+            "stall_gpu_idle_percent",
+            "stall_restart",
+            "stall_restart_window_s",
+            // Freigabe des GPU-Speichers (PROC-014)
+            "gpu_release_tolerance_mib",
+            "gpu_release_wait_s",
+            "gpu_release_on_timeout",
         ]
     );
+}
+
+/// GW-016/AK1: Der feste Name ist `local-default` und ohne Ziel; GW-017/AK1: der Name für den
+/// laufenden Server ist `active`, ein leerer Wert schaltet ihn ab. Beide Namen dürfen nicht
+/// zusammenfallen (GW-016/AK7, Spec v1.9 §2.3); das Ziel ist eine Preset-Kennung oder leer.
+#[test]
+fn gw_016_ak1_gw_017_ak1_feste_namen() {
+    let mut s = AppSettings::default();
+    assert_eq!(s.gateway_fixed_name, "local-default");
+    assert_eq!(s.gateway_fixed_target, None);
+    assert_eq!(s.gateway_active_name, "active");
+
+    let target = uuid::Uuid::from_u128(7);
+    s.set(
+        Setting::GatewayFixedTarget,
+        &serde_json::json!(target.to_string()),
+    )
+    .unwrap();
+    assert_eq!(s.gateway_fixed_target, Some(target));
+    let again = AppSettings::from_toml(&s.to_toml().unwrap()).unwrap();
+    assert_eq!(
+        again.gateway_fixed_target,
+        Some(target),
+        "überdauert das Speichern"
+    );
+    s.set(Setting::GatewayFixedTarget, &serde_json::Value::Null)
+        .unwrap();
+    assert_eq!(s.gateway_fixed_target, None);
+    assert!(
+        s.set(
+            Setting::GatewayFixedTarget,
+            &serde_json::json!("kein-preset")
+        )
+        .is_err()
+    );
+
+    s.set(Setting::GatewayActiveName, &serde_json::json!(""))
+        .unwrap();
+    assert_eq!(s.gateway_active_name, "", "leer schaltet ab");
+    s.reset(Setting::GatewayActiveName);
+    assert_eq!(s.gateway_active_name, "active");
+
+    // GW-016/AK7: die beiden festen Namen fallen nicht zusammen; beide Seiten werden genannt
+    let err = s
+        .set(Setting::GatewayFixedName, &serde_json::json!("active"))
+        .unwrap_err();
+    let text = err.to_string();
+    assert!(
+        text.contains("gateway_fixed_name") && text.contains("gateway_active_name"),
+        "{text}"
+    );
+    assert_eq!(s.gateway_fixed_name, "local-default", "unverändert");
+    assert!(
+        s.set(
+            Setting::GatewayActiveName,
+            &serde_json::json!("local-default")
+        )
+        .is_err()
+    );
+    // leer schaltet den festen Namen ab und kollidiert mit nichts
+    s.set(Setting::GatewayFixedName, &serde_json::json!(""))
+        .unwrap();
+    s.set(Setting::GatewayActiveName, &serde_json::json!(""))
+        .unwrap();
+    // Einstellungsdateien früherer Versionen kennen die Angaben nicht
+    let old = AppSettings::from_toml("ring_lines = 5000\n").unwrap();
+    assert_eq!(old.gateway_fixed_name, "local-default");
+    assert_eq!(old.gateway_active_name, "active");
+}
+
+/// GW-022/AK1, AK4, AK5 und PROC-014/AK2, AK3: Vorgaben der Wächter (Spec v1.9 §5, §6):
+/// Frist 60 s, Schwelle 5 %, Neustart aus, höchstens einer in 600 s; Toleranz 512 MiB,
+/// Wartefrist 30 s, bei Ablauf scheitert der Start. Alle sind Einstellungen des Dienstes.
+#[test]
+fn gw_022_proc_014_vorgaben_der_waechter() {
+    let mut s = AppSettings::default();
+    assert_eq!(s.stall_after_s, 60);
+    assert_eq!(s.stall_gpu_idle_percent, 5);
+    assert!(!s.stall_restart);
+    assert_eq!(s.stall_restart_window_s, 600);
+    assert_eq!(s.gpu_release_tolerance_mib, 512);
+    assert_eq!(s.gpu_release_wait_s, 30);
+    assert_eq!(s.gpu_release_on_timeout, ReleaseTimeout::Fail);
+
+    s.set(Setting::GpuReleaseOnTimeout, &serde_json::json!("start"))
+        .unwrap();
+    assert_eq!(s.gpu_release_on_timeout, ReleaseTimeout::Start);
+    let err = s
+        .set(Setting::GpuReleaseOnTimeout, &serde_json::json!("warten"))
+        .unwrap_err();
+    assert!(err.to_string().contains("fail oder start"), "{err}");
+    assert!(
+        s.set(Setting::StallGpuIdlePercent, &serde_json::json!(101))
+            .is_err()
+    );
+    assert!(s.set(Setting::StallAfterS, &serde_json::json!(0)).is_err());
+    s.set(Setting::StallRestart, &serde_json::json!(true))
+        .unwrap();
+    s.set(Setting::StallAfterS, &serde_json::json!(4)).unwrap();
+    let again = AppSettings::from_toml(&s.to_toml().unwrap()).unwrap();
+    assert_eq!(again, s);
+    s.reset(Setting::StallRestart);
+    assert!(!s.stall_restart);
 }
 
 /// ENG-019/AK2: Ohne Antwort gilt Nein – die Vorgabe ist „noch nicht gefragt“, und nur

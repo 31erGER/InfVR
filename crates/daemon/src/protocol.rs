@@ -116,6 +116,82 @@ pub enum Event {
     ForeignDaemon {
         daemon: DaemonInfo,
     },
+    /// Ereignis der Steuerungsebene: Leitplanken, Schleifen- und Stillstandswächter
+    /// (GW-018/AK5, GW-021/AK6, GW-022/AK1)
+    Control {
+        event: Box<ControlEvent>,
+    },
+}
+
+/// Ereignis der Steuerungsebene; ohne Inhalte von Nachrichten (GW-014).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[ts(export)]
+pub enum ControlEvent {
+    /// Wirkung einer Regel oder des Schleifenwächters (Spec v1.9 §3.4, §4)
+    Guard {
+        at: String,
+        preset: String,
+        rule_set: String,
+        effect: infvr_core::guardrail::Effect,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        counts: Option<infvr_core::guardrail::StreamCounts>,
+    },
+    /// Stillstand (Spec v1.9 §5)
+    Stall {
+        at: String,
+        preset: String,
+        /// offene Anfragen
+        open: u32,
+        /// Dauer des Schweigens
+        silent_ms: u64,
+        /// höchste Auslastung seit Beginn der Abfrage; `None`: nicht verfügbar (GW-022/AK6)
+        gpu_busy_pct: Option<f32>,
+        note: Option<String>,
+        /// selbsttätiger Neustart ausgelöst (GW-022/AK4)
+        restart: bool,
+    },
+}
+
+/// Herkunft eines Regelsatzes (Spec v1.9 §3.5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum GuardOrigin {
+    /// mitgelieferte Vorlage
+    Bundled,
+    /// eigene Datei
+    Own,
+    /// eigene Datei anstelle einer Vorlage
+    OwnOverride,
+}
+
+/// Regelsatz in der Liste (`guards.list`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct GuardInfo {
+    pub id: String,
+    pub title: String,
+    pub origin: GuardOrigin,
+    /// Angaben belegt
+    pub checked: bool,
+    pub source: String,
+    /// Datei oder „mitgeliefert“
+    pub location: String,
+    /// Prüfergebnis; `None`, wenn gültig
+    pub error: Option<String>,
+    pub rules: u32,
+    /// mit Schleifenwächter (GW-021)
+    pub stream: bool,
+}
+
+/// Regelsatz mit Text (`guards.get`, `guards.save`, `guards.reset`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct GuardDoc {
+    pub info: GuardInfo,
+    pub text: String,
 }
 
 /// Stand des Einlesens des Katalogs (MDL-014/AK2).
@@ -666,6 +742,30 @@ pub struct GatewayStatus {
     pub models: Vec<String>,
     /// die letzten Wechsel, ältester zuerst
     pub history: Vec<SwitchRecord>,
+}
+
+/// Verweis auf ein Preset in Antworten des Dienstes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct PresetRef {
+    pub id: Uuid,
+    pub name: String,
+}
+
+/// Fester Modellname, sein Ziel und das laufende Preset (GW-016/AK1, Spec v1.9 §2.5).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct GatewayTarget {
+    /// fester Name; leer, wenn abgeschaltet
+    pub fixed_name: String,
+    /// Name für den laufenden Server; leer, wenn abgeschaltet (GW-017/AK1)
+    pub active_name: String,
+    /// Ziel-Preset
+    pub target: Option<PresetRef>,
+    /// Kennung eines Ziels, das es nicht mehr gibt (GW-016/AK6)
+    pub target_missing: Option<Uuid>,
+    /// gerade bereites Preset
+    pub running: Option<PresetRef>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]

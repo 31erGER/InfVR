@@ -1,6 +1,8 @@
 //! Logik der Anwendungshülle ohne Fenster: Verbindung zum Dienst, Ereignisse,
 //! Schließen bei laufendem Server, Einzelinstanz und Ort des Dienstprogramms
 //! (DEV-002/AK1, PROC-011/AK3, AK6, PROC-013/AK1, AK4, DIST-001/AK1).
+//! DIST-018/AK2: Die Hülle spricht nur über die Transportschnittstelle mit dem Dienst.
+//! DIST-018/AK3: Diese Tests ohne Fenster laufen in der Gesamtprüfung weiter mit.
 #![cfg(target_os = "linux")]
 // RES-005/AK3 gilt nur für Produktionspfade; Tests dürfen abbrechen.
 #![allow(
@@ -207,6 +209,7 @@ impl EventSink for Collect {
             Event::CatalogProgress { .. } => "catalog_progress",
             Event::ForeignDaemon { .. } => "foreign_daemon",
             Event::Gateway { .. } => "gateway",
+            Event::Control { .. } => "control",
         };
         self.seen.lock().unwrap().push(kind.into());
     }

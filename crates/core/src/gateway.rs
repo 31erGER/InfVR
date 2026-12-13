@@ -241,6 +241,110 @@ pub fn routes(entries: &[(&ServerPreset, Vec<ModelName>)]) -> BTreeMap<String, R
     out
 }
 
+// --- Feste Namen (GW-016, GW-017, Spec v1.9 §2) -------------------------------------------
+
+/// Die festen Namen des Endpunkts; ein leerer Name ist abgeschaltet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FixedNames<'a> {
+    /// fester Name für das Ziel-Preset (GW-016)
+    pub fixed: &'a str,
+    pub target: Option<Uuid>,
+    /// Name für den laufenden Server (GW-017)
+    pub active: &'a str,
+}
+
+impl<'a> FixedNames<'a> {
+    pub fn from_settings(s: &'a AppSettings) -> FixedNames<'a> {
+        FixedNames {
+            fixed: &s.gateway_fixed_name,
+            target: s.gateway_fixed_target,
+            active: &s.gateway_active_name,
+        }
+    }
+}
+
+/// Was ein Name am Modell-Endpunkt meint.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Resolution {
+    /// Name eines erreichbaren Presets (GW-003)
+    Preset(Route),
+    /// fester Name mit seinem Ziel; `None` ohne Ziel (GW-016/AK2, AK6)
+    Fixed(Option<Uuid>),
+    /// Name für den laufenden Server; löst nie einen Wechsel aus (GW-017/AK2)
+    Active,
+    /// unbekannt (GW-008/AK1)
+    Unknown,
+}
+
+/// Löst einen Namen auf: fester Name, Name für den laufenden Server, Namen der Presets;
+/// genauer Vergleich (Spec v1.9 §2.2, GW-003/AK5).
+pub fn resolve_name(
+    name: &str,
+    fixed: &FixedNames<'_>,
+    routes: &BTreeMap<String, Route>,
+) -> Resolution {
+    if !fixed.fixed.is_empty() && name == fixed.fixed {
+        return Resolution::Fixed(fixed.target);
+    }
+    if !fixed.active.is_empty() && name == fixed.active {
+        return Resolution::Active;
+    }
+    routes
+        .get(name)
+        .cloned()
+        .map_or(Resolution::Unknown, Resolution::Preset)
+}
+
+/// Ein fester Name, der zugleich Modellname eines erreichbaren Presets ist (GW-016/AK7).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct FixedConflict {
+    /// Einstellung des festen Namens
+    pub setting: String,
+    pub name: String,
+    /// Namen der Presets
+    pub presets: Vec<String>,
+}
+
+impl std::fmt::Display for FixedConflict {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "„{}“ ist fester Name ({}) und Modellname von {}",
+            self.name,
+            self.setting,
+            self.presets.join(", ")
+        )
+    }
+}
+
+/// Feste Namen, die mit Modellnamen erreichbarer Presets zusammenfallen (GW-016/AK7,
+/// GW-017/AK4); beide Seiten werden genannt.
+pub fn fixed_name_conflicts(
+    fixed: &FixedNames<'_>,
+    entries: &[(&ServerPreset, Vec<ModelName>)],
+) -> Vec<FixedConflict> {
+    [
+        ("gateway_fixed_name", fixed.fixed),
+        ("gateway_active_name", fixed.active),
+    ]
+    .into_iter()
+    .filter(|(_, name)| !name.is_empty())
+    .filter_map(|(setting, name)| {
+        let presets: Vec<String> = entries
+            .iter()
+            .filter(|(_, names)| names.iter().any(|n| n.name == name))
+            .map(|(p, _)| p.name.clone())
+            .collect();
+        (!presets.is_empty()).then(|| FixedConflict {
+            setting: setting.into(),
+            name: name.into(),
+            presets,
+        })
+    })
+    .collect()
+}
+
 // --- Feld `model` im Körper (GW-007/AK4, GW-003/AK4) -------------------------------------
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -250,93 +354,12 @@ pub enum ModelField {
     Name(String),
 }
 
-fn skip_ws(b: &[u8], mut i: usize) -> usize {
-    while matches!(b.get(i), Some(b' ' | b'\t' | b'\n' | b'\r')) {
-        i += 1;
-    }
-    i
-}
-
-/// Ende einer Zeichenkette, die bei `i` mit `"` beginnt (Index nach dem schließenden `"`).
-fn string_end(b: &[u8], i: usize) -> Option<usize> {
-    let mut j = i + 1;
-    loop {
-        match b.get(j)? {
-            b'\\' => j += 2,
-            b'"' => return Some(j + 1),
-            _ => j += 1,
-        }
-    }
-}
-
-/// Ende eines JSON-Werts, der bei `i` beginnt.
-fn value_end(b: &[u8], i: usize) -> Option<usize> {
-    match b.get(i)? {
-        b'"' => string_end(b, i),
-        b'{' | b'[' => {
-            let mut depth = 0usize;
-            let mut j = i;
-            loop {
-                match b.get(j)? {
-                    b'"' => {
-                        j = string_end(b, j)?;
-                        continue;
-                    }
-                    b'{' | b'[' => depth += 1,
-                    b'}' | b']' => {
-                        depth = depth.checked_sub(1)?;
-                        if depth == 0 {
-                            return Some(j + 1);
-                        }
-                    }
-                    _ => {}
-                }
-                j += 1;
-            }
-        }
-        _ => {
-            let mut j = i;
-            while let Some(c) = b.get(j) {
-                if matches!(c, b',' | b'}' | b']' | b' ' | b'\t' | b'\n' | b'\r') {
-                    break;
-                }
-                j += 1;
-            }
-            (j > i).then_some(j)
-        }
-    }
-}
-
-/// Lage des Werts von `model` auf oberster Ebene, ohne den Körper sonst zu deuten.
+/// Lage des Werts von `model` auf oberster Ebene, ohne den Körper sonst zu deuten; bei
+/// doppeltem Schlüssel der letzte, wie ihn übliche JSON-Leser der Engines sehen.
 fn model_span(b: &[u8]) -> Option<(usize, usize)> {
-    let mut i = skip_ws(b, 0);
-    if b.get(i) != Some(&b'{') {
-        return None;
-    }
-    i += 1;
-    loop {
-        i = skip_ws(b, i);
-        match b.get(i)? {
-            b'}' => return None,
-            b',' => {
-                i += 1;
-                continue;
-            }
-            b'"' => {}
-            _ => return None,
-        }
-        let key_end = string_end(b, i)?;
-        let key: String = serde_json::from_slice(b.get(i..key_end)?).ok()?;
-        i = skip_ws(b, key_end);
-        if b.get(i) != Some(&b':') {
-            return None;
-        }
-        let start = skip_ws(b, i + 1);
-        let end = value_end(b, start)?;
-        if key == "model" {
-            return Some((start, end));
-        }
-        i = end;
+    match crate::json_edit::locate(b, &["model".to_string()])? {
+        crate::json_edit::Located::Found { start, end } => Some((start, end)),
+        _ => None,
     }
 }
 
@@ -407,6 +430,8 @@ pub enum StopReason {
     Switch,
     /// nach der Leerlaufzeit (GW-009/AK2)
     Idle,
+    /// Stillstand, das Preset startet neu (GW-022/AK4)
+    Stall,
 }
 
 /// Grund, eine Anfrage nicht zu vermitteln (GW-008).
@@ -431,6 +456,8 @@ pub enum Action {
     Reject(ReqId, Rejection),
     /// laufende Anfrage abbrechen, weil gewechselt wird (GW-006/AK2)
     Abort(ReqId),
+    /// laufende Anfrage abbrechen, weil die Engine stillsteht (GW-022/AK4)
+    Stalled(ReqId),
     Stop(StopReason),
     Start(Uuid),
     SwitchBegan {
@@ -499,6 +526,8 @@ pub struct Scheduler {
     by_gateway: bool,
     last_activity: u64,
     idle_stop_sent: bool,
+    /// Herkunft des Servers vor einem Neustart wegen Stillstands; bleibt erhalten
+    restart_origin: Option<bool>,
 }
 
 impl Scheduler {
@@ -515,6 +544,7 @@ impl Scheduler {
             by_gateway: false,
             last_activity: 0,
             idle_stop_sent: false,
+            restart_origin: None,
         }
     }
 
@@ -626,7 +656,10 @@ impl Scheduler {
                 if *ready && was_ready != *preset {
                     self.ready_since = now;
                     self.idle_stop_sent = false;
-                    self.by_gateway = preset.is_some() && self.started_by_us == *preset;
+                    self.by_gateway = match self.restart_origin.take() {
+                        Some(origin) => origin,
+                        None => preset.is_some() && self.started_by_us == *preset,
+                    };
                     self.last_activity = now;
                 }
             }
@@ -648,12 +681,38 @@ impl Scheduler {
                 }
                 if self.switch.is_none() {
                     self.started_by_us = None;
+                    self.restart_origin = None;
                 }
                 self.by_gateway = false;
             }
             Observed::Stopping => {}
         }
         self.obs = obs;
+        self.pump(now, &mut acts);
+        acts
+    }
+
+    /// Stillstand (GW-022/AK4): laufende Anfragen abbrechen, den Server beenden und dasselbe
+    /// Preset neu starten. Neue Anfragen warten wie bei einem Wechsel.
+    pub fn restart(&mut self, now: u64) -> Vec<Action> {
+        let mut acts = Vec::new();
+        let Some(preset) = self.ready_preset() else {
+            return acts;
+        };
+        if self.switch.is_some() {
+            return acts;
+        }
+        for id in std::mem::take(&mut self.inflight) {
+            acts.push(Action::Stalled(id));
+        }
+        acts.push(Action::Stop(StopReason::Stall));
+        self.restart_origin = Some(self.by_gateway);
+        self.switch = Some(Switch {
+            to: preset,
+            stage: Stage::Stopping,
+            deadline: None,
+            saw_up: false,
+        });
         self.pump(now, &mut acts);
         acts
     }

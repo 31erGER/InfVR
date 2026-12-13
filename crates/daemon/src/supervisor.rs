@@ -75,6 +75,8 @@ struct Inner {
     job: Option<JobView>,
     job_ring: LineRing,
     job_tail: Vec<u8>,
+    /// Grund, aus dem der letzte Start vor dem Prozess scheiterte (PROC-007, PROC-014)
+    last_failure: Option<String>,
 }
 
 /// Zeilen der Ausgabe eines Auftrags im Speicher
@@ -84,7 +86,16 @@ struct Shared {
     inner: Mutex<Inner>,
     events: broadcast::Sender<Event>,
     config: SupervisorConfig,
+    before_spawn: Mutex<Option<BeforeSpawn>>,
 }
+
+/// Schritt unmittelbar vor dem Start des Prozesses, im Zustand „prüft“, etwa das Warten auf
+/// freien GPU-Speicher (PROC-014). `Err` verhindert den Start mit dieser Meldung.
+pub type BeforeSpawn = Arc<
+    dyn Fn() -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>> + Send>>
+        + Send
+        + Sync,
+>;
 
 #[derive(Clone)]
 pub struct Supervisor {
@@ -185,6 +196,7 @@ impl Supervisor {
             job: None,
             job_ring: LineRing::new(JOB_RING_LINES, MAX_LINE_BYTES),
             job_tail: Vec::new(),
+            last_failure: None,
         };
         if let Some(report) = config.crash_report.as_ref().and_then(load_crash_report) {
             inner.state = report.state;
@@ -199,6 +211,7 @@ impl Supervisor {
                 inner: Mutex::new(inner),
                 events,
                 config,
+                before_spawn: Mutex::new(None),
             }),
         }
     }
@@ -232,6 +245,13 @@ impl Supervisor {
         self.notice(&mut inner, message);
     }
 
+    /// Setzt den Schritt vor dem Start des Prozesses (PROC-014).
+    pub fn set_before_spawn(&self, hook: BeforeSpawn) {
+        if let Ok(mut h) = self.shared.before_spawn.lock() {
+            *h = Some(hook);
+        }
+    }
+
     /// Verschickt ein Ereignis an alle Clients, z. B. vom Modellkatalog.
     pub fn emit(&self, event: Event) {
         let _ = self.shared.events.send(event);
@@ -239,6 +259,12 @@ impl Supervisor {
 
     pub fn state(&self) -> ServerState {
         self.lock().state.clone()
+    }
+
+    /// Grund, aus dem der letzte Start vor dem Prozess scheiterte; für die Antwort des
+    /// Modell-Endpunkts an Wartende (GW-008/AK3, PROC-014/AK3).
+    pub fn last_failure(&self) -> Option<String> {
+        self.lock().last_failure.clone()
     }
 
     pub fn has_process(&self) -> bool {
@@ -399,6 +425,7 @@ impl Supervisor {
                     )
                 })?;
             inner.ring = LineRing::new(inner.ring.capacity(), MAX_LINE_BYTES);
+            inner.last_failure = None;
             inner.utf8_tail.clear();
             inner.out_pending.clear();
             inner.masker = (!req.mask.is_empty()).then(|| Masker::new(req.mask.clone()));
@@ -443,6 +470,7 @@ impl Supervisor {
             if let Some(reason) = self.precheck(req.precheck.clone()).await {
                 let mut inner = self.lock();
                 self.notice(&mut inner, reason.clone());
+                inner.last_failure = Some(reason.clone());
                 let _ = self.apply(
                     &mut inner,
                     ServerEvent::InspectionFailed {
@@ -450,6 +478,30 @@ impl Supervisor {
                     },
                 );
                 return Err(RemoteError::new(ErrorKind::NotAllowed, reason));
+            }
+            // PROC-014: vor dem Prozess, weiter im Zustand „prüft“
+            let hook = self.shared.before_spawn.lock().ok().and_then(|h| h.clone());
+            if let Some(hook) = hook {
+                let outcome = hook().await;
+                let mut inner = self.lock();
+                if inner.generation != generation || inner.state.kind() != StateKind::Inspecting {
+                    // während des Wartens beendet
+                    return Err(RemoteError::new(
+                        ErrorKind::NotAllowed,
+                        "Der Start wurde während der Prüfung abgebrochen.",
+                    ));
+                }
+                if let Err(reason) = outcome {
+                    self.notice(&mut inner, reason.clone());
+                    inner.last_failure = Some(reason.clone());
+                    let _ = self.apply(
+                        &mut inner,
+                        ServerEvent::InspectionFailed {
+                            reason: reason.clone(),
+                        },
+                    );
+                    return Err(RemoteError::new(ErrorKind::NotAllowed, reason));
+                }
             }
         }
         let spawned = written.and_then(|()| spawn_in_pty(&req.command).map_err(|e| e.to_string()));

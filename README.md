@@ -8,7 +8,19 @@ InfVR startet, überwacht und beendet eine installierte Engine wie [vLLM](https:
 
 ## Schnellstart
 
-Drei Wege unter Linux (x86_64). Die Engine bringt InfVR nicht mit: Nach dem ersten Start führt die Ersteinrichtung durch Engine, Modelle und erstes Preset. Jeden Weg Schritt für Schritt mit Optionen, Aktualisieren und Entfernen beschreibt der Abschnitt [Installation](#installation); Variablen, Orte der Daten und Sonderfälle stehen in der [Installationsanleitung](docs/installation.md), Hilfe bei Störungen in der [Fehlersuche](docs/fehlersuche.md).
+Vier Wege unter Linux (x86_64). Die Engine bringt InfVR nicht mit: Nach dem ersten Start führt die Ersteinrichtung durch Engine, Modelle und erstes Preset. Jeden Weg Schritt für Schritt mit Optionen, Aktualisieren und Entfernen beschreibt der Abschnitt [Installation](#installation); Variablen, Orte der Daten und Sonderfälle stehen in der [Installationsanleitung](docs/installation.md), Hilfe bei Störungen in der [Fehlersuche](docs/fehlersuche.md).
+
+### Eigenständiges Programm
+
+Voraussetzung: Linux (x86_64) mit `curl`; weder Administratorrechte noch Container sind nötig.
+
+```sh
+curl -fLO https://github.com/31erGER/InfVR/releases/latest/download/infvr-server-x86_64-linux.tar.gz
+tar -xzf infvr-server-x86_64-linux.tar.gz
+./infvr-server/infvr-server
+```
+
+Danach die angezeigte Adresse (Vorgabe http://127.0.0.1:8787) im Browser öffnen.
 
 ### Paket `.deb`
 
@@ -50,11 +62,12 @@ Diese Anleitung beschreibt jeden Weg vollständig: Voraussetzungen, Laden und Pr
 
 | Weg | Geeignet für | Oberfläche | Administratorrechte |
 |---|---|---|---|
+| [Eigenständiges Programm](#installation-als-eigenständiges-programm) | jeder Linux-Rechner, auch ohne Desktop; Engines im Container | im Browser | nein |
 | [Paket `.deb`](#installation-als-paket-deb) | Debian 13, Ubuntu 24.04 oder neuer mit Desktop | eigenes Fenster | ja |
 | [AppImage](#installation-als-appimage) | andere Distributionen mit Desktop, Rechner ohne Administratorrechte | eigenes Fenster | nein |
 | [Container](#installation-im-container) | Rechner ohne Desktop, Server, Betrieb neben anderen Containern | im Browser | für Docker |
 
-`.deb` und AppImage verwenden dieselben Verzeichnisse des Benutzers; wer zwischen ihnen wechselt, findet Presets, Katalog, Einstellungen und bezogene Engines vor. Der Container hält seine Daten in einem eigenen Volume.
+Eigenständiges Programm, `.deb` und AppImage verwenden dieselben Verzeichnisse des Benutzers; wer zwischen ihnen wechselt, findet Presets, Katalog, Einstellungen und bezogene Engines vor. Der Container hält seine Daten in einem eigenen Volume.
 
 > **Noch keine Veröffentlichung?** Solange unter [Releases](https://github.com/31erGER/InfVR/releases) keine Version steht, führen die Download-Befehle ins Leere. Dann entstehen Pakete und Image aus dem Quellstand, siehe [Aus dem Quellstand](#aus-dem-quellstand); danach geht es bei „Installieren“ des jeweiligen Wegs weiter.
 
@@ -72,6 +85,35 @@ Diese Anleitung beschreibt jeden Weg vollständig: Voraussetzungen, Laden und Pr
   ```
 
   Die Ausgabe muss für die geladene Datei `OK` melden.
+
+### Installation als eigenständiges Programm
+
+Der Server-Modus als einzelnes Programm ohne Fenster: Dienst, Modell-Endpunkt und Oberfläche laufen in einem Prozess des Benutzers, bedient wird im Browser. Weder Desktop noch Container noch Administratorrechte sind nötig. Diesen Weg braucht, wer Engines in einem eigenen Container betreiben will, denn InfVR startet sie vom Rechner aus.
+
+**Laden und prüfen**, in einem Ordner nach Wahl, etwa `~/Programme`:
+
+```sh
+curl -fLO https://github.com/31erGER/InfVR/releases/latest/download/infvr-server-x86_64-linux.tar.gz
+curl -fLO https://github.com/31erGER/InfVR/releases/latest/download/SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+**Installieren.** `tar -xzf infvr-server-x86_64-linux.tar.gz` legt den Ordner `infvr-server` an: das Programm `infvr-server`, das Befehlsprogramm `infvr-ctl` und die Lizenz. Weitere Pakete braucht es nicht; das Programm nutzt nur die Systembibliotheken der Distribution (geprüft auf Debian 13 und Ubuntu 24.04).
+
+**Erster Start.** `./infvr-server/infvr-server` lauscht an `127.0.0.1:8787` und nennt die Adresse; sie im Browser öffnen. Der Modell-Endpunkt lauscht nach dem Einschalten an `127.0.0.1:8788`. Ein zweiter Start mit demselben Datenverzeichnis startet keine zweite Instanz, sondern nennt die Adresse der laufenden. Strg+C beendet das Programm; ein laufender Server der Engine endet mit.
+
+**Mit der Anmeldung starten.**
+
+```sh
+./infvr-server/infvr-server dienst einrichten
+./infvr-server/infvr-server dienst entfernen
+```
+
+`dienst einrichten` legt die Dienstdatei `~/.config/systemd/user/infvr-server.service` an und schaltet sie mit `systemctl --user` ein; der Dienst startet sofort und mit jeder Anmeldung. Schalter hinter dem Befehl, etwa `--listen 127.0.0.1:9000`, übernimmt die Dienstdatei. `dienst entfernen` schaltet ihn aus und löscht die Datei. Beides geschieht nur auf diesen Befehl hin und ohne Administratorrechte. Soll der Dienst auch ohne Anmeldung laufen, muss das System es für den Benutzer erlauben (`loginctl enable-linger`).
+
+**Aktualisieren.** Programm oder Dienst beenden (`systemctl --user stop infvr-server`), das neue Archiv an derselben Stelle entpacken und wieder starten. Presets, Katalog, Einstellungen und bezogene Engines bleiben.
+
+**Entfernen.** `./infvr-server/infvr-server dienst entfernen`, dann den Ordner `infvr-server` löschen. Die Daten an den [Orten der Daten](docs/installation.md#orte-der-daten) bleiben, bis man sie selbst löscht. Geheimnisse liegen im Schlüsselbund des Betriebssystems.
 
 ### Installation als Paket `.deb`
 

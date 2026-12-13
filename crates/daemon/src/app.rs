@@ -62,7 +62,11 @@ use crate::updates::{self, UpdateState};
 use tokio::sync::watch;
 
 mod gateway;
-pub use gateway::{autostart_unit, autostart_unit_path};
+mod guardrails;
+mod release;
+pub use gateway::{
+    SERVER_UNIT, autostart_unit, autostart_unit_path, server_unit, server_unit_path,
+};
 
 #[derive(Clone)]
 pub struct App {
@@ -94,6 +98,11 @@ struct AppInner {
     system: Mutex<SystemEnv>,
     /// Modell-Endpunkt (GW-001)
     gateway: gateway::Gateway,
+    /// GPU-Speicher je GPU unmittelbar vor dem letzten Start; `None` vor dem ersten
+    /// (PROC-014/AK2, AK4)
+    gpu_baseline: Mutex<Option<Vec<infvr_core::gpu_release::GpuMem>>>,
+    /// Regelsatz des zuletzt gestarteten Presets (GW-018)
+    active_guard: Mutex<Option<guardrails::ActiveGuard>>,
 }
 
 /// Quelle und letzter Stand der Telemetrie.
@@ -234,7 +243,7 @@ impl App {
         supervisor.set_ring_capacity(usize::try_from(settings.ring_lines).unwrap_or(usize::MAX));
         let (dirs_config, dirs_cache) = (dirs.config.clone(), dirs.cache.clone());
         let supervisor_for_catalog = supervisor.clone();
-        App {
+        let app = App {
             inner: Arc::new(AppInner {
                 dirs,
                 paths,
@@ -256,8 +265,22 @@ impl App {
                 retire: watch::channel(false).0,
                 system: Mutex::new(SystemEnv::detect()),
                 gateway: gateway::Gateway::new(),
+                gpu_baseline: Mutex::new(None),
+                active_guard: Mutex::new(None),
             }),
-        }
+        };
+        // PROC-014: vor jedem Start auf freien GPU-Speicher warten
+        let weak = Arc::downgrade(&app.inner);
+        app.inner.supervisor.set_before_spawn(Arc::new(move || {
+            let weak = weak.clone();
+            Box::pin(async move {
+                match weak.upgrade() {
+                    Some(inner) => App { inner }.gpu_release().await,
+                    None => Ok(()),
+                }
+            })
+        }));
+        app
     }
 
     /// Legt die Betriebsart fest (Server-Modus, Entwicklungsmodus); Vorgabe ist das
@@ -443,6 +466,27 @@ impl App {
             t.source = source;
             t.last = None;
         }
+    }
+
+    /// Frische Werte ohne Drosselung, für das Warten auf die Freigabe des GPU-Speichers
+    /// (PROC-014; Ausnahme in RES-003/AK3, AK7); die Anzeige erhält sie mit.
+    fn telemetry_now(&self) -> Telemetry {
+        let Ok(mut t) = self.inner.telemetry.lock() else {
+            return Telemetry {
+                gpus: Vec::new(),
+                samples: 0,
+                notes: vec!["Telemetrie nicht verfügbar".into()],
+            };
+        };
+        let (gpus, notes) = t.source.sample();
+        t.samples += 1;
+        let fresh = Telemetry {
+            gpus,
+            samples: t.samples,
+            notes,
+        };
+        t.last = Some(fresh.clone());
+        fresh
     }
 
     /// Aktuelle Werte; die Quellen werden höchstens einmal je Sekunde gefragt (RES-003/AK3)
@@ -1885,6 +1929,22 @@ impl App {
             .unwrap_or_default()
     }
 
+    /// Ändert die Einstellungen und schreibt sie nach `settings.toml`.
+    async fn update_settings(
+        &self,
+        change: impl FnOnce(&mut AppSettings),
+    ) -> Result<AppSettings, RemoteError> {
+        let updated = {
+            let mut guard = self.inner.settings.lock().map_err(io)?;
+            change(&mut guard);
+            guard.clone()
+        };
+        let text = updated.to_toml().map_err(io)?;
+        let path = self.inner.dirs.config.join("settings.toml");
+        blocking(move || write_atomic(&path, text.as_bytes()).map_err(io)).await?;
+        Ok(updated)
+    }
+
     fn installations(&self) -> InstallationStore {
         InstallationStore::new(self.inner.dirs.installations())
     }
@@ -2078,6 +2138,8 @@ impl App {
         preset: ServerPreset,
         banner: Option<String>,
     ) -> Result<Value, RemoteError> {
+        // GW-018/AK6: ein angewandter Regelsatz muss gültig sein
+        self.prepare_guard(&preset).await?;
         let app = self.clone();
         let p = preset.clone();
         let (plan, check_args, display, mask) = blocking(move || {
@@ -2425,11 +2487,24 @@ impl App {
                 let PresetParam { mut preset } = params(p)?;
                 self.associate(&mut preset.settings);
                 let app = self.clone();
+                let copy = preset.clone();
                 let saved = blocking(move || {
                     let store = app.presets();
                     let listing = store.list();
                     // CMD-008/AK1: höchstens ein Standard je Modell
                     let cleared = infvr_core::gateway::defaults_to_clear(&listing.presets, &preset);
+                    // GW-016/AK7, GW-017/AK4: kein Modellname gleich einem festen Namen
+                    let fixed = app.fixed_conflicts_for(&app.settings(), std::slice::from_ref(&preset));
+                    if !fixed.is_empty() {
+                        let text: Vec<String> = fixed.iter().map(ToString::to_string).collect();
+                        return Err(err(
+                            ErrorKind::NotAllowed,
+                            format!(
+                                "Modellname schon vergeben: {}. Einen anderen Modellnamen wählen oder den festen Namen in den Einstellungen ändern.",
+                                text.join("; ")
+                            ),
+                        ));
+                    }
                     // GW-003/AK2: doppelte Namen erreichbarer Presets
                     if preset.default_for_model {
                         let conflicts = app.name_conflicts_with(&listing.presets, &preset, &cleared);
@@ -2457,6 +2532,10 @@ impl App {
                 })
                 .await;
                 self.gw_invalidate();
+                if saved.is_ok() {
+                    // GW-018/AK7
+                    self.preset_saved_guard(&copy).await;
+                }
                 saved
             }
             "presets.delete" => {
@@ -2467,7 +2546,20 @@ impl App {
                 self.gw_invalidate();
                 deleted
             }
+            m if m.starts_with("guards.") => self.guards_command(m, p).await,
             "gateway.status" => to_value(self.gw_status()),
+            // GW-016/AK1: fester Name und Ziel ohne Oberfläche (Spec v1.9 §2.5)
+            "gateway.target" => to_value(self.gw_target().await),
+            "gateway.set_target" => {
+                #[derive(Deserialize)]
+                struct P {
+                    preset_id: Option<Uuid>,
+                    #[serde(default)]
+                    start: bool,
+                }
+                let P { preset_id, start } = params(p)?;
+                to_value(self.gw_set_target(preset_id, start).await?)
+            }
             "gateway.lock" => {
                 #[derive(Deserialize)]
                 struct P {
@@ -2933,14 +3025,41 @@ impl App {
                 let SettingParams { key, value } = params(p)?;
                 let setting = Setting::from_key(&key)
                     .ok_or_else(|| bad(format!("unbekannte Einstellung {key:?}")))?;
+                let apply = |s: &mut AppSettings| -> Result<(), RemoteError> {
+                    if method == "settings.set" {
+                        s.set(setting, &value).map_err(bad)
+                    } else {
+                        s.reset(setting);
+                        Ok(())
+                    }
+                };
+                // GW-016/AK7, GW-017/AK4: feste Namen nicht gleich Modellnamen von Presets
+                if matches!(
+                    setting,
+                    Setting::GatewayFixedName | Setting::GatewayActiveName
+                ) {
+                    let mut candidate = self.settings();
+                    apply(&mut candidate)?;
+                    let app = self.clone();
+                    let conflicts = blocking(move || {
+                        Ok(app.fixed_conflicts_for(&candidate, &app.presets().list().presets))
+                    })
+                    .await?;
+                    if !conflicts.is_empty() {
+                        let text: Vec<String> = conflicts.iter().map(ToString::to_string).collect();
+                        return Err(err(
+                            ErrorKind::NotAllowed,
+                            format!(
+                                "{}. Einen anderen festen Namen wählen oder den Modellnamen im Preset ändern.",
+                                text.join("; ")
+                            ),
+                        ));
+                    }
+                }
                 let updated = {
                     let mut guard = self.inner.settings.lock().map_err(io)?;
                     let mut next = guard.clone();
-                    if method == "settings.set" {
-                        next.set(setting, &value).map_err(bad)?;
-                    } else {
-                        next.reset(setting);
-                    }
+                    apply(&mut next)?;
                     *guard = next.clone();
                     next
                 };

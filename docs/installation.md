@@ -47,7 +47,7 @@ Der Endpunkt lauscht nur an `127.0.0.1` und leitet Anfragen und Antworten unver�
 
 ## Orte der Daten
 
-`.deb` und AppImage verwenden dieselben Verzeichnisse des Benutzers; wer den Weg wechselt, findet seine Daten vor. Keiner der Wege löscht sie beim Aktualisieren oder Entfernen.
+Eigenständiges Programm, `.deb` und AppImage verwenden dieselben Verzeichnisse des Benutzers; wer den Weg wechselt, findet seine Daten vor. Das eigenständige Programm sperrt sein Datenverzeichnis mit der Datei `infvr-server.lock`, die auch seine Adresse nennt; ein zweiter Start mit demselben Datenverzeichnis nennt diese Adresse und endet. Keiner der Wege löscht sie beim Aktualisieren oder Entfernen.
 
 | Inhalt | Ort | im Container |
 |---|---|---|

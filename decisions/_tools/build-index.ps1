@@ -1,4 +1,8 @@
 # Prüft die Entscheidungen in decisions/ und erzeugt decisions/index.md (DEV-008/AK2).
+# DEV-008/AK1: Nummer, Titel, Datum, Status, „Entschieden von“, „Betrifft“ und die Abschnitte
+# Anlass, Entscheidung, Begründung, Verworfene Alternativen, Folgen sind Pflicht.
+# DEV-008/AK3: Eine überholte Entscheidung trägt den Status „ersetzt durch E-NNN“; der Verweis
+# muss auf eine vorhandene Entscheidung zeigen.
 #
 # Aufruf:  pwsh decisions/_tools/build-index.ps1
 # Erfolg:  eine Zeile. Fehler: je Befund eine Zeile, Exit-Code 1.

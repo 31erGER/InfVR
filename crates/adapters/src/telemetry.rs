@@ -167,8 +167,61 @@ impl TelemetrySource for NoSource {
     }
 }
 
-/// Quelle nach Name: `system`, `simulated`, `none`.
+/// Werte aus einer Datei, bei jeder Abfrage neu gelesen: für Tests der Wächter, die eine
+/// Folge von Werten brauchen (PROC-014/AK7, GW-022). Inhalt: JSON-Liste wie
+/// `[{"index": 0, "used_mib": 1024, "busy_pct": 3.5}]`; jedes Feld außer `index` darf fehlen.
+pub struct FileSource {
+    pub path: PathBuf,
+}
+
+#[derive(serde::Deserialize)]
+struct FileEntry {
+    index: u32,
+    used_mib: Option<u64>,
+    total_mib: Option<u64>,
+    busy_pct: Option<f32>,
+}
+
+impl TelemetrySource for FileSource {
+    fn sample(&self) -> (Vec<GpuSample>, Vec<String>) {
+        const MIB: u64 = 1024 * 1024;
+        let entries = std::fs::read_to_string(&self.path)
+            .ok()
+            .and_then(|t| serde_json::from_str::<Vec<FileEntry>>(&t).ok());
+        let Some(entries) = entries else {
+            return (
+                Vec::new(),
+                vec![format!(
+                    "Telemetriedatei {} fehlt oder ist ungültig",
+                    self.path.display()
+                )],
+            );
+        };
+        let gpus = entries
+            .into_iter()
+            .map(|e| GpuSample {
+                index: e.index,
+                vendor: GpuVendor::Simulated,
+                name: format!("Simulierte GPU {} (Datei)", e.index),
+                vram_used_bytes: e.used_mib.map(|m| m.saturating_mul(MIB)),
+                vram_total_bytes: e.total_mib.map(|m| m.saturating_mul(MIB)),
+                utilization_pct: e.busy_pct,
+                temperature_c: None,
+                power_w: None,
+            })
+            .collect();
+        (
+            gpus,
+            vec![format!("Telemetrie aus {}", self.path.display())],
+        )
+    }
+}
+
+/// Quelle nach Name: `system`, `simulated`, `none`, `file:<pfad>`.
 pub fn source_by_name(name: &str) -> Option<Box<dyn TelemetrySource>> {
+    if let Some(path) = name.strip_prefix("file:") {
+        return Some(Box::new(FileSource { path: path.into() }));
+    }
     match name {
         "system" => Some(Box::new(SystemSource::detect())),
         "simulated" => Some(Box::new(SimulatedSource::default())),

@@ -19,3 +19,14 @@ Erzeugt von `_tools/build-index.ps1` — nicht von Hand bearbeiten. Regeln und V
 | [E-013](013-steuerschnittstelle.md) | Die Steuerschnittstelle über HTTP ist eine dünne Abbildung auf die Befehle des Dienstes | 13.12.2026 | angenommen | Auftraggeber (Vorschlag von Claude, bestätigt am 13.12.2026) | – |
 | [E-014](014-phasenplan-nachsteuerung.md) | Phasenplan der Nachsteuerung: Phasen 9 bis 13 | 13.12.2026 | angenommen | Auftraggeber (Vorschlag von Claude, bestätigt am 13.12.2026) | – |
 | [E-015](015-ungepruefte-angaben-des-briefs.md) | Umgang mit ungeprüften Angaben des Steering-Briefs | 13.12.2026 | angenommen | Auftraggeber (Vorschlag von Claude, bestätigt am 13.12.2026); wendet die Regel aus CLAUDE.md an, Angaben zu Engines zu prüfen und Ungeprüftes zu kennzeichnen | – |
+| [E-016](016-warten-auf-gpu-speicher.md) | Warten auf GPU-Speicher im Zustand „prüft“, Takt 250 ms | 13.12.2026 | vorgeschlagen | Claude (Vorschlag) | – |
+| [E-017](017-befehlsnamen-punktschreibweise.md) | Befehle des Dienstes in Punktschreibweise | 13.12.2026 | vorgeschlagen | Claude (Vorschlag) | – |
+| [E-018](018-messfenster-stillstand.md) | Messfenster des Stillstandswächters | 13.12.2026 | vorgeschlagen | Claude (Vorschlag) | – |
+| [E-019](019-server-modus-ohne-container.md) | Server-Modus ohne Container: Schnellstart, Sperre, Archiv | 13.12.2026 | vorgeschlagen | Claude (Vorschlag) | ja |
+
+## Bestätigung des Auftraggebers offen
+
+- [E-016](016-warten-auf-gpu-speicher.md) — Warten auf GPU-Speicher im Zustand „prüft“, Takt 250 ms
+- [E-017](017-befehlsnamen-punktschreibweise.md) — Befehle des Dienstes in Punktschreibweise
+- [E-018](018-messfenster-stillstand.md) — Messfenster des Stillstandswächters
+- [E-019](019-server-modus-ohne-container.md) — Server-Modus ohne Container: Schnellstart, Sperre, Archiv

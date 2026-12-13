@@ -33,6 +33,10 @@ pub struct ServerPreset {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub single_model: bool,
+    /// Regelsatz der Leitplanken (GW-018); in der Vorgabe keiner (AK1)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub guard: Option<crate::guardrail::GuardRef>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -62,6 +66,8 @@ struct PresetFile {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     single_model: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    guard: Option<crate::guardrail::GuardRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     model_ref: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     model_entry: Option<Uuid>,
@@ -87,6 +93,7 @@ impl ServerPreset {
             default_for_model: false,
             aliases: Vec::new(),
             single_model: false,
+            guard: None,
         }
     }
 
@@ -101,6 +108,7 @@ impl ServerPreset {
             default_for_model: self.default_for_model,
             aliases: self.aliases.clone(),
             single_model: self.single_model,
+            guard: self.guard.clone(),
             model_ref: self.settings.model_ref.clone(),
             model_entry: self.settings.model_entry,
             raw_extra: self.settings.raw_extra.clone(),
@@ -129,6 +137,7 @@ impl ServerPreset {
             default_for_model: file.default_for_model,
             aliases: file.aliases,
             single_model: file.single_model,
+            guard: file.guard,
             settings: LaunchSettings {
                 model_ref: file.model_ref,
                 model_entry: file.model_entry,
@@ -162,6 +171,7 @@ impl ServerPreset {
             || self.default_for_model != other.default_for_model
             || self.aliases != other.aliases
             || self.single_model != other.single_model
+            || self.guard != other.guard
     }
 }
 

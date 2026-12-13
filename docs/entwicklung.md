@@ -32,14 +32,15 @@ tools/test.sh
 
 Der Befehl führt nacheinander aus und endet beim ersten Fehler mit einem Exit-Code ungleich 0:
 
-1. **Stufe 1** (`tools/ci.sh` im Container): Formatierung, Clippy, Build, alle Tests des Arbeitsbereichs, erzeugte Schnittstellentypen.
+1. **Stufe 1** (`tools/ci.sh` im Container): Formatierung, Clippy, Build, alle Tests des Arbeitsbereichs, erzeugte Schnittstellentypen; danach „Dienst zuerst“ (`tools/check-freigabe.sh`): seit Beginn der Phase 9 unter `frontend/src` nur erzeugte Typen geändert, die Hülle unverändert.
 2. **Oberfläche:** feste Farbwerte außerhalb der Farbdefinition (`tools/check-farben.sh`), Typprüfung, Tests, Bau und Prüfung der gebauten Oberfläche auf Abrufe aus dem Netz samt Lizenztexten der Schriften (`tools/check-netz.sh`).
 3. **Dokumentation** (`tools/doku.sh`): Form des Schnellstarts, Variablentabellen gegen Programm und Compose-Datei, Verweise.
 4. **Entwicklungsmodus** (`tools/dev.sh pruefen`): startet ihn mit eigenen Ports und Daten.
 5. **Container-Image** (`tools/image.sh`): Bau, Inhalt, Start ohne Netz und GPU, Compose-Profile.
-6. **Pakete** (`tools/pakete.sh`): Leistungsziele, `.deb` und AppImage, Ende-zu-Ende-Prüfung der gebauten App, Dateien der Veröffentlichung, beide Wege auf frischem Debian 13 und Ubuntu 24.04 mit den Befehlen der README.
-7. **Schnellstart Container** (`tools/schnellstart.sh container`): die Befehle der README gegen das gebaute Image.
-8. **AK-Abdeckung** (`tools/check-ak.sh`): Jedes Akzeptanzkriterium der umgesetzten Phasen hat einen Test oder steht begründet in `tools/ak-luecken.txt`.
+6. **Eigenständiges Programm** (`tools/server-archiv.sh`): Archiv des Server-Modus bauen, auf frischem Debian 13 und Ubuntu 24.04 den Schnellstart der README ausführen, zweiten Start und Benutzerdienst prüfen.
+7. **Pakete** (`tools/pakete.sh`): Leistungsziele, `.deb` und AppImage, Ende-zu-Ende-Prüfung der gebauten App, Dateien der Veröffentlichung, beide Wege auf frischem Debian 13 und Ubuntu 24.04 mit den Befehlen der README.
+8. **Schnellstart Container** (`tools/schnellstart.sh container`): die Befehle der README gegen das gebaute Image.
+9. **AK-Abdeckung** (`tools/check-ak.sh`): Jedes Akzeptanzkriterium der umgesetzten Phasen hat einen Test oder steht begründet in `tools/ak-luecken.txt`.
 
 Der erste Lauf lädt Basis-Images und baut alles; er dauert entsprechend lange. Spätere Läufe nutzen die Volumes `infvr-target`, `infvr-target-pkg`, `infvr-cargo` und `infvr-node-modules`.
 
@@ -61,6 +62,9 @@ Die Logik steht nur in den Shell-Skripten. Die PowerShell-Dateien sind dünne Au
 | `tools/test-radiance.sh [<Version> \| bezug]` | `pwsh tools/test-radiance.ps1 [<Version> \| bezug]` | Adapter gegen ein echtes Radiance ohne GPU (Inhalt des veröffentlichten Image, Standard 2.7.0); `bezug` bezieht Radiance nach der mitgelieferten Vorlage (lädt aus dem Netz) |
 | `tools/pakete.sh` | `pwsh tools/package.ps1` | `.deb` und AppImage bauen und prüfen, Ergebnis in `dist/` |
 | `tools/image.sh` | `pwsh tools/werkzeug.ps1 image.sh` | Container-Image `infvr:test` bauen und prüfen |
+| `tools/server-archiv.sh [bauen]` | `pwsh tools/werkzeug.ps1 server-archiv.sh [bauen]` | Archiv des Server-Modus nach `dist/` bauen und auf frischen Distributionen prüfen; `bauen`: nur bauen |
+| `tools/pi-schleife.sh [neu]` | `pwsh tools/werkzeug.ps1 pi-schleife.sh [neu]` | Pi-Schleife (DEV-006/AK4, Bedingung für Phase 11): ein echter Pi-Client über den Modell-Endpunkt und den festen Modellnamen gegen die simulierte Engine. Installiert Pi beim ersten Lauf mit npm (lädt aus dem Netz) in das Volume `infvr-pi`; `neu` installiert neu, die Version wählt `PI_VERSION` (Vorgabe die zuletzt bestandene, 1.10.0) |
+| `tools/check-freigabe.sh` | `pwsh tools/werkzeug.ps1 check-freigabe.sh` | Dienst zuerst: Änderungen unter `frontend/src` und an der Hülle seit `tools/freigabe-basis.txt` |
 | `tools/check-ak.sh <Phase>` | `pwsh tools/check-ak.ps1 -Phase <Phase>` | AK-Abdeckung |
 | `tools/doku.sh` | `pwsh tools/werkzeug.ps1 doku.sh` | Dokumentation prüfen |
 | `tools/leistung.sh` | `pwsh tools/leistung.ps1` | Leistungsziele messen |

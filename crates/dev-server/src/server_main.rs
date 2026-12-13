@@ -22,7 +22,11 @@ fn main() -> ExitCode {
         program: Program {
             name: "infvr-server",
             summary: "InfVR im Server-Modus: Dienst und Oberfläche über einen Port, Bedienung im Browser",
-            usage: &["[Schalter]"],
+            usage: &[
+                "[Schalter]",
+                "dienst einrichten [Schalter]",
+                "dienst entfernen",
+            ],
             opts: OPTS,
         },
         mode: RunMode::Server,
