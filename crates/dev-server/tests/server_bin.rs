@@ -290,6 +290,61 @@ fn launch(port: u16, extra: &[&str]) -> LaunchRequest {
 /// Terminalausgabe; ein zweiter Prozess für die Oberfläche ist nicht nötig.
 /// DIST-012/AK4: Wird der Browser-Tab geschlossen, läuft ein gestarteter Server der Engine
 /// weiter; das Wiederöffnen zeigt dieselbe Instanz mit ihrem Ausgabeverlauf (PROC-012).
+/// DIST-021/AK1, AK2 und AK3: Das Programm protokolliert Start, Zustände der Engine und das
+/// Ende im Terminal, je Zeile mit Uhrzeit und Bereich.
+#[tokio::test(flavor = "multi_thread")]
+async fn dist_021_ak1_ak2_ak3_protokoll_im_terminal() {
+    let mut server = Running::start("protokoll", "127.0.0.1", &[]);
+    let log = server.log();
+    let version = env!("CARGO_PKG_VERSION");
+    assert!(
+        log.contains(&format!(
+            "[server] infvr-server {version} lauscht auf http://127.0.0.1:{}",
+            server.port
+        )),
+        "{log}"
+    );
+    assert!(log.contains("[server] Daten in "), "{log}");
+
+    let mut client = Client::connect(&server.paths).await.unwrap();
+    let engine_port = free_port();
+    client.start(&launch(engine_port, &[])).await.unwrap();
+    let ready = format!("[engine] bereit: http://127.0.0.1:{engine_port}");
+    assert!(
+        wait_until(Duration::from_secs(15), || server.log().contains(&ready)),
+        "{}",
+        server.log()
+    );
+    let log = server.log();
+    assert!(log.contains("[engine] startet"), "{log}");
+    assert!(log.contains("[engine] Befehl: "), "{log}");
+    for line in log.lines() {
+        let (clock, rest) = line.split_once(' ').unwrap_or_default();
+        assert!(
+            clock.len() == 8 && clock.as_bytes()[2] == b':' && rest.starts_with('['),
+            "Zeile ohne Uhrzeit und Bereich: {line}"
+        );
+    }
+
+    drop(client);
+    let pid = server.child.id().to_string();
+    let _ = Command::new("kill").arg(&pid).status();
+    assert!(
+        wait_until(Duration::from_secs(15), || matches!(
+            server.child.try_wait(),
+            Ok(Some(_))
+        )),
+        "Programm endet nicht"
+    );
+    assert!(
+        wait_until(Duration::from_secs(2), || server
+            .log()
+            .contains("[server] beendet (SIGTERM); Engine-Server beendet")),
+        "{}",
+        server.log()
+    );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn dist_012_ak1_ak4_ein_programm_und_tab_schliessen() {
     let server = Running::start("tab", "127.0.0.1", &[]);

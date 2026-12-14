@@ -18,6 +18,8 @@ pub mod access;
 pub mod control;
 #[cfg(unix)]
 pub mod program;
+#[cfg(unix)]
+pub mod protokoll;
 pub mod ui;
 
 use std::net::SocketAddr;

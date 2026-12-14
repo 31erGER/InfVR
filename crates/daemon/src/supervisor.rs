@@ -279,6 +279,12 @@ impl Supervisor {
         self.lock().snapshot()
     }
 
+    /// Angaben des laufenden oder zuletzt gestarteten Servers, ohne die Ausgabe zu kopieren
+    /// (für das Protokoll im Terminal, DIST-021/AK3).
+    pub fn run_info(&self) -> Option<RunInfo> {
+        self.lock().run.clone()
+    }
+
     /// Läuft ein Bezug oder eine Aktualisierung? Solange bleibt der Dienst (PROC-012/AK3).
     pub fn job_running(&self) -> bool {
         self.lock().job.as_ref().is_some_and(JobView::running)

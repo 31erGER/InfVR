@@ -78,6 +78,7 @@ Alle Programme (`infvr`, `infvr-daemon`, `infvr-ctl`, `infvr-server`) verwenden 
 | `INFVR_LISTEN` | `--listen` | Server-Modus: Adresse zum Lauschen; Vorgabe `127.0.0.1:8787` |
 | `INFVR_ERLAUBTE_NAMEN` | `--allow-host` | Server-Modus: weitere erlaubte Namen für `Host` und `Origin` (`name:port`, mit Komma getrennt) |
 | `INFVR_ZUGANG` | – | Server-Modus: Zugangsschlüssel; ist er gesetzt, verlangt jede Anfrage ihn |
+| `INFVR_AUSGABE` | `--ausgabe` | Server-Modus: `1` zeigt die Ausgabe der Engine und der Schritte eines Bezugs zusätzlich im Terminal (DIST-021/AK7) |
 | `INFVR_VEROEFFENTLICHT_AN` | – | Server-Modus im Container: Adresse des Rechners, an die der Port veröffentlicht ist; setzt die Compose-Datei |
 
 ## Erscheinungsbild

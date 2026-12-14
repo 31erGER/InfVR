@@ -2052,6 +2052,22 @@ Seit dem 13.12.2026 gilt „Web zuerst" ([Spec v1.8](../spec/infvr-v1.8-nachsteu
 - **Abhängigkeiten:** DIST-018, DIST-002, DIST-006, DEV-002
 - **Quelle:** Präzisierung (u) · Spec v1.11 §4 · E-001 · E-027
 
+### DIST-021 — Protokoll des Server-Modus im Terminal
+- **Priorität:** MUSS  ·  **Phase:** 12  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** `infvr-server` MUSS im Terminal fortlaufend melden, was Dienst, Engine-Server, Modell-Endpunkt, Bezüge und Downloads tun, sodass sich ein Lauf ohne Oberfläche nachvollziehen lässt.
+- **Akzeptanzkriterien:**
+  - AK1: Jede Zeile des Protokolls steht auf der Standardfehlerausgabe und beginnt mit der Ortszeit `HH:MM:SS` und einem Bereich in eckigen Klammern (`server`, `engine`, `endpunkt`, `bezug`, `download`, `steuerung`); ein Ereignis ergibt eine Zeile.
+  - AK2: Beim Start nennt es Version, Adresse und Datenverzeichnis; beim Beenden den Anlass und ob dabei ein Engine-Server beendet wurde.
+  - AK3: Jeder Wechsel des Zustands des Engine-Servers ergibt eine Zeile: prüft, lädt herunter, startet (auch jeder neue Schritt), bereit mit Adresse, wird beendet, untätig, abgestürzt mit Exit-Code oder Signal und letzter Fehlermeldung. Beim Start nennt es Bezeichnung und Befehlszeile mit Platzhaltern statt geheimer Werte (FLAG-011/AK1). Fortschritt innerhalb eines Zustands ergibt keine weiteren Zeilen.
+  - AK4: Modell-Endpunkt: Einschalten mit Adresse, Ausschalten und Fehler beim Lauschen je eine Zeile; jeder Modellwechsel beim Beginn mit Auslöser und Ziel, bei jedem neuen Abschnitt und am Ende mit Dauer und Ergebnis.
+  - AK5: Bezüge von Engines und Downloads der Empfehlungsliste: Beginn, jeder neue Schritt und das Ende mit Ergebnis oder Grund des Fehlers je eine Zeile; der laufende Fortschritt ergibt keine Zeilen.
+  - AK6: Hinweise des Dienstes und Ereignisse der Steuerungsebene (Wirkung einer Leitplanke, Stillstand) je eine Zeile, ohne Inhalte von Nachrichten (GW-014).
+  - AK7: Mit `--ausgabe` oder `INFVR_AUSGABE=1` erscheint zusätzlich die Ausgabe der Engine und der Schritte eines Bezugs, zeilenweise, mit den Bereichen `engine-ausgabe` und `bezug-ausgabe`; ohne die Angabe nicht.
+  - AK8: Ein langsames Terminal hält weder Engine noch Dienst auf; gehen dabei Ereignisse verloren, nennt eine Zeile ihre Anzahl.
+- **Details:** Anlass (14.12.2026): Beim ersten Test auf dem Zielrechner zeigte das Terminal nach dem Start nichts mehr. Das Protokoll liest denselben Ereignisstrom wie die Oberfläche und ändert nichts am Ablauf. Einzelne Anfragen an den Modell-Endpunkt erscheinen nicht; das bleibt der Sitzungsaufzeichnung vorbehalten.
+- **Abhängigkeiten:** DIST-019, PROC-011, GW-012, ENG-014, DL-005, GW-014
+- **Quelle:** Wunsch des Auftraggebers vom 14.12.2026 · E-031
+
 ## Empfehlungen und Downloads
 
 Eine gepflegte Liste empfohlener Images, Repositories und Modelldateien und ihr Bezug auf ausdrückliche Aktion; Aufbau in [`spec/infvr-v1.10-container-engines-und-downloads.md`](../spec/infvr-v1.10-container-engines-und-downloads.md) §7 und §8. Die Liste heißt **Empfehlungsliste**, um sie vom Modellkatalog (MDL-003 bis MDL-017) zu unterscheiden. Eine Suche nach Modellen gibt es weiterhin nicht (E-010).

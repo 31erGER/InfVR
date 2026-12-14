@@ -15,6 +15,7 @@ use infvr_daemon::supervisor::{GuardSpec, Supervisor, SupervisorConfig};
 use tokio::signal::unix::{SignalKind, signal};
 
 use crate::access::{AccessPolicy, bind_warning};
+use crate::protokoll::{self, Protokoll};
 use crate::ui::{Asset, Ui};
 use crate::{listen_addr, serve_router};
 
@@ -67,6 +68,12 @@ pub const OPTS: &[Opt] = &[
         arg: "",
         env: "INFVR_SECRETS_DIR",
         help: "Ordner eingehängter Geheimnis-Dateien für die Ablage environment; Vorgabe /run/secrets",
+    },
+    Opt {
+        flag: "--ausgabe",
+        arg: "",
+        env: "INFVR_AUSGABE",
+        help: "Ausgabe der Engine und der Schritte eines Bezugs zusätzlich im Terminal (Variable: 1)",
     },
     Opt {
         flag: "",
@@ -329,6 +336,9 @@ pub fn run(setup: Setup) -> ExitCode {
         }
     };
 
+    // DIST-021/AK7: Ausgabe von Engine und Bezug nur auf Wunsch
+    let ausgabe = args.has("--ausgabe") || std::env::var("INFVR_AUSGABE").is_ok_and(|v| v == "1");
+    let data_dir = locations.dirs.data.clone();
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -375,6 +385,21 @@ pub fn run(setup: Setup) -> ExitCode {
             app.set_telemetry_source(source);
         }
 
+        // DIST-021: Protokoll im Terminal auf eigenem Strang (AK8), vor dem Modell-Endpunkt,
+        // damit auch dessen erster Stand erscheint
+        let (start, events) = supervisor.attach();
+        let sup = supervisor.clone();
+        let _ = std::thread::Builder::new()
+            .name("protokoll".into())
+            .spawn(move || {
+                protokoll::lauschen(
+                    events,
+                    Protokoll::new(ausgabe, &start.state),
+                    move || sup.run_info(),
+                    protokoll::schreibe,
+                );
+            });
+
         // ENG-025/AK4: verbliebene Engine-Container entfernen, bevor Befehle angenommen werden
         app.remove_container_leftovers().await;
         // GW-001/AK2: Der Modell-Endpunkt lauscht an derselben Adresse wie die Oberfläche;
@@ -385,12 +410,21 @@ pub fn run(setup: Setup) -> ExitCode {
         let listener = tokio::net::TcpListener::bind(config.listen)
             .await
             .map_err(|e| busy_address(e, config.listen))?;
-        eprintln!("{name} lauscht auf http://{}", config.listen);
+        // DIST-021/AK2: Version, Adresse, Datenverzeichnis
+        protokoll::schreibe(&(
+            "server",
+            format!(
+                "{name} {} lauscht auf http://{}",
+                env!("CARGO_PKG_VERSION"),
+                config.listen
+            ),
+        ));
         // DIST-019/AK5: ein zweiter Start nennt diese Adresse
         let _ = std::fs::write(&lock_path, format!("http://{}\n", config.listen));
-        eprintln!("{name}: {}", config.policy.describe());
+        protokoll::schreibe(&("server", format!("Daten in {}", data_dir.display())));
+        protokoll::schreibe(&("server", config.policy.describe()));
         if let Some(warning) = &config.warning {
-            eprintln!("{warning}");
+            protokoll::schreibe(&("server", warning.clone()));
         }
         let router = serve_router(app.clone(), config.ui, config.policy);
 
@@ -402,15 +436,28 @@ pub fn run(setup: Setup) -> ExitCode {
         let mut sigint = signal(SignalKind::interrupt())?;
         // Kein Warten auf offene Verbindungen: Der Kanal der Terminalausgabe bliebe sonst
         // bestehen und hielte das Programm am Leben.
-        tokio::select! {
-            served = async { axum::serve(listener, router).await } => served?,
-            _ = sigterm.recv() => {}
-            _ = sigint.recv() => {}
-            () = app.retired() => {}
-        }
+        let reason = tokio::select! {
+            served = async { axum::serve(listener, router).await } => {
+                served?;
+                "Oberfläche beendet"
+            }
+            _ = sigterm.recv() => "SIGTERM",
+            _ = sigint.recv() => "Strg+C",
+            () = app.retired() => "abgelöst durch einen anderen Dienst",
+        };
         // Ein laufender Server der Engine endet mit dem Programm (PROC-008).
+        let engine = supervisor.has_process();
         let _ = supervisor.stop().await;
         local.abort();
+        // DIST-021/AK2: Anlass und ob ein Engine-Server beendet wurde
+        protokoll::schreibe(&(
+            "server",
+            if engine {
+                format!("beendet ({reason}); Engine-Server beendet")
+            } else {
+                format!("beendet ({reason})")
+            },
+        ));
         Ok::<(), std::io::Error>(())
     });
     match result {
