@@ -36,21 +36,44 @@ pub struct CheckItem {
     pub detail: String,
     /// ein Satz zur Abhilfe, bei jedem Mangel (AK1)
     pub remedy: Option<String>,
-    /// Knopf „Installieren“ (START-008/AK2)
+    /// Knopf „Installieren“ (START-008/AK2) oder eine andere Abhilfe im Terminal (AK9)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub fix: Option<FixAction>,
+    /// Knopf, der zu einer Ansicht der Oberfläche führt (START-008/AK9)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub view: Option<ViewLink>,
 }
+
+/// Verweis auf eine Ansicht der Oberfläche, etwa `engines` (START-008/AK9).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct ViewLink {
+    /// Kennung der Ansicht
+    pub view: String,
+    /// Beschriftung des Knopfs
+    pub label: String,
+}
+
+/// `FixAction::engine` der Abhilfen, die die Rechnerprüfung selbst anbietet (START-008/AK9).
+pub const HOST_FIX: &str = "rechner";
+/// Wechselt nur, wenn die Docker Engine der Distribution erreichbar ist.
+const DOCKER_ENGINE: &str = "docker --context default version && docker context use default";
+const DOCKER_GROUP: &str = "sudo usermod -aG docker \"$USER\" && echo 'Gruppe docker gesetzt; sie gilt nach der nächsten Anmeldung.'";
+const DOCKER_START: &str = "sudo systemctl start docker";
 
 /// Installationsbefehl einer Voraussetzung, den ein Knopf in einem Terminal ausführt
 /// (START-008). Die Anfrage dafür nennt nur Engine und Voraussetzung (AK4).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export)]
 pub struct FixAction {
-    /// Art der Engine (Adapter)
+    /// Art der Engine (Adapter), für Abhilfen der Rechnerprüfung [`HOST_FIX`]
     pub engine: String,
-    /// Kennung der Voraussetzung im Rezept
+    /// Kennung der Voraussetzung im Rezept bzw. der Abhilfe
     pub prereq: String,
+    /// Beschriftung des Knopfs
+    pub label: String,
     /// angezeigter Befehl
     pub command: String,
     /// Grund, warum der Knopf gesperrt ist (AK5); `None`: verfügbar
@@ -242,13 +265,21 @@ fn host_items(facts: &SystemFacts, out: &mut Vec<CheckItem>) {
             (Some(v), _) => {
                 let os = rt.operating_system.clone().unwrap_or_default();
                 if docker_desktop(&os) {
-                    out.push(item(
+                    let mut entry = item(
                         area,
                         title,
                         CheckStatus::Warning,
                         format!("Version {v}, ohne Administratorrechte erreichbar · {os}: virtuelle Maschine ohne die Gerätedateien des Rechners"),
                         Some("Docker Engine der Distribution verwenden (etwa `docker context use default`); Docker Desktop reicht die GPU nicht durch.".into()),
+                    );
+                    // START-008/AK9
+                    entry.fix = Some(host_fix(
+                        facts,
+                        "docker-engine",
+                        "Zur Docker Engine wechseln",
+                        DOCKER_ENGINE,
                     ));
+                    out.push(entry);
                 } else {
                     out.push(item(
                         area,
@@ -269,7 +300,7 @@ fn host_items(facts: &SystemFacts, out: &mut Vec<CheckItem>) {
             (None, error) => {
                 let error = error.clone().unwrap_or_default();
                 let not_found = error.contains("nicht gefunden");
-                out.push(item(
+                let mut entry = item(
                     area,
                     title,
                     if not_found {
@@ -285,9 +316,37 @@ fn host_items(facts: &SystemFacts, out: &mut Vec<CheckItem>) {
                     Some(if not_found {
                         "Docker oder Podman nach der Anleitung der Distribution einrichten; InfVR installiert die Laufzeit nicht.".to_string()
                     } else {
-                        format!("Benutzer des Dienstes Zugriff auf {} geben (etwa Gruppe docker: `sudo usermod -aG docker $USER`, danach neu anmelden).", rt.program)
+                        format!(
+                            "Benutzer des Dienstes Zugriff auf {} geben (etwa Gruppe docker: `sudo usermod -aG docker $USER`, danach neu anmelden).",
+                            rt.program
+                        )
                     }),
-                ));
+                );
+                // START-008/AK9: Docker erreichbar machen
+                let lower = error.to_lowercase();
+                if is_docker(&rt.program) && !not_found {
+                    if lower.contains("permission denied") {
+                        entry.fix = Some(host_fix(
+                            facts,
+                            "docker-gruppe",
+                            "Zur Gruppe docker hinzufügen",
+                            DOCKER_GROUP,
+                        ));
+                    } else if lower.contains("is the docker daemon running")
+                        && !lower.contains("desktop")
+                    {
+                        entry.remedy = Some(format!(
+                            "Den Dienst Docker der Distribution starten (`{DOCKER_START}`)."
+                        ));
+                        entry.fix = Some(host_fix(
+                            facts,
+                            "docker-starten",
+                            "Docker starten",
+                            DOCKER_START,
+                        ));
+                    }
+                }
+                out.push(entry);
             }
         }
     }
@@ -383,7 +442,31 @@ fn item(
         detail: detail.into(),
         remedy,
         fix: None,
+        view: None,
     }
+}
+
+/// Abhilfe der Rechnerprüfung im Terminal (START-008/AK9).
+fn host_fix(facts: &SystemFacts, id: &str, label: &str, command: &str) -> FixAction {
+    FixAction {
+        engine: HOST_FIX.into(),
+        prereq: id.into(),
+        label: label.into(),
+        command: command.into(),
+        unavailable: facts.fix_unavailable.clone(),
+    }
+}
+
+fn view(view: &str, label: &str) -> Option<ViewLink> {
+    Some(ViewLink {
+        view: view.into(),
+        label: label.into(),
+    })
+}
+
+/// Programm `docker`, auch mit Pfad.
+fn is_docker(program: &str) -> bool {
+    program.rsplit('/').next() == Some("docker")
 }
 
 fn gib(bytes: u64) -> String {
@@ -467,24 +550,29 @@ fn gpu_items(facts: &SystemFacts, out: &mut Vec<CheckItem>) {
 
 fn engine_items(facts: &SystemFacts, out: &mut Vec<CheckItem>) {
     if facts.engines.is_empty() {
-        out.push(item(
+        let mut entry = item(
             "Engines",
             "Installationen",
             CheckStatus::Info,
             "noch keine Engine registriert",
             Some("Unter „Engines“ eine Engine beziehen oder eine vorhandene registrieren.".into()),
-        ));
+        );
+        // START-008/AK9
+        entry.view = view("engines", "Engine beziehen");
+        out.push(entry);
     }
     for engine in &facts.engines {
         let title = format!("{} ({})", engine.name, engine.kind);
         if !engine.program_found {
-            out.push(item(
+            let mut entry = item(
                 "Engines",
                 title.clone(),
                 CheckStatus::Error,
                 format!("Programm {} nicht gefunden", engine.program),
                 Some("Die Installation unter „Engines“ entfernen und neu registrieren oder die Engine neu beziehen.".into()),
-            ));
+            );
+            entry.view = view("engines", "Zu den Engines");
+            out.push(entry);
         } else {
             let schema = engine.schema_params.map_or_else(
                 || "Schema noch nicht ermittelt".to_string(),
@@ -575,6 +663,7 @@ fn prereq_items(facts: &SystemFacts, out: &mut Vec<CheckItem>) {
             entry.fix = p.command.as_ref().map(|command| FixAction {
                 engine: group.kind.clone(),
                 prereq: p.id.clone(),
+                label: "Installieren".into(),
                 command: command.clone(),
                 unavailable: facts.fix_unavailable.clone(),
             });
@@ -948,6 +1037,7 @@ mod tests {
         assert_eq!(open.engine, "vllm");
         assert_eq!(open.prereq, "python");
         assert_eq!(open.command, "sudo apt install python3");
+        assert_eq!(open.label, "Installieren");
         assert!(open.unavailable.is_none());
         facts.fix_unavailable = Some("kein Bildschirm erreichbar".into());
         assert_eq!(
@@ -957,6 +1047,70 @@ mod tests {
         // ohne Befehl der Distribution kein Knopf
         facts.prerequisites[0].results[0].result.command = None;
         assert!(report(&facts).items.iter().all(|i| i.fix.is_none()));
+    }
+
+    /// START-008/AK9: weitere Aktionen: Docker Desktop → Docker Engine, fehlende Rechte →
+    /// Gruppe docker, Dienst aus → Docker starten; ohne Engine und bei fehlendem Programm ein
+    /// Verweis auf die Ansicht Engines.
+    #[test]
+    fn start_008_ak9_weitere_aktionen() {
+        let runtime = |facts: &SystemFacts| {
+            report(facts)
+                .items
+                .into_iter()
+                .find(|i| i.title == "Container-Laufzeit docker")
+                .unwrap()
+        };
+        let mut facts = healthy();
+        assert!(runtime(&facts).fix.is_none());
+        facts.host.runtimes[0].operating_system = Some("Docker Desktop".into());
+        let fix = runtime(&facts).fix.unwrap();
+        assert_eq!(
+            (fix.engine.as_str(), fix.prereq.as_str()),
+            (HOST_FIX, "docker-engine")
+        );
+        assert_eq!(fix.label, "Zur Docker Engine wechseln");
+        assert_eq!(fix.command, DOCKER_ENGINE);
+
+        let rt = &mut facts.host.runtimes[0];
+        rt.version = None;
+        rt.operating_system = None;
+        rt.error = Some("Container-Laufzeit docker nicht erreichbar: permission denied while trying to connect to the Docker daemon socket at unix:///var/run/docker.sock".into());
+        let fix = runtime(&facts).fix.unwrap();
+        assert_eq!(fix.prereq, "docker-gruppe");
+        assert!(fix.command.starts_with("sudo usermod -aG docker \"$USER\""));
+
+        facts.host.runtimes[0].error = Some("Container-Laufzeit docker nicht erreichbar: Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?".into());
+        let item = runtime(&facts);
+        assert_eq!(item.fix.unwrap().command, "sudo systemctl start docker");
+        assert!(item.remedy.unwrap().contains("sudo systemctl start docker"));
+        // Docker Desktop aus: kein systemctl
+        facts.host.runtimes[0].error = Some("Container-Laufzeit docker nicht erreichbar: Cannot connect to the Docker daemon at unix:///home/a/.docker/desktop/docker.sock. Is the docker daemon running?".into());
+        assert!(runtime(&facts).fix.is_none());
+        // nicht gefunden: keine Aktion; Podman bekommt keine Docker-Befehle
+        facts.host.runtimes[0].error = Some("nicht gefunden".into());
+        assert!(runtime(&facts).fix.is_none());
+        facts.host.runtimes[0].program = "podman".into();
+        facts.host.runtimes[0].error = Some("permission denied".into());
+        assert!(report(&facts).items.iter().all(|i| i.fix.is_none()));
+
+        // ohne Bildschirm gesperrt wie das Installieren (AK5)
+        facts.host.runtimes[0].program = "/usr/bin/docker".into();
+        facts.fix_unavailable = Some("kein Bildschirm erreichbar".into());
+        let item = report(&facts)
+            .items
+            .into_iter()
+            .find(|i| i.fix.is_some())
+            .unwrap();
+        assert!(item.fix.unwrap().unavailable.is_some());
+
+        let engines = |facts: &SystemFacts| find(&report(facts), "Engines")[0].view.clone();
+        let mut facts = healthy();
+        assert!(engines(&facts).is_none());
+        facts.engines[0].program_found = false;
+        assert_eq!(engines(&facts).unwrap().view, "engines");
+        facts.engines.clear();
+        assert_eq!(engines(&facts).unwrap().label, "Engine beziehen");
     }
 
     /// START-005/AK5: simulierte Umgebung ohne GPU, mit nicht beschreibbarem Verzeichnis

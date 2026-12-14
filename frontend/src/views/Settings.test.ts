@@ -24,7 +24,7 @@ const withFix: SystemReport = {
       status: 'warning',
       detail: 'fehlt, verlangt >= 3.21 · nötig für den Bezug über InfVR, nur Variante „Aus dem Quellcode“',
       remedy: 'sudo apt install cmake',
-      fix: { engine: 'radiance', prereq: 'cmake', command: 'sudo apt install cmake' },
+      fix: { engine: 'radiance', prereq: 'cmake', label: 'Installieren', command: 'sudo apt install cmake' },
     },
     {
       area: 'Voraussetzungen',
@@ -32,8 +32,18 @@ const withFix: SystemReport = {
       status: 'error',
       detail: 'fehlt · nötig für den Start',
       remedy: 'sudo apt install ninja-build',
-      fix: { engine: 'radiance', prereq: 'ninja', command: 'sudo apt install ninja-build', unavailable: 'kein Bildschirm erreichbar' },
+      fix: { engine: 'radiance', prereq: 'ninja', label: 'Installieren', command: 'sudo apt install ninja-build', unavailable: 'kein Bildschirm erreichbar' },
     },
+    {
+      area: 'Rechner',
+      title: 'Container-Laufzeit docker',
+      status: 'warning',
+      detail: 'Version 29.1.3 · Docker Desktop',
+      remedy: 'Docker Engine der Distribution verwenden (etwa `docker context use default`); siehe https://docs.docker.com/engine/install/',
+      fix: { engine: 'rechner', prereq: 'docker-engine', label: 'Zur Docker Engine wechseln', command: 'docker --context default version && docker context use default' },
+    },
+    { area: 'Engines', title: 'Installationen', status: 'info', detail: 'noch keine Engine registriert', remedy: null, view: { view: 'engines', label: 'Engine beziehen' } },
+    { area: 'Ports', title: '8000', status: 'ok', detail: 'frei', remedy: null },
   ],
   text: '',
 };
@@ -130,6 +140,50 @@ describe('Einstellungen', () => {
     expect(locked.disabled).toBe(true);
     expect(rows[1].textContent).toContain('kein Bildschirm erreichbar');
     expect(rows[1].textContent).toContain('sudo apt install ninja-build');
+  });
+
+  it('START-008/AK8: Zahl je Ergebnis über der Liste, Schalter für nur Mängel und Warnungen, Befehl kopierbar', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    current = withFix;
+    render(Settings);
+    const card = await waitFor(() => screen.getByTestId('system-check'));
+    await fireEvent.click(within(card).getByRole('button', { name: 'Prüfen' }));
+    const summary = await waitFor(() => within(card).getByTestId('check-summary'));
+    expect(summary.textContent).toContain('1 Mangel');
+    expect(summary.textContent).toContain('2 Warnungen');
+    expect(summary.textContent).toContain('1 Hinweis');
+    expect(summary.textContent).toContain('1 in Ordnung');
+    const toggle = within(summary).getByRole('button', { name: 'Nur Mängel und Warnungen' });
+    await fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    expect(card.textContent).not.toContain('noch keine Engine registriert');
+    expect(card.textContent).toContain('Radiance · Ninja');
+    expect(within(card).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Voraussetzungen', 'Rechner']);
+    await fireEvent.click(toggle);
+    expect(card.textContent).toContain('noch keine Engine registriert');
+    const rows = within(card).getAllByTestId('fix');
+    await fireEvent.click(within(rows[0]).getByRole('button', { name: 'Kopieren' }));
+    expect(writeText).toHaveBeenCalledWith('sudo apt install cmake');
+    await waitFor(() => within(rows[0]).getByRole('button', { name: 'Kopiert' }));
+    expectDepthOnlyOnControls();
+  });
+
+  it('START-008/AK9: Abhilfe des Rechners mit eigener Beschriftung, Verweis auf die Ansicht Engines, Adressen als Link', async () => {
+    current = withFix;
+    store.navigate = null;
+    render(Settings);
+    const card = await waitFor(() => screen.getByTestId('system-check'));
+    await fireEvent.click(within(card).getByRole('button', { name: 'Prüfen' }));
+    const rechner = await waitFor(() => within(card).getByRole('button', { name: 'Zur Docker Engine wechseln' }));
+    await fireEvent.click(rechner);
+    await waitFor(() => expect(called('system.fix').length).toBe(1));
+    expect(called('system.fix')[0].params).toEqual({ engine: 'rechner', prereq: 'docker-engine' });
+    const link = within(card).getByRole('link', { name: 'https://docs.docker.com/engine/install/' });
+    expect(link.getAttribute('href')).toBe('https://docs.docker.com/engine/install/');
+    expect(within(card).getByText('docker context use default').tagName).toBe('CODE');
+    await fireEvent.click(within(card).getByRole('button', { name: 'Engine beziehen' }));
+    expect(store.navigate).toEqual({ tab: 'engines' });
   });
 
   it('START-005/AK3: das Ergebnis ist als Text kopierbar – der Text des Dienstes, unverändert', async () => {

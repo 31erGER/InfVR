@@ -6,13 +6,17 @@
  */
 export type FixAction = { 
 /**
- * Art der Engine (Adapter)
+ * Art der Engine (Adapter), für Abhilfen der Rechnerprüfung [`HOST_FIX`]
  */
 engine: string, 
 /**
- * Kennung der Voraussetzung im Rezept
+ * Kennung der Voraussetzung im Rezept bzw. der Abhilfe
  */
 prereq: string, 
+/**
+ * Beschriftung des Knopfs
+ */
+label: string, 
 /**
  * angezeigter Befehl
  */

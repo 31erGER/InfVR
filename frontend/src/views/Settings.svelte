@@ -6,6 +6,7 @@
   import { store } from '../lib/store.svelte';
   import { inDesktopApp, transport } from '../lib/transport';
   import type { Appearance, CheckItem, FixAction, MenuStatus, SecretList, SettingsResponse as Response, SystemFix, SystemReport } from '../lib/types';
+  import { segments } from '../lib/remedy';
 
   const appearances: Array<[Appearance, string]> = [
     ['system', 'System'],
@@ -77,9 +78,19 @@
   let checking = $state(false);
   let copied = $state(false);
   const statusText: Record<CheckItem['status'], string> = { ok: 'in Ordnung', info: 'Hinweis', warning: 'Warnung', error: 'Mangel' };
+  // START-008/AK8: Zahl je Ergebnis über der Liste; Schalter für nur Mängel und Warnungen
+  const order = ['error', 'warning', 'info', 'ok'] as const;
+  const plural: Record<CheckItem['status'], string> = { ok: 'in Ordnung', info: 'Hinweise', warning: 'Warnungen', error: 'Mängel' };
+  let onlyProblems = $state(false);
+  let counts = $derived.by(() => {
+    const c: Record<CheckItem['status'], number> = { ok: 0, info: 0, warning: 0, error: 0 };
+    for (const item of report?.items ?? []) c[item.status] += 1;
+    return c;
+  });
+  const isProblem = (item: CheckItem) => item.status === 'error' || item.status === 'warning';
   let areas = $derived.by(() => {
     const out: Array<{ area: string; items: CheckItem[] }> = [];
-    for (const item of report?.items ?? []) {
+    for (const item of (report?.items ?? []).filter((i) => !onlyProblems || isProblem(i))) {
       const last = out[out.length - 1];
       if (last?.area === item.area) last.items.push(item);
       else out.push({ area: item.area, items: [item] });
@@ -109,6 +120,19 @@
     fixNote = `Terminal ${r.terminal} geöffnet mit „${r.command}“. Nach der Installation prüft InfVR erneut, sobald dieses Fenster wieder aktiv ist.`;
     recheckOnFocus = true;
   }
+  // Befehl kopieren (START-008/AK8)
+  let copiedCommand = $state<string | null>(null);
+  async function copyCommand(command: string) {
+    await navigator.clipboard.writeText(command);
+    copiedCommand = command;
+  }
+  // START-008/AK9: Verweis auf eine Ansicht
+  const views = ['dashboard', 'editor', 'models', 'recommendations', 'engines', 'settings'] as const;
+  function goTo(view: string) {
+    const tab = views.find((v) => v === view);
+    if (tab) store.navigate = { tab };
+  }
+
   // START-008/AK6: zurück im Fenster der Oberfläche erneut prüfen
   function onWindowFocus() {
     if (!recheckOnFocus) return;
@@ -172,25 +196,55 @@
         {#if report}<button onclick={copyReport}>{copied ? 'Kopiert' : 'Als Text kopieren'}</button>{/if}
         <button class="primary" onclick={check} disabled={checking}>{checking ? 'prüft …' : report ? 'Erneut prüfen' : 'Prüfen'}</button>
       </div>
-      {#if fixNote}<p class="notice" role="status">{fixNote}</p>{/if}
+      {#if report}
+        <div class="summary" data-testid="check-summary">
+          {#each order as s (s)}
+            {#if counts[s]}<span class="tally {s}"><span class="dot"></span>{counts[s]} {counts[s] === 1 ? statusText[s] : plural[s]}</span>{/if}
+          {/each}
+          <span class="grow"></span>
+          <button aria-pressed={onlyProblems} onclick={() => (onlyProblems = !onlyProblems)} disabled={!onlyProblems && !counts.error && !counts.warning}>Nur Mängel und Warnungen</button>
+        </div>
+      {/if}
+      {#if fixNote}<p class="fix-note" role="status">{fixNote}</p>{/if}
       {#if report}
         {#each areas as a (a.area)}
-          <h3>{a.area}</h3>
-          {#each a.items as item}
-            <div class="check {item.status}">
-              <span class="status">{statusText[item.status]}</span>
-              <span class="what">{item.title}</span>
-              <span class="mono muted">{item.detail}</span>
-              {#if item.remedy && item.remedy !== item.fix?.command}<p class="remedy">{item.remedy}</p>{/if}
-              {#if item.fix}
-                <div class="fix" data-testid="fix">
-                  <code class="mono">{item.fix.command}</code>
-                  <button onclick={() => item.fix && fix(item.fix)} disabled={fixing || !!item.fix.unavailable} title={item.fix.unavailable ?? 'Öffnet ein Terminal mit diesem Befehl; ein Passwort gibst du dort ein.'}>Installieren</button>
-                  {#if item.fix.unavailable}<span class="muted">{item.fix.unavailable}</span>{/if}
+          <h3 class="area">{a.area}</h3>
+          <ul class="checks">
+            {#each a.items as item, i (i)}
+              <li class="check {item.status}" data-testid={item.fix ? 'fix' : undefined}>
+                <span class="state"><span class="dot"></span>{statusText[item.status]}</span>
+                <div class="body">
+                  <span class="what">{item.title}</span>
+                  <span class="detail">{item.detail}</span>
+                  {#if item.remedy && item.remedy !== item.fix?.command}
+                    <p class="remedy">
+                      {#each segments(item.remedy) as seg, k (k)}{#if seg.kind === 'code'}<code>{seg.text}</code>{:else if seg.kind === 'link'}<a href={seg.text} target="_blank" rel="noreferrer">{seg.text}</a>{:else}{seg.text}{/if}{/each}
+                    </p>
+                  {/if}
+                  {#if item.fix}
+                    <div class="cmd">
+                      <code>{item.fix.command}</code>
+                      <button class="link copy" onclick={() => item.fix && copyCommand(item.fix.command)}>{copiedCommand === item.fix.command ? 'Kopiert' : 'Kopieren'}</button>
+                    </div>
+                    {#if item.fix.unavailable}<p class="locked">Knopf gesperrt: {item.fix.unavailable}</p>{/if}
+                  {/if}
                 </div>
-              {/if}
-            </div>
-          {/each}
+                {#if item.fix || item.view}
+                  <div class="actions">
+                    {#if item.fix}
+                      <button
+                        class:primary={item.status === 'error'}
+                        onclick={() => item.fix && fix(item.fix)}
+                        disabled={fixing || !!item.fix.unavailable}
+                        title={item.fix.unavailable ?? 'Öffnet ein Terminal mit diesem Befehl; ein Passwort gibst du dort ein.'}>{item.fix.label}</button
+                      >
+                    {/if}
+                    {#if item.view}<button onclick={() => item.view && goTo(item.view.view)}>{item.view.label}</button>{/if}
+                  </div>
+                {/if}
+              </li>
+            {/each}
+          </ul>
         {/each}
       {:else}
         <p class="muted">Zeigt, ob GPU, Engines, Voraussetzungen, Verzeichnisse, Ports und Schlüsselbund betriebsbereit sind, und nennt bei einem Mangel die Abhilfe. Das Ergebnis enthält keine Geheimnisse.</p>
@@ -430,38 +484,179 @@
   h3 {
     margin: 16px 0 4px;
   }
-  .check {
-    display: grid;
-    grid-template-columns: 90px minmax(160px, 1fr) 2fr;
-    gap: 2px 12px;
-    padding: 8px 0;
-    border-top: 1px solid var(--line);
-  }
-  .check .status {
-    color: var(--muted);
-  }
-  .check.ok .status {
-    color: var(--green-text);
-  }
-  .check.warning .status {
-    color: var(--amber-text);
-  }
-  .check.error .status {
-    color: var(--red-text);
-  }
-  .remedy {
-    grid-column: 2 / -1;
-    margin: 0;
-  }
-  .fix {
-    grid-column: 2 / -1;
+  /* Systemprüfung (START-008/AK8): flache Liste mit Haarlinien; Mängel und Warnungen getönt
+     und mit Farbkante, Zustand als Punkt mit Text, Aktionen rechts */
+  .summary {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: 8px 18px;
+    margin-top: 16px;
+    padding: 8px 8px 8px 16px;
+    border-radius: var(--radius-field);
+    background: var(--surface-2);
   }
-  .fix code {
+  .tally,
+  .state {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .dot {
+    flex: none;
+    width: 9px;
+    height: 9px;
+    border-radius: 999px;
+    background: var(--muted);
+  }
+  .ok .dot {
+    background: var(--green);
+  }
+  .info .dot {
+    background: var(--blue);
+  }
+  .warning .dot {
+    background: var(--amber);
+  }
+  .error .dot {
+    background: var(--red);
+  }
+  .tally.ok,
+  .check.ok .state {
+    color: var(--green-text);
+  }
+  .tally.info,
+  .check.info .state {
+    color: var(--blue-text);
+  }
+  .tally.warning,
+  .check.warning .state {
+    color: var(--amber-text);
+  }
+  .tally.error,
+  .check.error .state {
+    color: var(--red-text);
+  }
+  .fix-note {
+    margin: 12px 0 0;
+    padding: 10px 16px;
+    border-radius: var(--radius-field);
+    background: var(--blue-tint);
+  }
+  h3.area {
+    margin: 20px 0 6px;
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .checks {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .check {
+    display: grid;
+    grid-template-columns: 112px minmax(0, 1fr) auto;
+    gap: 6px 16px;
+    align-items: start;
+    padding: 11px 14px 11px 11px;
+    border-top: 1px solid var(--line);
+    border-left: 3px solid transparent;
+  }
+  .check.warning,
+  .check.error {
+    margin: 4px 0;
+    border-top-color: transparent;
+    border-radius: var(--radius-field);
+  }
+  .check.warning + .check,
+  .check.error + .check {
+    border-top-color: transparent;
+  }
+  .check.warning {
+    border-left-color: var(--amber);
+    background: color-mix(in srgb, var(--amber) 9%, transparent);
+  }
+  .check.error {
+    border-left-color: var(--red);
+    background: color-mix(in srgb, var(--red) 10%, transparent);
+  }
+  .state {
+    min-height: 22px;
+  }
+  .body {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+  .what {
+    font-weight: 600;
+    line-height: 22px;
+  }
+  .detail {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+  .remedy {
+    margin: 4px 0 0;
+  }
+  .remedy code {
+    padding: 1px 6px;
+    border-radius: 6px;
+    background: var(--surface-2);
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+  }
+  .remedy a {
+    overflow-wrap: anywhere;
+  }
+  .cmd {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 6px;
+    padding: 6px 14px;
+    border-radius: var(--radius-field);
+    background: var(--well);
+    color: var(--well-text);
+  }
+  .cmd code {
+    flex: 1;
+    min-width: 0;
+    overflow-x: auto;
+    white-space: pre;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    line-height: 28px;
     user-select: all;
+  }
+  .cmd code::before {
+    content: '$ ';
+    color: var(--term-dim);
+    user-select: none;
+  }
+  .cmd .copy {
+    color: var(--term-blue);
+    font-size: 12.5px;
+  }
+  .locked {
+    margin: 2px 0 0;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  .actions {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    min-width: 150px;
   }
   @media (max-width: 639.98px) {
     .setting {
@@ -475,9 +670,10 @@
     .check {
       grid-template-columns: 1fr;
     }
-    .remedy,
-    .fix {
-      grid-column: 1;
+    .actions {
+      flex-direction: row;
+      flex-wrap: wrap;
+      min-width: 0;
     }
   }
 </style>

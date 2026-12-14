@@ -88,6 +88,7 @@ export type { ScanStatus } from './generated/ScanStatus';
 export type { SourceKind } from './generated/SourceKind';
 export type { CheckItem } from './generated/CheckItem';
 export type { FixAction } from './generated/FixAction';
+export type { ViewLink } from './generated/ViewLink';
 export type { CheckStatus } from './generated/CheckStatus';
 export type { DaemonInfo } from './generated/DaemonInfo';
 export type { ModelMount } from './generated/ModelMount';

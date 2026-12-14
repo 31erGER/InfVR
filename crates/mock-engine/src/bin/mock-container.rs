@@ -128,6 +128,12 @@ fn container(dir: &Path, name: &str) -> Option<(i32, String)> {
 }
 
 fn unavailable(dir: &Path) -> bool {
+    if dir.join("denied").exists() {
+        eprintln!(
+            "permission denied while trying to connect to the Docker daemon socket at unix:///var/run/docker.sock"
+        );
+        return true;
+    }
     if dir.join("unavailable").exists() {
         eprintln!(
             "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?"

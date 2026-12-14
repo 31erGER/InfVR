@@ -535,6 +535,7 @@ async fn start_007_ak2_ak4_ak7_container_laufzeit() {
     assert_eq!(rt.status, CheckStatus::Warning);
     assert!(rt.detail.contains("nicht erreichbar"));
     assert!(rt.remedy.is_some());
+    std::fs::remove_file(state.join("unavailable")).unwrap();
 
     system.container = true;
     app.set_system_env(system);
@@ -699,4 +700,80 @@ check = ["sh", "-c", "echo 1.0"]
             .unwrap()
             .contains("Container")
     );
+}
+
+/// START-008/AK9 und AK4: Abhilfen der Rechnerprüfung öffnen ein Terminal mit dem Befehl, den
+/// die Prüfung in diesem Moment anbietet; was sie nicht anbietet, lehnt der Dienst ab.
+#[tokio::test]
+async fn start_008_ak9_ak4_abhilfe_der_rechnerpruefung() {
+    let env = Env::new("abhilfe-rechner");
+    let app = env.app(Box::new(MemoryStore::default()));
+    let (docker, state) = mock_runtime(&env.root);
+    let terminal = env.root.join("terminal");
+    let log = env.root.join("terminal.log");
+    std::fs::write(
+        &terminal,
+        format!(
+            "#!/bin/sh\n[ \"$1\" = -e ] && shift\nexec \"$@\" </dev/null >{} 2>&1\n",
+            log.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&terminal, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut system = env.system(false);
+    system.container_programs = vec![docker.display().to_string()];
+    system.terminal.display = Some(":0".into());
+    system.terminal.program = Some(terminal.display().to_string());
+    app.set_system_env(system);
+    let call = |prereq: &str| {
+        let app = app.clone();
+        let prereq = prereq.to_string();
+        async move {
+            app.dispatch(
+                "system.fix",
+                json!({ "engine": "rechner", "prereq": prereq }),
+            )
+            .await
+        }
+    };
+    let fixes = |r: SystemReport| -> Vec<(String, String)> {
+        r.items
+            .into_iter()
+            .filter_map(|i| i.fix)
+            .filter(|f| f.engine == "rechner")
+            .map(|f| (f.prereq, f.label))
+            .collect()
+    };
+
+    // Docker läuft normal: nichts angeboten, also abgelehnt
+    assert!(fixes(check(&app).await).is_empty());
+    let e = call("docker-engine").await.unwrap_err();
+    assert!(e.message.contains("gerade nicht an"), "{}", e.message);
+
+    for (file, prereq, label) in [
+        ("os", "docker-engine", "Zur Docker Engine wechseln"),
+        ("denied", "docker-gruppe", "Zur Gruppe docker hinzufügen"),
+        ("unavailable", "docker-starten", "Docker starten"),
+    ] {
+        let path = state.join(file);
+        std::fs::write(&path, "Docker Desktop\n").unwrap();
+        assert_eq!(
+            fixes(check(&app).await),
+            vec![(prereq.to_string(), label.to_string())]
+        );
+        let _ = std::fs::remove_file(&log);
+        let opened = call(prereq).await.unwrap();
+        let command = opened["command"].as_str().unwrap().to_string();
+        assert!(command.contains("docker"), "{command}");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !std::fs::read_to_string(&log)
+            .unwrap_or_default()
+            .contains("Drücke eine beliebige Taste")
+        {
+            assert!(std::time::Instant::now() < deadline, "Terminal lief nicht");
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        assert!(std::fs::read_to_string(&log).unwrap().contains(&command));
+        std::fs::remove_file(&path).unwrap();
+    }
 }

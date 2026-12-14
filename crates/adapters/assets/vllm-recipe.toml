@@ -49,7 +49,7 @@ check = ["uv", "--version"]
 needed_for = ["install"]
 
 [prerequisites.hints]
-default = "uv für den eigenen Benutzer installieren (ohne Administratorrechte): curl -LsSf https://astral.sh/uv/install.sh | sh"
+default = "uv für den eigenen Benutzer installieren (ohne Administratorrechte): `curl -LsSf https://astral.sh/uv/install.sh | sh`"
 
 # Die Abfrage der neuesten Version (unten, `latest`) läuft über curl.
 [[prerequisites]]

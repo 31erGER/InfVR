@@ -495,8 +495,22 @@ impl App {
     }
 
     /// Öffnet ein Terminal mit dem Installationsbefehl einer fehlenden Voraussetzung
-    /// (START-008/AK3). Der Befehl kommt frisch aus dem Rezept, nie aus der Anfrage (AK4).
+    /// (START-008/AK3). Der Befehl kommt frisch aus dem Rezept oder der Rechnerprüfung, nie
+    /// aus der Anfrage (AK4, AK9).
     fn system_fix(&self, engine: &str, prereq: &str) -> Result<SystemFix, RemoteError> {
+        if engine == infvr_core::syscheck::HOST_FIX {
+            let fix = report(&self.system_facts())
+                .items
+                .into_iter()
+                .filter_map(|i| i.fix)
+                .find(|f| f.engine == engine && f.prereq == prereq)
+                .ok_or_else(|| {
+                    bad(format!(
+                        "die Systemprüfung bietet „{prereq}“ gerade nicht an; bitte erneut prüfen"
+                    ))
+                })?;
+            return self.open_terminal(fix.command);
+        }
         let adapter = engines::all()
             .into_iter()
             .find(|a| a.profile().kind == engine)
@@ -523,6 +537,11 @@ impl App {
                 p.title
             ))
         })?;
+        self.open_terminal(command)
+    }
+
+    /// Terminal mit einem Befehl der Systemprüfung (START-008/AK3).
+    fn open_terminal(&self, command: String) -> Result<SystemFix, RemoteError> {
         let terminal = infvr_adapters::terminal::find(&self.system_env()).map_err(bad)?;
         infvr_adapters::terminal::open(&terminal, &command).map_err(|e| {
             bad(format!(
