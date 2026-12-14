@@ -227,6 +227,41 @@ pub fn displays(env: &SystemEnv) -> Vec<infvr_core::syscheck::DisplayFact> {
     displays_from(&entries)
 }
 
+/// Karte (`cardN`) der GPU mit dem n-ten Render-Gerät (`renderD*`, nach Namen sortiert wie
+/// beim Platzhalter `{render}`), über dieselbe PCI-Adresse in `/dev/dri/by-path`
+/// (CMD-009/AK3). Liefert Karte und Render-Gerät; `None`, wo das nicht ermittelbar ist.
+pub fn card_of_render(env: &SystemEnv, index: usize) -> Option<(String, String)> {
+    let dri = env.dev_root.join("dri");
+    let mut renders: Vec<String> = std::fs::read_dir(&dri)
+        .ok()?
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .filter(|n| n.starts_with("renderD"))
+        .collect();
+    renders.sort();
+    let render = renders.get(index)?.clone();
+    let links: Vec<(String, String)> = std::fs::read_dir(dri.join("by-path"))
+        .ok()?
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            let target = std::fs::read_link(e.path()).ok()?;
+            Some((name, target.file_name()?.to_string_lossy().to_string()))
+        })
+        .collect();
+    let pci = links.iter().find_map(|(n, t)| {
+        if *t == render {
+            n.strip_suffix("-render")
+        } else {
+            None
+        }
+    })?;
+    let card = links
+        .iter()
+        .find_map(|(n, t)| (n.strip_suffix("-card") == Some(pci)).then(|| t.clone()))?;
+    Some((card, render))
+}
+
 /// Einhängepunkte aus dem Text von `/proc/self/mountinfo` (fünftes Feld; Sonderzeichen
 /// stehen dort als `\040` und ähnlich).
 pub fn mount_points(mountinfo: &str) -> Vec<String> {

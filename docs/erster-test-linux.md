@@ -30,7 +30,7 @@ lspci -nn | grep -iE 'vga|display'              # R9700: [1002:7551]
 
 **Kernel 7.0.0-48:** Das Rezept für Paiton warnt bei Kernel 7.0.x. Laut Steering-Brief bleibt Paiton dort bei „0 tok/s“ hängen; die Anleitung von Paiton nennt als geprüft nur Linux 6.17 mit amdgpu 7.1.3. Beides ist unbelegt, InfVR zeigt deshalb nur einen Hinweis und startet trotzdem. Ob Paiton auf deinem Kernel Token erzeugt, ist eine der Fragen dieses Tests.
 
-**Render-Gerät:** InfVR reicht Paiton ohne weitere Angabe das erste `renderD*` in den Container. Gehört das laut `ls -l /dev/dri/by-path/` nicht zur R9700 (etwa weil der Prozessor eine eigene Grafik hat), im Preset `HIP_VISIBLE_DEVICES=<n>` setzen, wobei n die Stelle des richtigen `renderD*` ab 0 ist. Im Container zählt die Variable wieder ab 0 (ENG-026/AK9).
+**Zwei Grafikgeräte (bekannt seit 14.12.2026):** `0000:03:00.0` mit `card1` und `renderD128`, `0000:7b:00.0` mit `card0` und `renderD129`. Ohne weitere Angabe nimmt InfVR die GPU mit dem ersten Render-Gerät, also `renderD128` an `0000:03:00.0`: Paiton bekommt dieses Gerät in den Container, und die Vorlagen prüfen an `card1`, ob dort die Bildschirme hängen. Das stimmt, wenn `0000:03:00.0` die R9700 ist; bitte mit `lspci -nn -s 03:00.0` bestätigen, die Ausgabe nennt `[1002:7551]`. Wäre es umgekehrt, im Preset `HIP_VISIBLE_DEVICES=1` setzen; im Container zählt die Variable wieder ab 0 (ENG-026/AK9).
 
 ## 3. Bauen und starten
 

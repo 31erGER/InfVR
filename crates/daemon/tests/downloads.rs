@@ -946,6 +946,59 @@ async fn cmd_009_dl_007_ak5_vorlage_nach_dem_bezug() {
         target["target"]["id"], first["preset"]["id"],
         "gewähltes Ziel bleibt"
     );
+
+    // CMD-009/AK3: zwei GPUs wie am Zielrechner (E-004): card1 und renderD128 an
+    // 0000:03:00.0 mit Bildschirm, card0 und renderD129 an 0000:7b:00.0 ohne. Ohne Angabe
+    // gilt die Karte der GPU mit dem ersten Render-Gerät, gefunden über /dev/dri/by-path.
+    let dri = env.root.join("dev/dri");
+    std::fs::write(dri.join("renderD129"), b"").unwrap();
+    std::fs::create_dir_all(dri.join("by-path")).unwrap();
+    for (name, to) in [
+        ("pci-0000:03:00.0-card", "../card1"),
+        ("pci-0000:03:00.0-render", "../renderD128"),
+        ("pci-0000:7b:00.0-card", "../card0"),
+        ("pci-0000:7b:00.0-render", "../renderD129"),
+    ] {
+        std::os::unix::fs::symlink(to, dri.join("by-path").join(name)).unwrap();
+    }
+    let hdmi = env.root.join("sys/class/drm/card0-HDMI-A-1");
+    std::fs::create_dir_all(&hdmi).unwrap();
+    std::fs::write(hdmi.join("status"), "disconnected\n").unwrap();
+    let variants = shipped.replace(r#"id = "paiton-qwen4-3bit""#, "id = \"paiton-bildschirm\"")
+        + "\n[[variants]]\nwhen = \"display_on_gpu\"\nvalues = { max-model-len = 4096 }\n\n[[variants]]\nwhen = \"gpu_headless\"\nvalues = { max-model-len = 8192 }\n";
+    std::fs::write(
+        env.root.join("data/vorlagen/paiton-bildschirm.toml"),
+        variants,
+    )
+    .unwrap();
+    let r = env
+        .call(
+            "templates.preset",
+            json!({ "template": "paiton-bildschirm", "installation": inst }),
+        )
+        .await
+        .unwrap();
+    let decided = r["decided_by"].as_str().unwrap_or_default();
+    assert!(
+        decided.contains("card1") && decided.contains("renderD128"),
+        "{r}"
+    );
+    assert_eq!(
+        r["preset"]["settings"]["values"]["--max-model-len"], 4096,
+        "{r}"
+    );
+    // ausdrücklich gewählte Karte geht vor
+    let r = env
+        .call(
+            "templates.preset",
+            json!({ "template": "paiton-bildschirm", "installation": inst, "card": "card0" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        r["preset"]["settings"]["values"]["--max-model-len"], 8192,
+        "{r}"
+    );
 }
 
 /// DL-003/AK6: Ein laufender Server wird durch einen Auftrag weder beendet noch neu gestartet.

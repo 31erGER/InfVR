@@ -983,21 +983,31 @@ impl App {
     /// Bildschirm an der gewählten GPU (CMD-009/AK3): die genannte Karte, sonst die einzige
     /// mit Anschlüssen; sonst nicht ermittelbar.
     fn display_fact(&self, card: Option<&str>) -> (Option<bool>, String) {
-        let all = displays(&self.system_env());
+        let env = self.system_env();
+        let all = displays(&env);
         let mut cards: Vec<&str> = all.iter().map(|d| d.card.as_str()).collect();
         cards.dedup();
+        // bei mehreren GPUs ohne Angabe: die Karte der GPU mit dem ersten Render-Gerät, auf
+        // der der Server rechnet (wie `{render}`), über /dev/dri/by-path
+        let mut via = String::new();
         let card = match card {
             Some(c) => c.to_string(),
             None if cards.len() == 1 => cards.first().map(|c| c.to_string()).unwrap_or_default(),
             None if cards.is_empty() => {
                 return (None, "keine Anschlüsse im sysfs gefunden".into());
             }
-            None => {
-                return (
-                    None,
-                    format!("mehrere GPUs ({}); Karte angeben", cards.join(", ")),
-                );
-            }
+            None => match infvr_adapters::syscheck::card_of_render(&env, 0) {
+                Some((c, render)) if cards.contains(&c.as_str()) => {
+                    via = format!("; Karte der GPU mit {render}");
+                    c
+                }
+                _ => {
+                    return (
+                        None,
+                        format!("mehrere GPUs ({}); Karte angeben", cards.join(", ")),
+                    );
+                }
+            },
         };
         let own: Vec<_> = all.iter().filter(|d| d.card == card).collect();
         if own.is_empty() {
@@ -1009,11 +1019,11 @@ impl App {
             .map(|d| d.connector.as_str())
             .collect();
         if connected.is_empty() {
-            (Some(false), format!("kein Bildschirm an {card}"))
+            (Some(false), format!("kein Bildschirm an {card}{via}"))
         } else {
             (
                 Some(true),
-                format!("Bildschirm an {card} ({})", connected.join(", ")),
+                format!("Bildschirm an {card} ({}){via}", connected.join(", ")),
             )
         }
     }
