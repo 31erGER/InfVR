@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ControlEvent, GatewayStatus, GuardInfo, GuardRef, SystemReport, Throughput } from '../lib/types';
 import { installBackend } from '../test/backend';
 
@@ -13,11 +13,20 @@ const gateway = { enabled: true, address: 'http://127.0.0.1:8788/v1', error: nul
 let throughput: Throughput;
 let report: SystemReport;
 
-const backend = installBackend((method, params: { id?: string }) => {
+let saved: string | null = null;
+const backend = installBackend((method, params: { id?: string; text?: string }) => {
   switch (method) {
     case 'guards.list':
-      return guards;
+      // wie der Dienst: eine gespeicherte eigene Fassung geht der mitgelieferten vor
+      return guards.map((g) => (g.id === 'lokal-sicher' && saved !== null ? { ...g, origin: 'own_override' } : g));
     case 'guards.get':
+      return { info: guards.find((g) => g.id === params.id), text: saved ?? RULES };
+    case 'guards.save':
+      if (params.text?.includes('unbekannt')) throw new Error('Regel 1: unbekannte Regelart „unbekannt“');
+      saved = params.text ?? '';
+      return { info: { ...guards.find((g) => g.id === params.id)!, origin: 'own_override' }, text: saved };
+    case 'guards.reset':
+      saved = null;
       return { info: guards.find((g) => g.id === params.id), text: RULES };
     case 'guards.events':
       return [];
@@ -108,6 +117,29 @@ describe('Steuerungsebene in der Oberfläche', () => {
     // keiner: kein Regelsatz am Preset
     await fireEvent.change(select, { target: { value: '' } });
     expect(guard).toBeUndefined();
+  });
+
+  it('UI-008/AK5: Regelsatz als Text bearbeiten; Fehlerhaftes wird abgewiesen, die mitgelieferte Fassung ist wiederherstellbar', async () => {
+    saved = null;
+    render(GuardPicker, { props: { guard: { id: 'lokal-sicher', enabled: true }, onchange: () => {} } });
+    const picker = screen.getByTestId('guard-picker');
+    await waitFor(() => expect(within(picker).getByRole('combobox')).toBeTruthy());
+    await fireEvent.click(within(picker).getByRole('button', { name: 'Bearbeiten' }));
+    const area = (await waitFor(() => within(picker).getByLabelText('Regelsatz lokal-sicher (TOML)'))) as HTMLTextAreaElement;
+    expect(area.value).toBe(RULES);
+    // mitgeliefert und noch nicht geändert: nichts wiederherzustellen
+    expect(within(picker).queryByRole('button', { name: 'Mitgelieferte Fassung wiederherstellen' })).toBeNull();
+    await fireEvent.input(area, { target: { value: '[[rules]]\nkind = "unbekannt"\n' } });
+    await fireEvent.click(within(picker).getByRole('button', { name: 'Speichern' }));
+    await waitFor(() => expect(within(picker).getByRole('alert').textContent).toContain('unbekannte Regelart'));
+    const neu = '[[rules]]\nfield = "max_tokens"\nmax = 2048\n';
+    await fireEvent.input(area, { target: { value: neu } });
+    await fireEvent.click(within(picker).getByRole('button', { name: 'Speichern' }));
+    await waitFor(() => expect(called('guards.save')[1]?.params).toEqual({ id: 'lokal-sicher', text: neu }));
+    window.confirm = vi.fn(() => true);
+    await fireEvent.click(await waitFor(() => within(picker).getByRole('button', { name: 'Mitgelieferte Fassung wiederherstellen' })));
+    await waitFor(() => expect(called('guards.reset')[0]?.params).toEqual({ id: 'lokal-sicher' }));
+    await waitFor(() => expect(area.value).toBe(RULES));
   });
 
   it('UI-008/AK2: Ereignisse der Leitplanken und Wächter als begrenzte Liste, ohne Inhalte von Anfragen', async () => {

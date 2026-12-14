@@ -64,6 +64,7 @@ installBackend((method: string, params: { preset: ServerPreset }) => {
             scan: { running: false, visited: 0, found: 0, current: null, skipped: [], finished_at: null, cancelled: false },
             file_error: null,
             total_bytes: 0,
+            hidden: [],
             formats: [],
           };
         case 'command.preview': {

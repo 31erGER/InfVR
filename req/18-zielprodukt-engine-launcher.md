@@ -248,7 +248,7 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
 - **Quelle:** Spec §3.1, §3.3, FR-05
 
 ### ENG-010 — Weitere Laufzeitumgebungen
-- **Priorität:** SOLL  ·  **Phase:** 13  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Priorität:** SOLL  ·  **Phase:** 13  ·  **Engine-Bezug:** neutral  ·  **Status:** zurückgestellt
 - **Anforderung:** Das System MUSS Engines außer lokal auch in einem Container, über SSH auf einem entfernten Rechner und in einem Linux-Subsystem starten können.
 - **Akzeptanzkriterien:**
   - AK1: GEGEBEN eine Installation mit anderer Laufzeitumgebung, DANN verhalten sich Start, Stopp, Zustand und Terminalausgabe wie bei lokalem Start.
@@ -256,7 +256,7 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
   - AK3: Im Container sind die GPU-Geräte der gewählten Plattform verfügbar.
   - AK4: Im MVP ist die Laufzeitumgebung so gekapselt, dass eine weitere ohne Änderung der Kernlogik hinzukommt.
 - **Details:** Seit dem 13.12.2026 ist der Container als Laufzeit nach Phase 10 vorgezogen und in ENG-025 bis ENG-029 ausgeführt; AK2 und AK3 werden dort nachgewiesen. Für SSH und Linux-Subsystem bleibt die Anforderung nach dem MVP (Phase 13; in Spec v1.0 als Phase 4 geführt). Gemeint ist die Engine in einem eigenen Container, gesteuert von der App; dass die App selbst als Container läuft, regelt DIST-011. Für das MVP wird Radiance als lokal gebautes Programm betrieben (Quellcode-Build unter Linux laut Anleitung möglich); das Container-Image ist damit keine Voraussetzung (ENG-016). Tests gegen echtes vLLM im Container brauchen diese Anforderung nicht (DEV-005). SSH und Linux-Subsystem dienen Clients unter anderen Betriebssystemen und sind entsprechend nachrangig (DIST-007).
-- **Quelle:** Spec §7 Phase 4, §2.2 · Präzisierung
+- **Quelle:** Spec §7 Phase 4, §2.2 · Präzisierung · E-029 (Backlog)
 
 ### ENG-011 — Zwischenspeicher für Schemata
 - **Priorität:** MUSS  ·  **Phase:** 2  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
@@ -461,7 +461,8 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
   - AK6: Jedes Argument wird einzeln übergeben, ohne Shell; ein Wert eines Platzhalters kann keine weitere Option einschleusen (wie ENG-014).
   - AK7: FALLS eine im Rezept genannte Gerätedatei fehlt oder für den Benutzer nicht zugänglich ist, DANN nennt die Prüfung vor dem Start (PROC-007) sie mit Abhilfe und startet nicht.
   - AK8: Optionen, die den Container weit öffnen (privilegierter Betrieb, Einhängen des Sockets der Laufzeit), kennzeichnet die Prüfung des Rezepts (ENG-017) als Warnung; die mitgelieferten Rezepte enthalten keine davon.
-- **Details:** Form des Rezepts, Platzhalter und Reihenfolge der Optionen: Spec v1.10 §2.4.
+  - AK9: WO das Preset die GPU über eine Variable der Geräteauswahl wählt (`HIP_VISIBLE_DEVICES`, `ROCR_VISIBLE_DEVICES`, `CUDA_VISIBLE_DEVICES`) und das Rezept das Render-Gerät der gewählten GPU in den Container reicht, zählt die Variable im Container ab 0: Dort ist nur die gereichte GPU sichtbar, und die Vorschau zeigt den Wert, wie er im Container gilt.
+- **Details:** Form des Rezepts, Platzhalter und Reihenfolge der Optionen: Spec v1.10 §2.4. AK9 (14.12.2026, abgeleitet): Mit `HIP_VISIBLE_DEVICES=1` reichte das System das zweite Render-Gerät in den Container und setzte dort ebenfalls `1`; im Container gibt es aber nur eine GPU, die Engine fände keine.
 - **Abhängigkeiten:** ENG-025, ENG-014, ENG-017, PROC-007
 - **Quelle:** Steering-Brief vom 13.12.2026, §3 und §6 · Spec v1.10 · E-008
 
@@ -518,7 +519,7 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
 - **Quelle:** Steering-Brief vom 13.12.2026, §0, §3 B und §6 · Spec v1.10 · E-008, E-015
 
 ### ENG-031 — llama.cpp als weitere Engine
-- **Priorität:** KANN  ·  **Phase:** 13  ·  **Engine-Bezug:** llama.cpp  ·  **Status:** Entwurf
+- **Priorität:** KANN  ·  **Phase:** 13  ·  **Engine-Bezug:** llama.cpp  ·  **Status:** zurückgestellt
 - **Anforderung:** Das System MUSS `llama-server` aus llama.cpp als weitere Engine hinter der Adapter-Schnittstelle betreiben können.
 - **Akzeptanzkriterien:**
   - AK1: Der Adapter ermittelt das Parameter-Schema aus der installierten Version; Start, Stopp, Zustand und Terminalausgabe verhalten sich wie bei den übrigen Engines.
@@ -526,7 +527,7 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
   - AK3: Eine mitgelieferte Vorlage (CMD-009) lagert das Modell vollständig auf die GPU aus; die Prüfung vor dem Start warnt bei teilweiser Auslagerung.
 - **Details:** Zurückgestellt bis nach den Phasen 9 bis 12 (E-012). Alle Angaben des Briefs dazu sind ungeprüft: Vulkan mit RADV als einziger Weg auf der R9700, geteilte GGUF-Dateien, Dateinamen und Größen. „Kein Vulkan im MVP" aus CLAUDE.md bleibt.
 - **Abhängigkeiten:** ENG-004, ENG-005
-- **Quelle:** Steering-Brief vom 13.12.2026, §3 C · E-012
+- **Quelle:** Steering-Brief vom 13.12.2026, §3 C · E-012 · E-029 (Backlog)
 
 ## Prozesssteuerung
 
@@ -1089,7 +1090,7 @@ Architektur, Datenmodell und Abläufe dazu stehen in [`spec/infvr-v1.2-modellkat
   - AK4: WENN der Benutzer einen gefundenen Eintrag ausblendet, DANN bleibt er auch nach erneutem Einlesen ausgeblendet und lässt sich wieder einblenden.
   - AK5: WENN eine Quelle entfernt wird, DANN verschwinden ihre Einträge; Einträge, denen Presets zugeordnet sind, bleiben als einzeln aufgenommene Einträge erhalten.
   - AK6: FALLS ein Unterordner nicht lesbar ist oder Verknüpfungen im Kreis führen, DANN wird er übersprungen, das Einlesen endet und die übersprungenen Orte werden genannt.
-- **Details:** Suchtiefe einstellbar, Vorgabe 4 Ebenen. Ein als Modell erkannter Ordner wird nicht weiter durchsucht.
+- **Details:** Suchtiefe einstellbar, Vorgabe 4 Ebenen. Ein als Modell erkannter Ordner wird nicht weiter durchsucht. AK4: Die Liste des Katalogs nennt die ausgeblendeten Funde mit Ort, die Ansicht „Modelle“ bietet sie unter den Quellen zum Einblenden an (14.12.2026; bis dahin war das Einblenden nur mit bekannter Kennung möglich).
 - **Abhängigkeiten:** MDL-006, MDL-014
 - **Quelle:** Präzisierung (o) (abgeleitet) · Bezug zur Referenz: MOD-010, MOD-011
 
@@ -1708,7 +1709,10 @@ Die folgenden Ansichten (Phase 11) entstehen erst nach der Freigabe nach DEV-006
   - AK4: Angaben, die nicht an der Quelle geprüft sind, sind als solche erkennbar.
   - AK5: Nach dem Bezug eines Modells bietet die Ansicht an, aus der zugehörigen Vorlage ein Preset anzulegen.
   - AK6: Die Ansicht folgt UI-001 bis UI-005.
-- **Abhängigkeiten:** DL-001, DL-002, DL-003, DL-005, DL-006, CMD-009, DEV-006
+  - AK7: Für einen unvollständigen oder gescheiterten Eintrag bietet die Ansicht „Teile entfernen“ an und nennt danach den frei gewordenen Platz (DL-006/AK3); einen von InfVR geladenen Eintrag bietet sie zum Löschen an, mit Rückfrage, die Pfad und Größe nennt (DL-007/AK4). Für Fremdes gibt es kein „Löschen“.
+  - AK8: Die Empfehlungsliste lässt sich in der Ansicht als Text bearbeiten und speichern; eine fehlerhafte Fassung wird mit dem Grund abgewiesen, und die mitgelieferte Vorlage ist wiederherstellbar (DL-009).
+- **Details:** AK7 und AK8 (14.12.2026, abgeleitet aus E-029): Der Dienst bot diese Aktionen seit Phase 10 an, die Weboberfläche nicht.
+- **Abhängigkeiten:** DL-001, DL-002, DL-003, DL-005, DL-006, DL-007, DL-009, CMD-009, DEV-006
 - **Quelle:** Steering-Brief vom 13.12.2026, §4 und §6 Phase 3 · Spec v1.11 §3
 
 ### UI-008 — Steuerungsebene in der Oberfläche
@@ -1719,6 +1723,7 @@ Die folgenden Ansichten (Phase 11) entstehen erst nach der Freigabe nach DEV-006
   - AK2: Die Ereignisse der Leitplanken und Wächter erscheinen als begrenzte Liste, ohne Inhalte von Anfragen.
   - AK3: Die Systemprüfung zeigt die Tatsachen nach START-007.
   - AK4: Die Oberfläche zeigt den Durchsatz in Token je Sekunde, soweit die Engine ihn meldet; sonst „nicht verfügbar".
+  - AK5: Ein Regelsatz lässt sich am Preset als Text bearbeiten und speichern; eine fehlerhafte Fassung wird mit dem Grund abgewiesen, und für einen mitgelieferten Regelsatz ist die mitgelieferte Fassung wiederherstellbar (GW-018/AK2; 14.12.2026, abgeleitet aus E-029).
 - **Details:** Welche Kennzahl den Durchsatz liefert, nennt der Adapter; an den Engines zu belegen. Belegt: vLLM, Zähler `vllm:generation_tokens_total` unter `/metrics` (an vLLM 0.34.0 im Test-Image, 13.12.2026). Für Radiance und Paiton ist keine Kennzahl belegt; dort zeigt die Oberfläche „nicht verfügbar“. Der Dienst bildet die Rate aus zwei Ständen des Zählers im Abstand von mindestens einer Sekunde, nur auf Anfrage (`server.throughput`).
 - **Abhängigkeiten:** GW-018, GW-022, START-007, DEV-006
 - **Quelle:** Steering-Brief vom 13.12.2026, §6 Phase 3 · Spec v1.11 §3
@@ -1870,14 +1875,14 @@ Die folgenden Ansichten (Phase 11) entstehen erst nach der Freigabe nach DEV-006
 - **Quelle:** CLAUDE.md („performant") · abgeleitet
 
 ### DIST-007 — macOS und Windows
-- **Priorität:** SOLL  ·  **Phase:** 13  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Priorität:** SOLL  ·  **Phase:** 13  ·  **Engine-Bezug:** neutral  ·  **Status:** zurückgestellt
 - **Anforderung:** Das System MUSS als installierbare, native Anwendung auch für macOS und Windows ausgeliefert werden.
 - **Akzeptanzkriterien:**
   - AK1: Je Betriebssystem existiert ein Installationspaket (macOS: `.dmg`, Windows: `.msi`).
   - AK2: Engines, die auf dem jeweiligen System nicht nativ laufen, sind über eine Laufzeitumgebung nach ENG-010 steuerbar.
 - **Details:** Von MUSS auf SOLL gesetzt: Der Auftraggeber nutzt Linux; die anderen Betriebssysteme sind nur für die Open-Source-Gemeinschaft von Belang und vorerst nachrangig. Im MVP gilt lediglich, dass die Kernlogik keine Abhängigkeit auf das Betriebssystem hat (DEV-003 AK5).
 - **Abhängigkeiten:** ENG-010
-- **Quelle:** CLAUDE.md · Spec §7 Phase 4 · Präzisierung
+- **Quelle:** CLAUDE.md · Spec §7 Phase 4 · Präzisierung · E-029 (Backlog)
 
 ## Installationswege
 
@@ -2160,7 +2165,7 @@ Eine gepflegte Liste empfohlener Images, Repositories und Modelldateien und ihr 
 - **Quelle:** abgeleitet (Abweichung 14)
 
 ### DL-010 — Zweite Teildatei eines geteilten Modells bereitstellen
-- **Priorität:** KANN  ·  **Phase:** 13  ·  **Engine-Bezug:** llama.cpp  ·  **Status:** Entwurf
+- **Priorität:** KANN  ·  **Phase:** 13  ·  **Engine-Bezug:** llama.cpp  ·  **Status:** zurückgestellt
 - **Anforderung:** WO ein Eintrag der Empfehlungsliste die zweite Teildatei eines geteilten Modells nennt, MUSS das System sie unter dem Namen bereitstellen, den die erste Teildatei erwartet.
 - **Akzeptanzkriterien:**
   - AK1: Nach dem Bezug beider Teile liegt neben der ersten Teildatei eine Verknüpfung mit dem erwarteten Namen (`<Präfix>-00002-of-00002.gguf`), die auf die zweite zeigt; kopiert wird nichts.
@@ -2168,7 +2173,7 @@ Eine gepflegte Liste empfohlener Images, Repositories und Modelldateien und ihr 
   - AK3: Das Verhalten ist in einem Verzeichnis für Tests ohne Engine prüfbar.
 - **Details:** Zurückgestellt mit ENG-031 (E-012); die Angaben des Briefs zu den Dateien sind ungeprüft.
 - **Abhängigkeiten:** DL-007, ENG-031
-- **Quelle:** Steering-Brief vom 13.12.2026, §3 C und §4 · E-012
+- **Quelle:** Steering-Brief vom 13.12.2026, §3 C und §4 · E-012 · E-029 (Backlog)
 
 ## Steuerschnittstelle
 

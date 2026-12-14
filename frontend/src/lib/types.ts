@@ -73,6 +73,7 @@ export type { BrowseDir } from './generated/BrowseDir';
 export type { CatalogEntry } from './generated/CatalogEntry';
 export type { CatalogItem } from './generated/CatalogItem';
 export type { CatalogList } from './generated/CatalogList';
+export type { HiddenEntry } from './generated/HiddenEntry';
 export type { CatalogProbe } from './generated/CatalogProbe';
 export type { CatalogSource } from './generated/CatalogSource';
 export type { CatalogSourceView } from './generated/CatalogSourceView';

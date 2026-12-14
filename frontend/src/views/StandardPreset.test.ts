@@ -39,7 +39,7 @@ let ownSwitching = true;
 const catalog = (): CatalogList => ({
   items: [model], sources: [],
   scan: { running: false, visited: 0, found: 0, current: null, skipped: [], finished_at: null, cancelled: false },
-  file_error: null, total_bytes: 0, formats: [],
+  file_error: null, total_bytes: 0, hidden: [], formats: [],
 });
 
 const backend = installBackend((method, params: { preset?: ServerPreset; id?: string }) => {

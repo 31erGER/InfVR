@@ -410,7 +410,10 @@ async fn dl_003_dl_005_dl_007_auftraege_nacheinander() {
     }
     assert!(found, "nicht im Katalog: {cat}");
 
-    // DL-007/AK3, AK4: Fremdes wird nicht gelöscht; Eigenes nur nach Rückfrage
+    // DL-007/AK3, AK4: Fremdes wird nicht gelöscht; Eigenes nur nach Rückfrage. Die Liste
+    // sagt, was InfVR selbst geladen hat, damit die Oberfläche nur dort „Löschen“ anbietet.
+    assert_eq!(env.state_of("modell-a").await["owned"], true);
+    assert!(env.state_of("quelle").await.get("owned").is_none());
     std::fs::create_dir_all(env.model("pub/fremd")).unwrap();
     std::fs::write(env.model("pub/fremd/f.rad"), b"fremd").unwrap();
     let e = env

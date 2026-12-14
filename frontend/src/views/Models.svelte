@@ -156,6 +156,10 @@
       await store.refreshCatalog(false);
     }
   }
+  async function unhide(id: string) {
+    // neu einlesen: Der Fund erscheint erst nach dem nächsten Einlesen wieder (MDL-004/AK4)
+    if (await store.attempt(() => transport.invoke('catalog.unhide', { id }))) await store.attempt(() => store.refreshCatalog(true));
+  }
 
   // --- Verwenden (MDL-011/AK2) und Speicherschätzung (MDL-017) -----------------------
   let engineForNew = $state('');
@@ -409,6 +413,18 @@
       </div>
     {/each}
     <label class="row small">Suchtiefe für neue Ordner <input type="number" min="1" max="12" bind:value={sourceDepth} style="width: 60px" /></label>
+    {#if catalog?.hidden.length}
+      <div class="hidden-entries" data-testid="hidden-entries">
+        <h3 class="small">Ausgeblendet ({catalog.hidden.length})</h3>
+        {#each catalog.hidden as h (h.id)}
+          <div class="row source">
+            <span class="mono small">{h.location}</span>
+            <span class="grow"></span>
+            <button onclick={() => unhide(h.id)}>Einblenden</button>
+          </div>
+        {/each}
+      </div>
+    {/if}
   </details>
 </section>
 
@@ -644,6 +660,10 @@
   }
   .skipped ul {
     margin: 4px 0;
+  }
+  .hidden-entries h3 {
+    margin: 12px 0 4px;
+    font-weight: 600;
   }
   .scrim {
     z-index: 90;

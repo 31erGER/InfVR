@@ -93,6 +93,7 @@ beforeEach(() => {
     scan: { running: false, visited: 3, found: 2, current: null, skipped: [], finished_at: null, cancelled: false },
     file_error: null,
     total_bytes: 18 * GIB,
+    hidden: [],
     formats: [{ id: 'hf-ordner', title: 'Hugging-Face-Ordner', matcher: { kind: 'builtin' } }],
   };
   store.catalog = null;
@@ -210,6 +211,17 @@ describe('Katalogansicht', () => {
     expect(est.textContent).toContain('Gewichte 15.0 GiB');
     expect(est.textContent).toContain('unkritisch');
     expect(called('catalog.estimate')[0]?.params).toEqual({ id: 'id-qwen', engine_id: 'e1' });
+  });
+
+  it('MDL-004/AK4: Ausgeblendete Funde stehen unter den Quellen und lassen sich wieder einblenden', async () => {
+    list.hidden = [{ id: 'id-alt', location: '/modelle/alt' }];
+    render(Models);
+    const box = await waitFor(() => screen.getByTestId('hidden-entries'));
+    expect(box.textContent).toContain('Ausgeblendet (1)');
+    expect(box.textContent).toContain('/modelle/alt');
+    await fireEvent.click(within(box).getByRole('button', { name: 'Einblenden' }));
+    await waitFor(() => expect(called('catalog.unhide')[0]?.params).toEqual({ id: 'id-alt' }));
+    await waitFor(() => expect(called('catalog.scan').length).toBeGreaterThan(0));
   });
 
   it('MDL-004/AK1, MDL-005/AK4: Quellen mit Schalter; eingebaute nicht entfernbar', async () => {

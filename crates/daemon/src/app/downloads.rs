@@ -293,6 +293,10 @@ impl App {
                 };
                 EntryView {
                     state: entry_state(e, active.contains(&e.id), records.get(&e.id), present),
+                    owned: records
+                        .get(&e.id)
+                        .is_some_and(|r| r.owned && present)
+                        .then_some(true),
                     entry: e.clone(),
                     path,
                     free_bytes: free,

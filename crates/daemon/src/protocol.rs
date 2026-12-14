@@ -260,6 +260,14 @@ pub struct CatalogSourceView {
     pub found: u32,
 }
 
+/// Ausgeblendeter Fund (MDL-004/AK4): Kennung für `catalog.unhide` und Ort ohne Präfix.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct HiddenEntry {
+    pub id: Uuid,
+    pub location: String,
+}
+
 /// Antwort auf `catalog.list` (MDL-010, MDL-014/AK1).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export)]
@@ -271,6 +279,8 @@ pub struct CatalogList {
     pub file_error: Option<String>,
     /// insgesamt belegter Speicherplatz der Einträge mit bekannter Größe (MDL-010/AK4)
     pub total_bytes: u64,
+    /// ausgeblendete Funde, die sich wieder einblenden lassen (MDL-004/AK4)
+    pub hidden: Vec<HiddenEntry>,
     /// bekannte Formate mit Bezeichnung, wie die Adapter sie melden
     pub formats: Vec<infvr_core::catalog::ModelFormat>,
 }

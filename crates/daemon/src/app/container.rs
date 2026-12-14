@@ -53,15 +53,11 @@ pub(super) struct ContainerStart {
 /// Erste Zahl der GPU-Auswahl des Presets; ohne Angabe die erste GPU. Die Zuordnung der
 /// Zählung zu den Render-Geräten ist am Zielrechner zu belegen (DEV-007).
 fn gpu_index(settings: &LaunchSettings) -> usize {
-    [
-        "HIP_VISIBLE_DEVICES",
-        "ROCR_VISIBLE_DEVICES",
-        "CUDA_VISIBLE_DEVICES",
-    ]
-    .iter()
-    .find_map(|k| settings.env.get(*k))
-    .and_then(|v| v.split(',').next()?.trim().parse().ok())
-    .unwrap_or(0)
+    infvr_core::container::GPU_SELECT_ENV
+        .iter()
+        .find_map(|k| settings.env.get(*k))
+        .and_then(|v| v.split(',').next()?.trim().parse().ok())
+        .unwrap_or(0)
 }
 
 /// Render-Gerät der gewählten GPU (`{render}`): n-tes `renderD*` unter `<dev>/dri`.

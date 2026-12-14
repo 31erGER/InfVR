@@ -606,6 +606,10 @@ pub struct EntryView {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub free_bytes: Option<u64>,
+    /// von InfVR selbst geladen und daher von ihm löschbar (DL-007/AK3); sonst fehlt das Feld
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owned: Option<bool>,
 }
 
 /// Antwort der Abfrage `recommendations`.

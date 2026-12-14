@@ -52,10 +52,11 @@ use crate::installer::{StepsOutcome, run_steps};
 use crate::paths::Paths;
 use crate::protocol::{
     AutoSearch, CatalogItem, CatalogList, CatalogProbe, CatalogSourceView, ConfigFileSpec,
-    EngineFit, ErrorKind, InputView, InstallPreview, JobKind, JobState, JobView, LaunchRequest,
-    Precheck, PresetGroup, PresetList, Preview, ReassignCheck, RecipeDoc, RegisterResponse,
-    RemoteError, RemoveCheck, RunMode, SchemaResponse, SecretInfo, SecretList, SessionLogSpec,
-    SettingsResponse, StartResponse, SystemInfo, UpdateInfo, UpdateSource, VramResponse,
+    EngineFit, ErrorKind, HiddenEntry, InputView, InstallPreview, JobKind, JobState, JobView,
+    LaunchRequest, Precheck, PresetGroup, PresetList, Preview, ReassignCheck, RecipeDoc,
+    RegisterResponse, RemoteError, RemoveCheck, RunMode, SchemaResponse, SecretInfo, SecretList,
+    SessionLogSpec, SettingsResponse, StartResponse, SystemInfo, UpdateInfo, UpdateSource,
+    VramResponse,
 };
 use crate::supervisor::Supervisor;
 use crate::updates::{self, UpdateState};
@@ -879,12 +880,24 @@ impl App {
             .iter()
             .filter_map(|i| i.facts.as_ref().and_then(|f| f.size_bytes))
             .sum();
+        let hidden = file
+            .hidden
+            .iter()
+            .map(|key| HiddenEntry {
+                id: infvr_core::catalog::entry_id(key),
+                location: key
+                    .split_once(':')
+                    .map_or(key.as_str(), |(_, rest)| rest)
+                    .to_string(),
+            })
+            .collect();
         CatalogList {
             items,
             sources,
             scan: catalog.scan_status(),
             file_error: load_error.or_else(|| catalog.file_error()),
             total_bytes,
+            hidden,
             formats: self.catalog_ctx().formats,
         }
     }

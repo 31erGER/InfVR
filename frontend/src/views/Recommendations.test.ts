@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DownloadJob, EngineInstallation, EntryView, Recommendations, TemplateInfo } from '../lib/types';
 import { installBackend } from '../test/backend';
 
@@ -26,8 +26,25 @@ const templates: TemplateInfo[] = [
 const engines = [{ id: 'e-paiton', name: 'Paiton', kind: 'paiton', program: 'docker', detected_version: '1', fingerprint: 'f', default_env: {}, origin: { kind: 'external' } }] as unknown as EngineInstallation[];
 const job = (over: Partial<DownloadJob>): DownloadJob => ({ id: 'j1', entry: 'qwen', title: 'Qwen 35B', state: 'running', message: '', command: 'hf download org/qwen', target: '/daten/modelle', ...over });
 
-const backend = installBackend((method, params: { entry?: string; confirm?: boolean; id?: string }) => {
+let ownText = '';
+const backend = installBackend((method, params: { entry?: string; confirm?: boolean; id?: string; text?: string }) => {
   switch (method) {
+    case 'downloads.remove_partial':
+      return { freed_bytes: 4e9, freed: '4.0 GB', message: 'Teile unter /daten/modelle/org/qwen entfernt' };
+    case 'downloads.delete':
+      if (!params.confirm) return { confirm: { path: '/daten/modelle/org/qwen/q.gguf', size_bytes: 40e9, size: '40.0 GB' } };
+      return { freed_bytes: 40e9, freed: '40.0 GB', path: '/daten/modelle/org/qwen/q.gguf' };
+    case 'recommendations.get':
+      return { text: ownText || 'format = 1\n', origin: list.origin, version: list.version, notes: list.notes };
+    case 'recommendations.save':
+      if (params.text?.includes('kaputt')) throw new Error('Zeile 2: unbekannter Schlüssel „kaputt“');
+      ownText = params.text ?? '';
+      list = { ...list, origin: 'own' };
+      return list;
+    case 'recommendations.reset':
+      ownText = '';
+      list = { ...list, origin: 'shipped' };
+      return list;
     case 'recommendations.list':
       return list;
     case 'templates.list':
@@ -63,6 +80,7 @@ const card = (id: string) => screen.getByTestId(`entry-${id}`);
 beforeEach(async () => {
   backend.reset();
   jobs = [];
+  ownText = '';
   list = {
     origin: 'shipped',
     version: 3,
@@ -156,5 +174,47 @@ describe('Empfehlungen', () => {
     expect(store.navigate).toEqual({ tab: 'editor' });
     // ohne Bezug keine Vorlage
     expect(within(card('paiton-img')).queryByTestId('entry-template')).toBeNull();
+  });
+
+  it('UI-007/AK7: unvollständige Teile entfernen nennt den frei gewordenen Platz', async () => {
+    list.entries[0] = entry({}, { kind: 'partial' });
+    render(View);
+    const c = await waitFor(() => card('qwen'));
+    await fireEvent.click(within(c).getByRole('button', { name: 'Teile entfernen' }));
+    await waitFor(() => expect(called('downloads.remove_partial')[0]?.params).toEqual({ entry: 'qwen' }));
+    await waitFor(() => expect(card('qwen').textContent).toContain('4.0 GB frei geworden'));
+  });
+
+  it('UI-007/AK7: nur selbst Geladenes lässt sich löschen, mit Rückfrage zu Pfad und Größe', async () => {
+    list.entries[0] = { ...entry({}, { kind: 'installed' }), owned: true };
+    list.entries[1] = { ...list.entries[1]!, state: { kind: 'installed' } };
+    render(View);
+    const c = await waitFor(() => card('qwen'));
+    expect(within(card('paiton-img')).queryByRole('button', { name: 'Löschen' })).toBeNull();
+    await fireEvent.click(within(c).getByRole('button', { name: 'Löschen' }));
+    const dialog = await waitFor(() => screen.getByTestId('delete-confirm'));
+    expect(dialog.textContent).toContain('/daten/modelle/org/qwen/q.gguf');
+    expect(dialog.textContent).toContain('40.0 GB');
+    expect(called('downloads.delete')[0]?.params).toEqual({ entry: 'qwen' });
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Endgültig löschen' }));
+    await waitFor(() => expect(called('downloads.delete')[1]?.params).toEqual({ entry: 'qwen', confirm: true }));
+    await waitFor(() => expect(screen.queryByTestId('delete-confirm')).toBeNull());
+  });
+
+  it('UI-007/AK8: Liste als Text bearbeiten; Fehlerhaftes wird abgewiesen, die Vorlage ist wiederherstellbar', async () => {
+    render(View);
+    await fireEvent.click(await waitFor(() => screen.getByRole('button', { name: 'Liste bearbeiten' })));
+    const area = (await waitFor(() => screen.getByLabelText('Empfehlungsliste (TOML)'))) as HTMLTextAreaElement;
+    expect(area.value).toBe('format = 1\n');
+    await fireEvent.input(area, { target: { value: 'format = 1\nkaputt = 2\n' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('unbekannter Schlüssel'));
+    await fireEvent.input(area, { target: { value: 'format = 1\nversion = 4\n' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+    await waitFor(() => expect(called('recommendations.save')[1]?.params).toEqual({ text: 'format = 1\nversion = 4\n' }));
+    await waitFor(() => expect(screen.getByText(/eigene Fassung · Stand/)).toBeTruthy());
+    window.confirm = vi.fn(() => true);
+    await fireEvent.click(await waitFor(() => screen.getByRole('button', { name: 'Mitgelieferte Fassung wiederherstellen' })));
+    await waitFor(() => expect(called('recommendations.reset').length).toBe(1));
   });
 });

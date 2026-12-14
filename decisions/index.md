@@ -31,7 +31,8 @@ Erzeugt von `_tools/build-index.ps1` — nicht von Hand bearbeiten. Regeln und V
 | [E-025](025-freigabe-phase-11.md) | Freigabe der Phase 11 | 13.12.2026 | angenommen | Auftraggeber | – |
 | [E-026](026-ansichten-ohne-vorab-entwurf.md) | Ansichten der Phase 11 ohne vorab abgenommenen Entwurf | 13.12.2026 | angenommen | Auftraggeber (Vorschlag von Claude, Ansichten am 14.12.2026 an den Bildschirmfotos abgenommen) | – |
 | [E-027](027-phase-12-vor-abnahme.md) | Phase 12 auf eigenem Zweig vor der Abnahme der Ansichten | 13.12.2026 | angenommen | Auftraggeber (Vorschlag von Claude, Übernahme nach `main` am 14.12.2026 freigegeben) | – |
-| [E-028](028-phase-13-erst-nach-abnahme.md) | Phase 13 beginnt erst nach Abnahme und Wahl des Auftraggebers | 13.12.2026 | vorgeschlagen | Claude (Vorschlag) | ja |
+| [E-028](028-phase-13-erst-nach-abnahme.md) | Phase 13 beginnt erst nach Abnahme und Wahl des Auftraggebers | 13.12.2026 | ersetzt durch E-029 | Claude (Vorschlag) | ja |
+| [E-029](029-linux-weboberflaeche-zuerst.md) | Linux, Weboberfläche und volle Funktion des Dienstes zuerst; Übriges ins Backlog | 14.12.2026 | angenommen | Auftraggeber | ja |
 
 ## Bestätigung des Auftraggebers offen
 
@@ -44,4 +45,3 @@ Erzeugt von `_tools/build-index.ps1` — nicht von Hand bearbeiten. Regeln und V
 - [E-022](022-ablage-der-downloads.md) — Ablage von Empfehlungsliste, Vermerken, Vorlagen und Modellen
 - [E-023](023-vorlagen-zuordnung-der-schluessel.md) — Vorlagen: Zuordnung der Schlüssel und Wahl der Variante
 - [E-024](024-kernelversion-aus-osrelease.md) — Kernelversion aus `/proc/sys/kernel/osrelease`
-- [E-028](028-phase-13-erst-nach-abnahme.md) — Phase 13 beginnt erst nach Abnahme und Wahl des Auftraggebers

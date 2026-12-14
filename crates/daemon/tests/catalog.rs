@@ -298,12 +298,21 @@ async fn mdl_004_ak1_bis_ak5_quellen() {
     let _: Value = c.call("catalog.hide", json!({ "id": neu })).await.unwrap();
     let list = scan(&mut c).await;
     assert_eq!(names(&list), ["a"], "ausgeblendet bleibt ausgeblendet");
+    // die Liste nennt das Ausgeblendete, damit es sich wieder einblenden lässt
+    let hidden = list["hidden"].as_array().unwrap();
+    assert_eq!(hidden.len(), 1, "{list}");
+    assert_eq!(hidden[0]["id"], neu);
+    assert!(
+        hidden[0]["location"].as_str().unwrap().ends_with("/neu"),
+        "{list}"
+    );
     let _: Value = c
         .call("catalog.unhide", json!({ "id": neu }))
         .await
         .unwrap();
     let list = scan(&mut c).await;
     assert_eq!(names(&list), ["a", "neu"]);
+    assert_eq!(list["hidden"], json!([]));
 
     // Preset an „a“, dann beide Quellen entfernen
     save_preset(

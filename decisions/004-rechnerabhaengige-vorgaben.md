@@ -38,7 +38,7 @@ Zu erhebende Tatsachen (bis die Systemprüfung sie selbst ausgibt, START-007):
 Stand der Erhebung:
 
 - **Bildschirme:** Die Monitore hängen an der R9700 (Auskunft des Auftraggebers vom 13.12.2026). Es gelten die Fassungen „Bildschirm an der GPU"; die Systemprüfung belegt das später am Rechner (START-007).
-- **Kernelversion:** offen; der Auftraggeber reicht sie nach, sobald er am Rechner ist.
+- **Kernelversion:** `7.0.0-48-generic` (Auskunft des Auftraggebers vom 14.12.2026, `uname -r`). Damit trifft die Prüfung „Kernel 7.0.x meiden“ des Rezepts für Paiton zu; sie zeigt einen Hinweis und blockiert nicht, weil der berichtete Hänger („0 tok/s“) unbelegt ist und die Anleitung von Paiton nur Linux 6.17 als geprüft nennt. Ob Paiton auf diesem Kernel läuft, zeigt der erste Test des Auftraggebers.
 - **`cwsr_enable`:** offen; wird mit der Kernelversion erhoben.
 
 Offene Vorgaben, die erst nach Messung am Zielrechner festgelegt werden:
@@ -52,5 +52,5 @@ Offene Vorgaben, die erst nach Messung am Zielrechner festgelegt werden:
 
 ## Offen
 
-- Kernelversion und `cwsr_enable` des Zielrechners.
+- `cwsr_enable` des Zielrechners; ob Paiton auf Kernel 7.0.0-48 Token erzeugt.
 - Messwerte für die offenen Vorgaben.

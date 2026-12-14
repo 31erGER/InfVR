@@ -92,7 +92,7 @@ Format, Status und Regeln stehen in [`decisions/README.md`](../decisions/README.
 | 10 | Engines im Container, Rechnerprüfung, Vorlagen, Empfehlungsliste, Downloads; ohne Oberfläche | ENG-025 bis ENG-030, START-007, CMD-009, DL-001 bis DL-009 | Tests gegen simulierte Container-Laufzeit und simulierte Werkzeuge; Solldateien; danach Erhebung am Zielrechner (E-004) |
 | 11 | Steuerschnittstelle und Ansichten | CTL-001 bis CTL-003, UI-006 bis UI-008 | erst nach Freigabe (§4.1); Abnahme der Ansichten an Bildschirmfotos wie UI-003/AK5 |
 | 12 | Desktop-Pakete nachziehen | DIST-020 | `tools/package.ps1`; Leistungsziele |
-| 13 | Nach dem MVP | ENG-010, DIST-007, ENG-031, DL-010; zurückgestellt: PROC-004, TERM-004 | – |
+| 13 | Nach dem MVP; seit 14.12.2026 zurückgestellt ins [Backlog](../backlog.md) (E-029) | ENG-010, DIST-007, ENG-031, DL-010; zurückgestellt: PROC-004, TERM-004 | – |
 
 Reihenfolge innerhalb der Phase 9 (jeder Schritt mit rotem Test zuerst): fester Modellname → Freigabe des GPU-Speichers → Leitplanken für Anfragen → Schleifenwächter → Stillstandswächter → Server-Modus ohne Container → Pi-Schleife.
 

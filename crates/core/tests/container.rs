@@ -386,3 +386,27 @@ fn eng_025_ak1_laufzeit_der_installation() {
     let text = serde_json::to_string(&inst).unwrap();
     assert!(text.contains(r#""runtime":"container""#), "{text}");
 }
+
+/// ENG-026/AK9: Die Variable der Geräteauswahl zählt im Container ab 0, wenn das Rezept das
+/// Render-Gerät der gewählten GPU hineinreicht; ohne `{render}` bleibt sie unverändert.
+#[test]
+fn eng_026_ak9_geraeteauswahl_im_container_ab_null() {
+    let mut s = LaunchSettings::default();
+    s.env.insert("HIP_VISIBLE_DEVICES".into(), "1".into());
+    s.env.insert("ROCR_VISIBLE_DEVICES".into(), "1".into());
+    s.env.insert("VLLM_LOGGING_LEVEL".into(), "DEBUG".into());
+    let mut f = facts();
+    f.render = Some("/dev/dri/renderD129".into());
+    f.gids.insert("/dev/dri/renderD129".into(), 992);
+    let line = plan(&s, &spec(), &f, &[]).unwrap().command.to_shell_line();
+    assert!(line.contains("--device /dev/dri/renderD129"), "{line}");
+    assert!(line.contains(" -e HIP_VISIBLE_DEVICES=0 "), "{line}");
+    assert!(line.contains(" -e ROCR_VISIBLE_DEVICES=0 "), "{line}");
+    assert!(line.contains(" -e VLLM_LOGGING_LEVEL=DEBUG "), "{line}");
+    // Rezept ohne Render-Gerät: Wert bleibt
+    let mut ohne = spec();
+    ohne.devices = vec!["/dev/kfd".into()];
+    ohne.group_add = vec!["{gid:/dev/kfd}".into()];
+    let line = plan(&s, &ohne, &f, &[]).unwrap().command.to_shell_line();
+    assert!(line.contains(" -e HIP_VISIBLE_DEVICES=1 "), "{line}");
+}

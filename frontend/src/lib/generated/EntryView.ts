@@ -5,4 +5,8 @@ import type { RecommendationState } from "./RecommendationState";
 /**
  * Ein Eintrag mit Zustand, wie die Abfrage ihn liefert (DL-002/AK3).
  */
-export type EntryView = { entry: Entry, state: RecommendationState, path?: string, free_bytes?: number, };
+export type EntryView = { entry: Entry, state: RecommendationState, path?: string, free_bytes?: number, 
+/**
+ * von InfVR selbst geladen und daher von ihm löschbar (DL-007/AK3); sonst fehlt das Feld
+ */
+owned?: boolean, };

@@ -1,7 +1,7 @@
 # E-028 — Phase 13 beginnt erst nach Abnahme und Wahl des Auftraggebers
 
 - **Datum:** 13.12.2026
-- **Status:** vorgeschlagen
+- **Status:** ersetzt durch E-029
 - **Entschieden von:** Claude (Vorschlag)
 - **Betrifft:** ENG-010, ENG-031, DIST-007, DL-010; Spec v1.8 §5; E-012, E-026, E-027
 

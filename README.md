@@ -8,7 +8,7 @@ InfVR startet, überwacht und beendet eine installierte Engine wie [vLLM](https:
 
 ## Schnellstart
 
-Vier Wege unter Linux (x86_64). Die Engine bringt InfVR nicht mit: Nach dem ersten Start führt die Ersteinrichtung durch Engine, Modelle und erstes Preset. Jeden Weg Schritt für Schritt mit Optionen, Aktualisieren und Entfernen beschreibt der Abschnitt [Installation](#installation); Variablen, Orte der Daten und Sonderfälle stehen in der [Installationsanleitung](docs/installation.md), Hilfe bei Störungen in der [Fehlersuche](docs/fehlersuche.md).
+Vier Wege unter Linux (x86_64). Die Engine bringt InfVR nicht mit: Nach dem ersten Start führt die Ersteinrichtung durch Engine, Modelle und erstes Preset. Jeden Weg Schritt für Schritt mit Optionen, Aktualisieren und Entfernen beschreibt der Abschnitt [Installation](#installation); Variablen, Orte der Daten und Sonderfälle stehen in der [Installationsanleitung](docs/installation.md), Hilfe bei Störungen in der [Fehlersuche](docs/fehlersuche.md). Den ersten Test mit echter GPU (Paiton und Radiance) beschreibt [Erster Test am Linux-Rechner](docs/erster-test-linux.md).
 
 ### Eigenständiges Programm
 

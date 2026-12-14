@@ -267,6 +267,19 @@ pub fn container_name(service: &str) -> String {
 }
 
 /// Marke `infvr.dienst=<Kennung>`
+/// Variablen, über die ein Preset die GPU wählt (`{render}` folgt der ersten genannten).
+pub const GPU_SELECT_ENV: [&str; 3] = [
+    "HIP_VISIBLE_DEVICES",
+    "ROCR_VISIBLE_DEVICES",
+    "CUDA_VISIBLE_DEVICES",
+];
+
+/// ENG-026/AK9: Reicht das Rezept das Render-Gerät der gewählten GPU hinein, ist im Container
+/// nur diese GPU sichtbar; die Variablen der Geräteauswahl zählen dort ab 0.
+fn uses_render(spec: &ContainerSpec) -> bool {
+    spec.devices.iter().any(|d| d.contains("{render}"))
+}
+
 pub fn label(service: &str) -> String {
     format!("{LABEL}={service}")
 }
@@ -599,8 +612,11 @@ pub fn plan_container_launch(
         flag(&mut seg, "-v", Some(format!("{p}:{p}:ro")));
     }
     let mut process_env = BTreeMap::new();
+    let render_passed = uses_render(spec);
     for (key, value) in &inner.command.env {
-        if secret_names.contains(key) {
+        if render_passed && GPU_SELECT_ENV.contains(&key.as_str()) {
+            flag(&mut seg, "-e", Some(format!("{key}=0")));
+        } else if secret_names.contains(key) {
             flag(&mut seg, "-e", Some(key.clone()));
             process_env.insert(key.clone(), value.clone());
         } else {

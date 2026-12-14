@@ -16,12 +16,18 @@
     TemplateList,
     TemplatePresetResult,
   } from '../lib/types';
+  import TextFileEditor from './TextFileEditor.svelte';
 
   let list = $state<Recommendations | null>(null);
   let templates = $state<TemplateInfo[]>([]);
   let asking = $state<DownloadConfirm | null>(null);
   let created = $state<TemplatePresetResult | null>(null);
   let chosen = $state<Record<string, string>>({});
+  // AK7: Hinweise nach dem Entfernen je Eintrag; Rückfrage vor dem Löschen
+  let notices = $state<Record<string, string>>({});
+  let deleting = $state<{ entry: Entry; path: string; size: string } | null>(null);
+  // AK8: Text der Liste, solange der Editor offen ist
+  let listText = $state<string | null>(null);
 
   async function load() {
     const [r, t] = await Promise.all([
@@ -108,6 +114,51 @@
     }
   }
 
+  // --- Entfernen und Löschen (AK7, DL-006/AK3, DL-007/AK4) ----------------------------
+  type Freed = { freed: string; message?: string };
+  async function removePartial(e: Entry) {
+    const r = await store.attempt(() => transport.invoke<Freed>('downloads.remove_partial', { entry: e.id }));
+    if (r) {
+      notices = { ...notices, [e.id]: `${r.message ? `${r.message}; ` : ''}${r.freed} frei geworden` };
+      await load();
+    }
+  }
+  async function askDelete(e: Entry) {
+    const r = await store.attempt(() => transport.invoke<{ confirm: { path: string; size: string } }>('downloads.delete', { entry: e.id }));
+    if (r?.confirm) deleting = { entry: e, ...r.confirm };
+  }
+  async function confirmDelete() {
+    if (!deleting) return;
+    const e = deleting.entry;
+    deleting = null;
+    const r = await store.attempt(() => transport.invoke<Freed>('downloads.delete', { entry: e.id, confirm: true }));
+    if (r) {
+      notices = { ...notices, [e.id]: `Gelöscht; ${r.freed} frei geworden` };
+      await load();
+    }
+  }
+  const deletable = (v: EntryView) =>
+    v.owned === true && v.state.kind === 'installed' && (v.entry.action === 'hf_download' || v.entry.action === 'git_clone');
+
+  // --- Liste bearbeiten (AK8, DL-009) ---------------------------------------------------
+  async function toggleListEditor() {
+    if (listText !== null) {
+      listText = null;
+      return;
+    }
+    const r = await store.attempt(() => transport.invoke<{ text: string }>('recommendations.get'));
+    if (r) listText = r.text;
+  }
+  async function saveList(text: string) {
+    list = await transport.invoke<Recommendations>('recommendations.save', { text });
+    listText = text;
+  }
+  async function resetList() {
+    list = await transport.invoke<Recommendations>('recommendations.reset');
+    const r = await transport.invoke<{ text: string }>('recommendations.get');
+    listText = r.text;
+  }
+
   function cancel(j: DownloadJob) {
     void store.attempt(() => transport.invoke('downloads.cancel', { id: j.id }));
   }
@@ -154,8 +205,23 @@
     <span class="grow"></span>
     {#if list}
       <span class="muted small">{list.origin === 'own' ? 'eigene Fassung' : 'mitgelieferte Liste'} · Stand {list.version}</span>
+      <button onclick={toggleListEditor}>{listText === null ? 'Liste bearbeiten' : 'Bearbeiten schließen'}</button>
     {/if}
   </div>
+  {#if listText !== null && list}
+    <div class="card list-editor" data-testid="list-editor">
+      <p class="muted small">
+        Eine eigene Fassung geht der mitgelieferten vor; gespeichert wird nur, was die Prüfung besteht. Form der Datei: mitgelieferte Liste als Beispiel.
+      </p>
+      <TextFileEditor
+        label="Empfehlungsliste (TOML)"
+        text={listText}
+        onsave={saveList}
+        onreset={list.origin === 'own' ? resetList : undefined}
+        onclose={() => (listText = null)}
+      />
+    </div>
+  {/if}
   <p class="muted small">Geladen wird nur, was hier steht, und nur auf ausdrückliche Aktion. Angaben ohne Beleg an der Quelle sind als „ungeprüft“ markiert.</p>
   {#each list?.notes ?? [] as n}<p class="warn-text small">{n}</p>{/each}
   {#if created}
@@ -205,6 +271,7 @@
           {:else if j && (j.state === 'failed' || j.state === 'cancelled') && j.message}
             <p class="small {j.state === 'failed' ? 'error-text' : 'muted'}">{j.message}</p>
           {/if}
+          {#if notices[e.id]}<p class="small muted" data-testid="entry-notice">{notices[e.id]}</p>{/if}
           <span class="grow"></span>
           <div class="row actions">
             {#if safeUrl(e.source_url)}
@@ -213,8 +280,14 @@
             <span class="grow"></span>
             {#if j && active(j)}
               <button class="danger" onclick={() => cancel(j)}>Abbrechen</button>
-            {:else if e.action !== 'manual_only' && v.state.kind !== 'installed'}
-              <button class="primary" onclick={() => ask(e)}>{v.state.kind === 'partial' ? 'Fortsetzen' : 'Laden'}</button>
+            {:else}
+              {#if v.state.kind === 'partial' || v.state.kind === 'error'}
+                <button onclick={() => removePartial(e)}>Teile entfernen</button>
+              {/if}
+              {#if deletable(v)}<button class="danger" onclick={() => askDelete(e)}>Löschen</button>{/if}
+              {#if e.action !== 'manual_only' && v.state.kind !== 'installed'}
+                <button class="primary" onclick={() => ask(e)}>{v.state.kind === 'partial' ? 'Fortsetzen' : 'Laden'}</button>
+              {/if}
             {/if}
           </div>
           {#if v.state.kind === 'installed'}
@@ -258,6 +331,24 @@
         <span class="grow"></span>
         <button onclick={() => (asking = null)}>Abbrechen</button>
         <button class="primary" onclick={start}>Laden</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+{#if deleting}
+  <div class="scrim">
+    <div class="dialog float" role="dialog" aria-modal="true" aria-labelledby="dl-delete-title" data-testid="delete-confirm">
+      <h2 id="dl-delete-title">Löschen: {deleting.entry.title}</h2>
+      <dl class="facts">
+        <dt>Pfad</dt><dd class="mono">{deleting.path}</dd>
+        <dt>Größe</dt><dd>{deleting.size}</dd>
+      </dl>
+      <p class="small">Die Dateien werden von der Platte gelöscht und lassen sich nicht wiederherstellen; Presets, die das Modell nennen, bleiben bestehen.</p>
+      <div class="row actions">
+        <span class="grow"></span>
+        <button onclick={() => (deleting = null)}>Abbrechen</button>
+        <button class="danger" onclick={confirmDelete}>Endgültig löschen</button>
       </div>
     </div>
   </div>
