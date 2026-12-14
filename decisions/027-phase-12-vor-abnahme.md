@@ -1,8 +1,8 @@
 # E-027 — Phase 12 auf eigenem Zweig vor der Abnahme der Ansichten
 
 - **Datum:** 13.12.2026
-- **Status:** vorgeschlagen
-- **Entschieden von:** Claude (Vorschlag)
+- **Status:** angenommen
+- **Entschieden von:** Auftraggeber (Vorschlag von Claude, Übernahme nach `main` am 14.12.2026 freigegeben)
 - **Betrifft:** DIST-020, DIST-018/AK4, DIST-006; Spec v1.11 §4; `tools/check-freigabe.sh`, `crates/app-tauri`
 
 ## Anlass
@@ -30,6 +30,6 @@ Spec v1.11 §4 und DIST-020 ziehen die Desktop-Pakete nach, „sobald die Ansich
 - `main` bleibt bei Phase 11; der Zweig `phase-12-desktop` trägt Phase 12.
 - Nach der Abnahme: Zweig auf `main` setzen, Gesamtprüfung und `tools/package.ps1`, dann übernehmen.
 
-## Offen
+## Einzelheiten
 
-- Abnahme der Ansichten (E-026) als Bedingung für die Übernahme nach `main`.
+- 14.12.2026: Ansichten abgenommen (E-026); der Zweig `phase-12-desktop` geht unverändert nach `main`, da `main` seit dem Abzweig nur die Korrektur `2a2f699` enthält, auf der der Zweig schon aufbaut.

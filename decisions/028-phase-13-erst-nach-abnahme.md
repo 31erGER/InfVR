@@ -33,7 +33,10 @@ Phase 13 beginnt nicht selbstständig. Sie wartet auf die Abnahme der Ansichten 
 - Die selbstständige Arbeit endet mit Phase 12 auf dem Zweig `phase-12-desktop`.
 - Nach Rückkehr des Auftraggebers: Abnahme der Ansichten an den Bildschirmfotos, Übernahme der Phase 12, Wahl zu den drei Punkten oben.
 
+## Einzelheiten
+
+- 14.12.2026: Ansichten abgenommen (E-026), Phase 12 nach `main` übernommen (E-027). Offen bleiben die drei Wahlen oben.
+
 ## Offen
 
-- Abnahme der Ansichten (E-026) und Übernahme der Phase 12 (E-027).
 - Bauumgebung für DIST-007, erste entfernte Laufzeitumgebung für ENG-010, Zustimmung oder Absage zu ENG-031.

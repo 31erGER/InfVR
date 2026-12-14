@@ -1,8 +1,8 @@
 # E-026 — Ansichten der Phase 11 ohne vorab abgenommenen Entwurf
 
 - **Datum:** 13.12.2026
-- **Status:** vorgeschlagen
-- **Entschieden von:** Claude (Vorschlag)
+- **Status:** angenommen
+- **Entschieden von:** Auftraggeber (Vorschlag von Claude, Ansichten am 14.12.2026 an den Bildschirmfotos abgenommen)
 - **Betrifft:** UI-006 bis UI-008; Spec v1.11 §1, §3; `design/`
 
 ## Anlass
@@ -29,6 +29,6 @@ Spec v1.11 §1 sieht vor, den Aufbau der Ansichten der Phase 11 vor Beginn als E
 - Spec v1.11 §1 nennt diese Entscheidung als Abweichung.
 - Die Abnahme der Ansichten bleibt offen, bis der Auftraggeber die Bildschirmfotos gesehen hat.
 
-## Offen
+## Einzelheiten
 
-- Abnahme der Ansichten UI-006 bis UI-008 an Bildschirmfotos durch den Auftraggeber.
+- 14.12.2026: Der Auftraggeber hat die Ansichten UI-006 bis UI-008 an den Bildschirmfotos aus `tools/bildschirmfotos.sh` (Stand nach Commit `a7e8948`, beide Farbschemata, drei Breiten) abgenommen und die Übernahme der Phase 12 nach `main` freigegeben (E-027).

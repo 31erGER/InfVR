@@ -4,13 +4,13 @@
 - **Bezug:** baut auf [v1.9](infvr-v1.9-steuerungsebene.md) und [v1.10](infvr-v1.10-container-engines-und-downloads.md) auf; Stil nach v1.7; Phasen 11 und 12; Rahmen in [v1.8](infvr-v1.8-nachsteuerung.md)
 - **Anlass:** Steering-Brief vom 13.12.2026, §4 und §6 Phase 3; Aussage des Auftraggebers zur nativen Anwendung
 - **Verhalten im Einzelnen:** [`req/18`](../req/18-zielprodukt-engine-launcher.md): CTL-001 bis CTL-003, UI-006 bis UI-008, DIST-020
-- **Entscheidungen:** E-001 (Web zuerst), E-003 (Dienst zuerst), E-013 (Steuerschnittstelle), E-025 (Freigabe der Phase 11), E-026 (Ansichten ohne vorab abgenommenen Entwurf, vorgeschlagen)
+- **Entscheidungen:** E-001 (Web zuerst), E-003 (Dienst zuerst), E-013 (Steuerschnittstelle), E-025 (Freigabe der Phase 11), E-026 (Ansichten ohne vorab abgenommenen Entwurf), E-027 (Phase 12 vor der Abnahme auf eigenem Zweig)
 
 ## 1 — Voraussetzung
 
 Phase 11 beginnt erst nach der Freigabe aus v1.8 §4.1. Bis dahin entsteht für die Funktionen der Phasen 9 und 10 keine Ansicht. Diese Spec legt deshalb nur fest, was die Ansichten leisten müssen; ihr Aufbau wird vor Beginn der Phase als Entwurf in `design/` gezeichnet und vom Auftraggeber abgenommen, wie bei Phase 8.
 
-**Stand:** Freigegeben am 13.12.2026 (E-025). Abweichend vom vorab abgenommenen Entwurf entstehen die Ansichten im Aufbau der Reihe D und im Stil nach E1 und werden nachträglich an Bildschirmfotos abgenommen (E-026, vorgeschlagen).
+**Stand:** Freigegeben am 13.12.2026 (E-025). Abweichend vom vorab abgenommenen Entwurf entstehen die Ansichten im Aufbau der Reihe D und im Stil nach E1 und werden nachträglich an Bildschirmfotos abgenommen (E-026); abgenommen am 14.12.2026.
 
 ## 2 — Steuerschnittstelle über HTTP (CTL-001 bis CTL-003)
 
@@ -78,4 +78,4 @@ Sobald die Ansichten der Phase 11 im Server-Modus abgenommen sind:
 - `tools/package.ps1` baut und prüft die Pakete Ende zu Ende wie bisher.
 - Die Leistungsziele (DIST-006) werden für Server-Modus und Desktop-Paket gemessen und nebeneinander dokumentiert. Daran entscheidet sich, was die native Anwendung über die Hülle hinaus braucht; das ist eine eigene Entscheidung zu ihrer Zeit.
 
-**Stand (13.12.2026, Zweig `phase-12-desktop`, E-027):** Die Hülle reicht jeden Befehl und jedes Ereignis des Dienstes ohne Liste durch; die Funktionen der Phasen 9 bis 11 laufen in ihr ohne Änderung. Neu ist nur der Befehl `open_url`: Die Web-Ansicht der Hülle öffnet keine weiteren Fenster (Tauri 2.11.6, wry 0.55.1 ohne Handler für neue Fenster), deshalb öffnet die Hülle Links in einen neuen Tab im Standardbrowser des Systems (DIST-020/AK4). `tools/leistung-server.sh` misst den Server-Modus neben der Desktop-App (`docs/leistung.md`); dabei fiel auf, dass der Speicher der Ströme (§2) nur nach Zahl begrenzt war und mit gebündelter Ausgabe wuchs; er ist jetzt auch nach Größe begrenzt.
+**Stand (13.12.2026, nach `main` übernommen am 14.12.2026, E-027):** Die Hülle reicht jeden Befehl und jedes Ereignis des Dienstes ohne Liste durch; die Funktionen der Phasen 9 bis 11 laufen in ihr ohne Änderung. Neu ist nur der Befehl `open_url`: Die Web-Ansicht der Hülle öffnet keine weiteren Fenster (Tauri 2.11.6, wry 0.55.1 ohne Handler für neue Fenster), deshalb öffnet die Hülle Links in einen neuen Tab im Standardbrowser des Systems (DIST-020/AK4). `tools/leistung-server.sh` misst den Server-Modus neben der Desktop-App (`docs/leistung.md`); dabei fiel auf, dass der Speicher der Ströme (§2) nur nach Zahl begrenzt war und mit gebündelter Ausgabe wuchs; er ist jetzt auch nach Größe begrenzt.
