@@ -246,6 +246,25 @@ enum Instance {
     Running(String),
 }
 
+/// DIST-019/AK7: belegte Adresse mit Ursachen und Abhilfe statt nur des Fehlers des
+/// Betriebssystems.
+fn busy_address(e: std::io::Error, listen: std::net::SocketAddr) -> std::io::Error {
+    if e.kind() != std::io::ErrorKind::AddrInUse {
+        return e;
+    }
+    let port = listen.port();
+    std::io::Error::new(
+        e.kind(),
+        format!(
+            "Adresse {listen} ist belegt ({e}).
+             Wahrscheinliche Ursachen:
+             - InfVR läuft schon im Container (Container-Weg; startet mit `restart: unless-stopped`              nach jedem Neustart wieder): `docker compose ls -a`, dann              `docker compose -p <Projekt> down`
+             - ein anderes Programm nutzt den Port: `ss -ltnp | grep :{port}`
+             Oder einen anderen Port wählen: --listen 127.0.0.1:<Port> (bzw. INFVR_LISTEN)"
+        ),
+    )
+}
+
 fn lock_instance(data: &std::path::Path) -> std::io::Result<Instance> {
     std::fs::create_dir_all(data)?;
     let path = data.join("infvr-server.lock");
@@ -363,7 +382,9 @@ pub fn run(setup: Setup) -> ExitCode {
         app.set_gateway_host(config.listen.ip());
         app.set_gateway_access(config.names.clone(), config.key.clone());
         app.apply_gateway().await;
-        let listener = tokio::net::TcpListener::bind(config.listen).await?;
+        let listener = tokio::net::TcpListener::bind(config.listen)
+            .await
+            .map_err(|e| busy_address(e, config.listen))?;
         eprintln!("{name} lauscht auf http://{}", config.listen);
         // DIST-019/AK5: ein zweiter Start nennt diese Adresse
         let _ = std::fs::write(&lock_path, format!("http://{}\n", config.listen));

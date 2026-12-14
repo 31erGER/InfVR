@@ -137,6 +137,28 @@ fn dist_019_ak1_ak5_eine_instanz_je_datenverzeichnis() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// DIST-019/AK7: Ist die Adresse belegt, endet der Start mit Fehler und nennt Adresse,
+/// Ursachen und Abhilfe statt nur des Fehlers des Betriebssystems.
+#[test]
+fn dist_019_ak7_belegte_adresse() {
+    let root = root("belegt");
+    let besetzt = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = besetzt.local_addr().unwrap().port();
+    let out = server(&root, "run", port).output().unwrap();
+    assert!(!out.status.success(), "{}", text(&out));
+    let said = text(&out);
+    for erwartet in [
+        format!("127.0.0.1:{port} ist belegt"),
+        "docker compose".into(),
+        "ss -ltnp".into(),
+        "--listen".into(),
+    ] {
+        assert!(said.contains(&erwartet), "fehlt „{erwartet}“: {said}");
+    }
+    drop(besetzt);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 /// Ersatz für `systemctl`, der seine Aufrufe in eine Datei schreibt.
 fn fake_systemctl(dir: &Path, exit: u8) -> PathBuf {
     use std::os::unix::fs::PermissionsExt;

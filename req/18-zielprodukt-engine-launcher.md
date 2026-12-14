@@ -2035,7 +2035,8 @@ Seit dem 13.12.2026 gilt „Web zuerst" ([Spec v1.8](../spec/infvr-v1.8-nachsteu
   - AK4: Es gelten der Schutz nach DIST-015 und die Konfiguration nach DIST-016; Geheimnisse liegen im Schlüsselbund des Betriebssystems.
   - AK5: FALLS bereits eine Instanz mit demselben Datenverzeichnis läuft, DANN startet keine zweite; das Programm nennt die Adresse der laufenden.
   - AK6: Die Installationsanleitung beschreibt diesen Weg; die Prüfung der Dokumentation deckt ihn ab (START-002).
-- **Details:** Nötig, weil Engines im Container vom Rechner aus gestartet werden (ENG-025, E-009). Das Container-Image des Produkts (DIST-011) bleibt für das Ausprobieren und für darin installierte Engines. Aufbau: Spec v1.8 §3.
+  - AK7: FALLS die Adresse der Oberfläche schon belegt ist (etwa durch einen Container des Container-Wegs), DANN endet das Programm mit einem Exit-Code ungleich 0 und nennt die Adresse, die wahrscheinlichen Ursachen und wie sie zu beheben sind; nicht nur den Fehler des Betriebssystems.
+- **Details:** AK7 (14.12.2026): Beim ersten Test auf dem Zielrechner belegte ein Container des Container-Wegs, den `restart: unless-stopped` nach jedem Neustart wieder startet, den Port; das Programm meldete nur „Address already in use (os error 98)“. Nötig, weil Engines im Container vom Rechner aus gestartet werden (ENG-025, E-009). Das Container-Image des Produkts (DIST-011) bleibt für das Ausprobieren und für darin installierte Engines. Aufbau: Spec v1.8 §3.
 - **Abhängigkeiten:** DIST-012, DIST-015, DIST-016, DIST-008, START-002
 - **Quelle:** Spec v1.8 (abgeleitet) · E-001, E-009
 

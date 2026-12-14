@@ -10,6 +10,8 @@ Sie zeigt je Punkt ein Ergebnis – GPU, Engines, Voraussetzungen, Verzeichnisse
 
 ## Start der Anwendung
 
+**`infvr-server` meldet „Adresse 127.0.0.1:8787 ist belegt“.** Meist läuft InfVR schon im Container: Die Compose-Datei startet den Container mit `restart: unless-stopped` nach jedem Neustart wieder. `docker compose ls -a` nennt das Projekt, `docker compose -p <Projekt> down` beendet es dauerhaft. Sonst zeigt `ss -ltnp | grep :8787` das Programm am Port; ein anderer Port geht mit `--listen 127.0.0.1:<Port>`.
+
 **Das AppImage startet nicht und meldet fehlendes FUSE.** Ohne FUSE startet die Anwendung mit `./InfVR-x86_64.AppImage --appimage-extract-and-run`.
 
 **Das AppImage startet nicht, die Meldung nennt eine fehlende Bibliothek.** Das AppImage bringt die Web-Ansicht mit, nimmt aber GTK 3 und die Grafiktreiber vom System. Auf einer Installation ohne Desktop fehlen sie; dort ist der [Container-Weg](../README.md#installation-im-container) der passende.
