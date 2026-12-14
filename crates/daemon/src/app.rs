@@ -55,8 +55,8 @@ use crate::protocol::{
     EngineFit, ErrorKind, HiddenEntry, InputView, InstallPreview, JobKind, JobState, JobView,
     LaunchRequest, Precheck, PresetGroup, PresetList, Preview, ReassignCheck, RecipeDoc,
     RegisterResponse, RemoteError, RemoveCheck, RunMode, SchemaResponse, SecretInfo, SecretList,
-    SessionLogSpec, SettingsResponse, StartResponse, SystemInfo, UpdateInfo, UpdateSource,
-    VramResponse,
+    SessionLogSpec, SettingsResponse, StartResponse, SystemFix, SystemInfo, UpdateInfo,
+    UpdateSource, VramResponse,
 };
 use crate::supervisor::Supervisor;
 use crate::updates::{self, UpdateState};
@@ -220,6 +220,14 @@ struct ParseParams {
     line: String,
 }
 
+/// Knopf „Installieren“ der Systemprüfung: Engine und Voraussetzung, nie der Befehl
+/// (START-008/AK4).
+#[derive(Deserialize)]
+struct FixParams {
+    engine: String,
+    prereq: String,
+}
+
 #[derive(Deserialize)]
 struct SettingParams {
     key: String,
@@ -376,6 +384,7 @@ impl App {
             if let Some(recipe) = recipe.filter(|r| !r.prerequisites.is_empty()) {
                 prerequisites.push(PrereqFact {
                     engine: profile.title,
+                    kind: profile.kind.to_string(),
                     results: recipe
                         .prerequisites
                         .iter()
@@ -386,6 +395,18 @@ impl App {
                                 &distros,
                             ),
                             needed_for: p.needed_for.clone(),
+                            // START-008/AK1: Bezeichnungen der Varianten, für die sie gilt
+                            variants: p
+                                .variants
+                                .iter()
+                                .map(|id| {
+                                    recipe
+                                        .variants
+                                        .iter()
+                                        .find(|v| &v.id == id)
+                                        .map_or_else(|| id.clone(), |v| v.title.clone())
+                                })
+                                .collect(),
                         })
                         .collect(),
                 });
@@ -430,7 +451,9 @@ impl App {
             ],
         );
         let probe = self.inner.secrets.get("infvr_pruefung");
+        let fix_unavailable = infvr_adapters::terminal::find(&env).err();
         SystemFacts {
+            fix_unavailable,
             mode: match self.mode() {
                 RunMode::Desktop => "Desktop-Paket",
                 RunMode::Server => "Server-Modus",
@@ -469,6 +492,48 @@ impl App {
     /// Bericht der Systemprüfung; Oberfläche und Befehl erhalten denselben (START-005/AK4).
     fn system_check(&self) -> SystemReport {
         report(&self.system_facts())
+    }
+
+    /// Öffnet ein Terminal mit dem Installationsbefehl einer fehlenden Voraussetzung
+    /// (START-008/AK3). Der Befehl kommt frisch aus dem Rezept, nie aus der Anfrage (AK4).
+    fn system_fix(&self, engine: &str, prereq: &str) -> Result<SystemFix, RemoteError> {
+        let adapter = engines::all()
+            .into_iter()
+            .find(|a| a.profile().kind == engine)
+            .ok_or_else(|| bad(format!("unbekannte Engine {engine:?}")))?;
+        let recipe = self
+            .recipe(adapter.as_ref())
+            .ok_or_else(|| bad(format!("kein Rezept für {engine}")))?;
+        let p = recipe
+            .prerequisites
+            .iter()
+            .find(|p| p.id == prereq)
+            .ok_or_else(|| bad(format!("unbekannte Voraussetzung {prereq:?}")))?;
+        let result = infvr_core::prereq::evaluate_on(
+            p,
+            &infvr_adapters::prereq_check::SystemProbe,
+            &distros(),
+        );
+        if !result.status.blocks() {
+            return Err(bad(format!("{} ist bereits erfüllt", p.title)));
+        }
+        let command = result.command.ok_or_else(|| {
+            bad(format!(
+                "für {} ist für diese Distribution kein Installationsbefehl hinterlegt",
+                p.title
+            ))
+        })?;
+        let terminal = infvr_adapters::terminal::find(&self.system_env()).map_err(bad)?;
+        infvr_adapters::terminal::open(&terminal, &command).map_err(|e| {
+            bad(format!(
+                "Terminal {} ließ sich nicht öffnen: {e}",
+                terminal.name
+            ))
+        })?;
+        Ok(SystemFix {
+            terminal: terminal.name,
+            command,
+        })
     }
 
     fn system_info(&self) -> SystemInfo {
@@ -3171,6 +3236,11 @@ impl App {
             "system.info" => {
                 let app = self.clone();
                 blocking(move || to_value(app.system_info())).await
+            }
+            "system.fix" => {
+                let FixParams { engine, prereq } = params(p)?;
+                let app = self.clone();
+                blocking(move || to_value(app.system_fix(&engine, &prereq)?)).await
             }
 
             "settings.get" => to_value(settings_response(self.settings())),

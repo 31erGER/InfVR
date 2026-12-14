@@ -3,9 +3,10 @@
 //! Jedes Programm verwendet dieselben Namen für Verzeichnisse und Schalter, nennt mit
 //! `--help` seine Schalter samt zugehöriger Umgebungsvariable, mit `--version` seine
 //! Version und mit `--dirs` die Verzeichnisse, die es verwendet. Ein Schalter geht der
-//! Variable vor, die Variable der Vorgabe.
+//! Variable vor, die Variable dem Programmordner (DIST-019/AK8), der Programmordner der
+//! Vorgabe nach XDG.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use infvr_adapters::files::DataDirs;
 
@@ -193,11 +194,40 @@ pub struct Locations {
     pub paths: Paths,
 }
 
+/// Ordner neben dem Programm (DIST-019/AK8, E-032): Variable, Verzeichnis darunter.
+pub const PROGRAM_FOLDERS: [(&str, &str); 4] = [
+    ("INFVR_CONFIG_DIR", "konfiguration"),
+    ("INFVR_DATA_DIR", "daten"),
+    ("INFVR_CACHE_DIR", "zwischenspeicher"),
+    ("INFVR_STATE_DIR", "protokolle"),
+];
+
 impl Locations {
-    /// Aus der Umgebung, überschrieben von den Schaltern (DIST-016/AK1).
+    /// Aus der Umgebung, überschrieben von den Schaltern (DIST-016/AK1); liegt neben dem
+    /// Programm ein Ordner `daten/`, gelten die Ordner dort (DIST-019/AK8).
     pub fn resolve(args: &Args) -> Locations {
+        let exe = std::env::current_exe().ok();
+        Locations::resolve_in(args, exe.as_deref().and_then(Path::parent))
+    }
+
+    /// Wie [`Locations::resolve`], mit dem Ordner des Programms als Angabe.
+    pub fn resolve_in(args: &Args, program_dir: Option<&Path>) -> Locations {
         let mut dirs = DataDirs::from_env();
         let mut paths = Paths::from_env();
+        if let Some(base) = program_dir.filter(|d| d.join("daten").is_dir()) {
+            for (var, name) in PROGRAM_FOLDERS {
+                if std::env::var_os(var).is_some_and(|v| !v.is_empty()) {
+                    continue;
+                }
+                let target = match var {
+                    "INFVR_CONFIG_DIR" => &mut dirs.config,
+                    "INFVR_DATA_DIR" => &mut dirs.data,
+                    "INFVR_CACHE_DIR" => &mut dirs.cache,
+                    _ => &mut paths.state_dir,
+                };
+                *target = base.join(name);
+            }
+        }
         let apply = |flag: &str, target: &mut PathBuf| {
             if let Some(dir) = args.value(flag).filter(|v| !v.is_empty()) {
                 *target = PathBuf::from(dir);

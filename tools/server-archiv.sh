@@ -62,18 +62,24 @@ bauen() {
     local kopiert=$?
     docker rm "$id" >/dev/null 2>&1
     [ "$kopiert" = 0 ] || fehler "Programme ließen sich nicht aus dem Bau-Image holen"
-    schritt "Schritt 3/3: Archiv packen: Programm, Befehlsprogramm, Lizenz"
+    schritt "Schritt 3/3: Archiv packen: Programm, Befehlsprogramm, Lizenz und die Ordner
+    konfiguration/, daten/, zwischenspeicher/, protokolle/ (DIST-019/AK8)"
     lizenz >"$tmp/infvr-server/LIZENZ"
+    # DIST-019/AK8: liegt daten/ neben dem Programm, bleibt alles im Programmordner
+    local ordner
+    for ordner in konfiguration daten zwischenspeicher protokolle; do
+        mkdir -m 700 "$tmp/infvr-server/$ordner"
+    done
     chmod 755 "$tmp/infvr-server/infvr-server" "$tmp/infvr-server/infvr-ctl"
     chmod 644 "$tmp/infvr-server/LIZENZ"
     tar -C "$tmp" --owner=0 --group=0 -czf "$archiv" infvr-server || fehler "Archiv ließ sich nicht packen"
     rm -rf "$tmp"
     cp "$archiv" "$download/infvr-server-x86_64-linux.tar.gz"
     uebergib "$archiv" "$download"
-    # DIST-019/AK1: genau Programm, Befehlsprogramm und Lizenz
-    [ "$(tar -tzf "$archiv" | sort | paste -sd' ' -)" = "infvr-server/ infvr-server/LIZENZ infvr-server/infvr-ctl infvr-server/infvr-server" ] \
+    # DIST-019/AK1, AK8: genau Programm, Befehlsprogramm, Lizenz und die vier leeren Ordner
+    [ "$(tar -tzf "$archiv" | sort | paste -sd' ' -)" = "infvr-server/ infvr-server/LIZENZ infvr-server/daten/ infvr-server/infvr-ctl infvr-server/infvr-server infvr-server/konfiguration/ infvr-server/protokolle/ infvr-server/zwischenspeicher/" ] \
         || fehler "DIST-019/AK1: Inhalt des Archivs: $(tar -tzf "$archiv" | paste -sd' ' -)"
-    echo "OK: Archiv $archiv ($(( $(stat -c %s "$archiv") / 1000000 )) MB): infvr-server, infvr-ctl, LIZENZ"
+    echo "OK: Archiv $archiv ($(( $(stat -c %s "$archiv") / 1000000 )) MB): infvr-server, infvr-ctl, LIZENZ, Ordner für Konfiguration, Daten, Zwischenspeicher, Protokolle"
     if [ "$laut" = 1 ]; then
         echo "Weiter: mkdir -p ~/Programme && tar -xzf $archiv -C ~/Programme && ~/Programme/infvr-server/infvr-server"
     fi

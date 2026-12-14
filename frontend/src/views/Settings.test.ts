@@ -15,6 +15,30 @@ const report: SystemReport = {
   text: 'InfVR Systemprüfung\n[Warnung] GPU · Grafikkarten: keine erkannt\n',
 };
 
+// START-008: Punkt mit Knopf „Installieren“
+const withFix: SystemReport = {
+  items: [
+    {
+      area: 'Voraussetzungen',
+      title: 'Radiance · CMake',
+      status: 'warning',
+      detail: 'fehlt, verlangt >= 3.21 · nötig für den Bezug über InfVR, nur Variante „Aus dem Quellcode“',
+      remedy: 'sudo apt install cmake',
+      fix: { engine: 'radiance', prereq: 'cmake', command: 'sudo apt install cmake' },
+    },
+    {
+      area: 'Voraussetzungen',
+      title: 'Radiance · Ninja',
+      status: 'error',
+      detail: 'fehlt · nötig für den Start',
+      remedy: 'sudo apt install ninja-build',
+      fix: { engine: 'radiance', prereq: 'ninja', command: 'sudo apt install ninja-build', unavailable: 'kein Bildschirm erreichbar' },
+    },
+  ],
+  text: '',
+};
+let current: SystemReport = report;
+
 let secrets: SecretList;
 const backend = installBackend((method, params: { key?: string; value?: unknown }) => {
   switch (method) {
@@ -35,7 +59,9 @@ const backend = installBackend((method, params: { key?: string; value?: unknown 
     case 'secrets.list':
       return secrets;
     case 'system.check':
-      return report;
+      return current;
+    case 'system.fix':
+      return { terminal: 'gnome-terminal', command: 'sudo apt install cmake' };
     default:
       return null;
   }
@@ -48,6 +74,7 @@ const called = (m: string) => backend.calls.filter((c) => c.method === m);
 beforeEach(() => {
   backend.reset();
   secrets = { store: 'Schlüsselbund des Betriebssystems', persistent: true, secrets: [] };
+  current = report;
   store.setupGuide = 'guide';
   store.info = null;
 });
@@ -69,6 +96,40 @@ describe('Einstellungen', () => {
     expect(within(card).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['GPU', 'Verzeichnisse', 'Ports']);
     expect(card.textContent).toContain('Mangel');
     expect(card.textContent).toContain('in Ordnung');
+  });
+
+  it('START-008/AK2, AK4, AK6: „Installieren“ öffnet ein Terminal mit dem Befehl, die Anfrage nennt nur Engine und Voraussetzung; zurück im Fenster wird erneut geprüft', async () => {
+    current = withFix;
+    render(Settings);
+    const card = await waitFor(() => screen.getByTestId('system-check'));
+    await fireEvent.click(within(card).getByRole('button', { name: 'Prüfen' }));
+    const rows = await waitFor(() => within(card).getAllByTestId('fix'));
+    expect(rows[0].textContent).toContain('sudo apt install cmake');
+    // Befehl steht einmal, nicht zusätzlich als Abhilfe
+    expect(card.textContent?.split('sudo apt install cmake').length).toBe(2);
+    await fireEvent.click(within(rows[0]).getByRole('button', { name: 'Installieren' }));
+    await waitFor(() => expect(called('system.fix').length).toBe(1));
+    expect(called('system.fix')[0].params).toEqual({ engine: 'radiance', prereq: 'cmake' });
+    await waitFor(() => expect(within(card).getByRole('status').textContent).toContain('gnome-terminal'));
+    expect(called('system.check').length).toBe(1);
+    window.dispatchEvent(new Event('focus'));
+    await waitFor(() => expect(called('system.check').length).toBe(2));
+    // nur einmal je Klick
+    window.dispatchEvent(new Event('focus'));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(called('system.check').length).toBe(2);
+  });
+
+  it('START-008/AK5: ohne Terminal ist der Knopf gesperrt und nennt den Grund; der Befehl bleibt sichtbar', async () => {
+    current = withFix;
+    render(Settings);
+    const card = await waitFor(() => screen.getByTestId('system-check'));
+    await fireEvent.click(within(card).getByRole('button', { name: 'Prüfen' }));
+    const rows = await waitFor(() => within(card).getAllByTestId('fix'));
+    const locked = within(rows[1]).getByRole('button', { name: 'Installieren' }) as HTMLButtonElement;
+    expect(locked.disabled).toBe(true);
+    expect(rows[1].textContent).toContain('kein Bildschirm erreichbar');
+    expect(rows[1].textContent).toContain('sudo apt install ninja-build');
   });
 
   it('START-005/AK3: das Ergebnis ist als Text kopierbar – der Text des Dienstes, unverändert', async () => {

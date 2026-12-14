@@ -737,6 +737,14 @@ fn yes() -> bool {
     true
 }
 
+/// Antwort auf `system.fix`: geöffnetes Terminal und der Befehl darin (START-008/AK3).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct SystemFix {
+    pub terminal: String,
+    pub command: String,
+}
+
 /// Antwort auf `system.info`: wo und wie die Anwendung läuft (START-003/AK5, DIST-014/AK5).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export)]

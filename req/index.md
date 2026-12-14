@@ -23,10 +23,10 @@ Erzeugt von `_tools/build-index.ps1` — nicht von Hand bearbeiten.
 | [15-runtimes-und-hardware.md](15-runtimes-und-hardware.md) | RT, HW | 6 | 4 | 3 | 13 |
 | [16-hub-und-geraeteverbund.md](16-hub-und-geraeteverbund.md) | HUB, VMOD, LINK | 0 | 0 | 17 | 17 |
 | [17-nichtfunktionale-anforderungen.md](17-nichtfunktionale-anforderungen.md) | NFR | 8 | 3 | 2 | 13 |
-| [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) | ENG, PROC, FLAG, CMD, TERM, RES, MDL, SMK, GW, START, UI, DEV, DIST, DL, CTL | 141 | 29 | 5 | 175 |
-| **Gesamt** | | **270** | **135** | **104** | **509** |
+| [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) | ENG, PROC, FLAG, CMD, TERM, RES, MDL, SMK, GW, START, UI, DEV, DIST, DL, CTL | 142 | 29 | 5 | 176 |
+| **Gesamt** | | **271** | **135** | **104** | **510** |
 
-Engine-gebunden (Engine-Bezug ungleich `neutral`): **36** von 509.
+Engine-gebunden (Engine-Bezug ungleich `neutral`): **36** von 510.
 
 ## Zielprodukt nach Phase
 
@@ -37,7 +37,7 @@ Nur Requirements mit Phase (Datei 18), ohne verworfene und zurückgestellte.
 | 1 | 13 | 0 | 0 | 13 | PROC-001, PROC-002, PROC-003, PROC-005, PROC-008, PROC-012, FLAG-005, FLAG-008, FLAG-012, RES-005, DEV-003, DEV-005, DIST-004 |
 | 10 | 15 | 2 | 0 | 17 | ENG-025, ENG-026, ENG-027, ENG-028, ENG-029, ENG-030, CMD-009, START-007, DL-001, DL-002, DL-003, DL-004, DL-005, DL-006, DL-007, DL-008, DL-009 |
 | 11 | 3 | 3 | 0 | 6 | UI-006, UI-007, UI-008, CTL-001, CTL-002, CTL-003 |
-| 12 | 1 | 1 | 0 | 2 | DIST-020, DIST-021 |
+| 12 | 2 | 1 | 0 | 3 | START-008, DIST-020, DIST-021 |
 | 2 | 35 | 6 | 0 | 41 | ENG-001, ENG-002, ENG-003, ENG-004, ENG-005, ENG-006, ENG-007, ENG-009, ENG-011, ENG-012, ENG-013, ENG-015, PROC-006, PROC-007, PROC-009, PROC-010, PROC-011, PROC-013, FLAG-001, FLAG-002, FLAG-003, FLAG-004, FLAG-006, FLAG-007, FLAG-009, FLAG-010, FLAG-013, CMD-001, CMD-002, CMD-003, CMD-004, CMD-005, TERM-001, TERM-002, TERM-003, TERM-005, RES-001, RES-002, RES-006, DEV-001, DEV-002 |
 | 3 | 15 | 2 | 1 | 18 | ENG-008, ENG-014, ENG-016, ENG-017, FLAG-011, CMD-006, CMD-007, RES-003, RES-004, MDL-001, MDL-002, SMK-001, DEV-004, DIST-001, DIST-002, DIST-003, DIST-005, DIST-006 |
 | 4 | 13 | 2 | 0 | 15 | MDL-003, MDL-004, MDL-005, MDL-006, MDL-007, MDL-008, MDL-009, MDL-010, MDL-011, MDL-012, MDL-013, MDL-014, MDL-015, MDL-016, MDL-017 |
@@ -508,6 +508,7 @@ Nur Requirements mit Phase (Datei 18), ohne verworfene und zurückgestellte.
 | START-003 | Ersteinrichtung | MUSS | 5 | neutral | Entwurf | 5 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | START-004 | Leere Ansichten nennen den nächsten Schritt | MUSS | 5 | neutral | Entwurf | 2 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | START-005 | Systemprüfung | SOLL | 5 | neutral | Entwurf | 5 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
+| START-008 | Mängel der Voraussetzungen beheben | MUSS | 12 | neutral | Entwurf | 7 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | START-006 | Start für Mitentwickler mit einem Befehl | MUSS | 5 | neutral | Entwurf | 5 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | START-007 | Rechnerprüfung für Engines im Container | MUSS | 10 | neutral | Entwurf | 8 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | UI-001 | Helles und dunkles Farbschema | MUSS | 8 | neutral | Entwurf | 7 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
@@ -544,7 +545,7 @@ Nur Requirements mit Phase (Datei 18), ohne verworfene und zurückgestellte.
 | DIST-016 | Einheitliche Konfiguration aller Wege | SOLL | 5 | neutral | Entwurf | 3 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | DIST-017 | Dienst einer älteren Version ersetzen | SOLL | 5 | neutral | Entwurf | 3 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | DIST-018 | Weboberfläche zuerst | MUSS | 9 | neutral | Entwurf | 4 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
-| DIST-019 | Server-Modus ohne Container | MUSS | 9 | neutral | Entwurf | 7 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
+| DIST-019 | Server-Modus ohne Container | MUSS | 9 | neutral | Entwurf | 8 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | DIST-020 | Desktop-Pakete nachziehen | SOLL | 12 | neutral | Entwurf | 4 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | DIST-021 | Protokoll des Server-Modus im Terminal | MUSS | 12 | neutral | Entwurf | 8 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | DL-001 | Empfehlungsliste | MUSS | 10 | neutral | Entwurf | 6 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |

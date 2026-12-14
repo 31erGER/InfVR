@@ -27,3 +27,4 @@ pub mod secrets;
 pub mod smoke;
 pub mod syscheck;
 pub mod telemetry;
+pub mod terminal;

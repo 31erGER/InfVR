@@ -111,9 +111,9 @@ sha256sum --check --ignore-missing SHA256SUMS
 
 `dienst einrichten` legt die Dienstdatei `~/.config/systemd/user/infvr-server.service` an und schaltet sie mit `systemctl --user` ein; der Dienst startet sofort und mit jeder Anmeldung. Schalter hinter dem Befehl, etwa `--listen 127.0.0.1:9000`, übernimmt die Dienstdatei. `dienst entfernen` schaltet ihn aus und löscht die Datei. Beides geschieht nur auf diesen Befehl hin und ohne Administratorrechte. Soll der Dienst auch ohne Anmeldung laufen, muss das System es für den Benutzer erlauben (`loginctl enable-linger`).
 
-**Aktualisieren.** Programm oder Dienst beenden (`systemctl --user stop infvr-server`), das neue Archiv an derselben Stelle entpacken und wieder starten. Presets, Katalog, Einstellungen und bezogene Engines bleiben.
+**Aktualisieren.** Programm oder Dienst beenden (`systemctl --user stop infvr-server`), das neue Archiv an derselben Stelle entpacken und wieder starten. Presets, Katalog, Einstellungen und bezogene Engines liegen in den Ordnern neben dem Programm und bleiben.
 
-**Entfernen.** `./infvr-server/infvr-server dienst entfernen`, dann den Ordner `infvr-server` löschen. Die Daten an den [Orten der Daten](docs/installation.md#orte-der-daten) bleiben, bis man sie selbst löscht. Geheimnisse liegen im Schlüsselbund des Betriebssystems.
+**Entfernen.** `./infvr-server/infvr-server dienst entfernen`, dann den Ordner `infvr-server` löschen; damit sind auch Konfiguration, Daten und Protokolle weg ([Orte der Daten](docs/installation.md#orte-der-daten)). Geheimnisse liegen im Schlüsselbund des Betriebssystems.
 
 ### Installation als Paket `.deb`
 

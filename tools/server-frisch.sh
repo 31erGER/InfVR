@@ -78,6 +78,19 @@ seite=$(curl -fsS http://127.0.0.1:8787/ 2>"$pruefung/curl.log") || fail "DIST-0
 grep -qi '<!doctype html' <<<"$seite" || fail "DIST-019/AK1: Oberfläche liefert keine Seite"
 als "./infvr-server/infvr-ctl status" >"$pruefung/ctl.log" 2>&1 || fail "DIST-019/AK1: infvr-ctl erreicht den Dienst nicht"
 
+# --- AK8: alles im Programmordner -------------------------------------------------------
+ordner=/home/tester/probe/infvr-server
+for programm in infvr-server infvr-ctl; do
+    als "./infvr-server/$programm --dirs" >"$pruefung/dirs.log" 2>&1
+    grep -q "^INFVR_DATA_DIR=$ordner/daten$" "$pruefung/dirs.log" \
+        && grep -q "^INFVR_CONFIG_DIR=$ordner/konfiguration$" "$pruefung/dirs.log" \
+        || fail "DIST-019/AK8: $programm nutzt nicht den Programmordner: $(cat "$pruefung/dirs.log")"
+done
+[ -e "$ordner/daten/infvr-server.lock" ] || fail "DIST-019/AK8: keine Sperre im Programmordner"
+for xdg in .config/infvr .local/share/infvr .cache/infvr .local/state/infvr; do
+    [ -e "/home/tester/$xdg" ] && fail "DIST-019/AK8: Daten unter ~/$xdg angelegt"
+done
+
 # --- AK5: keine zweite Instanz ---------------------------------------------------------
 als "./infvr-server/infvr-server" >"$pruefung/zweiter.log" 2>&1 || fail "DIST-019/AK5: zweiter Start endet mit Fehler"
 grep -q 'läuft bereits.*http://127.0.0.1:8787' "$pruefung/zweiter.log" || fail "DIST-019/AK5: zweiter Start nennt die Adresse der laufenden Instanz nicht"

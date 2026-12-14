@@ -8,6 +8,11 @@ export type PrereqResult = { id: string, title: string, status: PrereqStatus, fo
  */
 hint: string | null, 
 /**
+ * Installationsbefehl für die Distribution des Rechners bei „fehlt" und „veraltet":
+ * deren Eintrag unter `hints`, nie `default` (START-008/AK2)
+ */
+command?: string, 
+/**
  * verweigert Start oder Bezug: Mangel, Schwere „blockiert“ und geprüfte Angabe
  * (ENG-030/AK2, AK3)
  */

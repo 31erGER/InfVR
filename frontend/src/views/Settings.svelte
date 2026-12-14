@@ -5,7 +5,7 @@
   // AppImage – der Eintrag im Anwendungsmenü (DIST-010/AK4).
   import { store } from '../lib/store.svelte';
   import { inDesktopApp, transport } from '../lib/transport';
-  import type { Appearance, CheckItem, MenuStatus, SecretList, SettingsResponse as Response, SystemReport } from '../lib/types';
+  import type { Appearance, CheckItem, FixAction, MenuStatus, SecretList, SettingsResponse as Response, SystemFix, SystemReport } from '../lib/types';
 
   const appearances: Array<[Appearance, string]> = [
     ['system', 'System'],
@@ -90,9 +90,30 @@
   async function check() {
     checking = true;
     copied = false;
+    fixNote = null;
     const r = await store.attempt(() => transport.invoke<SystemReport>('system.check'));
     if (r) report = r;
     checking = false;
+  }
+
+  // START-008/AK3, AK4: Installationsbefehl in einem Terminal auf dem Rechner; die Anfrage
+  // nennt nur Engine und Voraussetzung.
+  let fixing = $state(false);
+  let fixNote = $state<string | null>(null);
+  let recheckOnFocus = false;
+  async function fix(action: FixAction) {
+    fixing = true;
+    const r = await store.attempt(() => transport.invoke<SystemFix>('system.fix', { engine: action.engine, prereq: action.prereq }));
+    fixing = false;
+    if (!r) return;
+    fixNote = `Terminal ${r.terminal} geöffnet mit „${r.command}“. Nach der Installation prüft InfVR erneut, sobald dieses Fenster wieder aktiv ist.`;
+    recheckOnFocus = true;
+  }
+  // START-008/AK6: zurück im Fenster der Oberfläche erneut prüfen
+  function onWindowFocus() {
+    if (!recheckOnFocus) return;
+    recheckOnFocus = false;
+    void check();
   }
 
   async function copyReport() {
@@ -124,6 +145,8 @@
   }
 </script>
 
+<svelte:window onfocus={onWindowFocus} />
+
 {#if current}
   <section class="settings">
     <!-- UI-001/AK1: an erster Stelle; die Wahl liegt beim Dienst (AK4) und wirkt sofort (AK3) -->
@@ -149,6 +172,7 @@
         {#if report}<button onclick={copyReport}>{copied ? 'Kopiert' : 'Als Text kopieren'}</button>{/if}
         <button class="primary" onclick={check} disabled={checking}>{checking ? 'prüft …' : report ? 'Erneut prüfen' : 'Prüfen'}</button>
       </div>
+      {#if fixNote}<p class="notice" role="status">{fixNote}</p>{/if}
       {#if report}
         {#each areas as a (a.area)}
           <h3>{a.area}</h3>
@@ -157,7 +181,14 @@
               <span class="status">{statusText[item.status]}</span>
               <span class="what">{item.title}</span>
               <span class="mono muted">{item.detail}</span>
-              {#if item.remedy}<p class="remedy">{item.remedy}</p>{/if}
+              {#if item.remedy && item.remedy !== item.fix?.command}<p class="remedy">{item.remedy}</p>{/if}
+              {#if item.fix}
+                <div class="fix" data-testid="fix">
+                  <code class="mono">{item.fix.command}</code>
+                  <button onclick={() => item.fix && fix(item.fix)} disabled={fixing || !!item.fix.unavailable} title={item.fix.unavailable ?? 'Öffnet ein Terminal mit diesem Befehl; ein Passwort gibst du dort ein.'}>Installieren</button>
+                  {#if item.fix.unavailable}<span class="muted">{item.fix.unavailable}</span>{/if}
+                </div>
+              {/if}
             </div>
           {/each}
         {/each}
@@ -422,6 +453,16 @@
     grid-column: 2 / -1;
     margin: 0;
   }
+  .fix {
+    grid-column: 2 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .fix code {
+    user-select: all;
+  }
   @media (max-width: 639.98px) {
     .setting {
       grid-template-columns: minmax(0, 1fr) auto;
@@ -434,7 +475,8 @@
     .check {
       grid-template-columns: 1fr;
     }
-    .remedy {
+    .remedy,
+    .fix {
       grid-column: 1;
     }
   }

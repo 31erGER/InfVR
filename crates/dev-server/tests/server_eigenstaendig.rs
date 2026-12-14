@@ -137,6 +137,75 @@ fn dist_019_ak1_ak5_eine_instanz_je_datenverzeichnis() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// DIST-019/AK8: Liegt `daten/` neben dem Programm, gelten die Ordner dort; eine Variable
+/// geht vor, das Laufzeitverzeichnis bleibt. Ohne `daten/` gilt XDG wie bisher.
+#[test]
+fn dist_019_ak8_daten_im_programmordner() {
+    let root = root("programmordner");
+    let folder = root.join("irgendwo/infvr-server");
+    std::fs::create_dir_all(&folder).unwrap();
+    let program = folder.join("infvr-server");
+    std::fs::copy(SERVER, &program).unwrap();
+    let dirs = |env: &[(&str, &str)]| {
+        let mut cmd = Command::new(&program);
+        cmd.arg("--dirs")
+            .env("HOME", root.join("home"))
+            .env("XDG_RUNTIME_DIR", root.join("run"));
+        for var in [
+            "INFVR_CONFIG_DIR",
+            "INFVR_DATA_DIR",
+            "INFVR_CACHE_DIR",
+            "INFVR_STATE_DIR",
+            "INFVR_RUNTIME_DIR",
+            "XDG_CONFIG_HOME",
+            "XDG_DATA_HOME",
+            "XDG_CACHE_HOME",
+            "XDG_STATE_HOME",
+        ] {
+            cmd.env_remove(var);
+        }
+        for (k, v) in env {
+            cmd.env(k, v);
+        }
+        text(&cmd.output().unwrap())
+    };
+    let home = root.join("home");
+    let before = dirs(&[]);
+    assert!(
+        before.contains(&format!(
+            "INFVR_DATA_DIR={}",
+            home.join(".local/share/infvr").display()
+        )),
+        "ohne daten/ gilt XDG: {before}"
+    );
+    std::fs::create_dir_all(folder.join("daten")).unwrap();
+    let listed = dirs(&[]);
+    for (var, name) in [
+        ("INFVR_CONFIG_DIR", "konfiguration"),
+        ("INFVR_DATA_DIR", "daten"),
+        ("INFVR_CACHE_DIR", "zwischenspeicher"),
+        ("INFVR_STATE_DIR", "protokolle"),
+    ] {
+        let expected = format!("{var}={}", folder.join(name).display());
+        assert!(listed.contains(&expected), "fehlt {expected}: {listed}");
+    }
+    let run = format!("INFVR_RUNTIME_DIR={}", root.join("run/infvr").display());
+    assert!(listed.contains(&run), "{listed}");
+    let own = dirs(&[("INFVR_DATA_DIR", "/x/daten")]);
+    assert!(
+        own.contains("INFVR_DATA_DIR=/x/daten"),
+        "Variable geht vor: {own}"
+    );
+    assert!(
+        own.contains(&format!(
+            "INFVR_CONFIG_DIR={}",
+            folder.join("konfiguration").display()
+        )),
+        "{own}"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 /// DIST-019/AK7: Ist die Adresse belegt, endet der Start mit Fehler und nennt Adresse,
 /// Ursachen und Abhilfe statt nur des Fehlers des Betriebssystems.
 #[test]

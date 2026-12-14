@@ -42,6 +42,10 @@ Sie zeigt je Punkt ein Ergebnis – GPU, Engines, Voraussetzungen, Verzeichnisse
 
 **Dateien im Ordner aus `INFVR_DATEN` gehören dem falschen Benutzer.** Der Dienst läuft als Eigentümer des eingehängten Ordners. Den Ordner vor dem ersten Start mit dem gewünschten Benutzer anlegen; legt Docker ihn selbst an, gehört er root und wird dem Benutzer des Image übergeben.
 
+**Der Knopf „Installieren“ der Systemprüfung ist gesperrt.** Er braucht einen Bildschirm (`DISPLAY` oder `WAYLAND_DISPLAY`) und ein bekanntes Terminal; im Container gibt es ihn nicht. Läuft `infvr-server` als Benutzerdienst, fehlen diese Variablen manchmal; dann den Befehl aus der Zeile selbst in einem Terminal ausführen oder mit `INFVR_TERMINAL` ein Terminal nennen.
+
+**Das Terminal öffnet sich nicht oder schließt sofort.** Die Aufrufe der Terminals in `terminals.toml` sind ungeprüft. `INFVR_TERMINAL=xterm` (oder ein anderes Terminal, das `-e` versteht) setzen und erneut versuchen; bitte melden, welches Terminal nicht ging.
+
 ## Engines und Modelle
 
 **Der Bezug einer Engine scheitert.** Die Ausgabe des Bezugs steht wie im Terminal in der Oberfläche; die Voraussetzungen (etwa `uv` oder Python) nennt die Ansicht „Engines“ vor dem Start samt Installationshinweis. Scheitert eine Aktualisierung, bleibt die bisherige Installation nutzbar.

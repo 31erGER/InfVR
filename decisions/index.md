@@ -35,6 +35,8 @@ Erzeugt von `_tools/build-index.ps1` — nicht von Hand bearbeiten. Regeln und V
 | [E-029](029-linux-weboberflaeche-zuerst.md) | Linux, Weboberfläche und volle Funktion des Dienstes zuerst; Übriges ins Backlog | 14.12.2026 | angenommen | Auftraggeber | ja |
 | [E-030](030-radiance-als-vorgabe.md) | Radiance ist die bevorzugte Engine, bis Paiton stabil läuft | 14.12.2026 | angenommen | Auftraggeber | ja |
 | [E-031](031-protokoll-im-terminal.md) | Protokoll des Server-Modus im Terminal | 14.12.2026 | vorgeschlagen | Claude, auf Wunsch des Auftraggebers | ja |
+| [E-032](032-daten-im-programmordner.md) | Daten des eigenständigen Programms im Programmordner | 14.12.2026 | angenommen | Auftraggeber | – |
+| [E-033](033-installationsbefehl-im-terminal.md) | Installationsbefehle per Knopf in einem Terminal | 14.12.2026 | angenommen | Auftraggeber | – |
 
 ## Bestätigung des Auftraggebers offen
 

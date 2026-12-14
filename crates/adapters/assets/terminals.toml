@@ -1,0 +1,80 @@
+# Terminals für Installationsbefehle (START-008/AK7, E-033).
+#
+# InfVR nimmt das erste Programm, das im Suchpfad liegt, und ruft es so auf:
+#
+#   <program> <args…> bash -c <Skript> infvr-installation <Befehl>
+#
+# Das Skript zeigt den Befehl, führt ihn aus, nennt Erfolg oder Exit-Code und wartet auf eine
+# Taste. `INFVR_TERMINAL` wählt ein anderes Programm; es wird wie `x-terminal-emulator -e`
+# aufgerufen.
+#
+# Alle Aufrufe sind ungeprüft: noch auf keinem Rechner mit dem jeweiligen Terminal erprobt.
+
+format = 1
+
+# Vorgabe-Terminal der Distribution (Debian, Ubuntu: update-alternatives)
+[[terminals]]
+program = "x-terminal-emulator"
+args = ["-e"]
+source = "Debian Policy §11.8.3 (Option -e)"
+checked = false
+
+[[terminals]]
+program = "gnome-terminal"
+args = ["--"]
+source = "gnome-terminal --help"
+checked = false
+
+[[terminals]]
+program = "ptyxis"
+args = ["--new-window", "--"]
+source = "ptyxis --help"
+checked = false
+
+[[terminals]]
+program = "kgx"
+args = ["--"]
+source = "kgx --help"
+checked = false
+
+[[terminals]]
+program = "konsole"
+args = ["-e"]
+source = "konsole --help"
+checked = false
+
+[[terminals]]
+program = "xfce4-terminal"
+args = ["-x"]
+source = "xfce4-terminal --help"
+checked = false
+
+[[terminals]]
+program = "kitty"
+args = []
+source = "kitty --help"
+checked = false
+
+[[terminals]]
+program = "alacritty"
+args = ["-e"]
+source = "alacritty --help"
+checked = false
+
+[[terminals]]
+program = "foot"
+args = []
+source = "foot --help"
+checked = false
+
+[[terminals]]
+program = "wezterm"
+args = ["start", "--"]
+source = "wezterm start --help"
+checked = false
+
+[[terminals]]
+program = "xterm"
+args = ["-e"]
+source = "xterm -help"
+checked = false

@@ -151,7 +151,7 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
   - AK1: WENN die Abhängigkeiten und das Installationspaket geprüft werden, DANN ist keine Engine und keine Engine-Bibliothek enthalten.
   - AK2: WENN ein Server gestartet wird, DANN existiert ein vom Produkt gestarteter Kindprozess, dessen Programm die registrierte Engine ist.
   - AK3: GEGEBEN keine registrierte Engine, DANN startet das Produkt, weist darauf hin und bleibt bedienbar.
-  - AK4: Engines kommen nur auf ausdrückliche Aktion des Benutzers hinzu (ENG-006, ENG-014); Systempakete, Treiber und GPU-Laufzeiten installiert das Produkt nie selbst (ENG-015).
+  - AK4: Engines kommen nur auf ausdrückliche Aktion des Benutzers hinzu (ENG-006, ENG-014); Systempakete, Treiber und GPU-Laufzeiten installiert das Produkt nie selbst (ENG-015); auf ausdrücklichen Klick öffnet es höchstens ein Terminal mit dem im Rezept hinterlegten Befehl, den der Benutzer dort selbst bestätigt (START-008, E-033).
 - **Quelle:** CLAUDE.md · Spec §1.1 · Präzisierung (e)
 
 ### ENG-002 — Unabhängigkeit von der Engine-Version
@@ -315,7 +315,7 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
   - AK1: Die Prüfung läuft beim Registrieren, vor einem Bezug und auf Wunsch des Benutzers.
   - AK2: Je Voraussetzung zeigt das Ergebnis einen der Zustände „vorhanden", „fehlt", „veraltet" sowie gefundene und geforderte Version.
   - AK3: Für „fehlt" und „veraltet" erscheint ein konkreter Hinweis zur Installation, passend zur erkannten Distribution, als kopierbarer Text.
-  - AK4: Das Produkt installiert oder ändert keine Voraussetzung selbst und verlangt keine Administratorrechte.
+  - AK4: Das Produkt installiert oder ändert keine Voraussetzung selbst und verlangt keine Administratorrechte. Auf ausdrücklichen Klick öffnet es ein Terminal mit dem hinterlegten Installationsbefehl; Passwort und Ausführung liegen dort beim Benutzer (START-008, E-033).
   - AK5: Welche Voraussetzungen und Mindestversionen eine Engine hat, steht in der Rezeptdatei (ENG-014 AK6) bzw. wird, wo möglich, aus den Metadaten der installierten Engine gelesen; es ist nicht fest im Programm hinterlegt.
   - AK6: FALLS eine Voraussetzung nicht prüfbar ist, DANN wird sie als „nicht prüfbar" angezeigt und blockiert nichts.
   - AK7: Die Prüfung ist gegen eine simulierte Systemumgebung testbar.
@@ -1595,6 +1595,21 @@ Aufbau der Dokumentation, Ersteinrichtung und Systemprüfung stehen in [`spec/in
 - **Abhängigkeiten:** ENG-015, RES-003
 - **Quelle:** Spec v1.3 (abgeleitet)
 
+### START-008 — Mängel der Voraussetzungen beheben
+- **Priorität:** MUSS  ·  **Phase:** 12  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Die Systemprüfung MUSS erkennbar machen, welche fehlenden Voraussetzungen den Betrieb verhindern, und einfache Installationen mit einem Klick in einem Terminal anstoßen.
+- **Akzeptanzkriterien:**
+  - AK1: Eine fehlende oder unpassende Voraussetzung ist ein Mangel (rot), wenn jeder Weg zu ihrer Engine sie braucht: Sie gilt für den Start, oder ohne Angabe für Registrieren und Bezug zugleich, jeweils ohne Einschränkung auf Varianten. Gilt sie nur für den Bezug über InfVR, nur für einzelne Varianten oder nur für selbst installierte Engines, ist sie eine Warnung (gelb) und nennt die Varianten. Ungeprüfte Angaben und Hinweise werden nie ein Mangel (ENG-030/AK3).
+  - AK2: Ist im Rezept für die Distribution des Rechners ein Installationsbefehl hinterlegt (Eintrag der Distribution unter `hints`, nicht `default`), steht neben dem Punkt ein Knopf „Installieren“ mit diesem Befehl.
+  - AK3: Der Knopf öffnet auf dem Bildschirm des Rechners ein Terminal, das den Befehl zeigt und ausführt; ein Passwort gibt der Benutzer dort selbst ein. Danach nennt das Terminal Erfolg oder Exit-Code und schließt sich nach „Drücke eine beliebige Taste, um das Terminal zu schließen“.
+  - AK4: Der Dienst führt nur Befehle aus dem Rezept aus: Die Anfrage nennt Engine und Voraussetzung, nie den Befehl. Ist die Voraussetzung inzwischen erfüllt oder kein Befehl hinterlegt, lehnt er ab.
+  - AK5: FALLS InfVR im Container läuft, kein Bildschirm erreichbar ist (`DISPLAY`, `WAYLAND_DISPLAY`) oder kein bekanntes Terminal gefunden wird, DANN ist der Knopf gesperrt und nennt den Grund; der Befehl bleibt kopierbar.
+  - AK6: Nach dem Öffnen des Terminals prüft die Oberfläche erneut, sobald ihr Fenster wieder den Fokus bekommt.
+  - AK7: Die bekannten Terminals und ihre Aufrufe stehen in einer Datendatei mit Quelle und Prüfstand; `INFVR_TERMINAL` wählt ein anderes Programm, das wie `x-terminal-emulator -e` aufgerufen wird.
+- **Details:** Anlass (14.12.2026): In der Systemprüfung auf dem Zielrechner standen CMake, Ninja und ROCm gelb, obwohl sie nur für den Bau aus dem Quellcode gelten, und die Befehle mussten von Hand abgetippt werden. Der Knopf erscheint auch bei Warnungen.
+- **Abhängigkeiten:** START-005, ENG-015, ENG-030
+- **Quelle:** Wunsch des Auftraggebers vom 14.12.2026 · E-033
+
 ### START-006 — Start für Mitentwickler mit einem Befehl
 - **Priorität:** MUSS  ·  **Phase:** 5  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
 - **Anforderung:** Das Projekt MUSS den Entwicklungsmodus und die Gesamtprüfung unter Linux mit je einem Befehl starten lassen, für den auf dem Rechner nur Docker nötig ist.
@@ -2035,8 +2050,9 @@ Seit dem 13.12.2026 gilt „Web zuerst" ([Spec v1.8](../spec/infvr-v1.8-nachsteu
   - AK4: Es gelten der Schutz nach DIST-015 und die Konfiguration nach DIST-016; Geheimnisse liegen im Schlüsselbund des Betriebssystems.
   - AK5: FALLS bereits eine Instanz mit demselben Datenverzeichnis läuft, DANN startet keine zweite; das Programm nennt die Adresse der laufenden.
   - AK6: Die Installationsanleitung beschreibt diesen Weg; die Prüfung der Dokumentation deckt ihn ab (START-002).
+  - AK8: Das Archiv enthält neben den Programmen die leeren Ordner `konfiguration/`, `daten/`, `zwischenspeicher/` und `protokolle/`. Liegt `daten/` neben dem Programm, verwenden Programm und Befehlsprogramm diese Ordner für Konfiguration, Daten (Engines, Modelle), Zwischenspeicher und Zustand; Schalter und Variablen gehen vor, das Laufzeitverzeichnis bleibt unter `XDG_RUNTIME_DIR`. Ein neues Archiv über das alte entpackt lässt ihren Inhalt unberührt.
   - AK7: FALLS die Adresse der Oberfläche schon belegt ist (etwa durch einen Container des Container-Wegs), DANN endet das Programm mit einem Exit-Code ungleich 0 und nennt die Adresse, die wahrscheinlichen Ursachen und wie sie zu beheben sind; nicht nur den Fehler des Betriebssystems.
-- **Details:** AK7 (14.12.2026): Beim ersten Test auf dem Zielrechner belegte ein Container des Container-Wegs, den `restart: unless-stopped` nach jedem Neustart wieder startet, den Port; das Programm meldete nur „Address already in use (os error 98)“. Nötig, weil Engines im Container vom Rechner aus gestartet werden (ENG-025, E-009). Das Container-Image des Produkts (DIST-011) bleibt für das Ausprobieren und für darin installierte Engines. Aufbau: Spec v1.8 §3.
+- **Details:** AK8 (14.12.2026, E-032): Der Auftraggeber will alles, was das Programm betrifft, bei seinem Ordner haben, wo immer er liegt. AK7 (14.12.2026): Beim ersten Test auf dem Zielrechner belegte ein Container des Container-Wegs, den `restart: unless-stopped` nach jedem Neustart wieder startet, den Port; das Programm meldete nur „Address already in use (os error 98)“. Nötig, weil Engines im Container vom Rechner aus gestartet werden (ENG-025, E-009). Das Container-Image des Produkts (DIST-011) bleibt für das Ausprobieren und für darin installierte Engines. Aufbau: Spec v1.8 §3.
 - **Abhängigkeiten:** DIST-012, DIST-015, DIST-016, DIST-008, START-002
 - **Quelle:** Spec v1.8 (abgeleitet) · E-001, E-009
 

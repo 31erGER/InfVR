@@ -282,6 +282,10 @@ fn finish(
         found,
         required,
         hint: status.blocks().then(|| hint_for(prereq, distros)).flatten(),
+        command: status
+            .blocks()
+            .then(|| command_for(prereq, distros))
+            .flatten(),
         blocking: status.blocks() && prereq.severity == Severity::Block && prereq.checked,
         severity: prereq.severity,
         checked: prereq.checked,
@@ -424,6 +428,11 @@ pub struct PrereqResult {
     pub required: Option<String>,
     /// kopierbarer Installationshinweis bei „fehlt" und „veraltet" (ENG-015/AK3)
     pub hint: Option<String>,
+    /// Installationsbefehl für die Distribution des Rechners bei „fehlt" und „veraltet":
+    /// deren Eintrag unter `hints`, nie `default` (START-008/AK2)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub command: Option<String>,
     /// verweigert Start oder Bezug: Mangel, Schwere „blockiert“ und geprüfte Angabe
     /// (ENG-030/AK2, AK3)
     #[serde(default)]
@@ -494,6 +503,16 @@ pub fn compare_versions(a: &str, b: &str) -> Ordering {
         }
     }
     Ordering::Equal
+}
+
+/// Eintrag der Distribution unter `hints`: ein Befehl, den der Knopf „Installieren“ in
+/// einem Terminal ausführt (START-008/AK2). `default` ist Text und kein Befehl.
+pub fn command_for(prereq: &Prerequisite, distros: &[String]) -> Option<String> {
+    distros
+        .iter()
+        .filter(|d| d.as_str() != "default")
+        .find_map(|d| prereq.hints.get(d))
+        .cloned()
 }
 
 fn hint_for(prereq: &Prerequisite, distros: &[String]) -> Option<String> {

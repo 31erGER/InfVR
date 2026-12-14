@@ -48,7 +48,7 @@ Der Endpunkt lauscht nur an `127.0.0.1` und leitet Anfragen und Antworten unver�
 
 ## Orte der Daten
 
-Eigenständiges Programm, `.deb` und AppImage verwenden dieselben Verzeichnisse des Benutzers; wer den Weg wechselt, findet seine Daten vor. Das eigenständige Programm sperrt sein Datenverzeichnis mit der Datei `infvr-server.lock`, die auch seine Adresse nennt; ein zweiter Start mit demselben Datenverzeichnis nennt diese Adresse und endet. Keiner der Wege löscht sie beim Aktualisieren oder Entfernen.
+Das eigenständige Programm legt alles in Ordnern neben sich ab, wo immer es entpackt wurde: `konfiguration/`, `daten/` (Engines, Modelle), `zwischenspeicher/` und `protokolle/` (DIST-019/AK8). Diese Regel gilt, solange `daten/` neben dem Programm liegt; das Archiv bringt die Ordner mit. `.deb` und AppImage verwenden die Verzeichnisse des Benutzers aus der Tabelle. Das eigenständige Programm sperrt sein Datenverzeichnis mit der Datei `infvr-server.lock`, die auch seine Adresse nennt; ein zweiter Start mit demselben Datenverzeichnis nennt diese Adresse und endet. Keiner der Wege löscht sie beim Aktualisieren oder Entfernen.
 
 | Inhalt | Ort | im Container |
 |---|---|---|
@@ -78,6 +78,7 @@ Alle Programme (`infvr`, `infvr-daemon`, `infvr-ctl`, `infvr-server`) verwenden 
 | `INFVR_LISTEN` | `--listen` | Server-Modus: Adresse zum Lauschen; Vorgabe `127.0.0.1:8787` |
 | `INFVR_ERLAUBTE_NAMEN` | `--allow-host` | Server-Modus: weitere erlaubte Namen für `Host` und `Origin` (`name:port`, mit Komma getrennt) |
 | `INFVR_ZUGANG` | – | Server-Modus: Zugangsschlüssel; ist er gesetzt, verlangt jede Anfrage ihn |
+| `INFVR_TERMINAL` | – | Terminal für den Knopf „Installieren“ der Systemprüfung (START-008); wird wie `x-terminal-emulator -e` aufgerufen. Ohne Angabe gilt das erste Terminal aus `terminals.toml` im Suchpfad |
 | `INFVR_AUSGABE` | `--ausgabe` | Server-Modus: `1` zeigt die Ausgabe der Engine und der Schritte eines Bezugs zusätzlich im Terminal (DIST-021/AK7) |
 | `INFVR_VEROEFFENTLICHT_AN` | – | Server-Modus im Container: Adresse des Rechners, an die der Port veröffentlicht ist; setzt die Compose-Datei |
 

@@ -83,6 +83,7 @@ impl Env {
             sys_root: PathBuf::from("/nicht-vorhanden/sys"),
             osrelease: PathBuf::from("/nicht-vorhanden/osrelease"),
             container_programs: Vec::new(),
+            terminal: Default::default(),
         }
     }
 }
@@ -544,5 +545,158 @@ async fn start_007_ak2_ak4_ak7_container_laufzeit() {
             .remedy
             .unwrap()
             .contains("Server-Modus ohne Container")
+    );
+}
+
+/// START-008/AK2, AK3, AK4 und AK5: Knopf mit dem Befehl der Distribution; `system.fix` öffnet ein
+/// Terminal mit dem Befehl aus dem Rezept, nie aus der Anfrage; erfüllt, ohne Befehl, ohne
+/// Bildschirm oder im Container wird abgelehnt bzw. gesperrt.
+#[tokio::test]
+async fn start_008_ak2_ak3_ak4_ak5_installieren_im_terminal() {
+    let env = Env::new("installieren");
+    let app = env.app(Box::new(MemoryStore::default()));
+    let marker = env.root.join("installiert");
+    let command = format!("touch {}", marker.display());
+    std::fs::create_dir_all(env.dirs.config.join("recipes")).unwrap();
+    std::fs::write(
+        env.dirs.config.join("recipes/mock.toml"),
+        format!(
+            r#"format = 1
+engine = "mock"
+title = "Simulierte Engine"
+
+[[prerequisites]]
+id = "werkzeug"
+title = "Werkzeug"
+check = ["/nicht-vorhanden/werkzeug", "--version"]
+needed_for = ["start"]
+
+[prerequisites.hints]
+debian = "{command}"
+ubuntu = "{command}"
+default = "Werkzeug installieren: https://example.org"
+
+[[prerequisites]]
+id = "nur-text"
+title = "Nur Text"
+check = ["/nicht-vorhanden/text", "--version"]
+needed_for = ["start"]
+
+[prerequisites.hints]
+default = "von Hand installieren"
+
+[[prerequisites]]
+id = "da"
+title = "Vorhanden"
+check = ["sh", "-c", "echo 1.0"]
+"#
+        ),
+    )
+    .unwrap();
+    // simuliertes Terminal: ruft wie `x-terminal-emulator -e` auf, ohne Bildschirm
+    let terminal = env.root.join("terminal");
+    let log = env.root.join("terminal.log");
+    std::fs::write(
+        &terminal,
+        format!(
+            "#!/bin/sh\n[ \"$1\" = -e ] && shift\nexec \"$@\" </dev/null >{} 2>&1\n",
+            log.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&terminal, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut system = env.system(false);
+    system.terminal.display = Some(":0".into());
+    system.terminal.program = Some(terminal.display().to_string());
+    app.set_system_env(system.clone());
+
+    // AK2: Knopf mit dem Befehl, nur wo einer für die Distribution hinterlegt ist
+    let r = check(&app).await;
+    let item = |r: &SystemReport, title: &str| {
+        r.items
+            .iter()
+            .find(|i| i.title == format!("Simulierte Engine · {title}"))
+            .cloned()
+            .unwrap_or_else(|| panic!("{title} fehlt\n{}", r.text))
+    };
+    let tool = item(&r, "Werkzeug");
+    assert_eq!(tool.status, CheckStatus::Error, "START-008/AK1");
+    let fix = tool.fix.clone().unwrap();
+    assert_eq!(fix.command, command);
+    assert_eq!(fix.engine, "mock");
+    assert!(fix.unavailable.is_none(), "{fix:?}");
+    assert!(item(&r, "Nur Text").fix.is_none());
+
+    // AK3: Terminal führt den Befehl aus und wartet auf eine Taste
+    let call = |prereq: &str| {
+        let app = app.clone();
+        let prereq = prereq.to_string();
+        async move {
+            app.dispatch("system.fix", json!({ "engine": "mock", "prereq": prereq }))
+                .await
+        }
+    };
+    let opened = call("werkzeug").await.unwrap();
+    assert_eq!(opened["command"], command.as_str());
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !(marker.exists()
+        && std::fs::read_to_string(&log)
+            .unwrap_or_default()
+            .contains("Drücke eine beliebige Taste, um das Terminal zu schließen"))
+    {
+        assert!(std::time::Instant::now() < deadline, "Terminal lief nicht");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    let shown = std::fs::read_to_string(&log).unwrap();
+    assert!(
+        shown.contains(&command) && shown.contains("Fertig."),
+        "{shown}"
+    );
+
+    // AK4: nur Befehle aus dem Rezept; erfüllt oder ohne Befehl abgelehnt
+    for (prereq, expected) in [
+        ("da", "bereits erfüllt"),
+        ("nur-text", "kein Installationsbefehl"),
+        ("unbekannt", "unbekannte Voraussetzung"),
+    ] {
+        let e = call(prereq).await.unwrap_err();
+        assert!(e.message.contains(expected), "{prereq}: {}", e.message);
+    }
+    // ein mitgeschickter Befehl wird nicht beachtet: ausgeführt wird der aus dem Rezept
+    std::fs::remove_file(&marker).unwrap();
+    let foreign = app
+        .dispatch(
+            "system.fix",
+            json!({ "engine": "mock", "prereq": "werkzeug", "command": "false" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(foreign["command"], command.as_str());
+
+    // AK5: ohne Bildschirm oder im Container gesperrt, mit Grund
+    let mut headless = system.clone();
+    headless.terminal.display = None;
+    app.set_system_env(headless);
+    let r = check(&app).await;
+    let reason = item(&r, "Werkzeug").fix.unwrap().unavailable.unwrap();
+    assert!(reason.contains("kein Bildschirm"), "{reason}");
+    assert!(
+        call("werkzeug")
+            .await
+            .unwrap_err()
+            .message
+            .contains("kein Bildschirm")
+    );
+    let mut boxed = system.clone();
+    boxed.container = true;
+    app.set_system_env(boxed);
+    let r = check(&app).await;
+    assert!(
+        item(&r, "Werkzeug")
+            .fix
+            .unwrap()
+            .unavailable
+            .unwrap()
+            .contains("Container")
     );
 }

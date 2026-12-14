@@ -78,6 +78,12 @@ pub const OPTS: &[Opt] = &[
     Opt {
         flag: "",
         arg: "",
+        env: "INFVR_TERMINAL",
+        help: "Terminal für Installationsbefehle der Systemprüfung, aufgerufen wie x-terminal-emulator -e",
+    },
+    Opt {
+        flag: "",
+        arg: "",
         env: "INFVR_CONTAINER",
         help: "1 im Container-Image: Die Systemprüfung betrachtet zusätzlich die durchgereichten GPU-Geräte",
     },

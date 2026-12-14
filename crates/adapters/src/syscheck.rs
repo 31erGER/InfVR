@@ -124,6 +124,8 @@ pub struct SystemEnv {
     /// Programme der Container-Laufzeit, die die Prüfung befragt; dazu kommen die der
     /// registrierten Installationen (START-007/AK2)
     pub container_programs: Vec<String>,
+    /// Bildschirm und Terminal für Installationsbefehle (START-008/AK5)
+    pub terminal: crate::terminal::TerminalEnv,
 }
 
 /// Ort der Modellordner im Container (Spec v1.4 §4).
@@ -139,6 +141,7 @@ impl SystemEnv {
             sys_root: "/sys".into(),
             osrelease: "/proc/sys/kernel/osrelease".into(),
             container_programs: vec![infvr_core::container::DEFAULT_PROGRAM.into()],
+            terminal: crate::terminal::TerminalEnv::detect(),
         }
     }
 }

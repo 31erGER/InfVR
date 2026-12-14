@@ -36,6 +36,27 @@ pub struct CheckItem {
     pub detail: String,
     /// ein Satz zur Abhilfe, bei jedem Mangel (AK1)
     pub remedy: Option<String>,
+    /// Knopf „Installieren“ (START-008/AK2)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub fix: Option<FixAction>,
+}
+
+/// Installationsbefehl einer Voraussetzung, den ein Knopf in einem Terminal ausführt
+/// (START-008). Die Anfrage dafür nennt nur Engine und Voraussetzung (AK4).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct FixAction {
+    /// Art der Engine (Adapter)
+    pub engine: String,
+    /// Kennung der Voraussetzung im Rezept
+    pub prereq: String,
+    /// angezeigter Befehl
+    pub command: String,
+    /// Grund, warum der Knopf gesperrt ist (AK5); `None`: verfügbar
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub unavailable: Option<String>,
 }
 
 /// Bericht der Systemprüfung; `text` ist die kopierbare Fassung (AK3).
@@ -78,6 +99,8 @@ pub struct EngineFact {
 pub struct PrereqFact {
     /// Bezeichnung des Adapters
     pub engine: String,
+    /// Art des Adapters, für den Knopf „Installieren“ (START-008/AK4)
+    pub kind: String,
     pub results: Vec<PrereqCheck>,
 }
 
@@ -86,6 +109,9 @@ pub struct PrereqCheck {
     pub result: PrereqResult,
     /// wofür die Voraussetzung gilt; leer heißt für Registrieren und Bezug
     pub needed_for: Vec<Purpose>,
+    /// Bezeichnungen der Varianten, für deren Bezug sie gilt; leer heißt für alle
+    /// (START-008/AK1)
+    pub variants: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -338,6 +364,9 @@ pub struct SystemFacts {
     pub secrets: SecretStoreFact,
     /// Kernel, Container-Laufzeit, Bildschirme, freier Platz (START-007)
     pub host: HostFacts,
+    /// Grund, warum kein Terminal für Installationsbefehle geöffnet werden kann
+    /// (START-008/AK5); `None`: möglich
+    pub fix_unavailable: Option<String>,
 }
 
 fn item(
@@ -353,6 +382,7 @@ fn item(
         status,
         detail: detail.into(),
         remedy,
+        fix: None,
     }
 }
 
@@ -475,12 +505,20 @@ fn prereq_items(facts: &SystemFacts, out: &mut Vec<CheckItem>) {
     for group in &facts.prerequisites {
         for check in &group.results {
             let p = &check.result;
-            // Eine fehlende Voraussetzung schränkt ein (kein Bezug, kein Registrieren), eine
-            // bereits registrierte Engine läuft trotzdem: Warnung, kein Fehler.
+            // START-008/AK1: Mangel, wenn jeder Weg zur Engine die Voraussetzung braucht (Start,
+            // oder ohne Angabe Registrieren und Bezug zugleich, für alle Varianten) und die
+            // Angabe geprüft und blockierend ist; sonst Warnung.
+            let every_way = check.variants.is_empty()
+                && (check.needed_for.is_empty() || check.needed_for.contains(&Purpose::Start));
+            let lack = if p.blocking && every_way {
+                CheckStatus::Error
+            } else {
+                CheckStatus::Warning
+            };
             let (status, word) = match p.status {
                 PrereqStatus::Present => (CheckStatus::Ok, "vorhanden"),
-                PrereqStatus::Missing => (CheckStatus::Warning, "fehlt"),
-                PrereqStatus::Outdated => (CheckStatus::Warning, "passt nicht"),
+                PrereqStatus::Missing => (lack, "fehlt"),
+                PrereqStatus::Outdated => (lack, "passt nicht"),
                 PrereqStatus::Unverifiable => (CheckStatus::Info, "nicht prüfbar"),
             };
             let mut detail = word.to_string();
@@ -496,6 +534,18 @@ fn prereq_items(facts: &SystemFacts, out: &mut Vec<CheckItem>) {
                 [Purpose::Start] => " · nötig für den Start",
                 _ => "",
             });
+            if !check.variants.is_empty() {
+                let names: Vec<String> = check.variants.iter().map(|v| format!("„{v}“")).collect();
+                detail.push_str(&format!(
+                    ", nur {} {}",
+                    if names.len() == 1 {
+                        "Variante"
+                    } else {
+                        "Varianten"
+                    },
+                    names.join(", ")
+                ));
+            }
             // START-007/AK5: Schwere, Prüfstand, Quelle
             if p.severity == crate::prereq::Severity::Hint {
                 detail.push_str(" · Hinweis");
@@ -514,13 +564,21 @@ fn prereq_items(facts: &SystemFacts, out: &mut Vec<CheckItem>) {
                     )
                 })
             });
-            out.push(item(
+            let mut entry = item(
                 "Voraussetzungen",
                 format!("{} · {}", group.engine, p.title),
                 status,
                 detail,
                 remedy,
-            ));
+            );
+            // START-008/AK2, AK5: Knopf mit dem Befehl der Distribution
+            entry.fix = p.command.as_ref().map(|command| FixAction {
+                engine: group.kind.clone(),
+                prereq: p.id.clone(),
+                command: command.clone(),
+                unavailable: facts.fix_unavailable.clone(),
+            });
+            out.push(entry);
         }
     }
 }
@@ -703,6 +761,7 @@ mod tests {
             }],
             prerequisites: vec![PrereqFact {
                 engine: "vLLM".into(),
+                kind: "vllm".into(),
                 results: vec![PrereqCheck {
                     result: PrereqResult {
                         id: "python".into(),
@@ -711,12 +770,14 @@ mod tests {
                         found: Some("3.12.3".into()),
                         required: Some(">= 3.10".into()),
                         hint: None,
+                        command: None,
                         blocking: false,
                         severity: Default::default(),
                         checked: true,
                         source: String::new(),
                     },
                     needed_for: vec![Purpose::Register],
+                    variants: vec![],
                 }],
             }],
             dirs: vec![DirFact {
@@ -757,6 +818,7 @@ mod tests {
                     free_bytes: Some(500_000_000_000),
                 }],
             },
+            fix_unavailable: None,
         }
     }
 
@@ -814,6 +876,87 @@ mod tests {
         assert!(r.text.contains("nötig für eine selbst installierte Engine"));
         assert!(r.text.contains("Abhilfe: sudo apt install python3.12"));
         assert!(r.text.contains("Ergebnis: 1 Fehler, 2 Warnungen"));
+    }
+
+    /// START-008/AK1: Mangel (rot), wenn jeder Weg zur Engine die Voraussetzung braucht;
+    /// nur für Varianten oder selbst installierte Engines eine Warnung mit den Varianten;
+    /// ungeprüft oder Hinweis nie ein Mangel.
+    #[test]
+    fn start_008_ak1_rot_nur_wenn_erforderlich() {
+        let status = |needed_for: Vec<Purpose>, variants: Vec<String>, blocking: bool| {
+            let mut facts = healthy();
+            let c = &mut facts.prerequisites[0].results[0];
+            c.result.status = PrereqStatus::Missing;
+            c.result.blocking = blocking;
+            c.needed_for = needed_for;
+            c.variants = variants;
+            report(&facts).items[..]
+                .iter()
+                .find(|i| i.area == "Voraussetzungen")
+                .cloned()
+                .unwrap()
+        };
+        assert_eq!(
+            status(vec![Purpose::Start], vec![], true).status,
+            CheckStatus::Error
+        );
+        assert_eq!(
+            status(vec![Purpose::Install], vec![], true).status,
+            CheckStatus::Warning,
+            "nur der Bezug: eine selbst installierte Engine lässt sich trotzdem registrieren"
+        );
+        assert_eq!(status(vec![], vec![], true).status, CheckStatus::Error);
+        let only = status(
+            vec![Purpose::Install],
+            vec!["Aus dem Quellcode".into()],
+            true,
+        );
+        assert_eq!(only.status, CheckStatus::Warning);
+        assert!(
+            only.detail.contains("nur Variante „Aus dem Quellcode“"),
+            "{}",
+            only.detail
+        );
+        assert_eq!(
+            status(vec![Purpose::Register], vec![], true).status,
+            CheckStatus::Warning
+        );
+        // Hinweis oder ungeprüft: `blocking` ist dann nicht gesetzt (ENG-030/AK3)
+        assert_eq!(
+            status(vec![Purpose::Start], vec![], false).status,
+            CheckStatus::Warning
+        );
+    }
+
+    /// START-008/AK2, AK5: Knopf mit dem Befehl der Distribution, gesperrt mit Grund.
+    #[test]
+    fn start_008_ak2_ak5_knopf_installieren() {
+        let mut facts = healthy();
+        let c = &mut facts.prerequisites[0].results[0];
+        c.result.status = PrereqStatus::Missing;
+        c.result.hint = Some("sudo apt install python3".into());
+        c.result.command = Some("sudo apt install python3".into());
+        let fix = |facts: &SystemFacts| {
+            report(facts)
+                .items
+                .into_iter()
+                .find(|i| i.area == "Voraussetzungen")
+                .and_then(|i| i.fix)
+                .unwrap()
+        };
+        let open = fix(&facts);
+        assert_eq!(open.engine, "vllm");
+        assert_eq!(open.prereq, "python");
+        assert_eq!(open.command, "sudo apt install python3");
+        assert!(open.unavailable.is_none());
+        facts.fix_unavailable = Some("kein Bildschirm erreichbar".into());
+        assert_eq!(
+            fix(&facts).unavailable.as_deref(),
+            Some("kein Bildschirm erreichbar")
+        );
+        // ohne Befehl der Distribution kein Knopf
+        facts.prerequisites[0].results[0].result.command = None;
+        assert!(report(&facts).items.iter().all(|i| i.fix.is_none()));
     }
 
     /// START-005/AK5: simulierte Umgebung ohne GPU, mit nicht beschreibbarem Verzeichnis

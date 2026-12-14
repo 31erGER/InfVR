@@ -99,6 +99,7 @@ impl Env {
             sys_root: PathBuf::from("/nicht-vorhanden/sys"),
             osrelease: PathBuf::from("/nicht-vorhanden/osrelease"),
             container_programs: Vec::new(),
+            terminal: Default::default(),
         });
         Env {
             root,
