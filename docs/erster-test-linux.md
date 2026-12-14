@@ -19,18 +19,18 @@ Was hier als „ungeprüft“ steht, ist an Dokumentation oder Installation noch
 
 ## 2. Tatsachen des Rechners
 
-Diese Werte hängen vom Rechner ab und werden nicht geraten (E-004). Bitte die Ausgaben mitschicken:
+Diese Werte hängen vom Rechner ab und werden nicht geraten (E-004). Für den Zielrechner sind sie seit dem 14.12.2026 bekannt; neu erheben nur nach einem Wechsel von Kernel oder Hardware:
 
 ```sh
 uname -r                                        # bekannt: 7.0.0-48-generic
-cat /sys/module/amdgpu/parameters/cwsr_enable   # laut Steering-Brief Voraussetzung für Radiance (ungeprüft)
-ls -l /dev/dri/by-path/                         # welches renderD* zu welcher PCI-Adresse gehört
-lspci -nn | grep -iE 'vga|display'              # R9700: [1002:7551]
+cat /sys/module/amdgpu/parameters/cwsr_enable   # bekannt: 1 (laut Steering-Brief für Radiance nötig, ungeprüft)
+ls -l /dev/dri/by-path/                         # bekannt: 03:00.0 → card1, renderD128; 7b:00.0 → card0, renderD129
+lspci -nn | grep -iE 'vga|display'              # bekannt: R9700 [1002:7551] an 03:00.0
 ```
 
 **Kernel 7.0.0-48:** Das Rezept für Paiton warnt bei Kernel 7.0.x. Laut Steering-Brief bleibt Paiton dort bei „0 tok/s“ hängen; die Anleitung von Paiton nennt als geprüft nur Linux 6.17 mit amdgpu 7.1.3. Beides ist unbelegt, InfVR zeigt deshalb nur einen Hinweis und startet trotzdem. Ob Paiton auf deinem Kernel Token erzeugt, ist eine der Fragen dieses Tests.
 
-**Zwei Grafikgeräte (bekannt seit 14.12.2026):** `0000:03:00.0` mit `card1` und `renderD128`, `0000:7b:00.0` mit `card0` und `renderD129`. Ohne weitere Angabe nimmt InfVR die GPU mit dem ersten Render-Gerät, also `renderD128` an `0000:03:00.0`: Paiton bekommt dieses Gerät in den Container, und die Vorlagen prüfen an `card1`, ob dort die Bildschirme hängen. Das stimmt, wenn `0000:03:00.0` die R9700 ist; bitte mit `lspci -nn -s 03:00.0` bestätigen, die Ausgabe nennt `[1002:7551]`. Wäre es umgekehrt, im Preset `HIP_VISIBLE_DEVICES=1` setzen; im Container zählt die Variable wieder ab 0 (ENG-026/AK9).
+**Zwei Grafikgeräte (bekannt seit 14.12.2026):** `0000:03:00.0` mit `card1` und `renderD128`, `0000:7b:00.0` mit `card0` und `renderD129`. Ohne weitere Angabe nimmt InfVR die GPU mit dem ersten Render-Gerät, also `renderD128` an `0000:03:00.0`: Paiton bekommt dieses Gerät in den Container, und die Vorlagen prüfen an `card1`, ob dort die Bildschirme hängen. `0000:03:00.0` ist die R9700 (bestätigt mit `lspci -nn -s 03:00.0`: `[1002:7551]`); die Vorgabe passt also, `HIP_VISIBLE_DEVICES` muss nicht gesetzt werden.
 
 ## 3. Bauen und starten
 
@@ -78,7 +78,6 @@ curl -s http://127.0.0.1:8788/v1/chat/completions -H 'Content-Type: application/
 
 ## Was zurückmelden
 
-- Ausgaben aus Abschnitt 2.
 - Je Engine: Hat der Bezug geklappt? Startet der Server bis „bereit“? Kommt beim Smoke-Test eine Antwort, und wie viele Token je Sekunde zeigt das Dashboard?
 - Bei Fehlern: die letzten Zeilen des Terminals im Dashboard, oder den Absturzbericht. Wo er liegt, steht in der [Fehlersuche](fehlersuche.md#angaben-für-eine-fehlermeldung).
 - Was in der Oberfläche fehlte, unklar war oder hakte.

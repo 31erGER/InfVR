@@ -40,7 +40,7 @@ Stand der Erhebung:
 - **Bildschirme:** Die Monitore hängen an der R9700 (Auskunft des Auftraggebers vom 13.12.2026). Es gelten die Fassungen „Bildschirm an der GPU"; die Systemprüfung belegt das später am Rechner (START-007).
 - **Kernelversion:** `7.0.0-48-generic` (Auskunft des Auftraggebers vom 14.12.2026, `uname -r`). Damit trifft die Prüfung „Kernel 7.0.x meiden“ des Rezepts für Paiton zu; sie zeigt einen Hinweis und blockiert nicht, weil der berichtete Hänger („0 tok/s“) unbelegt ist und die Anleitung von Paiton nur Linux 6.17 als geprüft nennt. Ob Paiton auf diesem Kernel läuft, zeigt der erste Test des Auftraggebers.
 - **`cwsr_enable`:** `1` (Auskunft des Auftraggebers vom 14.12.2026). Die laut Steering-Brief nötige Einstellung für Radiance ist damit gesetzt; ob Radiance sie braucht, bleibt unbelegt.
-- **GPUs:** zwei Grafikgeräte (Auskunft vom 14.12.2026, `ls -l /dev/dri/by-path/`): `pci-0000:03:00.0` → `card1`, `renderD128`; `pci-0000:7b:00.0` → `card0`, `renderD129`. Welches die R9700 ist, steht noch aus (`lspci -nn -s 03:00.0`); vermutlich 03:00.0, das andere die Grafik des Prozessors. Folge: Die Nummern von `card*` und `renderD*` laufen gegenläufig, und Vorlagen müssen die Karte der genutzten GPU selbst finden (CMD-009/AK3).
+- **GPUs:** zwei Grafikgeräte (Auskunft vom 14.12.2026, `ls -l /dev/dri/by-path/`): `pci-0000:03:00.0` → `card1`, `renderD128`; `pci-0000:7b:00.0` → `card0`, `renderD129`. Die R9700 ist `0000:03:00.0` (`lspci -nn -s 03:00.0` nennt `[1002:7551]`, Auskunft vom 14.12.2026); das andere Gerät ist die Grafik des Prozessors. Die Vorgabe „GPU mit dem ersten Render-Gerät“ trifft damit die R9700. Folge: Die Nummern von `card*` und `renderD*` laufen gegenläufig, und Vorlagen müssen die Karte der genutzten GPU selbst finden (CMD-009/AK3).
 
 Offene Vorgaben, die erst nach Messung am Zielrechner festgelegt werden:
 
@@ -53,5 +53,5 @@ Offene Vorgaben, die erst nach Messung am Zielrechner festgelegt werden:
 
 ## Offen
 
-- Welches PCI-Gerät die R9700 ist; ob Paiton auf Kernel 7.0.0-48 Token erzeugt.
+- Ob Paiton auf Kernel 7.0.0-48 Token erzeugt.
 - Messwerte für die offenen Vorgaben.
