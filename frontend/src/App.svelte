@@ -41,9 +41,7 @@
 <div class="frame">
   <header>
     <div class="brand">
-      <span class="logo" aria-hidden="true">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="10" rx="2.5"></rect><rect x="14" y="3" width="7" height="6" rx="2.5"></rect><rect x="14" y="12" width="7" height="9" rx="2.5"></rect><rect x="3" y="16" width="8" height="5" rx="2.5"></rect></svg>
-      </span>
+      <img class="logo" src="/marke.png" alt="" width="40" height="40" />
       <h1>InfVR</h1>
     </div>
     <nav class="tabs float" aria-label="Ansichten">
@@ -122,14 +120,11 @@
     align-items: center;
     gap: 12px;
   }
+  /* Zeichen aus icon/ (tools/icon.sh) */
   .logo {
-    display: grid;
-    place-items: center;
+    display: block;
     width: 40px;
     height: 40px;
-    border-radius: 12px;
-    background: var(--blue-tint);
-    color: var(--blue-text);
   }
   .brand h1 {
     font-size: 20px;

@@ -70,6 +70,7 @@ Die Logik steht nur in den Shell-Skripten. Die PowerShell-Dateien sind dünne Au
 | `tools/leistung.sh` | `pwsh tools/leistung.ps1` | Leistungsziele messen |
 | `tools/bildschirmfotos.sh [--nur-belege]` | `pwsh tools/bildschirmfotos.ps1 [--nur-belege]` | Bildschirmfotos jeder Ansicht und der Dialoge in beiden Farbschemata und drei Breiten nach `dist/bildschirmfotos`, aufgenommen in WebKitGTK; misst Überstand am Rand, Farbschema der Web-Ansicht, Schriften und Kosten der Unschärfe (`bericht.txt`). `--nur-belege`: nur die Messungen |
 | `tools/check-farben.sh` | `pwsh tools/werkzeug.ps1 check-farben.sh` | feste Farbwerte in der Oberfläche finden |
+| `tools/icon.sh` | `pwsh tools/werkzeug.ps1 icon.sh` | Symbole der Anwendung (Desktop-Pakete, Favicon, Marke der Oberfläche) aus dem Bild in `icon/` erzeugen |
 | `tools/check-netz.sh [<Ordner>]` | `pwsh tools/werkzeug.ps1 check-netz.sh` | gebaute Oberfläche (`frontend/dist`) auf Abrufe aus dem Netz und Lizenztexte der Schriften prüfen |
 | `tools/release.sh <Versionsmarke>` | `pwsh tools/werkzeug.ps1 release.sh <Versionsmarke>` | Veröffentlichung im Trockenlauf |
 | `tools/req-index.sh` | `pwsh req/_tools/build-index.ps1` | Requirements prüfen, `req/index.md` erzeugen |
