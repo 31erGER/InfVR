@@ -1019,10 +1019,11 @@ impl App {
     }
 
     /// Preset aus einer Vorlage anlegen (CMD-009/AK2 bis AK6).
+    /// Legt ein Preset aus einer Vorlage an; dazu, ob die Vorlage Standard-Ziel ist (CMD-009/AK9).
     fn preset_from_template(
         &self,
         p: TemplatePresetParams,
-    ) -> Result<TemplatePresetResult, RemoteError> {
+    ) -> Result<(TemplatePresetResult, bool), RemoteError> {
         let info = self
             .templates()
             .templates
@@ -1072,13 +1073,16 @@ impl App {
         if !t.checked {
             notes.push(format!("Werte der Vorlage ungeprüft; Quelle: {}", t.source));
         }
-        Ok(TemplatePresetResult {
-            preset,
-            decided_by: r.decided_by,
-            unset: r.unset,
-            deviations: r.deviations,
-            notes,
-        })
+        Ok((
+            TemplatePresetResult {
+                preset,
+                decided_by: r.decided_by,
+                unset: r.unset,
+                deviations: r.deviations,
+                notes,
+            },
+            t.default_target == Some(true),
+        ))
     }
 
     // --- Befehle ---------------------------------------------------------------------------
@@ -1170,9 +1174,19 @@ impl App {
             "templates.list" => blocking(move || to_value(app.templates())).await,
             "templates.preset" => {
                 let p: TemplatePresetParams = params(p)?;
-                let r = blocking(move || app.preset_from_template(p).and_then(to_value)).await;
+                let made = blocking(move || app.preset_from_template(p)).await;
                 self.gw_invalidate();
-                r
+                let (mut r, default_target) = made?;
+                // CMD-009/AK9: Standard-Ziel nur, solange der feste Modellname keins hat
+                let target = self.gw_target().await;
+                if default_target && target.target.is_none() && target.target_missing.is_none() {
+                    self.gw_set_target(Some(r.preset.id), false).await?;
+                    r.notes.push(format!(
+                        "Ziel des festen Modellnamens „{}“ ist jetzt dieses Preset (Vorgabe der Vorlage)",
+                        target.fixed_name
+                    ));
+                }
+                to_value(r)
             }
             other => Err(bad(format!("unbekannter Befehl {other}"))),
         }

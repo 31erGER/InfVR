@@ -9,6 +9,8 @@ engine = "radiance"
 entry = "radiance-qwen4-iq5r-s-v4"
 guard = "qwen4-denken"
 model_name = "qwen4-35b-a3b"
+# E-030: Radiance ist die Vorgabe, bis Paiton auf dem Zielrechner stabil läuft
+default_target = true
 checked = false
 source = "Steering-Brief vom 13.12.2026, §3 B"
 provisional = ["max-num-seqs", "max-model-len"]

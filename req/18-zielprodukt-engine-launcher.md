@@ -909,9 +909,10 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
   - AK6: Das entstandene Preset ist ein gewöhnliches Preset (CMD-001); spätere Änderungen der Vorlage wirken nicht darauf.
   - AK7: Für jede mitgelieferte Vorlage vergleicht ein Test die erzeugte Konfigurationsdatei oder den erzeugten Befehl mit einer hinterlegten Solldatei.
   - AK8: Jede Vorlage nennt ihre Quelle und ob ihre Werte geprüft sind; die Abfrage liefert den Vermerk mit.
-- **Details:** Die Werte des Briefs für Radiance (`num-speculative-tokens`, `ngram-placement`, `checkpoint-slots`, `tp`, `max-model-len`, `max-num-seqs`) sind als Schlüssel an der Hilfeausgabe 2.7.0 belegt, als Empfehlung ungeprüft; `fp16` für `kv-cache-dtype` gibt es dort nicht. Form: Spec v1.10 §6.
+  - AK9: Eine Vorlage kann sich als Standard-Ziel kennzeichnen (`default_target`). WENN aus ihr ein Preset entsteht und der feste Modellname (GW-016) noch kein Ziel hat, DANN wird das neue Preset sein Ziel, und das Ergebnis nennt das; ein gewähltes Ziel bleibt unverändert.
+- **Details:** AK9 (14.12.2026, E-030): Die mitgelieferten Vorlagen für Radiance tragen die Kennzeichnung, die für Paiton nicht, bis Paiton auf dem Zielrechner stabil läuft. Die Werte des Briefs für Radiance (`num-speculative-tokens`, `ngram-placement`, `checkpoint-slots`, `tp`, `max-model-len`, `max-num-seqs`) sind als Schlüssel an der Hilfeausgabe 2.7.0 belegt, als Empfehlung ungeprüft; `fp16` für `kv-cache-dtype` gibt es dort nicht. Form: Spec v1.10 §6.
 - **Abhängigkeiten:** CMD-001, FLAG-009, DL-001, DEV-007
-- **Quelle:** Steering-Brief vom 13.12.2026, §3 und §6 · Spec v1.10 · E-008
+- **Quelle:** Steering-Brief vom 13.12.2026, §3 und §6 · Spec v1.10 · E-008 · E-030
 
 ## Terminalausgabe
 

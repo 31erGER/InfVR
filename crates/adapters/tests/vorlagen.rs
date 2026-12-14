@@ -173,6 +173,16 @@ fn cmd_009_ak1_ak8_mitgelieferte_vorlagen() {
     }
 }
 
+/// CMD-009/AK9 (E-030): Radiance ist die Vorgabe für das Ziel des festen Modellnamens, bis
+/// Paiton auf dem Zielrechner stabil läuft; nur die Vorlagen für Radiance sind Standard-Ziel.
+#[test]
+fn cmd_009_ak9_radiance_ist_standard_ziel() {
+    for t in templates() {
+        let wanted = t.engine == "radiance";
+        assert_eq!(t.default_target == Some(true), wanted, "{}", t.id);
+    }
+}
+
 /// CMD-009/AK7, AK2, AK3: Für jede mitgelieferte Vorlage stimmt die erzeugte
 /// Konfigurationsdatei bzw. der Befehl mit der Solldatei überein; alle Werte passen zum
 /// Schema; die Fassung `display_on_gpu` gab den Ausschlag.

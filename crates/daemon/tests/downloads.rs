@@ -902,6 +902,50 @@ async fn cmd_009_dl_007_ak5_vorlage_nach_dem_bezug() {
         "Vermerk der Vorlage fehlt: {text}"
     );
     assert!(!text.contains("\"provisional\""), "noch vorläufig: {text}");
+    // CMD-009/AK9: Paiton ist nicht Standard-Ziel; der feste Modellname bleibt ohne Ziel
+    let target = env.call("gateway.target", Value::Null).await.unwrap();
+    assert!(target["target"].is_null(), "{target}");
+    // eine eigene Vorlage als Standard-Ziel: das erste Preset daraus wird Ziel, ein zweites nicht
+    let shipped = infvr_adapters::assets::TEMPLATES
+        .iter()
+        .find(|(file, _)| file.contains("paiton-qwen4-3bit"))
+        .unwrap()
+        .1;
+    let own = shipped.replace(
+        r#"id = "paiton-qwen4-3bit""#,
+        "id = \"paiton-ziel\"\ndefault_target = true",
+    );
+    std::fs::create_dir_all(env.root.join("data/vorlagen")).unwrap();
+    std::fs::write(env.root.join("data/vorlagen/paiton-ziel.toml"), own).unwrap();
+    let first = env
+        .call(
+            "templates.preset",
+            json!({ "template": "paiton-ziel", "installation": inst }),
+        )
+        .await
+        .unwrap();
+    assert!(
+        first["notes"].to_string().contains("local-default"),
+        "{first}"
+    );
+    let target = env.call("gateway.target", Value::Null).await.unwrap();
+    assert_eq!(target["target"]["id"], first["preset"]["id"], "{target}");
+    let second = env
+        .call(
+            "templates.preset",
+            json!({ "template": "paiton-ziel", "installation": inst }),
+        )
+        .await
+        .unwrap();
+    assert!(
+        !second["notes"].to_string().contains("local-default"),
+        "{second}"
+    );
+    let target = env.call("gateway.target", Value::Null).await.unwrap();
+    assert_eq!(
+        target["target"]["id"], first["preset"]["id"],
+        "gewähltes Ziel bleibt"
+    );
 }
 
 /// DL-003/AK6: Ein laufender Server wird durch einen Auftrag weder beendet noch neu gestartet.

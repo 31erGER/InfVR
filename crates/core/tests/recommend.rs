@@ -23,16 +23,17 @@ fn shipped() -> RecommendationList {
 fn dl_001_ak1_ak2_ak4_ak5_mitgelieferte_liste() {
     let list = shipped();
     let ids: Vec<&str> = list.entries.iter().map(|e| e.id.as_str()).collect();
+    // Radiance vorn, solange es die Vorgabe ist (E-030)
     assert_eq!(
         ids,
         [
-            "paiton-image-qwen4",
-            "paiton-repository",
             "radiance-image",
             "radiance-qwen4-iq4r-v4",
             "radiance-qwen4-iq4r-l-v4",
             "radiance-qwen4-iq5r-s-v4",
             "radiance-qwen4-iq4r-rkcth",
+            "paiton-image-qwen4",
+            "paiton-repository",
         ]
     );
     for e in &list.entries {

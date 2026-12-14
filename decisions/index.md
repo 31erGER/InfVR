@@ -33,6 +33,7 @@ Erzeugt von `_tools/build-index.ps1` — nicht von Hand bearbeiten. Regeln und V
 | [E-027](027-phase-12-vor-abnahme.md) | Phase 12 auf eigenem Zweig vor der Abnahme der Ansichten | 13.12.2026 | angenommen | Auftraggeber (Vorschlag von Claude, Übernahme nach `main` am 14.12.2026 freigegeben) | – |
 | [E-028](028-phase-13-erst-nach-abnahme.md) | Phase 13 beginnt erst nach Abnahme und Wahl des Auftraggebers | 13.12.2026 | ersetzt durch E-029 | Claude (Vorschlag) | ja |
 | [E-029](029-linux-weboberflaeche-zuerst.md) | Linux, Weboberfläche und volle Funktion des Dienstes zuerst; Übriges ins Backlog | 14.12.2026 | angenommen | Auftraggeber | ja |
+| [E-030](030-radiance-als-vorgabe.md) | Radiance ist die bevorzugte Engine, bis Paiton stabil läuft | 14.12.2026 | angenommen | Auftraggeber | ja |
 
 ## Bestätigung des Auftraggebers offen
 

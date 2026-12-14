@@ -56,6 +56,11 @@ pub struct PresetTemplate {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub model_name: Option<String>,
+    /// Ein Preset aus dieser Vorlage wird Ziel des festen Modellnamens, solange er keins hat
+    /// (CMD-009/AK9)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub default_target: Option<bool>,
     pub checked: bool,
     pub source: String,
     /// Schlüssel, deren Werte vorläufig sind (CMD-009/AK4, DEV-007/AK2)

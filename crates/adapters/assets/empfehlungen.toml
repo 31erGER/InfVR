@@ -6,7 +6,8 @@
 # (Stand: Spec v1.8 §6). Alles Übrige ist ungeprüft und stammt aus dem Steering-Brief vom
 # 13.12.2026, §4.
 
-version = 1
+# Stand 2 (14.12.2026): Radiance vorn, Paiton vorerst Alternative (E-030)
+version = 2
 
 # Befehle der Werkzeuge je Art; jedes Argument einzeln, kein Shell-Aufruf (DL-003/AK1).
 [actions.docker_pull]
@@ -26,37 +27,11 @@ tool = "git"
 run = ["clone", "--depth", "1", "{url}", "{target}"]
 hint = "git über die Paketverwaltung der Distribution installieren; InfVR installiert es nicht."
 
-# Gruppe A: Paiton
-
-[[entries]]
-id = "paiton-image-qwen4"
-group = "A"
-title = "Paiton: Image für Qwen4-35B-A3B (ROCm)"
-action = "docker_pull"
-image = "ghcr.io/eliovp/paiton-vllm-plugin:qwen4-35b-a3b-rocm10-vllm029-20261211-r2.3"
-source_url = "https://github.com/Eliovp-BV/paiton-vllm-plugin"
-engine = "paiton"
-tier = "empfohlen"
-disk_bytes = 42000000000
-why = "Image des Startskripts run-qwen4-35b.sh; lädt die Gewichte beim ersten Start selbst in den Cache."
-checked = ["image", "disk_bytes"]
-
-[[entries]]
-id = "paiton-repository"
-group = "A"
-title = "Paiton: Repository mit Startskripten und Anleitung"
-action = "manual_only"
-source_url = "https://github.com/Eliovp-BV/paiton-vllm-plugin"
-engine = "paiton"
-tier = "verweis"
-why = "Nur zum Nachlesen; InfVR startet das Image selbst nach dem Rezept."
-checked = ["source_url"]
-
-# Gruppe B: Radiance
+# Gruppe B des Briefs: Radiance – Vorgabe, bis Paiton auf dem Zielrechner stabil läuft (E-030)
 
 [[entries]]
 id = "radiance-image"
-group = "B"
+group = "Radiance (Vorgabe)"
 title = "Radiance: Image"
 action = "docker_pull"
 image = "stilldeadcode/radiance:latest"
@@ -69,7 +44,7 @@ checked = ["image", "source_url"]
 
 [[entries]]
 id = "radiance-qwen4-iq4r-v4"
-group = "B"
+group = "Radiance (Vorgabe)"
 title = "Qwen4-35B-A3B IQ4R v4 (Radiance)"
 action = "hf_download"
 repo = "StillDeadcode/qwen4-35b-a3b-iqr-v4"
@@ -84,7 +59,7 @@ checked = []
 
 [[entries]]
 id = "radiance-qwen4-iq4r-l-v4"
-group = "B"
+group = "Radiance (Vorgabe)"
 title = "Qwen4-35B-A3B IQ4R-L v4 (Radiance)"
 action = "hf_download"
 repo = "StillDeadcode/qwen4-35b-a3b-iqr-v4"
@@ -99,7 +74,7 @@ checked = []
 
 [[entries]]
 id = "radiance-qwen4-iq5r-s-v4"
-group = "B"
+group = "Radiance (Vorgabe)"
 title = "Qwen4-35B-A3B IQ5R-S v4 (Radiance)"
 action = "hf_download"
 repo = "StillDeadcode/qwen4-35b-a3b-iqr-v4"
@@ -114,7 +89,7 @@ checked = []
 
 [[entries]]
 id = "radiance-qwen4-iq4r-rkcth"
-group = "B"
+group = "Radiance (Vorgabe)"
 title = "Qwen4-35B-A3B IQ4R v4, Spiegel rkcth (Radiance)"
 action = "hf_download"
 repo = "rkcth/Qwen4-35B-A3B-Radiance-IQ4R-v4"
@@ -126,3 +101,29 @@ disk_bytes = 40500000000
 vram_mib = 22016
 why = "Laut Brief dieselbe Datei wie IQ4R v4 in einem zweiten Repository (ungeprüft)."
 checked = []
+
+# Gruppe A des Briefs: Paiton
+
+[[entries]]
+id = "paiton-image-qwen4"
+group = "Paiton"
+title = "Paiton: Image für Qwen4-35B-A3B (ROCm)"
+action = "docker_pull"
+image = "ghcr.io/eliovp/paiton-vllm-plugin:qwen4-35b-a3b-rocm10-vllm029-20261211-r2.3"
+source_url = "https://github.com/Eliovp-BV/paiton-vllm-plugin"
+engine = "paiton"
+tier = "alternative"
+disk_bytes = 42000000000
+why = "Image des Startskripts run-qwen4-35b.sh; lädt die Gewichte beim ersten Start selbst in den Cache. Vorerst Alternative: Auf Kernel 7.0.x ist ein Hänger berichtet (ungeprüft); Vorgabe ist Radiance (E-030)."
+checked = ["image", "disk_bytes"]
+
+[[entries]]
+id = "paiton-repository"
+group = "Paiton"
+title = "Paiton: Repository mit Startskripten und Anleitung"
+action = "manual_only"
+source_url = "https://github.com/Eliovp-BV/paiton-vllm-plugin"
+engine = "paiton"
+tier = "verweis"
+why = "Nur zum Nachlesen; InfVR startet das Image selbst nach dem Rezept."
+checked = ["source_url"]

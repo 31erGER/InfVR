@@ -222,6 +222,7 @@ title = "Qwen4-35B-A3B IQ4R v4 mit Radiance"
 engine = "radiance"                  # Art der Engine (Adapter)
 entry = "radiance-qwen4-iq4r-v4"     # Eintrag der Empfehlungsliste, dessen Datei das Modell ist
 guard = "qwen4-denken"               # Regelsatz der Leitplanken; wird eingetragen, aber nicht angewandt
+default_target = true                # wahlweise: Preset wird Ziel von local-default, solange keins gewählt ist (CMD-009/AK9, E-030)
 checked = false
 source = "Steering-Brief vom 13.12.2026, §3 B"
 provisional = ["max-num-seqs", "max-model-len"]

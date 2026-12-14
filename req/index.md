@@ -451,7 +451,7 @@ Nur Requirements mit Phase (Datei 18), ohne verworfene und zurückgestellte.
 | CMD-006 | Export als eigenständig lauffähiges Artefakt | MUSS | 3 | neutral | Entwurf | 3 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | CMD-007 | Export als Konfigurationsdatei der Engine | KANN | 3 | vLLM | Entwurf | 1 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | CMD-008 | Standard-Preset je Modell | MUSS | 7 | neutral | Entwurf | 5 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
-| CMD-009 | Preset-Vorlagen | MUSS | 10 | neutral | Entwurf | 8 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
+| CMD-009 | Preset-Vorlagen | MUSS | 10 | neutral | Entwurf | 9 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | TERM-001 | Ausgabe live anzeigen | MUSS | 2 | neutral | Entwurf | 4 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | TERM-002 | Terminaltreue Darstellung | MUSS | 2 | neutral | Entwurf | 3 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | TERM-003 | Verlauf, Suche, Kopieren | SOLL | 2 | neutral | Entwurf | 3 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |

@@ -47,7 +47,7 @@ Offene Vorgaben, die erst nach Messung am Zielrechner festgelegt werden:
 |---|---|---|
 | gleichzeitige Anfragen (`max-num-seqs`) für Radiance | 4, weil die Bildschirme an der GPU hängen (Wert des Briefs, nicht gemessen) | Messung |
 | Speicherreserve der GPU und Datentyp des KV-Zwischenspeichers | keine Vorgabe; wegen der Bildschirme an der GPU eher knapp zu wählen | Messung |
-| bevorzugte Engine für das Ziel des festen Modellnamens | keine Vorgabe | Kernelversion, Messung |
+| bevorzugte Engine für das Ziel des festen Modellnamens | Radiance, bis Paiton stabil läuft (E-030, 14.12.2026) | Kernelversion, Messung |
 | Schwere der Prüfungen `cwsr_enable` und Kernel | „Hinweis" | Beleg an Dokumentation oder Rechner (E-015) |
 
 ## Offen

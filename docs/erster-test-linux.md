@@ -1,6 +1,8 @@
 # Erster Test am Linux-Rechner: Paiton und Radiance
 
-Anleitung für den ersten Test mit echter GPU (E-029): InfVR aus dem Quellstand bauen, als eigenständiges Programm `infvr-server` starten und im Browser je einen Server mit **Paiton** (vLLM mit dem Paiton-Plugin, im eigenen Container) und mit **Radiance** (vorgebaut, als gewöhnliches Programm) starten.
+Anleitung für den ersten Test mit echter GPU (E-029): InfVR aus dem Quellstand bauen, als eigenständiges Programm `infvr-server` starten und im Browser je einen Server mit **Radiance** (vorgebaut, als gewöhnliches Programm) und mit **Paiton** (vLLM mit dem Paiton-Plugin, im eigenen Container) starten.
+
+**Radiance ist die Vorgabe**, bis Paiton auf diesem Rechner stabil läuft oder der Kernel gepatcht ist (E-030): Es steht in der Empfehlungsliste vorn, und das erste Preset aus einer Radiance-Vorlage wird selbsttätig Ziel des festen Modellnamens `local-default`. Deshalb kommt Radiance in dieser Anleitung zuerst.
 
 Was hier als „ungeprüft“ steht, ist an Dokumentation oder Installation noch nicht belegt; genau das soll der Test zeigen. Ergebnisse bitte nach dem [Abschnitt am Ende](#was-zurückmelden) zurückmelden.
 
@@ -49,24 +51,25 @@ Nicht den Container-Weg (`docker compose`) nehmen: Dort läuft InfVR selbst in e
 
 **Einstellungen → Systemprüfung.** Sie nennt Treiber, Gerätedateien, Gruppen und Kernel. Erwartet: ein Hinweis zu Kernel 7.0.x für Paiton, sonst keine Mängel. Ein Bildschirmfoto der Liste hilft bei der Auswertung.
 
-## 5. Paiton (vLLM mit Paiton-Plugin)
-
-1. **Engines → Engine beziehen → Paiton**, Variante „Paiton: Qwen4-35B-A3B“. Marke des Images und Zwischenspeicher für die Gewichte wie vorgegeben lassen. **Bezug starten** lädt das Image mit `docker pull` als Auftrag mit Fortschritt; danach steht die Installation in der Liste.
-2. **Empfehlungen:** Der Eintrag „Paiton: Image für Qwen4-35B-A3B (ROCm)“ steht danach auf „geladen“. Dort **Preset aus Vorlage anlegen** (Gewichte 3bit; die Vorlage 4bit gibt es ebenso). Felder, die die Vorlage offen lässt, nennt die Ansicht; der Kontext ist als vorläufig markiert.
-3. **Parameter:** Preset prüfen. Die Vorschau zeigt den vollständigen `docker run`-Befehl mit `--device /dev/kfd` und dem gewählten `renderD*`.
-4. **Dashboard → Starten.** Beim ersten Start lädt das Image die Gewichte selbst in den Zwischenspeicher (rund 45 GB); das dauert. Die Ausgabe steht im Terminal des Dashboards.
-5. Ist der Server bereit: **Smoke-Test** im Dashboard mit einem kurzen Prompt. Danach **Beenden**; InfVR wartet, bis der GPU-Speicher frei ist.
-
-## 6. Radiance (vorgebaut)
+## 5. Radiance (vorgebaut, Vorgabe)
 
 1. **Engines → Engine beziehen → Radiance**, Variante „Vorgebaut (AMD, aus dem Image)“, Version `latest` oder die neueste Marke. InfVR lädt das Image ohne Docker mit `curl` von Docker Hub und entpackt es in sein eigenes Verzeichnis. Der Betrieb mit GPU außerhalb eines Containers ist ungeprüft.
 2. **Empfehlungen:** etwa „Qwen4-35B-A3B IQ4R v4 (Radiance)“ **Laden**. Die Rückfrage nennt Quelle, Größe, Ziel und freien Platz; geladen wird mit `hf download`.
-3. Danach am Eintrag **Preset aus Vorlage anlegen**. Die Vorlage setzt `max-num-seqs` 4, weil die Bildschirme an der R9700 hängen (Wert des Briefs, vorläufig).
-4. **Dashboard → Starten**, Smoke-Test, Beenden wie oben.
+3. Danach am Eintrag **Preset aus Vorlage anlegen**. Die Vorlage setzt `max-num-seqs` 4, weil die Bildschirme an der R9700 hängen (Wert des Briefs, vorläufig). Hat `local-default` noch kein Ziel, wird dieses Preset sein Ziel; die Ansicht sagt das, und die Karte **Ziel** zeigt es.
+4. **Parameter:** Preset prüfen; die Vorschau zeigt die erzeugte YAML-Konfiguration.
+5. **Dashboard → Starten.** Die Ausgabe steht im Terminal des Dashboards. Ist der Server bereit: **Smoke-Test** mit einem kurzen Prompt, danach **Beenden**; InfVR wartet, bis der GPU-Speicher frei ist.
+
+## 6. Paiton (vLLM mit Paiton-Plugin)
+
+1. **Engines → Engine beziehen → Paiton**, Variante „Paiton: Qwen4-35B-A3B“. Marke des Images und Zwischenspeicher für die Gewichte wie vorgegeben lassen. **Bezug starten** lädt das Image mit `docker pull` als Auftrag mit Fortschritt; danach steht die Installation in der Liste.
+2. **Empfehlungen:** Der Eintrag „Paiton: Image für Qwen4-35B-A3B (ROCm)“ steht danach auf „geladen“. Dort **Preset aus Vorlage anlegen** (Gewichte 3bit; die Vorlage 4bit gibt es ebenso). Felder, die die Vorlage offen lässt, nennt die Ansicht; der Kontext ist als vorläufig markiert. Das Ziel von `local-default` bleibt dabei, wie es ist.
+3. **Parameter:** Preset prüfen. Die Vorschau zeigt den vollständigen `docker run`-Befehl mit `--device /dev/kfd` und dem gewählten `renderD*`.
+4. **Dashboard → Starten.** Beim ersten Start lädt das Image die Gewichte selbst in den Zwischenspeicher (rund 45 GB); das dauert. Die Ausgabe steht im Terminal des Dashboards.
+5. Ist der Server bereit: **Smoke-Test** im Dashboard mit einem kurzen Prompt. Danach **Beenden**; InfVR wartet, bis der GPU-Speicher frei ist. Bleibt Paiton bei 0 Token je Sekunde hängen, ist das der berichtete Fehler auf Kernel 7.0.x; bitte die letzten Zeilen des Terminals mitschicken.
 
 ## 7. Optional: Modell-Endpunkt und fester Modellname
 
-**Dashboard, Kachel „Modell-Endpunkt“: Schalter „eingeschaltet“.** Danach nimmt `http://127.0.0.1:8788/v1` Anfragen an. Mit dem Modellnamen `local-default` geht jede Anfrage an das in der Karte **Ziel** gewählte Preset. Ein Wechsel zwischen dem Paiton- und dem Radiance-Preset beendet den laufenden Server, wartet auf den freien GPU-Speicher und startet das andere.
+**Dashboard, Kachel „Modell-Endpunkt“: Schalter „eingeschaltet“.** Danach nimmt `http://127.0.0.1:8788/v1` Anfragen an. Mit dem Modellnamen `local-default` geht jede Anfrage an das in der Karte **Ziel** gewählte Preset, nach Abschnitt 5 also an das Radiance-Preset. Ein Wechsel zwischen dem Paiton- und dem Radiance-Preset beendet den laufenden Server, wartet auf den freien GPU-Speicher und startet das andere.
 
 ```sh
 curl -s http://127.0.0.1:8788/v1/chat/completions -H 'Content-Type: application/json' \

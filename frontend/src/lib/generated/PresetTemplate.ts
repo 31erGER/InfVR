@@ -21,7 +21,12 @@ guard?: string,
  * Name des Modells, wo die Engine Werte je Modell in Abschnitten führt (ENG-013);
  * ohne Angabe die Kennung der Vorlage
  */
-model_name?: string, checked: boolean, source: string, 
+model_name?: string, 
+/**
+ * Ein Preset aus dieser Vorlage wird Ziel des festen Modellnamens, solange er keins hat
+ * (CMD-009/AK9)
+ */
+default_target?: boolean, checked: boolean, source: string, 
 /**
  * Schlüssel, deren Werte vorläufig sind (CMD-009/AK4, DEV-007/AK2)
  */
