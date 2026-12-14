@@ -43,7 +43,7 @@ tar -xzf dist/infvr-server-*-x86_64-linux.tar.gz -C ~/Programme
 ~/Programme/infvr-server/infvr-server
 ```
 
-Der Bau läuft in Containern und braucht nur Docker; der erste dauert einige Minuten. Das Programm nennt die Adresse, in der Vorgabe `http://127.0.0.1:8787`; im Browser öffnen. Beenden mit Strg+C; laufende Server der Engines beendet InfVR dabei mit.
+Der Bau läuft in Containern und braucht nur Docker. Er baut zuerst die Oberfläche (Node), dann mit Rust die beiden Programme `infvr-server` (Dienst, Modell-Endpunkt und eingebettete Oberfläche in einem Prozess) und `infvr-ctl` (Befehlsprogramm) und packt sie mit der Lizenz ins Archiv. Das Skript nennt jeden Schritt und zeigt die Ausgabe von Docker und cargo laufend; der erste Bau lädt Basis-Images und Pakete und dauert einige Minuten, spätere nutzen den Zwischenspeicher. Das Programm nennt die Adresse, in der Vorgabe `http://127.0.0.1:8787`; im Browser öffnen. Beenden mit Strg+C; laufende Server der Engines beendet InfVR dabei mit.
 
 Nicht den Container-Weg (`docker compose`) nehmen: Dort läuft InfVR selbst in einem Container und kann Paiton nicht als eigenen Container starten.
 

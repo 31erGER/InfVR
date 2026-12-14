@@ -11,7 +11,7 @@ git clone https://github.com/31erGER/InfVR.git
 cd InfVR
 ```
 
-- **Eigenständiges Programm `infvr-server`:** `bash tools/server-archiv.sh bauen` legt `dist/infvr-server-<Version>-x86_64-linux.tar.gz` an. Danach wie in der [README](../README.md#installation-als-eigenständiges-programm) ab „Installieren“, etwa `tar -xzf dist/infvr-server-*-x86_64-linux.tar.gz -C ~/Programme`. Dieser Weg ist nötig, um Engines in einem eigenen Container zu betreiben (Paiton, Radiance als Image): Im Container-Weg fehlt InfVR die Container-Laufzeit des Rechners.
+- **Eigenständiges Programm `infvr-server`:** `bash tools/server-archiv.sh bauen` legt `dist/infvr-server-<Version>-x86_64-linux.tar.gz` an und zeigt dabei jeden Schritt samt Ausgabe des Baus. Danach wie in der [README](../README.md#installation-als-eigenständiges-programm) ab „Installieren“, etwa `tar -xzf dist/infvr-server-*-x86_64-linux.tar.gz -C ~/Programme`. Dieser Weg ist nötig, um Engines in einem eigenen Container zu betreiben (Paiton, Radiance als Image): Im Container-Weg fehlt InfVR die Container-Laufzeit des Rechners.
 - **Container-Image:** `docker build -t infvr:lokal -f container/Dockerfile .` und danach `INFVR_IMAGE=infvr:lokal docker compose --profile cpu up -d` (oder `amd`, `nvidia`).
 - **`.deb` und AppImage:** `bash tools/pakete.sh`. Das Skript baut beide Pakete, prüft die gebaute App Ende zu Ende und startet beide Wege auf frischem Debian 13 und Ubuntu 24.04; es braucht dafür nur Docker und dauert entsprechend. Die Dateien liegen danach unter `dist/release/` mit den Namen einer Veröffentlichung (`infvr_amd64.deb`, `InfVR-x86_64.AppImage`, `compose.yaml`, `SHA256SUMS`), die Messwerte in `dist/leistung.txt`.
 

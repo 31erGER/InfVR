@@ -4,12 +4,14 @@
 #
 #   tools/server-archiv.sh          bauen und auf debian:trixie und ubuntu:24.04 prüfen
 #   tools/server-archiv.sh bauen    nur bauen: dist/infvr-server-<Version>-x86_64-linux.tar.gz
+#                                   und dabei jeden Schritt samt Ausgabe von Docker zeigen
 #
 # Gebaut wird mit demselben Schritt wie das Container-Image (Stufe „build“ in
 # container/Dockerfile, Spec v1.8 §3). Die Prüfung im frischen Container (tools/server-frisch.sh)
 # führt den Schnellstart „Eigenständiges Programm“ wörtlich aus der README aus; die
 # Download-Adresse zeigt dabei auf die lokale Datei (START-002/AK3).
-# Erfolg: eine Zeile je Schritt. Fehler: nur die nötige Ausgabe, Exit-Code != 0.
+# In der Gesamtprüfung: eine Zeile je Schritt, bei Fehlern nur die nötige Ausgabe, Exit-Code != 0.
+# Mit `bauen` von Hand: Schritte mit Erklärung und die Ausgabe des Baus laufend im Terminal.
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
 werkzeug "$0" "$@"
@@ -19,6 +21,14 @@ archiv=dist/infvr-server-${version}-x86_64-linux.tar.gz
 # gleichbleibender Name der Veröffentlichung (DIST-008/AK1), für die Prüfung des Schnellstarts
 download=dist/server-pruefung
 bau_image=infvr-archiv:bau
+# laut: von Hand gestartet (`bauen`), dann Schritte und Ausgabe zeigen
+laut=0
+[ "${1:-}" = bauen ] && laut=1
+
+schritt() {
+    [ "$laut" = 1 ] && printf '\n==> %s\n' "$1"
+    return 0
+}
 
 lizenz() {
     local spdx
@@ -27,8 +37,22 @@ lizenz() {
 }
 
 bauen() {
-    DOCKER_BUILDKIT=1 docker build --target build -t "$bau_image" -f container/Dockerfile . >"$log" 2>&1 \
-        || fehler "DIST-019/AK1: Programme für das Archiv ließen sich nicht bauen" 40
+    schritt "Schritt 1/3: infvr-server $version übersetzen (Stufe „build“ in container/Dockerfile)
+    a) Oberfläche: npm ci und npm run build im Node-Container (frontend/ → dist/)
+    b) Rust: cargo build --release für infvr-server (Dienst, Modell-Endpunkt und Oberfläche
+       in einem Programm) und infvr-ctl (Befehlsprogramm); die Oberfläche wird eingebettet
+    Der erste Bau lädt die Basis-Images und Pakete und dauert einige Minuten; spätere Bauten
+    nutzen den Zwischenspeicher von Docker."
+    if [ "$laut" = 1 ]; then
+        # ohne Git in der Werkzeug-Umgebung: keine Warnung über fehlende Angaben zum Commit
+        BUILDX_GIT_INFO=false DOCKER_BUILDKIT=1 docker build --progress=plain --target build -t "$bau_image" \
+            -f container/Dockerfile . 2>&1 | tee "$log"
+        [ "${PIPESTATUS[0]}" = 0 ] || fehler "DIST-019/AK1: Programme für das Archiv ließen sich nicht bauen" 0
+    else
+        DOCKER_BUILDKIT=1 docker build --target build -t "$bau_image" -f container/Dockerfile . >"$log" 2>&1 \
+            || fehler "DIST-019/AK1: Programme für das Archiv ließen sich nicht bauen" 40
+    fi
+    schritt "Schritt 2/3: infvr-server und infvr-ctl aus dem Bau-Image holen"
     local tmp=dist/server-archiv id
     rm -rf "$tmp" "$download"
     mkdir -p "$tmp/infvr-server" "$download"
@@ -38,6 +62,7 @@ bauen() {
     local kopiert=$?
     docker rm "$id" >/dev/null 2>&1
     [ "$kopiert" = 0 ] || fehler "Programme ließen sich nicht aus dem Bau-Image holen"
+    schritt "Schritt 3/3: Archiv packen: Programm, Befehlsprogramm, Lizenz"
     lizenz >"$tmp/infvr-server/LIZENZ"
     chmod 755 "$tmp/infvr-server/infvr-server" "$tmp/infvr-server/infvr-ctl"
     chmod 644 "$tmp/infvr-server/LIZENZ"
@@ -49,6 +74,9 @@ bauen() {
     [ "$(tar -tzf "$archiv" | sort | paste -sd' ' -)" = "infvr-server/ infvr-server/LIZENZ infvr-server/infvr-ctl infvr-server/infvr-server" ] \
         || fehler "DIST-019/AK1: Inhalt des Archivs: $(tar -tzf "$archiv" | paste -sd' ' -)"
     echo "OK: Archiv $archiv ($(( $(stat -c %s "$archiv") / 1000000 )) MB): infvr-server, infvr-ctl, LIZENZ"
+    if [ "$laut" = 1 ]; then
+        echo "Weiter: mkdir -p ~/Programme && tar -xzf $archiv -C ~/Programme && ~/Programme/infvr-server/infvr-server"
+    fi
 }
 
 pruefen() {
