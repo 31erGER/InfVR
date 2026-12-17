@@ -14,7 +14,8 @@
   let checking = $state(false);
   let all = $state(false);
   let details = $state<EngineOption | null>(null);
-  let failed = $state<string | null>(null);
+  /** gescheiterte oder abgebrochene Installation; ihre Ausgabe bleibt an der Variante stehen (AK7) */
+  let failed = $state<{ key: string; text: string; job: string } | null>(null);
   let program = $state('');
   let registering = $state(false);
 
@@ -37,6 +38,23 @@
   // --- Installation ---------------------------------------------------------------------
   let installing = $derived(store.setup.installing);
   const isThis = (o: EngineOption) => installing?.kind === o.kind && installing.variant === o.variant;
+  const keyOf = (o: EngineOption) => `${o.kind}/${o.variant}`;
+  let local = $derived(installing?.runtime === 'local');
+  const hasOutput = (o: EngineOption) => (isThis(o) ? local : failed?.key === keyOf(o) && failed.job === store.job?.id);
+
+  // AK7: Läuft schon eine Installation, etwa nach dem Neuladen der Seite, zeigt der Schritt sie.
+  $effect(() => {
+    if (installing || store.setup.engine) return;
+    const before = store.engines.map((e) => e.id);
+    const j = store.job;
+    if (j?.kind === 'install' && j.state.state === 'running') {
+      store.setup = { ...store.setup, installing: { kind: j.engine, variant: j.variant, runtime: 'local', job: j.id, before } };
+      return;
+    }
+    const d = store.downloads.find((x) => isActive(x) && x.entry.startsWith('engine:'));
+    const [kind, variant] = d?.entry.slice('engine:'.length).split('/') ?? [];
+    if (d && kind && variant) store.setup = { ...store.setup, installing: { kind, variant, runtime: 'container', job: d.id, before } };
+  });
   let localJob = $derived(installing?.runtime === 'local' && store.job?.id === installing.job ? store.job : null);
   let pull = $derived(installing?.runtime === 'container' ? jobOf(store.downloads, `engine:${installing.kind}/${installing.variant}`) : null);
 
@@ -58,7 +76,7 @@
     const i = installing;
     if (!i) return;
     const stop = (text: string) => {
-      failed = text;
+      failed = { key: `${i.kind}/${i.variant}`, text, job: i.job };
       store.setup = { ...store.setup, installing: null };
     };
     if (localJob) {
@@ -110,9 +128,10 @@
 {:else}
   <p class="muted">{checking ? 'Prüft, was zu diesem Rechner passt …' : 'Keine Auskunft über diesen Rechner.'}</p>
 {/if}
-{#if failed}<p class="error-text" data-testid="setup-failed">{failed}</p>{/if}
+{#snippet problem()}<p class="error-text" role="alert" data-testid="setup-failed">{failed?.text}</p>{/snippet}
+{#if failed && !shown.some((o) => keyOf(o) === failed?.key)}{@render problem()}{/if}
 
-{#each shown as o (`${o.kind}/${o.variant}`)}
+{#each shown as o (keyOf(o))}
   <article class="option" class:recommended={o.recommended} data-testid="option-{o.kind}-{o.variant}">
     <div class="row head">
       <strong class="grow">{o.engine} – {o.title}{#if o.recommended}<span class="badge">empfohlen</span>{/if}</strong>
@@ -130,16 +149,18 @@
           <span class="grow">Schritt {localJob.state.step} von {localJob.state.step_count}: {localJob.state.step_title}</span>
           <button class="danger" onclick={() => store.attempt(() => transport.invoke('jobs.cancel'))}>Abbrechen</button>
         </div>
-        <details>
-          <summary>Ausgabe anzeigen</summary>
-          <div class="out"><Terminal model={store.jobTerminal} version={store.jobVersion} title="Ausgabe" plain /></div>
-        </details>
       {:else if isActive(pull)}
         <DownloadProgress job={pull} title={o.title} cancellable />
       {:else}
         <p class="muted">beginnt …</p>
       {/if}
-    {:else if o.needs.length}
+    {:else if failed?.key === keyOf(o)}
+      {@render problem()}
+    {/if}
+    {#if hasOutput(o)}
+      <div class="out" data-testid="setup-output"><Terminal model={store.jobTerminal} version={store.jobVersion} title="Ausgabe" plain /></div>
+    {/if}
+    {#if !isThis(o) && o.needs.length}
       <Checks items={o.needs} recheck={look} />
       <div class="row"><button onclick={look} disabled={checking}>{checking ? 'prüft …' : 'Erneut prüfen'}</button></div>
     {/if}

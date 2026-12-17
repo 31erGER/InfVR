@@ -385,6 +385,7 @@ fn eng_032_ak3_start_003_ak6_raenge_der_mitgelieferten_rezepte() {
                 version: Some("29".into()),
                 error: None,
                 operating_system: None,
+                pending_group: None,
             },
             fix_unavailable: None,
         };

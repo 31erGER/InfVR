@@ -136,8 +136,8 @@ source = "Radiance, docs/DOCKER.md"
 needed_for = ["install"]
 
 [prerequisites.hints]
-ubuntu = "sudo usermod -aG render,video \"$USER\" && echo 'Gruppen gesetzt; sie gelten nach der nächsten Anmeldung.'"
-debian = "sudo usermod -aG render,video \"$USER\" && echo 'Gruppen gesetzt; sie gelten nach der nächsten Anmeldung.'"
+ubuntu = "sudo usermod -aG render,video \"$USER\" && echo 'Gruppen gesetzt. Erneut prüfen; InfVR nennt dann den nächsten Schritt.'"
+debian = "sudo usermod -aG render,video \"$USER\" && echo 'Gruppen gesetzt. Erneut prüfen; InfVR nennt dann den nächsten Schritt.'"
 default = "Treiber amdgpu laden und den Benutzer in die Gruppe von /dev/kfd aufnehmen (meist render), danach neu anmelden."
 
 # ENG-032, Spec v1.12 §6. Abweichend von der Anleitung nur der Port des Presets statt des
@@ -182,25 +182,47 @@ extract = { regex = '"name":"([0-9]+\.[0-9]+\.[0-9]+)"' }
 source = "Docker Hub (hub.docker.com, Marken von stilldeadcode/radiance)"
 changes = "https://codeberg.org/StillDeadcode/radiance/tags"
 
-# Abgeleitet: Die Anleitung nennt `docker pull`; hier wird dieselbe Schicht über die
-# Schnittstelle der Registry geladen (Zugangstoken ohne Konto, Index der Marke, Manifest für
-# amd64, Schichten als gzip-tar).
+# Abgeleitet: Die Anleitung nennt `docker pull`; hier wird dasselbe über die Schnittstelle der
+# Registry geladen (Zugangstoken ohne Konto, Beschreibung der Marke, Schichten als gzip-tar).
+# Belegt an der Registry am 17.12.2026: Bis 2.9.0 ist eine Marke ein Verzeichnis je Architektur,
+# ab 2.10.0 ein einzelnes Image, dessen Beschreibung in einer Zeile steht. Deshalb wird das
+# JSON zuerst auf ein Objekt je Zeile gebracht und beides gelesen.
 [[variants.steps]]
 title = "Image laden und entpacken"
 run = ["sh", "-c", """
 set -eu
 repo=stilldeadcode/radiance
+registry="https://registry-1.docker.io/v2/$repo"
+arten='application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json'
 mkdir -p '{dir}/root'
+echo 'Anmeldung bei Docker Hub ohne Konto'
 token=$(curl -fsSL "https://auth.docker.io/token?service=registry.docker.io&scope=repository:$repo:pull" | sed -n 's/.*"token" *: *"\\([^"]*\\)".*/\\1/p')
-[ -n "$token" ] || { echo 'Die Registry hat kein Zugangstoken geliefert'; exit 3; }
-get() { curl -fsSL -H "Authorization: Bearer $token" -H "Accept: $1" "https://registry-1.docker.io/v2/$repo/$2"; }
-digest=$(get application/vnd.oci.image.index.v1+json 'manifests/{version}' | awk '/"digest"/ { gsub(/[",]/, "", $2); d = $2 } /"architecture": *"amd64"/ { print d; exit }')
-[ -n "$digest" ] || { echo 'Zur Version {version} gibt es kein Image für amd64'; exit 4; }
-for layer in $(get application/vnd.oci.image.manifest.v1+json "manifests/$digest" | awk '/"layers"/ { l = 1 } l && /"digest"/ { gsub(/[",]/, "", $2); print $2 }'); do
-  echo "Schicht $layer"
-  get application/octet-stream "blobs/$layer" | tar -xz -C '{dir}/root'
+[ -n "$token" ] || { echo 'Docker Hub hat kein Zugangstoken geliefert'; exit 3; }
+beschreibung() {
+  curl -fsSL -H "Authorization: Bearer $token" -H "Accept: $arten" "$registry/manifests/$1" | tr -d ' \\t\\r\\n' | tr '{' '\\n'
+}
+echo 'Version {version} wird gesucht'
+image=$(beschreibung '{version}')
+[ -n "$image" ] || { echo 'Docker Hub liefert zur Version {version} keine Beschreibung'; exit 4; }
+case "$image" in *'"manifests":['*)
+  digest=$(printf '%s\\n' "$image" | awk 'match($0, /"digest":"sha256:[0-9a-f]+/) { d = substr($0, RSTART + 10, RLENGTH - 10) } /"architecture":"amd64"/ { print d; exit }')
+  [ -n "$digest" ] || { echo 'Zur Version {version} gibt es kein Image für amd64'; exit 4; }
+  image=$(beschreibung "$digest")
+esac
+schichten=$(printf '%s\\n' "$image" | awk '
+  l && match($0, /"digest":"sha256:[0-9a-f]+/) { d = substr($0, RSTART + 10, RLENGTH - 10); match($0, /"size":[0-9]+/); print d "=" substr($0, RSTART + 7, RLENGTH - 7) }
+  l && /]/ { exit }
+  /"layers":/ { l = 1 }')
+[ -n "$schichten" ] || { echo 'Die Beschreibung des Image nennt keine Schichten; ihr Format ist InfVR unbekannt'; exit 5; }
+anzahl=$(printf '%s\\n' "$schichten" | wc -l)
+nr=0
+for s in $schichten; do
+  nr=$((nr + 1))
+  echo "Teil $nr von $((anzahl)) wird geladen und entpackt: $((${s#*=} / 1000000)) MB"
+  curl -fL --progress-bar -H "Authorization: Bearer $token" "$registry/blobs/${s%=*}" | tar -xz -C '{dir}/root'
 done
-test -x '{dir}/root/opt/radiance/bin/radiance'
+[ -x '{dir}/root/opt/radiance/bin/radiance' ] || { echo 'Im Image fehlt /opt/radiance/bin/radiance; sein Aufbau hat sich geändert'; exit 6; }
+echo 'Entpackt'
 """]
 
 # Belegt am Image 2.7.0: Mit dem Lader und den Bibliotheken des Images läuft Radiance auch

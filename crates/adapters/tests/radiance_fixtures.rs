@@ -258,6 +258,118 @@ fn eng_023_ak1_ak4_ak5_eng_016_ak1_vorlage() {
     assert!(plan.steps.iter().any(|s| s.line.contains("v2.7.0")));
 }
 
+/// Führt den ersten Schritt der Variante „vorgebaut“ aus; `curl` antwortet aus den am
+/// 17.12.2026 gelesenen Beschreibungen der Registry. Ergebnis: Exit-Code und Ausgabe.
+#[cfg(target_os = "linux")]
+fn lade_vorgebaut(version: &str) -> (Option<i32>, String, std::path::PathBuf) {
+    use std::os::unix::fs::PermissionsExt;
+    use std::process::Command;
+    let dir = std::env::temp_dir().join(format!(
+        "infvr-radiance-laden-{}-{version}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    let bin = dir.join("bin");
+    let inhalt = dir.join("inhalt/opt/radiance/bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::create_dir_all(&inhalt).unwrap();
+    let programm = inhalt.join("radiance");
+    std::fs::write(&programm, "#!/bin/sh\n").unwrap();
+    std::fs::set_permissions(&programm, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let fixtures = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/registry");
+    let curl = bin.join("curl");
+    std::fs::write(
+        &curl,
+        format!(
+            r#"#!/bin/sh
+for url; do :; done
+case "$url" in
+  *auth.docker.io*) echo '{{"token":"geheim"}}' ;;
+  */manifests/2.10.1) cat '{fixtures}/radiance-2.10.1.json' ;;
+  */manifests/2.7.0) cat '{fixtures}/radiance-2.7.0.json' ;;
+  */manifests/sha256:f5f8d668*) cat '{fixtures}/radiance-2.7.0-amd64.json' ;;
+  */blobs/sha256:9ec5abaf*|*/blobs/sha256:a1a512f1*) tar -cz -C '{dir}/inhalt' . ;;
+  */blobs/sha256:4f4fb700*) tar -cz -T /dev/null ;;
+  *) echo "curl: (22) The requested URL returned error: 404" >&2; exit 22 ;;
+esac
+"#,
+            dir = dir.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&curl, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let recipe = Recipe::from_toml(RadianceAdapter.default_recipe().unwrap()).unwrap();
+    let ziel = dir.join("ziel");
+    let planned = infvr_core::recipe::plan(
+        &recipe,
+        "vorgebaut",
+        &ziel.display().to_string(),
+        false,
+        &infvr_core::recipe::PlanValues {
+            version: Some(version.into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let step = &planned.steps[0];
+    let out = Command::new(&step.program)
+        .args(&step.args)
+        .env(
+            "PATH",
+            format!("{}:{}", bin.display(), std::env::var("PATH").unwrap()),
+        )
+        .output()
+        .unwrap();
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    (out.status.code(), text, ziel)
+}
+
+/// ENG-023/AK6: Ein einzeln veröffentlichtes Image (ab 2.10.0) und ein Verzeichnis je
+/// Architektur (bis 2.9.0) werden geladen und entpackt; die Ausgabe nennt jeden Abschnitt.
+#[cfg(target_os = "linux")]
+#[test]
+fn eng_023_ak6_beide_formen_der_registry() {
+    for (version, teile) in [
+        (
+            "2.10.1",
+            vec!["Teil 1 von 1 wird geladen und entpackt: 460 MB"],
+        ),
+        (
+            "2.7.0",
+            vec![
+                "Teil 1 von 2 wird geladen und entpackt: 435 MB",
+                "Teil 2 von 2",
+            ],
+        ),
+    ] {
+        let (code, text, ziel) = lade_vorgebaut(version);
+        assert_eq!(code, Some(0), "{version}: {text}");
+        assert!(ziel.join("root/opt/radiance/bin/radiance").is_file());
+        for teil in teile {
+            assert!(text.contains(teil), "{version}: {text}");
+        }
+        assert!(text.contains(&format!("Version {version} wird gesucht")));
+        assert!(!text.contains("geheim"), "{text}");
+    }
+}
+
+/// ENG-023/AK6, ENG-014/AK7: Eine Version, die es nicht gibt, scheitert mit Grund.
+#[cfg(target_os = "linux")]
+#[test]
+fn eng_023_ak6_unbekannte_version_nennt_den_grund() {
+    let (code, text, _) = lade_vorgebaut("9.9.9");
+    assert_eq!(code, Some(4), "{text}");
+    assert!(text.contains("404"), "{text}");
+    assert!(
+        text.contains("Docker Hub liefert zur Version 9.9.9 keine Beschreibung"),
+        "{text}"
+    );
+}
+
 /// GW-013/AK1, AK2, AK3: Radiance wechselt Modelle selbst. Namen sind die Einträge unter
 /// `models` mit ihren `aliases`; „Nur ein Modell gleichzeitig“ liefert der Adapter als
 /// Gruppe `exclusive` und `park: unload` je Modell, beide am Schema von 2.7.0 belegt.

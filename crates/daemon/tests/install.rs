@@ -380,7 +380,10 @@ async fn eng_014_ak7_fehlschlag_und_rueckfall() {
         message.contains("Schritt 1") && message.contains("Fehlschlag"),
         "{message}"
     );
-    assert!(message.contains("Exit-Code 3"), "{message}");
+    assert!(
+        message.contains("Exit-Code 3: ") && message.contains("kaputt gegangen"),
+        "{message}"
+    );
     assert!(output.contains("kaputt gegangen"), "{output}");
     assert!(subdirs(&env.engines_dir()).is_empty());
     let reg: Value = c

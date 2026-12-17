@@ -169,12 +169,14 @@ pub fn runtime_fact(program: &str) -> RuntimeFact {
             version: Some(v),
             error: None,
             operating_system: rt.operating_system(),
+            pending_group: None,
         },
         Err(e) => RuntimeFact {
             program: program.to_string(),
             version: None,
             error: Some(e),
             operating_system: None,
+            pending_group: crate::prereq_check::pending_group("docker"),
         },
     }
 }

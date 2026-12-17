@@ -142,6 +142,7 @@ fn docker(os: &str) -> RuntimeFact {
         version: Some("29.1.3".into()),
         error: None,
         operating_system: Some(os.into()),
+        pending_group: None,
     }
 }
 
@@ -205,6 +206,7 @@ fn eng_032_ak3_start_003_ak7_ohne_nutzbares_docker() {
         version: None,
         error: Some("permission denied while trying to connect".into()),
         operating_system: None,
+        pending_group: None,
     };
     for runtime in [docker("Docker Desktop"), unreachable] {
         let o = all(&host(vec![gpu(GpuVendor::Amd)], runtime.clone()));

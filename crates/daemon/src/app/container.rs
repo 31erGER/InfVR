@@ -122,6 +122,7 @@ fn group_name(_gid: u32) -> Option<String> {
     None
 }
 
+use infvr_adapters::prereq_check::pending_group;
 pub(super) use infvr_adapters::syscheck::free_bytes;
 
 /// Bytes für Menschen: GB mit einer Nachkommastelle
@@ -322,9 +323,13 @@ impl App {
                         let group = gid_of(&d)
                             .and_then(group_name)
                             .unwrap_or_else(|| "<Gruppe der Datei>".into());
-                        blockers.push(format!(
-                            "kein Zugriff auf {d} – Benutzer in die Gruppe {group} aufnehmen (sudo usermod -aG {group} $USER) und neu anmelden"
-                        ));
+                        // START-008/AK10: schon eingetragen, gilt nur noch nicht
+                        blockers.push(match pending_group(&group) {
+                            Some(p) => format!("kein Zugriff auf {d} – {}. {}", p.detail(), p.remedy()),
+                            None => format!(
+                                "kein Zugriff auf {d} – Benutzer in die Gruppe {group} aufnehmen (sudo usermod -aG {group} $USER), danach den Rechner neu starten"
+                            ),
+                        });
                     }
                 }
             }

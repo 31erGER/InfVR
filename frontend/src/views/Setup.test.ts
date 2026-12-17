@@ -321,13 +321,15 @@ describe('Einrichtungsassistent', () => {
     await open();
     await click(await waitFor(() => screen.getByTestId('option-mock-bild')), 'Installieren');
     await waitFor(() => expect(within(step('engine')).getByTestId('entry-progress').textContent).toContain('1 von 4 Schichten'));
+    await backend.emit({ kind: 'download', job: { ...job, message: '9ec5abaf: Downloading 120MB/460MB' } });
+    await waitFor(() => expect(within(step('engine')).getByTestId('entry-output').textContent).toContain('120MB/460MB'));
     engines = [engine];
     await backend.emit({ kind: 'download', job: { ...job, state: 'done' } });
     await waitFor(() => expect(isOpen('model')).toBe(true));
     expect(store.setup.engine).toBe('e1');
   });
 
-  it('START-003/AK2, AK7: Installation ohne Container: Schritt und eingeklappte Ausgabe; ein Fehler steht im Schritt', async () => {
+  it('START-003/AK2, AK7: Installation ohne Container: Schritt und mitlaufende Ausgabe; nach einem Fehler bleiben Grund und Ausgabe an der Variante', async () => {
     options = { gpus: ['R9700'], options: [option({ recommended: true, runtime: 'local', variant: 'lokal' })] };
     const job = { id: 'j1', kind: 'install' as const, engine: 'mock', variant: 'lokal', title: 'Lokal', state: { state: 'running' as const, step: 2, step_count: 3, step_title: 'Entpacken' } };
     installJob = job;
@@ -335,10 +337,25 @@ describe('Einrichtungsassistent', () => {
     await click(await waitFor(() => screen.getByTestId('option-mock-lokal')), 'Installieren');
     await backend.emit({ kind: 'job', job });
     await waitFor(() => expect(screen.getByTestId('setup-progress').textContent).toContain('Schritt 2 von 3: Entpacken'));
-    expect((within(step('engine')).getByText('Ausgabe anzeigen').closest('details') as HTMLDetailsElement).open).toBe(false);
+    await backend.emit({ kind: 'job_output', text: 'Teil 1 von 1 wird geladen\r\n' });
+    const card = screen.getByTestId('option-mock-lokal');
+    await waitFor(() => expect(within(card).getByTestId('setup-output').textContent).toContain('Teil 1 von 1 wird geladen'));
+    expect(within(card).getByTestId('setup-output').closest('details')).toBeNull();
     await backend.emit({ kind: 'job', job: { ...job, state: { state: 'failed', message: 'kein Platz' } } });
     await waitFor(() => expect(screen.getByTestId('setup-failed').textContent).toContain('kein Platz'));
     expect(isOpen('engine')).toBe(true);
+    expect(within(card).getByTestId('setup-failed')).toBeTruthy();
+    expect(within(card).getByTestId('setup-output').textContent).toContain('Teil 1 von 1 wird geladen');
+    expect((within(card).getByRole('button', { name: 'Installieren' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('START-003/AK7: läuft beim Öffnen schon eine Installation, zeigt der Schritt sie', async () => {
+    options = { gpus: ['R9700'], options: [option({ recommended: true, runtime: 'local', variant: 'lokal' })] };
+    await open();
+    await waitFor(() => screen.getByTestId('option-mock-lokal'));
+    await backend.emit({ kind: 'job', job: { id: 'j7', kind: 'install', engine: 'mock', variant: 'lokal', title: 'Lokal', state: { state: 'running', step: 1, step_count: 2, step_title: 'Laden' } } });
+    await waitFor(() => expect(screen.getByTestId('setup-progress').textContent).toContain('Schritt 1 von 2: Laden'));
+    expect(screen.getByTestId('setup-output')).toBeTruthy();
   });
 
   it('START-003/AK2: ein Modell der Empfehlungsliste laden; danach ist es gewählt und sein mitgeliefertes Template vorgeschlagen', async () => {

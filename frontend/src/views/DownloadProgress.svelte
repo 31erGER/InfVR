@@ -13,16 +13,19 @@
   }
   let { job, title, cancellable = false }: Props = $props();
   let p = $derived(progressOf(job));
+  let text = $derived(progressText(job));
 </script>
 
 <div class="progress" data-testid="entry-progress">
   {#if p}<progress value={p.value} max={p.max} aria-label="Fortschritt {title}"></progress>{/if}
   <div class="row">
-    <p class="small grow">{progressText(job)}</p>
+    <p class="small grow">{text}</p>
     {#if cancellable}
       <button class="danger" onclick={() => store.attempt(() => transport.invoke('downloads.cancel', { id: job.id }))}>Abbrechen</button>
     {/if}
   </div>
+  <!-- letzte Zeile des Werkzeugs: zeigt auch dann Bewegung, wenn ein Image nur eine Schicht hat -->
+  {#if job.message && !text.startsWith(job.message)}<p class="mono small last" data-testid="entry-output">{job.message}</p>{/if}
 </div>
 
 <style>
@@ -34,5 +37,9 @@
   }
   .small {
     font-size: 12px;
+  }
+  .last {
+    color: var(--muted);
+    overflow-wrap: anywhere;
   }
 </style>

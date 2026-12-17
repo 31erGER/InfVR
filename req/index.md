@@ -408,7 +408,7 @@ Nur Requirements mit Phase (Datei 18), ohne verworfene und zurückgestellte.
 | ENG-020 | Updates anzeigen | MUSS | 6 | neutral | Entwurf | 4 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | ENG-021 | Vorversion behalten und zurückgehen | MUSS | 6 | neutral | Entwurf | 5 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | ENG-022 | Bestimmte Version beziehen | SOLL | 6 | neutral | Entwurf | 4 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
-| ENG-023 | Radiance über das Produkt beziehen | MUSS | 6 | Radiance | Entwurf | 5 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
+| ENG-023 | Radiance über das Produkt beziehen | MUSS | 6 | Radiance | Entwurf | 6 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | ENG-024 | Aktualisieren aus dem laufenden Betrieb | SOLL | 6 | neutral | Entwurf | 3 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | ENG-025 | Engine im Container ausführen | MUSS | 10 | neutral | Entwurf | 8 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | ENG-026 | Startoptionen des Containers aus dem Rezept | MUSS | 10 | neutral | Entwurf | 9 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
@@ -510,7 +510,7 @@ Nur Requirements mit Phase (Datei 18), ohne verworfene und zurückgestellte.
 | START-003 | Einrichtungsassistent | MUSS | 5 | neutral | Entwurf | 8 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | START-004 | Leere Ansichten nennen den nächsten Schritt | MUSS | 5 | neutral | Entwurf | 2 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | START-005 | Systemprüfung | SOLL | 5 | neutral | Entwurf | 5 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
-| START-008 | Mängel der Voraussetzungen beheben | MUSS | 12 | neutral | Entwurf | 9 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
+| START-008 | Mängel der Voraussetzungen beheben | MUSS | 12 | neutral | Entwurf | 10 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | START-006 | Start für Mitentwickler mit einem Befehl | MUSS | 5 | neutral | Entwurf | 5 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | START-007 | Rechnerprüfung für Engines im Container | MUSS | 10 | neutral | Entwurf | 8 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | UI-001 | Helles und dunkles Farbschema | MUSS | 8 | neutral | Entwurf | 7 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |

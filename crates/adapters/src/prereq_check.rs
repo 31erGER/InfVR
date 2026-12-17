@@ -5,7 +5,9 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Duration;
 
-use infvr_core::prereq::{CheckOutcome, DeviceState, HostProbe, PrereqResult, Recipe, evaluate_on};
+use infvr_core::prereq::{
+    CheckOutcome, DeviceState, HostProbe, PendingGroup, PrereqResult, Recipe, evaluate_on,
+};
 use infvr_core::recipe::Purpose;
 
 use crate::run::{RunError, run_capture};
@@ -76,7 +78,10 @@ impl HostProbe for SystemProbe {
         if accessible(path) {
             DeviceState::Usable
         } else {
-            DeviceState::NoAccess
+            match owner_group(path).and_then(|g| pending_group(&g)) {
+                Some(group) => DeviceState::Pending(group),
+                None => DeviceState::NoAccess,
+            }
         }
     }
 
@@ -110,6 +115,57 @@ fn in_group(_name: &str) -> Option<bool> {
     None
 }
 
+/// Gruppe der Datei, soweit benannt.
+#[cfg(unix)]
+fn owner_group(path: &str) -> Option<String> {
+    use std::os::unix::fs::MetadataExt;
+    let gid = std::fs::metadata(path).ok()?.gid();
+    Some(
+        nix::unistd::Group::from_gid(nix::unistd::Gid::from_raw(gid))
+            .ok()??
+            .name,
+    )
+}
+
+#[cfg(not(unix))]
+fn owner_group(_path: &str) -> Option<String> {
+    None
+}
+
+/// Ist der Benutzer in die Gruppe eingetragen, ohne dass dieser Prozess sie hat? Das ist der
+/// Stand zwischen `usermod -aG` und der nächsten Anmeldung (START-008/AK10).
+#[cfg(unix)]
+pub fn pending_group(name: &str) -> Option<PendingGroup> {
+    if in_group(name) != Some(false) {
+        return None;
+    }
+    let user = nix::unistd::User::from_uid(nix::unistd::getuid())
+        .ok()??
+        .name;
+    let group = nix::unistd::Group::from_name(name).ok()??;
+    group.mem.contains(&user).then(|| PendingGroup {
+        name: name.to_string(),
+        restart: std::env::current_exe()
+            .ok()
+            .and_then(|exe| restart_command(name, &exe)),
+    })
+}
+
+#[cfg(not(unix))]
+pub fn pending_group(_name: &str) -> Option<PendingGroup> {
+    None
+}
+
+/// `sg` startet das eigenständige Programm sofort mit der Gruppe. Für den Dienst der
+/// Desktop-App und für Pfade, die Anführungszeichen bräuchten, gibt es keinen Vorschlag.
+fn restart_command(group: &str, exe: &Path) -> Option<String> {
+    let path = exe.to_str()?;
+    let plain = path
+        .chars()
+        .all(|c| c.is_alphanumeric() || "/._-".contains(c));
+    (plain && exe.file_name()?.to_str()? == "infvr-server").then(|| format!("sg {group} -c {path}"))
+}
+
 /// Prüft nur die Voraussetzungen für einen Zweck (ENG-014/AK2: vor dem Bezug; ENG-030/AK6:
 /// vor dem Start).
 pub fn check_recipe_for(recipe: &Recipe, purpose: Purpose, variant: &str) -> Vec<PrereqResult> {
@@ -138,4 +194,32 @@ pub fn check_recipe(recipe: &Recipe) -> Vec<PrereqResult> {
         .iter()
         .map(|p| evaluate_on(p, &SystemProbe, &distros))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{pending_group, restart_command};
+    use std::path::Path;
+
+    /// START-008/AK10: Vorschlag nur für das eigenständige Programm.
+    #[test]
+    fn start_008_ak10_start_mit_der_gruppe() {
+        assert_eq!(
+            restart_command(
+                "docker",
+                Path::new("/home/a/Programme/infvr-server/infvr-server")
+            )
+            .as_deref(),
+            Some("sg docker -c /home/a/Programme/infvr-server/infvr-server")
+        );
+        assert_eq!(
+            restart_command("docker", Path::new("/usr/bin/infvr-daemon")),
+            None
+        );
+        assert_eq!(
+            restart_command("docker", Path::new("/home/a b/infvr-server")),
+            None
+        );
+        assert_eq!(pending_group("diese-gruppe-gibt-es-nicht"), None);
+    }
 }

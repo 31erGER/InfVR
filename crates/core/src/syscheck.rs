@@ -8,7 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::prereq::{PrereqResult, PrereqStatus};
+use crate::prereq::{PendingGroup, PrereqResult, PrereqStatus};
 use crate::recipe::Purpose;
 use crate::telemetry::{GpuSample, GpuVendor};
 
@@ -60,7 +60,7 @@ pub struct ViewLink {
 pub const HOST_FIX: &str = "rechner";
 /// Wechselt nur, wenn die Docker Engine der Distribution erreichbar ist.
 const DOCKER_ENGINE: &str = "docker --context default version && docker context use default";
-const DOCKER_GROUP: &str = "sudo usermod -aG docker \"$USER\" && echo 'Gruppe docker gesetzt; sie gilt nach der nächsten Anmeldung.'";
+const DOCKER_GROUP: &str = "sudo usermod -aG docker \"$USER\" && echo 'Gruppe docker gesetzt. Erneut prüfen; InfVR nennt dann den nächsten Schritt.'";
 const DOCKER_START: &str = "sudo systemctl start docker";
 
 /// Installationsbefehl einer Voraussetzung, den ein Knopf in einem Terminal ausführt
@@ -178,6 +178,8 @@ pub struct RuntimeFact {
     pub error: Option<String>,
     /// Betriebssystem der Laufzeit, um Docker Desktop zu erkennen
     pub operating_system: Option<String>,
+    /// Gruppe docker, die eingetragen ist, aber noch nicht gilt (START-008/AK10)
+    pub pending_group: Option<PendingGroup>,
 }
 
 /// Ein Anschluss einer GPU (START-007/AK3): `/sys/class/drm/card<N>-<Anschluss>/status`.
@@ -297,7 +299,7 @@ pub(crate) fn runtime_item(rt: &RuntimeFact, unavailable: Option<&str>) -> Check
                     "Docker oder Podman nach der Anleitung der Distribution einrichten; InfVR installiert die Laufzeit nicht.".to_string()
                 } else {
                     format!(
-                        "Benutzer des Dienstes Zugriff auf {} geben (etwa Gruppe docker: `sudo usermod -aG docker $USER`, danach neu anmelden).",
+                        "Benutzer des Dienstes Zugriff auf {} geben (etwa Gruppe docker: `sudo usermod -aG docker $USER`), danach erneut prüfen; InfVR nennt dann den nächsten Schritt.",
                         rt.program
                     )
                 }),
@@ -305,7 +307,12 @@ pub(crate) fn runtime_item(rt: &RuntimeFact, unavailable: Option<&str>) -> Check
             // START-008/AK9: Docker erreichbar machen
             let lower = error.to_lowercase();
             if is_docker(&rt.program) && !not_found {
-                if lower.contains("permission denied") {
+                if lower.contains("permission denied")
+                    && let Some(group) = &rt.pending_group
+                {
+                    entry.detail = group.detail();
+                    entry.remedy = Some(group.remedy());
+                } else if lower.contains("permission denied") {
                     entry.fix = Some(host_fix(
                         unavailable,
                         "docker-gruppe",
@@ -934,6 +941,7 @@ mod tests {
                     version: Some("29.1.3".into()),
                     error: None,
                     operating_system: Some("Ubuntu 24.04.3 LTS".into()),
+                    pending_group: None,
                 }],
                 displays: vec![DisplayFact {
                     card: "card1".into(),
@@ -1118,6 +1126,20 @@ mod tests {
         let fix = runtime(&facts).fix.unwrap();
         assert_eq!(fix.prereq, "docker-gruppe");
         assert!(fix.command.starts_with("sudo usermod -aG docker \"$USER\""));
+        // START-008/AK10: eingetragen, gilt noch nicht: nächster Schritt statt desselben Knopfs
+        facts.host.runtimes[0].pending_group = Some(PendingGroup {
+            name: "docker".into(),
+            restart: Some("sg docker -c /opt/infvr-server".into()),
+        });
+        let item = runtime(&facts);
+        assert!(item.fix.is_none());
+        assert!(item.detail.contains("eingetragen"), "{}", item.detail);
+        assert!(
+            item.remedy
+                .unwrap()
+                .contains("`sg docker -c /opt/infvr-server`")
+        );
+        facts.host.runtimes[0].pending_group = None;
 
         facts.host.runtimes[0].error = Some("Container-Laufzeit docker nicht erreichbar: Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?".into());
         let item = runtime(&facts);

@@ -10,7 +10,8 @@
 use std::collections::BTreeMap;
 
 use infvr_core::prereq::{
-    CheckOutcome, DeviceState, HostProbe, PrereqStatus, Recipe, RecipeError, Severity, evaluate_on,
+    CheckOutcome, DeviceState, HostProbe, PendingGroup, PrereqStatus, Recipe, RecipeError,
+    Severity, evaluate_on,
 };
 use infvr_core::recipe::Purpose;
 
@@ -36,7 +37,7 @@ impl HostProbe for Fake {
     fn device(&self, path: &str) -> DeviceState {
         self.devices
             .get(path)
-            .copied()
+            .cloned()
             .unwrap_or(DeviceState::Missing)
     }
     fn in_group(&self, name: &str) -> Option<bool> {
@@ -181,6 +182,19 @@ fn eng_030_ak1_geraet_und_gruppe() {
     let res = evaluate_on(kfd, &fake, &[]);
     assert_eq!(res.status, PrereqStatus::Missing);
     assert!(res.found.unwrap().contains("ohne Zugriff"));
+    // START-008/AK10: Gruppe eingetragen, gilt noch nicht: nächster Schritt, kein Befehl
+    fake.devices.insert(
+        "/dev/kfd".into(),
+        DeviceState::Pending(PendingGroup {
+            name: "render".into(),
+            restart: None,
+        }),
+    );
+    let res = evaluate_on(kfd, &fake, &["ubuntu".to_string()]);
+    assert_eq!(res.status, PrereqStatus::Missing);
+    assert!(res.found.unwrap().contains("Gruppe render ist eingetragen"));
+    assert!(res.hint.unwrap().contains("neu starten"));
+    assert_eq!(res.command, None);
     fake.devices.insert("/dev/kfd".into(), DeviceState::Usable);
     assert_eq!(evaluate_on(kfd, &fake, &[]).status, PrereqStatus::Present);
 

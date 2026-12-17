@@ -157,11 +157,40 @@ impl VersionRange {
 }
 
 /// Zustand einer Gerätedatei (ENG-030/AK1).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DeviceState {
     Missing,
     NoAccess,
+    /// ohne Zugriff, weil eine schon eingetragene Gruppe noch nicht gilt (START-008/AK10)
+    Pending(PendingGroup),
     Usable,
+}
+
+/// Gruppe, in die der Benutzer eingetragen ist, die der laufende Dienst aber noch nicht hat:
+/// Gruppen gelten erst für danach angemeldete Sitzungen (START-008/AK10).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingGroup {
+    pub name: String,
+    /// Befehl, der das eigenständige Programm sofort mit der Gruppe startet
+    pub restart: Option<String>,
+}
+
+impl PendingGroup {
+    pub fn detail(&self) -> String {
+        format!(
+            "Gruppe {} ist eingetragen, gilt für das laufende InfVR aber noch nicht",
+            self.name
+        )
+    }
+
+    pub fn remedy(&self) -> String {
+        match &self.restart {
+            Some(cmd) => format!(
+                "Sofort: infvr-server mit Strg+C beenden und im Terminal so starten: `{cmd}`. Nach dem nächsten Neustart des Rechners geht es ohne diesen Zusatz."
+            ),
+            None => "Den Rechner einmal neu starten, danach erneut prüfen.".into(),
+        }
+    }
 }
 
 /// Tatsachen des Rechners für die Prüfarten (ENG-030/AK8); eine Umsetzung für den Rechner,
@@ -250,6 +279,18 @@ pub fn evaluate_on(
                     Some(format!("{path} ohne Zugriff")),
                     Some(format!("{path} les- und schreibbar")),
                 ),
+                DeviceState::Pending(group) => {
+                    let mut r = finish(
+                        prereq,
+                        PrereqStatus::Missing,
+                        Some(format!("{path} ohne Zugriff; {}", group.detail())),
+                        None,
+                        distros,
+                    );
+                    r.hint = Some(group.remedy());
+                    r.command = None;
+                    return r;
+                }
             }
         }
         PrereqKind::Group => {
