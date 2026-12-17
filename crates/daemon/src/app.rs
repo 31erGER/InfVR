@@ -494,6 +494,44 @@ impl App {
         report(&self.system_facts())
     }
 
+    /// Wege zu einer Engine für den Assistenten (START-003/AK6, AK7).
+    fn setup_engines(&self) -> infvr_core::setup::EngineOptions {
+        use infvr_core::setup::{HostForSetup, RecipeForSetup, engine_options};
+        let env = self.system_env();
+        let program = self.container_program();
+        let runtime = infvr_adapters::syscheck::runtime_fact(&program);
+        let distros = distros();
+        let recipes: Vec<RecipeForSetup> = engines::all()
+            .iter()
+            .filter_map(|a| {
+                let recipe = self.recipe(a.as_ref())?;
+                let results = recipe
+                    .prerequisites
+                    .iter()
+                    .map(|p| {
+                        infvr_core::prereq::evaluate_on(
+                            p,
+                            &infvr_adapters::prereq_check::SystemProbe,
+                            &distros,
+                        )
+                    })
+                    .collect();
+                Some(RecipeForSetup {
+                    kind: a.profile().kind,
+                    recipe,
+                    results,
+                })
+            })
+            .collect();
+        let host = HostForSetup {
+            gpus: self.telemetry().gpus,
+            container: env.container,
+            runtime,
+            fix_unavailable: infvr_adapters::terminal::find(&env).err(),
+        };
+        engine_options(&host, &recipes)
+    }
+
     /// Öffnet ein Terminal mit dem Installationsbefehl einer fehlenden Voraussetzung
     /// (START-008/AK3). Der Befehl kommt frisch aus dem Rezept oder der Rechnerprüfung, nie
     /// aus der Anfrage (AK4, AK9).
@@ -798,7 +836,7 @@ impl App {
 
     /// Beim Speichern: Zuordnung setzen und die Modellangabe im Klartext mitschreiben
     /// (MDL-011/AK4, MDL-012/AK3).
-    fn associate(&self, settings: &mut LaunchSettings) {
+    pub(crate) fn associate(&self, settings: &mut LaunchSettings) {
         if let Some(model) = settings.model_ref.as_deref() {
             let key = infvr_adapters::catalog::location_key(
                 &Self::ref_location(model),
@@ -1536,7 +1574,7 @@ impl App {
         if self.inner.supervisor.job_running() {
             return Err(err(
                 ErrorKind::NotAllowed,
-                "Es läuft ein Bezug oder eine Aktualisierung; danach erneut versuchen",
+                "Es läuft eine Installation oder Aktualisierung; danach erneut versuchen",
             ));
         }
         let detected = adapter
@@ -1937,7 +1975,7 @@ impl App {
                         installation_id: id.to_string(),
                     },
                     Ok(Err(e)) => JobState::Failed {
-                        message: format!("Prüfen und Registrieren gescheitert: {}", e.message),
+                        message: format!("Prüfen und Eintragen gescheitert: {}", e.message),
                     },
                     Err(e) => JobState::Failed {
                         message: e.to_string(),
@@ -2000,7 +2038,7 @@ impl App {
                 let old = store
                     .get(id)
                     .map_err(io)?
-                    .ok_or_else(|| bad(format!("Installation {id} ist nicht mehr registriert")))?;
+                    .ok_or_else(|| bad(format!("Installation {id} ist nicht mehr eingetragen")))?;
                 let detection = adapter
                     .detect(Path::new(&plan.program))
                     .map_err(|e| bad(e.to_string()))?;
@@ -2113,7 +2151,7 @@ impl App {
             .installations()
             .get(id)
             .map_err(io)?
-            .ok_or_else(|| bad(format!("Installation {id} ist nicht registriert")))?;
+            .ok_or_else(|| bad(format!("Installation {id} ist nicht eingetragen")))?;
         let adapter = engines::by_kind(&inst.kind)
             .ok_or_else(|| bad(format!("kein Adapter für {:?}", inst.kind)))?;
         Ok((inst, adapter))
@@ -2247,6 +2285,8 @@ impl App {
         if let Some((location, _)) = settings.model_entry.and_then(|id| self.entry_location(id)) {
             settings.model_ref = Some(adapter.model_argument(&location));
         }
+        // MDL-011/AK1: bei benannten Modellen in deren Eintrag
+        infvr_core::gateway::with_model_instance(&mut settings, &profile.model_names);
         // GW-003/AK3: alle Namen des Presets an die Engine, wo ihr Parameter mehrere nimmt
         if let infvr_core::gateway::ModelNames::Param { param } = &profile.model_names {
             let list = schema
@@ -2317,7 +2357,7 @@ impl App {
                 return Err(err(
                     ErrorKind::NotAllowed,
                     format!(
-                        "Preset passt nicht zum Schema der Engine ({} Abweichungen: {}); erst entscheiden",
+                        "Template passt nicht zum Schema der Engine ({} Abweichungen: {}); erst entscheiden",
                         deviations.len(),
                         deviations
                             .iter()
@@ -2697,7 +2737,9 @@ impl App {
             "presets.list" => {
                 let app = self.clone();
                 blocking(move || {
-                    let listing = app.presets().list();
+                    let mut listing = app.presets().list();
+                    // GW-003/AK6: auch Dateien ohne Modellnamen zeigen ihren
+                    app.name_presets(&mut listing.presets);
                     let groups = app.group_presets(&listing.presets);
                     to_value(PresetList {
                         groups,
@@ -2714,6 +2756,9 @@ impl App {
                 let saved = blocking(move || {
                     let store = app.presets();
                     let listing = store.list();
+                    // GW-003/AK6: ohne Modellnamen vergibt der Dienst einen
+                    let mut preset = preset;
+                    app.give_name(&mut preset, &listing.presets);
                     // CMD-008/AK1: höchstens ein Standard je Modell
                     let cleared = infvr_core::gateway::defaults_to_clear(&listing.presets, &preset);
                     // GW-016/AK7, GW-017/AK4: kein Modellname gleich einem festen Namen
@@ -2728,22 +2773,20 @@ impl App {
                             ),
                         ));
                     }
-                    // GW-003/AK2: doppelte Namen erreichbarer Presets
-                    if preset.default_for_model {
-                        let conflicts = app.name_conflicts_with(&listing.presets, &preset, &cleared);
-                        if !conflicts.is_empty() {
-                            let text: Vec<String> = conflicts
-                                .iter()
-                                .map(|c| format!("„{}“ ({})", c.name, c.presets.join(", ")))
-                                .collect();
-                            return Err(err(
-                                ErrorKind::NotAllowed,
-                                format!(
-                                    "Modellname schon vergeben: {}. Namen am Modell-Endpunkt müssen eindeutig sein.",
-                                    text.join("; ")
-                                ),
-                            ));
-                        }
+                    // GW-003/AK2: doppelt eingetragene Namen
+                    let conflicts = app.name_conflicts_with(&listing.presets, &preset);
+                    if !conflicts.is_empty() {
+                        let text: Vec<String> = conflicts
+                            .iter()
+                            .map(|c| format!("„{}“ ({})", c.name, c.presets.join(", ")))
+                            .collect();
+                        return Err(err(
+                            ErrorKind::NotAllowed,
+                            format!(
+                                "Modellname schon vergeben: {}. Namen am Modell-Endpunkt müssen eindeutig sein.",
+                                text.join("; ")
+                            ),
+                        ));
                     }
                     for id in cleared {
                         if let Some(mut other) = listing.presets.iter().find(|p| p.id == id).cloned() {
@@ -2752,7 +2795,6 @@ impl App {
                         }
                     }
                     // CMD-009/AK4: geänderte Werte sind nicht mehr vorläufig
-                    let mut preset = preset;
                     if let Some(before) = listing.presets.iter().find(|p| p.id == preset.id) {
                         preset.settle_provisional(before);
                     }
@@ -2794,6 +2836,25 @@ impl App {
                 }
                 let P { preset_id, start } = params(p)?;
                 to_value(self.gw_set_target(preset_id, start).await?)
+            }
+            // START-003/AK8: Testanfrage unter einem Modellnamen, mit Wechsel
+            "gateway.test" => {
+                #[derive(Deserialize)]
+                struct P {
+                    model: String,
+                    prompt: String,
+                    #[serde(default = "default_test_tokens")]
+                    max_tokens: u32,
+                }
+                fn default_test_tokens() -> u32 {
+                    128
+                }
+                let P {
+                    model,
+                    prompt,
+                    max_tokens,
+                } = params(p)?;
+                to_value(self.gw_test(&model, &prompt, max_tokens).await?)
             }
             "gateway.lock" => {
                 #[derive(Deserialize)]
@@ -2865,7 +2926,7 @@ impl App {
                     let model = self.gw_running_name().await.ok_or_else(|| {
                         err(
                             ErrorKind::NotAllowed,
-                            "Das laufende Preset ist über den Modell-Endpunkt nicht erreichbar (kein Standard-Preset)",
+                            "Der laufende Server stammt aus keinem gespeicherten Template und ist über den Modell-Endpunkt nicht erreichbar",
                         )
                     })?;
                     (address.trim_end_matches("/v1").to_string(), Some(model))
@@ -3240,7 +3301,7 @@ impl App {
                         .lock()
                         .ok()
                         .and_then(|l| l.clone())
-                        .ok_or_else(|| bad("kein Preset für den Neustart"))?,
+                        .ok_or_else(|| bad("kein Template für den Neustart"))?,
                 };
                 if sup.state().has_process() {
                     sup.stop().await?;
@@ -3251,6 +3312,10 @@ impl App {
             "system.check" => {
                 let app = self.clone();
                 blocking(move || to_value(app.system_check())).await
+            }
+            "setup.engines" => {
+                let app = self.clone();
+                blocking(move || to_value(app.setup_engines())).await
             }
             "system.info" => {
                 let app = self.clone();
@@ -3292,7 +3357,7 @@ impl App {
                         return Err(err(
                             ErrorKind::NotAllowed,
                             format!(
-                                "{}. Einen anderen festen Namen wählen oder den Modellnamen im Preset ändern.",
+                                "{}. Einen anderen festen Namen wählen oder den Modellnamen im Template ändern.",
                                 text.join("; ")
                             ),
                         ));
@@ -3361,7 +3426,7 @@ impl App {
         }
         Err(err(
             ErrorKind::BadRequest,
-            format!("nicht registriert – {}", causes.join("; ")),
+            format!("nicht eingetragen – {}", causes.join("; ")),
         ))
     }
 

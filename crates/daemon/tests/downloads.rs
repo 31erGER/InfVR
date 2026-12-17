@@ -835,6 +835,8 @@ async fn cmd_009_dl_007_ak5_vorlage_nach_dem_bezug() {
     let job = env.start("paiton-image-qwen4").await;
     let done = env.wait_state(&job.id, DownloadState::Done).await;
     assert_eq!(done.templates, ["paiton-qwen4-3bit", "paiton-qwen4-4bit"]);
+    // ENG-028/AK1: Das Image ist danach als Installation eingetragen
+    assert!(done.message.contains("eingetragen"), "{}", done.message);
 
     // Installation eintragen (ohne /dev/kfd im Testcontainer)
     let shipped = infvr_adapters::engines::by_kind("paiton")
@@ -912,10 +914,15 @@ async fn cmd_009_dl_007_ak5_vorlage_nach_dem_bezug() {
         .find(|(file, _)| file.contains("paiton-qwen4-3bit"))
         .unwrap()
         .1;
-    let own = shipped.replace(
-        r#"id = "paiton-qwen4-3bit""#,
-        "id = \"paiton-ziel\"\ndefault_target = true",
-    );
+    let own = shipped
+        .replace(
+            "id = \"paiton-qwen4-3bit\"",
+            "id = \"paiton-ziel\"\ndefault_target = true",
+        )
+        .replace(
+            "model_name = \"qwen4-35b-a3b-3bit\"",
+            "model_name = \"qwen4-35b-a3b\"",
+        );
     std::fs::create_dir_all(env.root.join("data/vorlagen")).unwrap();
     std::fs::write(env.root.join("data/vorlagen/paiton-ziel.toml"), own).unwrap();
     let first = env
@@ -941,6 +948,14 @@ async fn cmd_009_dl_007_ak5_vorlage_nach_dem_bezug() {
     assert!(
         !second["notes"].to_string().contains("local-default"),
         "{second}"
+    );
+    // CMD-009/AK10: der Modellname der Vorlage, beim zweiten Preset ein freier
+    assert_eq!(first["preset"]["aliases"], json!(["qwen4-35b-a3b"]));
+    let other = second["preset"]["aliases"][0].as_str().unwrap_or_default();
+    assert!(
+        !other.is_empty() && other != "qwen4-35b-a3b",
+        "{}",
+        second["preset"]
     );
     let target = env.call("gateway.target", Value::Null).await.unwrap();
     assert_eq!(
@@ -999,6 +1014,95 @@ async fn cmd_009_dl_007_ak5_vorlage_nach_dem_bezug() {
     assert_eq!(
         r["preset"]["settings"]["values"]["--max-model-len"], 8192,
         "{r}"
+    );
+}
+
+/// ENG-032/AK6: Wählt das Rezept die Marke des Images nach der Version, lädt der Bezug ohne
+/// Angabe die neueste, und die Aktualisierung die dann neueste.
+#[tokio::test]
+async fn eng_032_ak6_neueste_version_des_images() {
+    let env = Env::new("marke");
+    env.setup().await;
+    let recipe = |version: &str| {
+        let text = format!(
+            r#"format = 1
+engine = "mock"
+title = "Simulierte Engine"
+
+[[variants]]
+id = "bild"
+title = "In Docker"
+runtime = "container"
+source = "Test"
+
+[variants.container]
+image = "example/mock:{{version}}"
+
+[variants.latest]
+run = ["echo", "v{version}"]
+extract = {{ regex = "([0-9.]+)" }}
+source = "Testabfrage"
+"#
+        );
+        std::fs::create_dir_all(env.root.join("config/recipes")).unwrap();
+        std::fs::write(env.root.join("config/recipes/mock.toml"), text).unwrap();
+    };
+    recipe("2.10.1");
+    let v = env
+        .call(
+            "engines.install",
+            json!({ "kind": "mock", "variant": "bild", "inputs": {} }),
+        )
+        .await
+        .unwrap();
+    let job: DownloadJob = serde_json::from_value(v).unwrap();
+    assert!(
+        job.command.ends_with("pull example/mock:2.10.1"),
+        "{}",
+        job.command
+    );
+    env.wait_state(&job.id, DownloadState::Done).await;
+    let inst = env.call("engines.list", Value::Null).await.unwrap()[0].clone();
+    assert_eq!(inst["container"]["image"], "example/mock:2.10.1");
+
+    recipe("2.11.0");
+    let v = env
+        .call("engines.upgrade", json!({ "id": inst["id"] }))
+        .await
+        .unwrap();
+    let job: DownloadJob = serde_json::from_value(v).unwrap();
+    assert!(
+        job.command.ends_with("pull example/mock:2.11.0"),
+        "{}",
+        job.command
+    );
+    env.wait_state(&job.id, DownloadState::Done).await;
+}
+
+/// START-003/AK6, AK7: Der Dienst liefert die Wege zu einer Engine geordnet; ohne erkannte GPU
+/// ist genau die Variante ohne GPU empfohlen, und die Laufzeit des Rechners ist berücksichtigt.
+#[tokio::test]
+async fn start_003_ak6_ak7_wege_zu_einer_engine() {
+    let env = Env::new("wege");
+    env.setup().await;
+    let r = env.call("setup.engines", Value::Null).await.unwrap();
+    assert_eq!(r["gpus"], json!([]));
+    let options = r["options"].as_array().unwrap();
+    let recommended: Vec<String> = options
+        .iter()
+        .filter(|o| o["recommended"] == true)
+        .map(|o| format!("{}/{}", o["kind"], o["variant"]).replace('"', ""))
+        .collect();
+    assert_eq!(recommended, ["vllm/cpu"]);
+    let docker = options
+        .iter()
+        .find(|o| o["kind"] == "radiance" && o["variant"] == "docker")
+        .unwrap();
+    assert_eq!(docker["runtime"], "container");
+    let names = docker["needs"].to_string();
+    assert!(
+        !names.contains("Docker"),
+        "simulierte Laufzeit antwortet: {names}"
     );
 }
 

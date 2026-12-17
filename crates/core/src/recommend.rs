@@ -87,6 +87,11 @@ pub struct Entry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub file: Option<String>,
+    /// weitere Namen der Datei, etwa ältere; daran erkennt die Oberfläche eine selbst
+    /// abgelegte Datei (START-003/AK1)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub other_names: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub url: Option<String>,
@@ -180,7 +185,7 @@ impl RecommendationList {
             let kind = ActionKind::ALL
                 .into_iter()
                 .find(|k| k.key() == key)
-                .ok_or_else(|| fail(None, format!("unbekannte Art des Bezugs „{key}“")))?;
+                .ok_or_else(|| fail(None, format!("unbekannte Art des Ladens „{key}“")))?;
             if kind == ActionKind::ManualOnly {
                 return Err(fail(None, "manual_only hat keinen Befehl".into()));
             }
@@ -327,7 +332,7 @@ pub fn command(
 ) -> Result<ToolCommand, String> {
     let a = list.actions.get(entry.action.key()).ok_or_else(|| {
         format!(
-            "„{}“ hat keinen Bezug, nur die Quelle {}",
+            "„{}“ lässt sich nicht laden, es gibt nur die Quelle {}",
             entry.title, entry.source_url
         )
     })?;

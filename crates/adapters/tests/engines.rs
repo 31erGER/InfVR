@@ -63,6 +63,24 @@ fn eng_006_ak1_ak4_registrieren() {
     assert_eq!(store.list().unwrap(), vec![inst]);
 }
 
+/// ENG-006/AK5: Zwei Installationen mit demselben Namen sind zu unterscheiden.
+#[test]
+fn eng_006_ak5_namen_eindeutig() {
+    let dir = temp("register-names");
+    let store = InstallationStore::new(dir.join("installations.toml"));
+    let names: Vec<String> = (0..3)
+        .map(|_| {
+            store
+                .register(&MockAdapter, &mock_engine(), "vllm")
+                .unwrap()
+                .name
+        })
+        .collect();
+    assert_eq!(names, ["vllm", "vllm 2", "vllm 3"]);
+    let listed: Vec<String> = store.list().unwrap().into_iter().map(|i| i.name).collect();
+    assert_eq!(listed, names);
+}
+
 /// ENG-006/AK2: Scheitert die Erkennung, wird nichts gespeichert und die Ursache genannt.
 #[test]
 fn eng_006_ak2_diagnose_ohne_speichern() {

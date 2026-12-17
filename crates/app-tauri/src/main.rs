@@ -7,6 +7,6 @@ fn main() -> std::process::ExitCode {
 
 #[cfg(not(unix))]
 fn main() -> std::process::ExitCode {
-    eprintln!("infvr läuft vorerst nur unter Linux (DIST-007 folgt später).");
+    eprintln!("infvr läuft vorerst nur unter Linux.");
     std::process::ExitCode::FAILURE
 }

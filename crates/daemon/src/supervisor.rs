@@ -237,8 +237,12 @@ impl Supervisor {
     }
 
     fn notice(&self, inner: &mut Inner, message: String) {
+        self.note(inner, message, false);
+    }
+
+    fn note(&self, inner: &mut Inner, message: String, routine: bool) {
         inner.ring.push(format!("[infvr] {message}\n").as_bytes());
-        let _ = self.shared.events.send(Event::Notice { message });
+        let _ = self.shared.events.send(Event::Notice { message, routine });
     }
 
     /// Hinweis im Terminal und an alle Clients, z. B. vom Modell-Endpunkt (GW-012/AK4).
@@ -246,6 +250,13 @@ impl Supervisor {
         let mut inner = self.lock();
         self.flush(&mut inner);
         self.notice(&mut inner, message);
+    }
+
+    /// Wie [`Self::announce`], für Schritte des gewöhnlichen Ablaufs (UI-009/AK7).
+    pub fn announce_routine(&self, message: String) {
+        let mut inner = self.lock();
+        self.flush(&mut inner);
+        self.note(&mut inner, message, true);
     }
 
     /// Setzt den Schritt vor dem Start des Prozesses (PROC-014).
@@ -296,7 +307,7 @@ impl Supervisor {
         if inner.job.as_ref().is_some_and(JobView::running) {
             return Err(RemoteError::new(
                 ErrorKind::NotAllowed,
-                "Es läuft bereits ein Bezug oder eine Aktualisierung",
+                "Es läuft bereits eine Installation oder Aktualisierung",
             ));
         }
         inner.job_ring = LineRing::new(JOB_RING_LINES, MAX_LINE_BYTES);

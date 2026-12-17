@@ -41,7 +41,7 @@
       <h2 id="daemon-title">Der Hintergrunddienst ist von einer anderen Version</h2>
       <p id="daemon-text">
         Es läuft noch der Dienst der Version <span class="mono">{daemon.version}</span>{store.info ? `, diese Oberfläche ist Version ${store.info.version}` : ''}.
-        Solange er läuft, bleibt die Oberfläche ohne Verbindung. Presets, Katalog, Einstellungen und bezogene Engines
+        Solange er läuft, bleibt die Oberfläche ohne Verbindung. Templates, Katalog, Einstellungen und installierte Engines
         bleiben beim Ersetzen erhalten.
       </p>
       {#if daemon.server_running}

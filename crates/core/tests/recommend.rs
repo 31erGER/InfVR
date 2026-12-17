@@ -27,8 +27,8 @@ fn dl_001_ak1_ak2_ak4_ak5_mitgelieferte_liste() {
     assert_eq!(
         ids,
         [
-            "radiance-image",
             "radiance-qwen4-iq4r-v4",
+            "radiance-qwen38-iq5r-v4",
             "radiance-qwen4-iq4r-l-v4",
             "radiance-qwen4-iq5r-s-v4",
             "radiance-qwen4-iq4r-rkcth",
@@ -44,11 +44,10 @@ fn dl_001_ak1_ak2_ak4_ak5_mitgelieferte_liste() {
         }
         if e.action == ActionKind::HfDownload {
             assert!(e.vram_mib.is_some(), "{}", e.id);
-            assert!(
-                e.checked.is_empty(),
-                "Modelldateien sind unbelegt: {}",
-                e.id
-            );
+            // an der Dateiliste auf Hugging Face belegt (E-037); sonst liefe das Laden ins Leere
+            for field in ["repo", "file", "disk_bytes"] {
+                assert!(e.checked.iter().any(|c| c == field), "{}: {field}", e.id);
+            }
         }
     }
     let paiton = list.entry("paiton-image-qwen4").unwrap();
@@ -102,7 +101,7 @@ fn dl_001_ak3_fehlerhafte_listen() {
         ),
         (
             BASE.replace("[actions.git_clone]", "[actions.git_klon]"),
-            "unbekannte Art des Bezugs „git_klon“",
+            "unbekannte Art des Ladens „git_klon“",
         ),
         (
             BASE.replace("disk_bytes = 1", "disk_bytes = 1\nchecked = [\"groesse\"]"),
@@ -130,7 +129,7 @@ fn dl_007_ak1_dl_003_ak1_ablage_und_befehl() {
     );
     assert_eq!(
         local_path(model, "/d/modelle").as_deref(),
-        Some("/d/modelle/StillDeadcode/qwen4-35b-a3b-iqr-v4/qwen4-35b-a3b-iq4r-v4-df2.rad")
+        Some("/d/modelle/StillDeadcode/qwen4-35b-a3b-iqr-v4/qwen4-35b-a3b-iq4r-v4-df2-1215.rad")
     );
     let c = command(&list, model, "/d/modelle", "docker").unwrap();
     assert_eq!(c.program, "hf");
@@ -139,7 +138,7 @@ fn dl_007_ak1_dl_003_ak1_ablage_und_befehl() {
         [
             "download",
             "StillDeadcode/qwen4-35b-a3b-iqr-v4",
-            "qwen4-35b-a3b-iq4r-v4-df2.rad",
+            "qwen4-35b-a3b-iq4r-v4-df2-1215.rad",
             "--local-dir",
             "/d/modelle/StillDeadcode/qwen4-35b-a3b-iqr-v4"
         ]
@@ -150,11 +149,15 @@ fn dl_007_ak1_dl_003_ak1_ablage_und_befehl() {
         target(repo.entry("a").unwrap(), "/d").as_deref(),
         Some("/d/_quellen/a")
     );
-    let image = list.entry("radiance-image").unwrap();
+    let image = list.entry("paiton-image-qwen4").unwrap();
     assert_eq!(target(image, "/d"), None);
     let c = command(&list, image, "/d", "/usr/bin/podman").unwrap();
     assert_eq!(c.program, "/usr/bin/podman");
-    assert_eq!(c.args, ["pull", "stilldeadcode/radiance:latest"]);
+    assert_eq!(
+        c.args,
+        ["pull", image.image.as_deref().unwrap()],
+        "Befehlsvorlage der Liste"
+    );
     assert!(c.hint.contains("installiert die Container-Laufzeit nicht"));
 }
 

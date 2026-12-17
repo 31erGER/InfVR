@@ -199,7 +199,7 @@ pub fn export_shell(name: &str, plan: &LaunchPlan, config_path: &str) -> Export 
     let vars = SecretVars::new(plan);
     let mut s = String::from("#!/bin/sh\n");
     s.push_str(&format!(
-        "# infvr: Preset „{name}“ – startet die Engine ohne InfVR.\n"
+        "# infvr: Template „{name}“ – startet die Engine ohne InfVR.\n"
     ));
     if let Some(note) = vars.note() {
         s.push_str(&format!("# {note}\n"));
@@ -277,7 +277,7 @@ pub fn export_systemd(name: &str, plan: &LaunchPlan, config_path: &str) -> Expor
     let dir = "%h/.config/infvr/export";
     let mut u = String::new();
     u.push_str(&format!(
-        "# infvr: Preset „{name}“ als Benutzerdienst.\n# Installieren: nach ~/.config/systemd/user/ kopieren, dann\n#   systemctl --user daemon-reload && systemctl --user start infvr-{base}\n"
+        "# infvr: Template „{name}“ als Benutzerdienst.\n# Installieren: nach ~/.config/systemd/user/ kopieren, dann\n#   systemctl --user daemon-reload && systemctl --user start infvr-{base}\n"
     ));
     if let Some(note) = vars.note() {
         u.push_str(&format!("# {note} – in {dir}/{base}.env\n"));

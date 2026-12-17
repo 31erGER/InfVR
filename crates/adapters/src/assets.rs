@@ -5,10 +5,14 @@
 pub const RECOMMENDATIONS: &str = include_str!("../assets/empfehlungen.toml");
 
 /// Mitgelieferte Vorlagen: Dateiname und Inhalt (Spec v1.10 §6)
-pub const TEMPLATES: [(&str, &str); 5] = [
+pub const TEMPLATES: [(&str, &str); 6] = [
     (
         "radiance-qwen4-iq4r.toml",
         include_str!("../assets/vorlagen/radiance-qwen4-iq4r.toml"),
+    ),
+    (
+        "radiance-qwen38-iq5r.toml",
+        include_str!("../assets/vorlagen/radiance-qwen38-iq5r.toml"),
     ),
     (
         "radiance-qwen4-iq4r-l.toml",

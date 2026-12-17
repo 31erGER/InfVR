@@ -10,7 +10,7 @@
     validInstanceId,
     type InstanceRef,
   } from '../lib/params';
-  import { aliasesFromText, aliasesText, deleteWarning } from '../lib/gateway';
+  import { aliasesFromText, aliasesText, deleteWarning, modelName } from '../lib/gateway';
   import { isRunning, store } from '../lib/store.svelte';
   import { transport } from '../lib/transport';
   import type {
@@ -20,7 +20,6 @@
     Preview,
     SchemaResponse,
     ServerPreset,
-    StartResponse,
   } from '../lib/types';
   import ParamRow from './ParamRow.svelte';
   import VramPanel from './VramPanel.svelte';
@@ -82,7 +81,7 @@
     store.presetSeed = null;
     return {
       id: crypto.randomUUID(),
-      name: 'Neues Preset',
+      name: 'Neues Template',
       engine_id: seed?.engine_id ?? store.engines[0]?.id ?? '',
       settings: {
         model_ref: seed?.model_ref ?? null,
@@ -222,7 +221,9 @@
 
   async function save() {
     if (!draft) return;
-    await store.attempt(() => transport.invoke('presets.save', { preset: $state.snapshot(draft) }));
+    const r = await store.attempt(() => transport.invoke('presets.save', { preset: $state.snapshot(draft) }));
+    // abgelehnt, etwa wegen eines vergebenen Modellnamens: Die Eingaben bleiben stehen.
+    if (r === undefined) return;
     saved = JSON.stringify(draft);
     store.selectedPresetId = draft.id;
     await store.refreshPresets();
@@ -231,6 +232,9 @@
   function duplicate() {
     if (!draft) return;
     draft = { ...structuredClone($state.snapshot(draft)), id: crypto.randomUUID(), name: `${draft.name} (Kopie)` };
+    // Modellnamen sind eindeutig: Die Kopie bekommt beim Speichern einen eigenen (GW-003/AK6).
+    draft.aliases = [];
+    draft.default_for_model = false;
     saved = '';
   }
 
@@ -245,12 +249,7 @@
   async function start() {
     if (!draft) return;
     if (modelMissing && !confirm(`Das Modell „${modelItem!.name}“ wurde nicht gefunden. Trotzdem starten?`)) return;
-    const r = await store.attempt(() =>
-      transport.invoke<StartResponse>(isRunning(store.state) ? 'server.restart' : 'server.start', {
-        preset: $state.snapshot(draft),
-      }),
-    );
-    if (r?.warnings.length) store.notices = [...store.notices, ...r.warnings];
+    await store.startPreset(draft);
   }
 
   // Geheime Umgebungsvariablen schreiben sich `NAME=@geheim:name` (FLAG-011).
@@ -274,6 +273,11 @@
     draft.settings.model_ref = modelRef;
     if (modelEntry) draft.settings.model_entry = modelEntry;
     else delete draft.settings.model_entry;
+  }
+
+  // GW-003/AK1: Der erste Name ist der Modellname, die übrigen gelten zusätzlich.
+  function setNames(first: string, more: string) {
+    if (draft) draft.aliases = aliasesFromText(`${first} ${more}`);
   }
 
   // FLAG-011/AK2: Kopieren mit geheimen Werten nur nach ausdrücklicher Bestätigung.
@@ -324,23 +328,26 @@
 {#if store.loaded && !store.engines.length}
   <!-- START-004: Ohne Engine gibt es keine Parameter; die Aktion führt zur Engine. -->
   <section class="card empty" data-testid="empty-editor">
-    <p>Noch keine Engine registriert: Die Parameter eines Presets kommen aus der installierten Engine.</p>
+    <p>Noch ist keine Engine eingerichtet; ihre Einstellungen füllen dieses Template.</p>
     <div class="row">
-      <button class="primary" onclick={() => (store.navigate = { tab: 'engines' })}>Engine beziehen oder registrieren</button>
+      <button class="primary" onclick={() => store.openSetup()}>Engine einrichten</button>
     </div>
   </section>
 {:else if draft}
   <section class="editor">
     <div class="card top">
       <div class="row">
-        <input class="title" bind:value={draft.name} aria-label="Name des Presets" />
+        <input class="title" bind:value={draft.name} aria-label="Name des Templates" />
         {#if unsaved}<span class="changed">ungespeichert</span>{/if}
         <span class="grow"></span>
         <button onclick={save} disabled={!unsaved}>Speichern</button>
         <button onclick={() => (store.selectedPresetId === draft?.id ? (draft = JSON.parse(saved)) : null)} disabled={!unsaved}>Verwerfen</button>
-        <button onclick={duplicate}>Duplizieren</button>
-        <button class="danger" onclick={remove}>Löschen</button>
+        {#if store.selectedPresetId === draft.id}
+          <button onclick={duplicate}>Duplizieren</button>
+          <button class="danger" onclick={remove}>Löschen</button>
+        {/if}
         <select
+          class="export"
           aria-label="Exportieren"
           onchange={(e) => {
             const el = e.currentTarget as HTMLSelectElement;
@@ -373,19 +380,28 @@
       </div>
       <!-- CMD-008, GW-003, GW-013/AK2: Erreichbarkeit über den Modell-Endpunkt -->
       <div class="row fields" data-testid="endpoint-fields">
-        <label class="row check">
-          <input type="checkbox" checked={draft.default_for_model ?? false} onchange={(e) => draft && (draft.default_for_model = (e.currentTarget as HTMLInputElement).checked)} />
-          Standard-Preset dieses Modells
-        </label>
-        <label class="grow">Weitere Modellnamen (Aliase)
+        <label class="grow">Modellname in der Anfrage
           <input
-            value={aliasesText(draft.aliases)}
-            placeholder="z. B. coder, schnell"
-            onchange={(e) => draft && (draft.aliases = aliasesFromText((e.currentTarget as HTMLInputElement).value))}
+            class="mono"
+            value={modelName(draft)}
+            placeholder="wird beim Speichern vergeben"
+            onchange={(e) => setNames((e.currentTarget as HTMLInputElement).value, aliasesText(draft?.aliases?.slice(1)))}
           />
         </label>
+        <label class="grow">Weitere Modellnamen
+          <input
+            class="mono"
+            value={aliasesText(draft.aliases?.slice(1))}
+            placeholder="z. B. coder, schnell"
+            onchange={(e) => draft && setNames(modelName(draft), (e.currentTarget as HTMLInputElement).value)}
+          />
+        </label>
+        <label class="row check" title="Startet, wenn für dieses Modell kein Template gewählt ist">
+          <input type="checkbox" checked={draft.default_for_model ?? false} onchange={(e) => draft && (draft.default_for_model = (e.currentTarget as HTMLInputElement).checked)} />
+          Standard dieses Modells
+        </label>
         {#if schema?.own_model_switching}
-          <label class="row check" title="Die Engine hält nie zwei Modelle dieses Presets gleichzeitig und entlädt verdrängte Modelle">
+          <label class="row check" title="Die Engine hält nie zwei Modelle dieses Templates gleichzeitig und entlädt verdrängte Modelle">
             <input type="checkbox" checked={draft.single_model ?? false} onchange={(e) => draft && (draft.single_model = (e.currentTarget as HTMLInputElement).checked)} />
             Nur ein Modell gleichzeitig
           </label>
@@ -417,7 +433,7 @@
       {/if}
       {#if deviations.length}
         <div class="banner">
-          <strong>Das Preset passt nicht mehr zum Schema der Engine.</strong> Nichts wird ohne Entscheidung geändert.
+          <strong>Das Template passt nicht mehr zum Schema der Engine.</strong> Nichts wird ohne Entscheidung geändert.
           {#each deviations as d}
             <div class="row dev">
               <span class="mono">{d.path}</span>
@@ -439,7 +455,7 @@
     <div class="body">
       <div class="params card">
         <div class="row filters">
-          <input class="grow" placeholder="Flags suchen (Name, Alias, Beschreibung)" bind:value={query} />
+          <input class="grow" placeholder="Flags suchen (Name, Kurzform, Beschreibung)" bind:value={query} />
           <label class="row"><input type="checkbox" bind:checked={changedOnly} /> nur geänderte</label>
           <label class="row"><input type="checkbox" bind:checked={expert} /> alle Flags</label>
         </div>
@@ -581,6 +597,9 @@
     font: 600 17px var(--font-head);
     flex: 0 1 280px;
     min-width: 0;
+  }
+  .export {
+    width: 172px;
   }
   .fields > * {
     min-width: 0;

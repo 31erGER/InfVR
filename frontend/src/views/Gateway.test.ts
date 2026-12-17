@@ -41,7 +41,8 @@ const backend = installBackend((method, params: { locked?: boolean; key?: string
 });
 
 const { store } = await import('../lib/store.svelte');
-const { default: Gateway } = await import('./Gateway.svelte');
+const { default: Endpoint } = await import('./Endpoint.svelte');
+const { default: Switches } = await import('./Switches.svelte');
 const { default: Settings } = await import('./Settings.svelte');
 const { default: Smoke } = await import('./Smoke.svelte');
 const called = (m: string) => backend.calls.filter((c) => c.method === m);
@@ -68,18 +69,18 @@ beforeEach(() => {
 
 describe('Modell-Endpunkt in der Oberfläche', () => {
   it('GW-012/AK1: ein/aus, Adresse zum Kopieren, Zustand mit Stufe, laufende und wartende Anfragen', async () => {
-    render(Gateway);
+    render(Endpoint);
     const card = screen.getByTestId('gateway');
     expect((within(card).getByRole('checkbox', { name: /eingeschaltet/ }) as HTMLInputElement).checked).toBe(true);
     expect(screen.getByTestId('gateway-address').textContent).toBe('http://127.0.0.1:8788/v1');
-    expect(within(card).getByRole('button', { name: 'Kopieren' })).toBeTruthy();
+    expect(within(card).getByRole('button', { name: 'Adresse kopieren' })).toBeTruthy();
     expect(screen.getByTestId('gateway-state').textContent).toBe('wechselt zu „Qwen Coder“ – lädt das Modell');
     expect(screen.getByTestId('gateway-counts').textContent).toBe('2 laufend · 3 wartend');
-    expect(card.textContent).toContain('llama, qwen-coder');
   });
 
   it('GW-012/AK1, GW-011/AK1: „Modell halten“ sperrt, der Zustand nennt die Sperre', async () => {
-    render(Gateway);
+    render(Endpoint);
+    render(Switches);
     await fireEvent.click(screen.getByRole('button', { name: 'Modell halten' }));
     await waitFor(() => expect(screen.getByTestId('gateway-state').textContent).toContain('Wechsel gesperrt'));
     expect(called('gateway.lock')[0].params).toEqual({ locked: true });
@@ -87,7 +88,7 @@ describe('Modell-Endpunkt in der Oberfläche', () => {
   });
 
   it('GW-001/AK1: Ausschalten setzt die Einstellung; aus zeigt keine Adresse', async () => {
-    render(Gateway);
+    render(Endpoint);
     await fireEvent.click(screen.getByRole('checkbox', { name: /eingeschaltet/ }));
     await waitFor(() => expect(called('settings.set').length).toBe(1));
     expect(called('settings.set')[0].params).toEqual({ key: 'gateway_enabled', value: false });
@@ -98,12 +99,12 @@ describe('Modell-Endpunkt in der Oberfläche', () => {
 
   it('GW-001/AK5: belegter Port wird mit Grund angezeigt', async () => {
     store.gateway = { ...status, address: null, state: { kind: 'off' }, error: 'Port 8788 ist belegt' };
-    render(Gateway);
+    render(Endpoint);
     expect(screen.getByTestId('gateway').textContent).toContain('Port 8788 ist belegt');
   });
 
   it('GW-012/AK2: die letzten Wechsel mit Zeitpunkt, Auslöser, Dauer und Ergebnis, neueste zuerst', async () => {
-    render(Gateway);
+    render(Switches);
     const rows = within(screen.getByTestId('gateway-history')).getAllByRole('row').slice(1);
     expect(rows.length).toBe(3);
     expect(rows[0].textContent).toContain('alt');
@@ -162,7 +163,7 @@ describe('Modell-Endpunkt in der Oberfläche', () => {
     expect(within(card).queryByLabelText(/Mit der Anmeldung starten/)).toBeNull();
   });
 
-  it('GW-012/AK5: der Smoke-Test läuft wahlweise über den Modell-Endpunkt', async () => {
+  it('GW-012/AK5: der Testanfrage läuft wahlweise über den Modell-Endpunkt', async () => {
     store.state = { state: 'ready', pid: 1, started_at_ms: 0, endpoint_url: 'http://127.0.0.1:8000' };
     render(Smoke);
     await fireEvent.click(screen.getByRole('checkbox', { name: /über den Modell-Endpunkt/ }));

@@ -36,7 +36,8 @@ Zusätzlich zu den Attributen aus der README trägt jede Anforderung eine **Phas
 | 10 | Engines im Container, Prüfungen des Rechners, Preset-Vorlagen, Empfehlungsliste und Downloads, ohne Oberfläche ([Spec v1.10](../spec/infvr-v1.10-container-engines-und-downloads.md)) | Nachsteuerung |
 | 11 | Steuerschnittstelle über HTTP und Ansichten für die Phasen 9 und 10; erst nach der Freigabe nach DEV-006 ([Spec v1.11](../spec/infvr-v1.11-steuerschnittstelle-und-oberflaeche.md)) | Nachsteuerung |
 | 12 | Desktop-Pakete nachziehen (Spec v1.11 §4) | Nachsteuerung |
-| 13 | Weitere Laufzeitumgebungen (SSH, WSL2), macOS und Windows, llama.cpp — in Spec v1.0 §7 als „Phase 4", in Spec v1.2 als „Phase 5", bis zum 09.12.2026 hier als Phase 8, bis zum 13.12.2026 als Phase 9 geführt | nach dem MVP |
+| 13 | Umbau auf den Hauptzweck: jedes Preset per Modellname erreichbar, Startseite, Einrichtungsassistent, Radiance im Container ([Spec v1.12](../spec/infvr-v1.12-umbau-auf-den-hauptzweck.md)) | Umbau |
+| 14 | Weitere Laufzeitumgebungen (SSH, WSL2), macOS und Windows, llama.cpp — in Spec v1.0 §7 als „Phase 4", in Spec v1.2 als „Phase 5", bis zum 09.12.2026 hier als Phase 8, bis zum 13.12.2026 als Phase 9, bis zum 17.12.2026 als Phase 13 geführt | nach dem MVP |
 
 Die Phasennummer bestimmt auch, was `tools/check-ak.ps1 -Phase <n>` prüft: alle Requirements mit Phase ≤ n.
 
@@ -60,7 +61,7 @@ Die Phasennummer bestimmt auch, was `tools/check-ak.ps1 -Phase <n>` prüft: alle
 | NFR-04 | DIST-002 |
 | NFR-05 | RES-005 |
 | §6 Teststrategie | DEV-003, DEV-004 sowie Prüf-AKs in FLAG-010, PROC-003, RES-004, FLAG-009 |
-| §7 Phase 4 (hier Phase 13) | ENG-010, DIST-007; der Container als Laufzeit ist nach Phase 10 vorgezogen (ENG-025) |
+| §7 Phase 4 (hier Phase 14) | ENG-010, DIST-007; der Container als Laufzeit ist nach Phase 10 vorgezogen (ENG-025) |
 | Spec v1.2 Modellkatalog | MDL-003 bis MDL-017 |
 | Spec v1.3 Inbetriebnahme | START-001 bis START-006 |
 | Spec v1.4 Installationswege | DIST-008 bis DIST-017 |
@@ -71,6 +72,7 @@ Die Phasennummer bestimmt auch, was `tools/check-ak.ps1 -Phase <n>` prüft: alle
 | Spec v1.9 Steuerungsebene | GW-016 bis GW-022, PROC-014; geändert: GW-007, RES-003 |
 | Spec v1.10 Container-Engines und Downloads | ENG-025 bis ENG-031, START-007, CMD-009, DL-001 bis DL-010; geändert: ENG-010, PROC-010 |
 | Spec v1.11 Steuerschnittstelle und Oberfläche | CTL-001 bis CTL-003, UI-006 bis UI-008, DIST-020 |
+| Spec v1.12 Umbau auf den Hauptzweck | GW-002 bis GW-004, CMD-008, CMD-009, START-003, UI-006, UI-007, UI-009, UI-010, ENG-032 |
 | nicht in Spec v1.0 | ENG-008, ENG-012 bis ENG-017, PROC-006, PROC-007, PROC-011 bis PROC-013, RES-006, CMD-007, DEV-005 (Folgen der Präzisierungen, siehe Spec v1.1); PROC-004, TERM-004 (zurückgestellt) |
 
 ## Abweichungen, Lücken und Risiken
@@ -208,6 +210,7 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
   - AK2: FALLS die Erkennung scheitert, DANN wird die Installation nicht gespeichert und eine Diagnose mit konkreter Ursache angezeigt (z. B. Modul fehlt, falsche Umgebung, Programm nicht ausführbar).
   - AK3: Installationen in virtuellen Umgebungen, in Umgebungen von Paketmanagern und im Systempfad werden gleich behandelt.
   - AK4: Eine kompilierte Engine wird über den Pfad zu ihrem Programm registriert; ein Python-Interpreter ist dafür nicht erforderlich.
+  - AK5: Ist der Name einer neuen Installation schon vergeben, bekommt sie eine Nummer dazu; jede Installation ist in der Oberfläche am Namen zu unterscheiden.
 - **Details:** Zur 3-s-Grenze siehe „Abweichungen" Nr. 5.
 - **Quelle:** Spec FR-02, §1.3 · Präzisierung
 
@@ -248,7 +251,7 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
 - **Quelle:** Spec §3.1, §3.3, FR-05
 
 ### ENG-010 — Weitere Laufzeitumgebungen
-- **Priorität:** SOLL  ·  **Phase:** 13  ·  **Engine-Bezug:** neutral  ·  **Status:** zurückgestellt
+- **Priorität:** SOLL  ·  **Phase:** 14  ·  **Engine-Bezug:** neutral  ·  **Status:** zurückgestellt
 - **Anforderung:** Das System MUSS Engines außer lokal auch in einem Container, über SSH auf einem entfernten Rechner und in einem Linux-Subsystem starten können.
 - **Akzeptanzkriterien:**
   - AK1: GEGEBEN eine Installation mit anderer Laufzeitumgebung, DANN verhalten sich Start, Stopp, Zustand und Terminalausgabe wie bei lokalem Start.
@@ -519,7 +522,7 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
 - **Quelle:** Steering-Brief vom 13.12.2026, §0, §3 B und §6 · Spec v1.10 · E-008, E-015
 
 ### ENG-031 — llama.cpp als weitere Engine
-- **Priorität:** KANN  ·  **Phase:** 13  ·  **Engine-Bezug:** llama.cpp  ·  **Status:** zurückgestellt
+- **Priorität:** KANN  ·  **Phase:** 14  ·  **Engine-Bezug:** llama.cpp  ·  **Status:** zurückgestellt
 - **Anforderung:** Das System MUSS `llama-server` aus llama.cpp als weitere Engine hinter der Adapter-Schnittstelle betreiben können.
 - **Akzeptanzkriterien:**
   - AK1: Der Adapter ermittelt das Parameter-Schema aus der installierten Version; Start, Stopp, Zustand und Terminalausgabe verhalten sich wie bei den übrigen Engines.
@@ -528,6 +531,20 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
 - **Details:** Zurückgestellt bis nach den Phasen 9 bis 12 (E-012). Alle Angaben des Briefs dazu sind ungeprüft: Vulkan mit RADV als einziger Weg auf der R9700, geteilte GGUF-Dateien, Dateinamen und Größen. „Kein Vulkan im MVP" aus CLAUDE.md bleibt.
 - **Abhängigkeiten:** ENG-004, ENG-005
 - **Quelle:** Steering-Brief vom 13.12.2026, §3 C · E-012 · E-029 (Backlog)
+
+### ENG-032 — Radiance im Container
+- **Priorität:** MUSS  ·  **Phase:** 13  ·  **Engine-Bezug:** Radiance  ·  **Status:** Entwurf
+- **Anforderung:** Das mitgelieferte Rezept für Radiance MUSS eine Variante mit Laufzeit „Container" enthalten, deren Startoptionen der Anleitung von Radiance entsprechen.
+- **Akzeptanzkriterien:**
+  - AK1: Der erzeugte Befehl enthält die Optionen der Anleitung: `--init`, `--ulimit memlock=-1`, `--security-opt seccomp=unconfined`, `/dev/kfd`, das Render-Gerät und die Gruppen beider Gerätedateien. Geprüft gegen eine Solldatei (ENG-026 AK5).
+  - AK2: Abweichend von der Anleitung veröffentlicht der Start nur den Port an der Adresse des Presets, statt das Netz des Rechners zu öffnen (ENG-025 AK5), und reicht nur die gewählte GPU hinein (ENG-026 AK9).
+  - AK3: Die Variante ist die empfohlene, wenn die Container-Laufzeit erreichbar ist und die GPU-Geräte des Rechners durchreicht; sonst ist es die Variante ohne Docker.
+  - AK4: Die Variante ohne Docker nennt als Voraussetzung, dass der Dienst genug Speicher sperren darf (Grenze `memlock`), als Hinweis mit Abhilfe.
+  - AK5: Ein Preset für Radiance gilt unverändert für beide Varianten.
+  - AK6: Bezug und Aktualisierung laden ohne Angabe die neueste veröffentlichte Version; die Installation nennt die Version aus der Marke des Images.
+- **Details:** Quellen, gelesen am 17.12.2026: `docs/DOCKER.md` und `deploy/compose/tp1.yaml` des Repositories (Stand 2.10.1). `memlock` braucht laut Anleitung `ngram-placement: ram`; ohne gelockertes `seccomp` fällt Radiance auf langsameres Lesen zurück. Docker Desktop startet Container in einer virtuellen Maschine ohne die GPU des Rechners (START-007). Damit ist E-021 erledigt. Ungeprüft bis zum Test auf dem Zielrechner: Betrieb mit nur einem Render-Gerät statt `/dev/dri`.
+- **Abhängigkeiten:** ENG-023, ENG-025, ENG-026, ENG-027, ENG-028, START-007
+- **Quelle:** Auftraggeber am 16.12.2026 (`docs/Radiance-auf-Kubuntu-26-einrichten.md`) · https://codeberg.org/StillDeadcode/radiance · Spec v1.12 §6 · E-036
 
 ## Prozesssteuerung
 
@@ -567,7 +584,7 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
 - **Quelle:** Spec §3.4, FR-06, §6.1
 
 ### PROC-004 — Mehrere Server gleichzeitig
-- **Priorität:** KANN  ·  **Phase:** 13  ·  **Engine-Bezug:** neutral  ·  **Status:** zurückgestellt
+- **Priorität:** KANN  ·  **Phase:** 14  ·  **Engine-Bezug:** neutral  ·  **Status:** zurückgestellt
 - **Anforderung:** Das System MUSS mehrere Server gleichzeitig starten und unabhängig voneinander verwalten können.
 - **Akzeptanzkriterien:**
   - AK1: GEGEBEN ein laufender Server, WENN ein zweites Preset mit anderem Port gestartet wird, DANN laufen beide und sind einzeln beendbar.
@@ -887,11 +904,11 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
 
 ### CMD-008 — Standard-Preset je Modell
 - **Priorität:** MUSS  ·  **Phase:** 7  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
-- **Anforderung:** Die Oberfläche MUSS je Katalogeintrag ein Preset als Standard markieren lassen, mit dem das Modell gestartet wird, wenn kein Preset ausdrücklich gewählt ist.
+- **Anforderung:** Die Oberfläche MUSS je Katalogeintrag ein Preset als Standard markieren lassen, mit dem das Modell gestartet wird, wenn kein Preset ausdrücklich gewählt ist. Für die Erreichbarkeit am Modell-Endpunkt ist die Markierung nicht nötig (GW-003).
 - **Akzeptanzkriterien:**
   - AK1: Je Katalogeintrag ist höchstens ein Preset als Standard markiert; das Markieren eines anderen hebt die bisherige Markierung auf.
   - AK2: Das Standard-Preset ist in Presetliste und Katalog gekennzeichnet.
-  - AK3: WENN im Katalog „Starten" gewählt wird, DANN startet das Standard-Preset des Eintrags; hat der Eintrag keines, wird eines verlangt.
+  - AK3: WENN im Katalog „Starten" gewählt wird, DANN startet das Standard-Preset des Eintrags; hat der Eintrag nur ein Preset, startet dieses, hat er mehrere ohne Standard, wird eines verlangt.
   - AK4: WENN das Standard-Preset gelöscht wird, DANN hat der Eintrag keines mehr und der Benutzer wird vorher darauf hingewiesen.
   - AK5: Die Markierung steht in der Preset-Datei und bleibt beim Kopieren der Datei erhalten.
 - **Abhängigkeiten:** CMD-002, MDL-012
@@ -910,7 +927,8 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
   - AK7: Für jede mitgelieferte Vorlage vergleicht ein Test die erzeugte Konfigurationsdatei oder den erzeugten Befehl mit einer hinterlegten Solldatei.
   - AK8: Jede Vorlage nennt ihre Quelle und ob ihre Werte geprüft sind; die Abfrage liefert den Vermerk mit.
   - AK9: Eine Vorlage kann sich als Standard-Ziel kennzeichnen (`default_target`). WENN aus ihr ein Preset entsteht und der feste Modellname (GW-016) noch kein Ziel hat, DANN wird das neue Preset sein Ziel, und das Ergebnis nennt das; ein gewähltes Ziel bleibt unverändert.
-- **Details:** AK3 bei mehreren GPUs (14.12.2026, abgeleitet aus E-004): Ohne gewählte Karte gilt die Karte der GPU mit dem ersten Render-Gerät, also der GPU, die auch `{render}` meint; zugeordnet über dieselbe PCI-Adresse in `/dev/dri/by-path`. Der Zielrechner hat zwei Grafikgeräte, deren Nummern von `card*` und `renderD*` gegenläufig sind. AK9 (14.12.2026, E-030): Die mitgelieferten Vorlagen für Radiance tragen die Kennzeichnung, die für Paiton nicht, bis Paiton auf dem Zielrechner stabil läuft. Die Werte des Briefs für Radiance (`num-speculative-tokens`, `ngram-placement`, `checkpoint-slots`, `tp`, `max-model-len`, `max-num-seqs`) sind als Schlüssel an der Hilfeausgabe 2.7.0 belegt, als Empfehlung ungeprüft; `fp16` für `kv-cache-dtype` gibt es dort nicht. Form: Spec v1.10 §6.
+  - AK10: Ein Preset aus einer Vorlage bekommt den Modellnamen der Vorlage (`model_name`) als Namen am Modell-Endpunkt, sofern er frei ist, sonst einen nach GW-003 AK6.
+- **Details:** AK3 bei mehreren GPUs (14.12.2026, abgeleitet aus E-004): Ohne gewählte Karte gilt die Karte der GPU mit dem ersten Render-Gerät, also der GPU, die auch `{render}` meint; zugeordnet über dieselbe PCI-Adresse in `/dev/dri/by-path`. Der Zielrechner hat zwei Grafikgeräte, deren Nummern von `card*` und `renderD*` gegenläufig sind. AK9 (14.12.2026, E-030): Die mitgelieferten Vorlagen für Radiance tragen die Kennzeichnung, die für Paiton nicht, bis Paiton auf dem Zielrechner stabil läuft. Die Schlüssel der Vorlagen für Radiance sind an der Hilfeausgabe 2.7.0 belegt; ihre Werte stammen seit dem 17.12.2026 aus den Modellkarten und der Anleitung des Auftraggebers (E-037) und gelten bis zu einem Lauf auf dem Zielrechner als ungeprüft. Form: Spec v1.10 §6.
 - **Abhängigkeiten:** CMD-001, FLAG-009, DL-001, DEV-007
 - **Quelle:** Steering-Brief vom 13.12.2026, §3 und §6 · Spec v1.10 · E-008 · E-030
 
@@ -946,7 +964,7 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
 - **Quelle:** Spec NFR-02 · abgeleitet
 
 ### TERM-004 — Ausgabe je Server
-- **Priorität:** KANN  ·  **Phase:** 13  ·  **Engine-Bezug:** neutral  ·  **Status:** zurückgestellt
+- **Priorität:** KANN  ·  **Phase:** 14  ·  **Engine-Bezug:** neutral  ·  **Status:** zurückgestellt
 - **Anforderung:** WO mehrere Server laufen, MUSS die Oberfläche die Ausgabe jedes Servers getrennt führen.
 - **Akzeptanzkriterien:**
   - AK1: WENN zwischen Servern gewechselt wird, DANN zeigt die Ansicht nur die Ausgabe des gewählten.
@@ -1283,28 +1301,30 @@ Ablauf, Begriffe und Begründung stehen in [`spec/infvr-v1.6-modellwechsel.md`](
 - **Priorität:** MUSS  ·  **Phase:** 7  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
 - **Anforderung:** Der Modell-Endpunkt MUSS unter `GET /v1/models` alle über ihn erreichbaren Modellnamen im Format der OpenAI-Schnittstelle nennen, unabhängig davon, welches Modell geladen ist.
 - **Akzeptanzkriterien:**
-  - AK1: Die Liste enthält die Namen und Aliase aller Standard-Presets (CMD-008).
+  - AK1: Die Liste enthält für jedes Preset seinen Modellnamen und alle weiteren Namen, unter denen es erreichbar ist (GW-003). Dateipfade, unter denen eine Engine ihr Modell kennt, führen zwar ebenfalls zum Preset, stehen aber nicht in der Liste.
   - AK2: Jeder Name der Liste führt als `model` einer Anfrage zum Start bzw. zur Verwendung des zugehörigen Presets.
   - AK3: Das Abfragen der Liste startet und beendet keinen Server.
-- **Abhängigkeiten:** CMD-008, GW-003
-- **Quelle:** Spec v1.6 · Bezug zur Referenz: OAI-002
+- **Abhängigkeiten:** GW-003
+- **Quelle:** Spec v1.6 · Spec v1.12 §2 · Bezug zur Referenz: OAI-002
 
 ### GW-003 — Modellnamen
 - **Priorität:** MUSS  ·  **Phase:** 7  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
-- **Anforderung:** Das System MUSS jedem erreichbaren Preset einen oder mehrere eindeutige Modellnamen zuordnen und dafür sorgen, dass die Engine eine Anfrage mit diesem Namen annimmt.
+- **Anforderung:** Das System MUSS jedem Preset einen eindeutigen Modellnamen zuordnen, unter dem es am Modell-Endpunkt ohne weitere Einstellung erreichbar ist, und dafür sorgen, dass die Engine eine Anfrage mit diesem Namen annimmt.
 - **Akzeptanzkriterien:**
-  - AK1: Der Modellname eines Presets ist der Name, unter dem die Engine das Modell anbietet; weitere Namen kann der Benutzer am Preset eintragen.
-  - AK2: FALLS zwei erreichbare Presets denselben Namen tragen würden, DANN verhindert die Oberfläche das Speichern und nennt beide.
+  - AK1: Jedes gespeicherte Preset ist unter seinem Modellnamen erreichbar, auch wenn es mehrere Presets für dasselbe Modell gibt. Der Modellname steht am Preset, ist dort änderbar, und weitere Namen sind eintragbar.
+  - AK2: FALLS ein eingetragener Name schon an einem anderen Preset eingetragen ist, DANN verhindert das System das Speichern und nennt beide.
   - AK3: WENN ein Preset über den Modell-Endpunkt gestartet wird, DANN nimmt die Engine Anfragen unter jedem seiner Namen an.
   - AK4: WO die Engine keine zusätzlichen Namen annimmt, ersetzt der Modell-Endpunkt in der Anfrage ausschließlich das Feld `model` durch den Namen, den die Engine kennt.
   - AK5: Der Vergleich der Namen ist genau; es gibt kein Raten ähnlicher Namen.
-- **Details:** Bei vLLM geschieht AK3 über den Parameter für Modellnamen (`--served-model-name`); ob er mehrere Werte annimmt, ist am Schema zu belegen. Welcher Parameter es ist, liefert der Adapter.
+  - AK6: WENN ein Preset ohne Modellnamen gespeichert wird, DANN vergibt das System einen: aus dem Namen, den die Engine dem Modell gibt (bei einem Pfad aus dessen letztem Teil), sofern er frei ist, sonst aus dem Namen des Presets. Er besteht aus Kleinbuchstaben, Ziffern, Punkt und Bindestrich, ist unter allen Presets und festen Namen eindeutig und ändert sich nicht, wenn das Preset umbenannt wird. Eine Preset-Datei ohne Modellnamen ist unter dem Namen erreichbar, den sie beim Speichern bekäme.
+  - AK7: Namen, die nur die Engine vorgibt (Modellangabe, Namen in ihrer Konfiguration), führen ebenfalls zum Preset; ein am Preset eingetragener Name geht vor. Tragen mehrere Presets denselben, gilt das Standard-Preset (CMD-008). Ist keines oder sind mehrere als Standard markiert, antwortet der Endpunkt mit 404 (GW-008 AK1) und nennt die Modellnamen der Presets, die gemeint sein können.
+- **Details:** Bei vLLM geschieht AK3 über den Parameter für Modellnamen (`--served-model-name`); ob er mehrere Werte annimmt, ist am Schema zu belegen. Welcher Parameter es ist, liefert der Adapter. Bis zum 17.12.2026 waren nur Standard-Presets erreichbar, je Modell also eines; ein Benutzer konnte damit zwei Einstellungen desselben Modells nicht per Anfrage wechseln (E-034).
 - **Abhängigkeiten:** CMD-008, ENG-004
-- **Quelle:** Spec v1.6
+- **Quelle:** Spec v1.6 · Spec v1.12 §2 · E-034
 
 ### GW-004 — Wechsel des Modells bei Bedarf
 - **Priorität:** MUSS  ·  **Phase:** 7  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
-- **Anforderung:** WENN eine Anfrage ein erreichbares Modell nennt, dessen Preset nicht läuft, MUSS das System den laufenden Server beenden, das Standard-Preset des angefragten Modells starten und die Anfrage beantworten, sobald die Engine bereit ist.
+- **Anforderung:** WENN eine Anfrage einen Modellnamen nennt, dessen Preset nicht läuft, MUSS das System den laufenden Server beenden, das Preset dieses Namens starten und die Anfrage beantworten, sobald die Engine bereit ist.
 - **Akzeptanzkriterien:**
   - AK1: GEGEBEN Modell A läuft, WENN eine Anfrage für Modell B eintrifft, DANN erhält der Client die Antwort von B, ohne etwas anderes zu tun, als die Anfrage zu senden.
   - AK2: Zu keinem Zeitpunkt leben zwei Engine-Prozesse; der neue startet erst, wenn der alte gemäß PROC-002 vollständig beendet ist.
@@ -1312,6 +1332,7 @@ Ablauf, Begriffe und Begründung stehen in [`spec/infvr-v1.6-modellwechsel.md`](
   - AK4: GEGEBEN das angefragte Modell läuft bereits, DANN wird nichts beendet oder gestartet.
   - AK5: Ein Wechsel durchläuft die Zustände nach PROC-003; die Oberfläche zeigt ihn wie einen von Hand ausgelösten Neustart.
   - AK6: Ein Test führt viele Wechsel zwischen mehreren Modellen aus und prüft AK2 fortlaufend.
+  - AK7: Der Wechsel gilt ebenso zwischen zwei Presets desselben Modells und zwischen Presets verschiedener Engines und Laufzeiten (ENG-025).
 - **Abhängigkeiten:** PROC-001, PROC-002, PROC-003, CMD-008
 - **Quelle:** Präzisierung (s) · Spec v1.6 · Bezug zur Referenz: SRV-021, SRV-022
 
@@ -1563,17 +1584,21 @@ Aufbau der Dokumentation, Ersteinrichtung und Systemprüfung stehen in [`spec/in
 - **Abhängigkeiten:** START-001
 - **Quelle:** Spec v1.3 (abgeleitet)
 
-### START-003 — Ersteinrichtung
+### START-003 — Einrichtungsassistent
 - **Priorität:** MUSS  ·  **Phase:** 5  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
-- **Anforderung:** WENN die Oberfläche geöffnet wird und noch keine Engine registriert ist, MUSS sie durch die Schritte Engine, Modelle und erstes Preset bis zum ersten laufenden Server führen.
+- **Anforderung:** Die Oberfläche MUSS mit einem Assistenten durch Engine, Modell, Preset und Verbindung führen, bis ein Client über den Modell-Endpunkt eine Antwort des Modells erhält.
 - **Akzeptanzkriterien:**
-  - AK1: Die drei Schritte sind als Liste sichtbar; ein Schritt gilt als erledigt, sobald sein Ergebnis vorliegt (Engine registriert, Katalog hat einen Eintrag, ein Preset existiert), gleich auf welchem Weg es entstand.
-  - AK2: Jeder Schritt führt in die vorhandene Ansicht, in der er erledigt wird; es gibt keine eigene, abweichende Bedienung.
-  - AK3: Die Ersteinrichtung ist überspringbar und ausblendbar; bis dahin bleibt die Liste auf dem Dashboard.
-  - AK4: Ein Benutzer, der nur den Schritten folgt, erreicht ohne weitere Anleitung einen laufenden Server der simulierten Engine.
-  - AK5: Im Container nennt der Schritt „Modelle" die eingehängten Ordner und wie weitere eingehängt werden.
-- **Abhängigkeiten:** ENG-006, ENG-014, MDL-003, CMD-001
-- **Quelle:** Präzisierung (p) · Spec v1.3 · Bezug zur Referenz: APP-020
+  - AK1: Die vier Schritte sind als Liste sichtbar; ein Schritt gilt als erledigt, sobald sein Ergebnis vorliegt (Engine registriert, Modell gewählt, Preset gespeichert, Antwort über den Endpunkt erhalten). Schon Vorhandenes lässt sich wählen, statt es neu anzulegen.
+  - AK2: Jeder Schritt wird im Assistenten erledigt; keiner verlangt, eine andere Ansicht zu öffnen.
+  - AK3: WENN die Oberfläche geöffnet wird und noch keine Engine registriert ist, DANN führt der Assistent. Er ist überspringbar und ausblendbar und von der Startseite und aus der Ansicht „Engines" jederzeit aufrufbar.
+  - AK4: Ein Benutzer, der nur den Schritten folgt, erhält ohne weitere Anleitung eine Antwort der simulierten Engine über den Modell-Endpunkt. Ein Test geht diesen Weg in der Oberfläche eines frisch entpackten Archivs, richtet dann auf demselben Weg ein zweites Modell ein und wechselt per Anfrage zwischen beiden.
+  - AK5: Im Container nennt der Schritt „Modell" die eingehängten Ordner und wie weitere eingehängt werden.
+  - AK6: Der Schritt „Engine" zeigt zuerst, was zur erkannten GPU passt, und empfiehlt eine Variante mit Begründung; alles Übrige ist auf Wunsch sichtbar. Ohne erkannte GPU sagt er das und zeigt alles.
+  - AK7: Fehlende Voraussetzungen stehen im Schritt „Engine" an der Variante, mit derselben Abhilfe per Knopf wie in der Systemprüfung (START-008); danach prüft der Assistent erneut. Befehle und Einzelheiten des Bezugs sind einsehbar, aber eingeklappt.
+  - AK8: Der Schritt „Verbinden" schaltet den Modell-Endpunkt auf ausdrücklichen Klick ein (GW-001 AK1 bleibt), sendet eine Testanfrage unter dem Modellnamen und zeigt Antwort oder Fehler; danach nennt er die Angaben für Clients (UI-009 AK5) und bietet „Weiteres Modell einrichten" an.
+- **Details:** Bis zum 17.12.2026 bestand die Ersteinrichtung aus drei Verweisen in die vorhandenen Ansichten und endete vor dem Modell-Endpunkt; der Auftraggeber nahm das als holprig wahr (E-034).
+- **Abhängigkeiten:** ENG-006, ENG-014, MDL-003, CMD-001, CMD-009, GW-001, GW-003, START-008
+- **Quelle:** Präzisierung (p) · Spec v1.3 · Spec v1.12 §4 · E-034 · Bezug zur Referenz: APP-020
 
 ### START-004 — Leere Ansichten nennen den nächsten Schritt
 - **Priorität:** MUSS  ·  **Phase:** 5  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
@@ -1673,7 +1698,7 @@ Aussehen und Farbschema nach [Spec v1.7](../spec/infvr-v1.7-oberflaechenstil.md)
 - **Priorität:** MUSS  ·  **Phase:** 8  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
 - **Anforderung:** Das Dashboard MUSS seine Inhalte als Kacheln in einem Raster zeigen, und die Oberfläche MUSS mit drei Ebenen auskommen.
 - **Akzeptanzkriterien:**
-  - AK1: Das Dashboard zeigt je eine Kachel für Server, GPU-Speicher, Auslastung, Temperatur und Leistung, Terminal, Smoke-Test, aktive Parameter und Modell-Endpunkt, soweit die jeweilige Funktion im Produkt vorhanden ist; die Ersteinrichtung (START-003) bleibt als eigene Kachel sichtbar, solange sie nicht erledigt oder ausgeblendet ist.
+  - AK1: Die Startseite zeigt unter der Karte des Modell-Endpunkts (UI-009) je eine Kachel für Server, GPU-Speicher, Auslastung, Temperatur und Leistung, Terminal, Testanfrage, aktive Parameter und letzte Wechsel, soweit die jeweilige Funktion im Produkt vorhanden ist; der Einrichtungsassistent (START-003) steht als eigene Karte an ihrer Stelle, solange er offen ist.
   - AK2: Das Raster hat ab 1100 px Breite vier Spalten, darunter zwei und unter 640 px eine; bei keiner Breite ab 360 px wird Inhalt abgeschnitten oder die Seite waagerecht verschoben.
   - AK3: Es gibt genau drei Ebenen: Grund, flache Kacheln, erhabene Bedienelemente. Schwebend, also mit Schlagschatten über den Kacheln, sind nur die Leiste der Reiter, Dialoge und aufgeklappte Menüs.
   - AK4: Keine Funktion und kein Inhalt einer Ansicht entfällt durch die Umgestaltung; die vorhandenen Tests der Ansichten bestehen weiter, geändert wird an ihnen nur, was am Aufbau hängt.
@@ -1708,14 +1733,15 @@ Die folgenden Ansichten (Phase 11) entstehen erst nach der Freigabe nach DEV-006
 
 ### UI-006 — Umschalter für das Ziel des festen Modellnamens
 - **Priorität:** MUSS  ·  **Phase:** 11  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
-- **Anforderung:** Die Oberfläche MUSS das Ziel des festen Modellnamens von jeder Ansicht aus zeigen und mit einem Handgriff umschalten lassen.
+- **Anforderung:** Die Oberfläche MUSS das Ziel des festen Modellnamens auf der Startseite zeigen und mit einem Handgriff umschalten lassen.
 - **Akzeptanzkriterien:**
-  - AK1: Der Rahmen zeigt festen Namen, Ziel (Engine, Modell, Preset) und Zustand des Servers.
+  - AK1: Die Startseite zeigt den festen Namen und sein Ziel; der Rahmen zeigt in jeder Ansicht, welches Preset läuft, und seinen Zustand.
   - AK2: WENN der Benutzer ein anderes startbares Preset wählt, DANN wird es Ziel und gestartet; FALLS dafür ein laufender Server endet, fragt die Oberfläche vorher.
   - AK3: Läuft ein anderes Preset als das Ziel, zeigt die Oberfläche das und bietet an, es als Ziel zu setzen.
   - AK4: Adresse des Modell-Endpunkts und fester Name sind kopierbar.
+- **Details:** Bis zum 17.12.2026 stand der Umschalter als Karte „Ziel" im Rahmen jeder Ansicht. Seit jedes Preset unter eigenem Namen erreichbar ist (GW-003), ist der feste Name ein Zusatz (E-034).
 - **Abhängigkeiten:** GW-016, GW-012, DEV-006
-- **Quelle:** Steering-Brief vom 13.12.2026, §6 Phase 3 · Spec v1.11 §3
+- **Quelle:** Steering-Brief vom 13.12.2026, §6 Phase 3 · Spec v1.11 §3 · E-034
 
 ### UI-007 — Ansicht „Empfehlungen"
 - **Priorität:** MUSS  ·  **Phase:** 11  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
@@ -1724,12 +1750,12 @@ Die folgenden Ansichten (Phase 11) entstehen erst nach der Freigabe nach DEV-006
   - AK1: Die Einträge erscheinen als Karten, gruppiert wie in der Liste, mit Titel, Engine, Einstufung, geschätztem GPU-Speicher, Größe, Begründung und Zustand.
   - AK2: „Laden" zeigt vor dem Beginn Quelle, Größe, Ziel und freien Platz; danach laufend Fortschritt, Geschwindigkeit und Restzeit; „Abbrechen" beendet den Auftrag.
   - AK3: „Quelle öffnen" öffnet die Adresse des Eintrags in einem neuen Tab ohne Bezug zur öffnenden Seite (`rel="noopener noreferrer"`); die Oberfläche lädt selbst nichts von dort.
-  - AK4: Angaben, die nicht an der Quelle geprüft sind, sind als solche erkennbar.
+  - AK4: Angaben, die nicht an der Quelle geprüft sind, sind als solche erkennbar; die Karte sagt es einmal und nicht an jedem Wert.
   - AK5: Nach dem Bezug eines Modells bietet die Ansicht an, aus der zugehörigen Vorlage ein Preset anzulegen.
   - AK6: Die Ansicht folgt UI-001 bis UI-005.
   - AK7: Für einen unvollständigen oder gescheiterten Eintrag bietet die Ansicht „Teile entfernen“ an und nennt danach den frei gewordenen Platz (DL-006/AK3); einen von InfVR geladenen Eintrag bietet sie zum Löschen an, mit Rückfrage, die Pfad und Größe nennt (DL-007/AK4). Für Fremdes gibt es kein „Löschen“.
   - AK8: Die Empfehlungsliste lässt sich in der Ansicht als Text bearbeiten und speichern; eine fehlerhafte Fassung wird mit dem Grund abgewiesen, und die mitgelieferte Vorlage ist wiederherstellbar (DL-009).
-- **Details:** AK7 und AK8 (14.12.2026, abgeleitet aus E-029): Der Dienst bot diese Aktionen seit Phase 10 an, die Weboberfläche nicht.
+- **Details:** AK4: Die Einstufung ist eine Empfehlung und keine Angabe der Quelle; sie gilt nicht als ungeprüft. AK7 und AK8 (14.12.2026, abgeleitet aus E-029): Der Dienst bot diese Aktionen seit Phase 10 an, die Weboberfläche nicht.
 - **Abhängigkeiten:** DL-001, DL-002, DL-003, DL-005, DL-006, DL-007, DL-009, CMD-009, DEV-006
 - **Quelle:** Steering-Brief vom 13.12.2026, §4 und §6 Phase 3 · Spec v1.11 §3
 
@@ -1745,6 +1771,33 @@ Die folgenden Ansichten (Phase 11) entstehen erst nach der Freigabe nach DEV-006
 - **Details:** Welche Kennzahl den Durchsatz liefert, nennt der Adapter; an den Engines zu belegen. Belegt: vLLM, Zähler `vllm:generation_tokens_total` unter `/metrics` (an vLLM 0.34.0 im Test-Image, 13.12.2026). Für Radiance und Paiton ist keine Kennzahl belegt; dort zeigt die Oberfläche „nicht verfügbar“. Der Dienst bildet die Rate aus zwei Ständen des Zählers im Abstand von mindestens einer Sekunde, nur auf Anfrage (`server.throughput`).
 - **Abhängigkeiten:** GW-018, GW-022, START-007, DEV-006
 - **Quelle:** Steering-Brief vom 13.12.2026, §6 Phase 3 · Spec v1.11 §3
+
+### UI-009 — Startseite mit Adresse und Modellnamen
+- **Priorität:** MUSS  ·  **Phase:** 13  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Die Startseite MUSS den Hauptzweck zeigen: eine Adresse und die Modellnamen, die dort je ein Preset starten.
+- **Akzeptanzkriterien:**
+  - AK1: Als Erstes stehen dort Adresse und Schalter des Modell-Endpunkts; die Adresse ist kopierbar.
+  - AK2: Darunter steht je Preset eine Zeile mit Modellname (kopierbar), Name des Presets, Engine und Zustand: läuft, lädt, startet bei Anfrage.
+  - AK3: FALLS der Endpunkt aus ist, DANN sagt die Seite an dieser Stelle, dass Anfragen niemanden erreichen, und bietet das Einschalten an.
+  - AK4: Aus jeder Zeile lässt sich das Preset starten oder beenden und bearbeiten; endet dafür ein laufender Server, fragt die Oberfläche vorher.
+  - AK5: „Client verbinden" zeigt fertige Angaben zum Kopieren: Adresse und Modellnamen für jeden OpenAI-kompatiblen Client, dazu die Konfiguration für Pi und für Paperclip mit allen Modellnamen. Jede Form nennt ihre Quelle und ob sie geprüft ist.
+  - AK6: Ein laufender Wechsel steht mit Ziel und Stufe an der betroffenen Zeile.
+  - AK7: Ein gewöhnlicher Wechsel erscheint nicht als Warnung; seine Schritte stehen in der Terminalausgabe und unter „Letzte Wechsel". Dieselbe Warnung steht höchstens einmal da.
+- **Abhängigkeiten:** GW-001, GW-003, GW-012
+- **Quelle:** Auftraggeber am 17.12.2026 · Spec v1.12 §3 · E-034
+
+### UI-010 — Verständliche Sprache der Oberfläche
+- **Priorität:** MUSS  ·  **Phase:** 13  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Die Oberfläche MUSS mit wenigen, gleichbleibenden Begriffen auskommen und DARF keine internen Kennungen zeigen.
+- **Akzeptanzkriterien:**
+  - AK1: Ein Preset heißt in Oberfläche und Meldungen des Dienstes überall „Template"; die mitgelieferten Vorlagen (CMD-009) heißen „mitgelieferte Templates".
+  - AK2: Kein sichtbarer Text enthält die Kennung eines Requirements, einer Entscheidung oder eines Abschnitts der Spec; das gilt auch für Titel, Beschreibungen und Hinweise aus den mitgelieferten Datendateien.
+  - AK3: Es gibt höchstens fünf Reiter: Start, Templates, Modelle, Engines, Einstellungen. Die Empfehlungsliste ist Teil der Ansicht „Modelle".
+  - AK4: Ausgeführte Befehle, Rezepttexte und Angaben zur Herkunft sind eingeklappt erreichbar und stehen nicht vor der Aktion, zu der sie gehören.
+  - AK5: Solange die Verbindung zum Dienst erst aufgebaut wird, zeigt die Oberfläche „verbindet …" und keinen Fehler.
+- **Details:** In Requirements, Specs, Dateien und Befehlen bleibt der Begriff „Preset".
+- **Abhängigkeiten:** CMD-009, UI-007
+- **Quelle:** Auftraggeber am 17.12.2026 · Spec v1.12 §5 · E-035
 
 ## Entwicklungsmodus und Vorgehen
 
@@ -1873,7 +1926,7 @@ Die folgenden Ansichten (Phase 11) entstehen erst nach der Freigabe nach DEV-006
 - **Priorität:** MUSS  ·  **Phase:** 3  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
 - **Anforderung:** Das System MUSS alle Daten lokal halten und DARF Verbindungen ins Netz nur für den Bezug und die Aktualisierung einer Engine und den Bezug eines Eintrags der Empfehlungsliste auf ausdrückliche Aktion des Benutzers sowie für die Suche nach neuen Engine-Versionen nach dessen Zustimmung veranlassen und in der ausgelieferten Anwendung keinen Netzwerkport öffnen.
 - **Akzeptanzkriterien:**
-  - AK1: WENN der Netzwerkverkehr des Produkts (ohne den der Engine und ohne den Smoke-Test gegen den lokalen Server) über eine Sitzung ohne Engine-Bezug mitgeschnitten wird, DANN enthält er keine Verbindung zu externen Hosts.
+  - AK1: WENN der Netzwerkverkehr des Produkts (ohne den der Engine und ohne den Smoke-Test gegen den lokalen Server) über eine Sitzung ohne Engine-Bezug mitgeschnitten wird, DANN enthält er keine Verbindung zu externen Hosts; das gilt auch für die Programme, mit denen Assistent und Systemprüfung den Rechner prüfen.
   - AK2: Es gibt keine Nutzungsdatenerhebung. Für das Produkt selbst gibt es keine selbsttätige Prüfung auf Aktualisierungen; für Engines nur nach Zustimmung des Benutzers (ENG-019), in der Vorgabe nicht.
   - AK3: GEGEBEN die ausgelieferte Anwendung in der Vorgabe, DANN lauschen weder Oberfläche noch Hintergrunddienst auf einem TCP-Port. Ausnahmen, beide nur an der Loopback-Adresse: der vom Benutzer eingeschaltete Modell-Endpunkt (GW-001) und der Server-Modus des Container-Wegs (DIST-012).
   - AK4: GEGEBEN ein Rechner ohne Netzverbindung mit installierter Engine und Modellen im lokalen Cache, DANN sind alle Funktionen außer ENG-014, ENG-008 und dem Bezug nach DL-003 nutzbar.
@@ -1893,7 +1946,7 @@ Die folgenden Ansichten (Phase 11) entstehen erst nach der Freigabe nach DEV-006
 - **Quelle:** CLAUDE.md („performant") · abgeleitet
 
 ### DIST-007 — macOS und Windows
-- **Priorität:** SOLL  ·  **Phase:** 13  ·  **Engine-Bezug:** neutral  ·  **Status:** zurückgestellt
+- **Priorität:** SOLL  ·  **Phase:** 14  ·  **Engine-Bezug:** neutral  ·  **Status:** zurückgestellt
 - **Anforderung:** Das System MUSS als installierbare, native Anwendung auch für macOS und Windows ausgeliefert werden.
 - **Akzeptanzkriterien:**
   - AK1: Je Betriebssystem existiert ein Installationspaket (macOS: `.dmg`, Windows: `.msi`).
@@ -2201,7 +2254,7 @@ Eine gepflegte Liste empfohlener Images, Repositories und Modelldateien und ihr 
 - **Quelle:** abgeleitet (Abweichung 14)
 
 ### DL-010 — Zweite Teildatei eines geteilten Modells bereitstellen
-- **Priorität:** KANN  ·  **Phase:** 13  ·  **Engine-Bezug:** llama.cpp  ·  **Status:** zurückgestellt
+- **Priorität:** KANN  ·  **Phase:** 14  ·  **Engine-Bezug:** llama.cpp  ·  **Status:** zurückgestellt
 - **Anforderung:** WO ein Eintrag der Empfehlungsliste die zweite Teildatei eines geteilten Modells nennt, MUSS das System sie unter dem Namen bereitstellen, den die erste Teildatei erwartet.
 - **Akzeptanzkriterien:**
   - AK1: Nach dem Bezug beider Teile liegt neben der ersten Teildatei eine Verknüpfung mit dem erwarteten Namen (`<Präfix>-00002-of-00002.gguf`), die auf die zweite zeigt; kopiert wird nichts.

@@ -56,10 +56,11 @@ impl EngineAdapter for RadianceAdapter {
                 ParamPath::section("server", "api-key-env"),
             )],
             // --help 2.7.0: „models: NAME: the model id requests name“, „aliases: [NAME, ...]
-            // more ids for this model“ (GW-013/AK1)
+            // more ids for this model“ (GW-013/AK1), „model: PATH“ (MDL-011/AK1)
             model_names: ModelNames::Instances {
                 section: "models".into(),
                 aliases: Some("aliases".into()),
+                model: Some("model".into()),
             },
             own_model_switching: true,
         }
@@ -120,6 +121,12 @@ impl EngineAdapter for RadianceAdapter {
                     .find_map(|l| l.trim().strip_prefix("radiance ").map(str::to_string))
             })
             .and_then(|v| infvr_core::prereq::extract_version(&v))
+            // ENG-032/AK6: Ein Image nennt seine Version nur in der Marke
+            .or_else(|| {
+                let image = run.local_program().is_none().then(|| run.describe())?;
+                let (_, tag) = image.rsplit_once(':')?;
+                infvr_core::prereq::extract_version(tag)
+            })
             .unwrap_or_default();
         Ok(Detection { version })
     }

@@ -28,7 +28,7 @@ pub enum InfvrError {
     Build(#[from] BuildError),
     #[error("Schema der Engine: {0}")]
     Schema(#[from] SchemaError),
-    #[error("Preset: {0}")]
+    #[error("Template: {0}")]
     PresetFile(#[from] PresetFileError),
     #[error("Zuordnungsdatei: {0}")]
     Overlay(#[from] OverlayError),

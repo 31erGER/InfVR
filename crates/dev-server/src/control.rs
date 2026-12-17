@@ -84,7 +84,7 @@ pub const ROUTES: &[Route] = &[
     Route {
         method: "GET",
         path: "/api/profiles",
-        effect: "Presets mit Engine, Modell, Modellnamen und Regelsatz; dazu die Vorlagen",
+        effect: "Templates mit Engine, Modell, Modellnamen und Regelsatz; dazu die mitgelieferten",
         command: "presets.list, templates.list",
         answer: "ControlProfiles",
         body: "",
@@ -368,12 +368,12 @@ async fn preset_id(c: &Ctl, word: &str) -> Result<String, Response> {
         [] => Err(error(
             StatusCode::NOT_FOUND,
             "preset_not_found",
-            format!("kein Preset mit dem Namen „{word}“"),
+            format!("kein Template mit dem Namen „{word}“"),
         )),
         _ => Err(error(
             StatusCode::CONFLICT,
             "preset_ambiguous",
-            format!("mehrere Presets heißen „{word}“; bitte die Kennung angeben"),
+            format!("mehrere Templates heißen „{word}“; bitte die Kennung angeben"),
         )),
     }
 }
@@ -799,10 +799,10 @@ pub fn describe() -> String {
     let mut out = String::from(
         "# Steuerschnittstelle über HTTP\n\n\
          Erzeugt aus `crates/dev-server/src/control.rs` (Tabelle `ROUTES`) bei jedem `cargo test`; nicht von Hand ändern.\n\n\
-         Benannte Adressen am Port des Server-Modus (`infvr-server`), jede eine Abbildung auf einen Befehl des Dienstes (Spec v1.11 §2, E-013). \
-         Es gilt derselbe Schutz wie für den Server-Modus: Prüfung von `Host` und `Origin`, Zugangsschlüssel als `Authorization: Bearer …` oder Sitzung (DIST-015). \
+         Benannte Adressen am Port des Server-Modus (`infvr-server`), jede eine Abbildung auf einen Befehl des Dienstes. \
+         Es gilt derselbe Schutz wie für den Server-Modus: Prüfung von `Host` und `Origin`, Zugangsschlüssel als `Authorization: Bearer …` oder Sitzung. \
          Ändernde Adressen nehmen nur `Content-Type: application/json` an. \
-         Fehler: Statuscode und `{ \"error\": { \"message\", \"type\", \"param\", \"code\" } }` (`ControlError`, Form nach GW-008).\n\n\
+         Fehler: Statuscode und `{ \"error\": { \"message\", \"type\", \"param\", \"code\" } }` (`ControlError`).\n\n\
          Ströme sind Server-Sent Events mit `id` je Ereignis. Mit `Last-Event-ID` liefert der Strom nach, was der Speicher noch hält (je Strom die letzten 512 Ereignisse, zusammen höchstens 1 MiB); \
          was fehlt, meldet das Ereignis `luecke` mit den fehlenden Kennungen (`StreamGap`).\n\n\
          Die Typen der Antworten stehen unter `frontend/src/lib/generated/`.\n\n\

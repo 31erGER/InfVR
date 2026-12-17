@@ -1,10 +1,12 @@
-# Preset-Vorlage (CMD-009; Spec v1.10 §6). Werte aus dem Steering-Brief vom 13.12.2026, §3 B:
-# Die Schlüssel sind an der Hilfeausgabe von Radiance 2.7.0 belegt, die Werte als Empfehlung
-# nicht. `fp16` für kv-cache-dtype ist nicht übernommen, weil 2.7.0 es nicht kennt (v1.8 §6).
+# Preset-Vorlage (CMD-009; Spec v1.10 §6, E-037). Schlüssel belegt an der Hilfeausgabe von
+# Radiance 2.7.0. kv-cache-dtype, ngram-placement, checkpoint-slots und num-speculative-tokens
+# stehen so im Beispiel der Modellkarte, der Kontext von 262144 in der Anleitung des
+# Auftraggebers (docs/Radiance-auf-Kubuntu-26-einrichten.md). `ngram-placement = "ram"` ist
+# laut dieser Anleitung etwas schneller, braucht aber 19 GiB gesperrten Arbeitsspeicher.
 # Gleichzeitige Anfragen und Kontext hängen vom Rechner ab und sind vorläufig (DEV-007/AK2).
 
 id = "radiance-qwen4-iq4r-l"
-title = "Qwen4-35B-A3B IQ4R-L v4 mit Radiance"
+title = "Qwen4-35B-A3B IQ4R-L"
 engine = "radiance"
 entry = "radiance-qwen4-iq4r-l-v4"
 guard = "qwen4-denken"
@@ -12,15 +14,16 @@ model_name = "qwen4-35b-a3b"
 # E-030: Radiance ist die Vorgabe, bis Paiton auf dem Zielrechner stabil läuft
 default_target = true
 checked = false
-source = "Steering-Brief vom 13.12.2026, §3 B"
+source = "Modellkarte StillDeadcode/qwen4-35b-a3b-iqr-v4 und Anleitung des Auftraggebers, gelesen 17.12.2026"
 provisional = ["max-num-seqs", "max-model-len"]
 
 [values]
 model = "{model_path}"
-max-model-len = 131072
+max-model-len = 262144
+kv-cache-dtype = "i8"
 num-speculative-tokens = 3
 ngram-placement = "disk"
-checkpoint-slots = 0
+checkpoint-slots = 32
 tp = 1
 
 [[variants]]

@@ -4,7 +4,8 @@
 #   tools/test.sh                Gesamtprüfung: Stufe 1 (Formatierung, Clippy, Build, alle
 #                                Tests), Oberfläche, Dokumentation, Entwicklungsmodus,
 #                                Container-Image, Archiv des Server-Modus, Pakete mit
-#                                Schnellstart, AK-Abdeckung
+#                                Schnellstart, erster Start über die Oberfläche,
+#                                AK-Abdeckung
 #   tools/test.sh kurz           ohne Entwicklungsmodus, Image und Pakete – für zwischendurch
 #   tools/test.sh oberflaeche    nur Typprüfung und Tests der Oberfläche
 #   tools/test.sh shell          Shell in der Container-Umgebung Stufe 1
@@ -17,7 +18,7 @@ set -uo pipefail
 werkzeug "$0" "$@"
 
 # Phase, bis zu der jedes Akzeptanzkriterium einen Test haben muss (DEV-003/AK1)
-PHASE=12
+PHASE=13
 
 # Oberfläche: Typprüfung und Tests
 oberflaeche() {
@@ -72,6 +73,8 @@ if [ "${1:-}" != kurz ]; then
     bash tools/image.sh || exit 1
     bash tools/server-archiv.sh || exit 1
     bash tools/pakete.sh || exit 1
+    # START-003/AK4: vom leeren Archiv über den Assistenten zum Modellwechsel per Anfrage
+    bash tools/erster-start.sh || exit 1
     # DIST-020/AK3: dieselben Leistungsziele im Server-Modus, neben denen der Desktop-App
     bash tools/leistung-server.sh || exit 1
     bash tools/schnellstart.sh container || exit 1

@@ -14,9 +14,9 @@ use std::collections::{BTreeMap, VecDeque};
 use infvr_core::app_settings::{AppSettings, Setting};
 use infvr_core::gateway::{
     Action, FixedConflict, FixedNames, ModelField, ModelNames, Observed, Rejection, Resolution,
-    Route, SchedConfig, Scheduler, StopReason, defaults_to_clear, fixed_name_conflicts,
-    name_conflicts, preset_names, read_model, replace_model, resolve_name, routes,
-    with_model_names,
+    Route, SchedConfig, Scheduler, StopReason, defaults_to_clear, fill_names, fixed_name_conflicts,
+    is_listed, name_conflicts, preset_names, read_model, replace_model, resolve_name, routes, slug,
+    suggest_name, with_model_names,
 };
 use infvr_core::preset::ServerPreset;
 use infvr_core::settings::ParamPath;
@@ -184,6 +184,7 @@ fn gw_013_ak1_alle_modelle_eines_presets() {
         &ModelNames::Instances {
             section: "models".into(),
             aliases: Some("aliases".into()),
+            model: Some("model".into()),
         },
         true,
     );
@@ -193,19 +194,58 @@ fn gw_013_ak1_alle_modelle_eines_presets() {
     assert_eq!(names[3].rewrite_to.as_deref(), Some("glm"));
 }
 
-/// GW-003/AK2, AK5: Doppelte Namen erreichbarer Presets werden mit beiden Presets genannt;
-/// verglichen wird genau.
+/// MDL-011/AK1: Das gewählte Modell steht bei einer Engine mit benannten Modellen in deren
+/// Eintrag: ohne Eintrag in einem neuen, sonst im einzigen; bei mehreren bleibt alles, wie es
+/// in den Parametern steht.
+#[test]
+fn mdl_011_ak1_gewaehltes_modell_im_eintrag() {
+    let names = ModelNames::Instances {
+        section: "models".into(),
+        aliases: None,
+        model: Some("model".into()),
+    };
+    let path = |i: &str, n: &str| ParamPath::instance("models", i, n);
+    let mut p = preset("Radiance", "/m/Qwen4-35B-A3B-iq4r.rad");
+    infvr_core::gateway::with_model_instance(&mut p.settings, &names);
+    assert_eq!(
+        p.settings.get(&path("qwen4-35b-a3b-iq4r", "model")),
+        Some(&json!("/m/Qwen4-35B-A3B-iq4r.rad"))
+    );
+    assert_eq!(
+        preset_names(&p, &names, false)[0].name,
+        "qwen4-35b-a3b-iq4r"
+    );
+
+    let mut p = preset("Radiance", "/m/neu.rad");
+    p.settings.set(path("qwen", "max-num-seqs"), json!(4));
+    p.settings.set(path("qwen", "model"), json!("/m/alt.rad"));
+    infvr_core::gateway::with_model_instance(&mut p.settings, &names);
+    assert_eq!(
+        p.settings.get(&path("qwen", "model")),
+        Some(&json!("/m/neu.rad"))
+    );
+
+    p.settings.set(path("glm", "model"), json!("/m/g.rad"));
+    p.settings.model_ref = Some("/m/drittes.rad".into());
+    let before = p.settings.clone();
+    infvr_core::gateway::with_model_instance(&mut p.settings, &names);
+    assert_eq!(p.settings, before);
+    // andere Engines nehmen das Modell als Argument
+    let mut q = preset("vLLM", "/m/x");
+    let before = q.settings.clone();
+    infvr_core::gateway::with_model_instance(&mut q.settings, &ModelNames::ModelRef);
+    assert_eq!(q.settings, before);
+}
+
+/// GW-003/AK2, AK5: Doppelt eingetragene Namen werden mit beiden Presets genannt; verglichen
+/// wird genau. Was nur die Engine vorgibt, ist kein Konflikt (AK7).
 #[test]
 fn gw_003_ak2_ak5_doppelte_namen() {
     let mut a = preset("Erstes", "qwen");
     a.aliases = vec!["coder".into()];
     let mut b = preset("Zweites", "glm");
     b.aliases = vec!["coder".into(), "Qwen".into(), "qwen ".into()];
-    let entries: Vec<_> = [&a, &b]
-        .into_iter()
-        .map(|p| (p, preset_names(p, &ModelNames::ModelRef, false)))
-        .collect();
-    let conflicts = name_conflicts(&entries);
+    let conflicts = name_conflicts(&[&a, &b]);
     assert_eq!(conflicts.len(), 1, "{conflicts:?}");
     assert_eq!(conflicts[0].name, "coder");
     assert_eq!(conflicts[0].presets, vec!["Erstes", "Zweites"]);
@@ -214,6 +254,124 @@ fn gw_003_ak2_ak5_doppelte_namen() {
     c.aliases = vec!["x".into()];
     let names = preset_names(&c, &ModelNames::ModelRef, false);
     assert_eq!(names.len(), 1);
+}
+
+/// GW-003/AK6: Form der vergebenen Namen.
+#[test]
+fn gw_003_ak6_form_der_namen() {
+    for (text, name) in [
+        ("Qwen4 auf Engine A", "qwen4-auf-engine-a"),
+        (
+            "Qwen3.8-27B · größer (Übung)",
+            "qwen3.8-27b-groesser-uebung",
+        ),
+        ("  --x__y--  ", "x-y"),
+        ("Straße", "strasse"),
+        ("模型", ""),
+        ("...", ""),
+    ] {
+        assert_eq!(slug(text), name, "{text}");
+    }
+}
+
+/// GW-003/AK6: Vergeben wird der Name des Modells in der Engine, bei einem Pfad dessen letzter
+/// Teil; ist er vergeben, der Name des Presets, zuletzt mit Nummer. Mehrere Modelle in einem
+/// Preset geben keinen Namen vor.
+#[test]
+fn gw_003_ak6_vergabe() {
+    let free = |taken: &[&str]| taken.iter().map(|s| s.to_string()).collect();
+    let p = preset("Qwen4 schnell", "/modelle/Qwen4-35B.rad");
+    let own = vec!["/modelle/Qwen4-35B.rad".to_string()];
+    assert_eq!(suggest_name(&p, &own, &free(&[])), "qwen4-35b");
+    assert_eq!(
+        suggest_name(&p, &own, &free(&["qwen4-35b"])),
+        "qwen4-schnell"
+    );
+    assert_eq!(
+        suggest_name(
+            &p,
+            &own,
+            &free(&["qwen4-35b", "qwen4-schnell", "qwen4-schnell-2"])
+        ),
+        "qwen4-schnell-3"
+    );
+    assert_eq!(
+        suggest_name(&p, &["Qwen/Qwen4-8B".into()], &free(&[])),
+        "qwen4-8b"
+    );
+    let two = vec!["erstes".to_string(), "zweites".to_string()];
+    assert_eq!(suggest_name(&p, &two, &free(&[])), "qwen4-schnell");
+    // ohne brauchbare Zeichen bleibt ein fester Anfang
+    let odd = preset("模型", "");
+    assert_eq!(suggest_name(&odd, &[], &free(&[])), "template");
+    assert_eq!(suggest_name(&odd, &[], &free(&["template"])), "template-2");
+}
+
+/// GW-003/AK6: Presets ohne Namen bekommen beim Lesen einen, eindeutig unter allen Presets und
+/// festen Namen; eingetragene Namen bleiben, wie sie sind.
+#[test]
+fn gw_003_ak6_namen_beim_lesen() {
+    let mut a = preset("Erstes", "/m/qwen4");
+    a.aliases = vec!["glm".into()];
+    let b = preset("Zweites", "/m/glm");
+    let c = preset("Local Default", "/m/local-default");
+    let mut presets = vec![a, b, c];
+    let filled = fill_names(
+        &mut presets,
+        |p| p.settings.model_ref.clone().into_iter().collect(),
+        &["local-default", "active", ""],
+    );
+    assert_eq!(filled, [presets[1].id, presets[2].id].into());
+    assert_eq!(presets[0].aliases, ["glm"]);
+    assert_eq!(presets[1].aliases, ["zweites"]);
+    assert_eq!(presets[2].aliases, ["local-default-2"]);
+}
+
+/// GW-003/AK1, AK7: Jedes Preset ist unter seinem eingetragenen Namen erreichbar, auch zwei
+/// desselben Modells. Namen der Engine führen zum einzigen Träger oder zum Standard-Preset;
+/// ein eingetragener Name geht vor; sonst ist der Name mehrdeutig und führt nirgendwohin.
+#[test]
+fn gw_003_ak1_ak7_rang_der_namen() {
+    let mut a = preset("Kurz", "/m/qwen4");
+    a.aliases = vec!["qwen4".into()];
+    let mut b = preset("Lang", "/m/qwen4");
+    b.aliases = vec!["qwen4-lang".into()];
+    let table = |list: &[&ServerPreset]| {
+        let entries: Vec<_> = list
+            .iter()
+            .map(|p| (*p, preset_names(p, &ModelNames::ModelRef, false)))
+            .collect();
+        routes(&entries)
+    };
+    let t = table(&[&a, &b]);
+    assert_eq!(t.routes["qwen4"].preset, a.id);
+    assert_eq!(t.routes["qwen4"].rewrite_to.as_deref(), Some("/m/qwen4"));
+    assert_eq!(t.routes["qwen4-lang"].preset, b.id);
+    assert!(!t.routes.contains_key("/m/qwen4"));
+    assert_eq!(t.ambiguous["/m/qwen4"], [a.id, b.id]);
+    // Standard-Preset entscheidet
+    b.default_for_model = true;
+    let t = table(&[&a, &b]);
+    assert_eq!(t.routes["/m/qwen4"].preset, b.id);
+    assert!(t.ambiguous.is_empty());
+    // zwei Standard-Presets: wieder mehrdeutig
+    a.default_for_model = true;
+    assert_eq!(table(&[&a, &b]).ambiguous["/m/qwen4"], [a.id, b.id]);
+    // nur ein Träger
+    assert_eq!(table(&[&a]).routes["/m/qwen4"].preset, a.id);
+    // eingetragener Name vor dem der Engine, gleich in welcher Reihenfolge
+    let mut c = preset("Drittes", "/m/glm");
+    c.aliases = vec!["/m/qwen4".into()];
+    for order in [[&c, &a], [&a, &c]] {
+        assert_eq!(table(&order).routes["/m/qwen4"].preset, c.id);
+    }
+}
+
+/// GW-002/AK1: Dateipfade stehen nicht in der Liste, Kennungen mit Schrägstrich schon.
+#[test]
+fn gw_002_ak1_pfade_nicht_in_der_liste() {
+    assert!(is_listed("qwen4") && is_listed("Qwen/Qwen4-8B"));
+    assert!(!is_listed("/modelle/qwen4"));
 }
 
 // --- Feste Namen (GW-016, GW-017) ------------------------------------------------------
@@ -225,7 +383,7 @@ fn gw_003_ak2_ak5_doppelte_namen() {
 fn gw_016_ak2_ak6_gw_017_ak2_aufloesung() {
     let a = preset("Erstes", "qwen");
     let entries = vec![(&a, preset_names(&a, &ModelNames::ModelRef, false))];
-    let table = routes(&entries);
+    let table = routes(&entries).routes;
     let target = id();
     let names = FixedNames {
         fixed: "local-default",

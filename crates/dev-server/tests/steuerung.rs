@@ -473,6 +473,7 @@ async fn ctl_002_ak1_ak2_ak4_stroeme_mit_kennung() {
     // nur Ereignisse des eigenen Stroms
     app.supervisor().emit(Event::Notice {
         message: "anderes".into(),
+        routine: false,
     });
     app.supervisor().emit(Event::Output {
         text: "Zeile 6".into(),

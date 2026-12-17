@@ -27,6 +27,6 @@ fn main() -> ExitCode {
 
 #[cfg(not(unix))]
 fn main() -> ExitCode {
-    eprintln!("Der Entwicklungsserver ist im MVP nur unter Linux nachgewiesen (DEV-001/AK3).");
+    eprintln!("Der Entwicklungsserver ist im MVP nur unter Linux nachgewiesen.");
     ExitCode::FAILURE
 }

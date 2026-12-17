@@ -20,8 +20,10 @@ title = "Paiton"
 
 [[variants]]
 id = "qwen4-35b"
-title = "Paiton: Qwen4-35B-A3B"
-description = "Image mit eigenem Startprogramm; lädt die Gewichte beim ersten Start in den Zwischenspeicher."
+title = "In Docker, für Qwen4-35B-A3B"
+description = "Image von rund 42 GB für genau dieses Modell; lädt beim ersten Start rund 45 GB Gewichte."
+gpu = "amd"
+rank = 50
 runtime = "container"
 source = "ghcr.io/eliovp/paiton-vllm-plugin"
 checked = "Startskript models/Qwen4-35B-A3B/run-qwen4-35b.sh, gelesen 13.12.2026"
@@ -54,7 +56,7 @@ type = "enum"
 values = ["3bit", "4bit", "3bit-lowrefusal", "4bit-lowrefusal"]
 default = "3bit"
 help = "Quantisierung der Gewichte"
-stand = "Werte: Startskript, gelesen 13.12.2026; Vorgabe: Anleitung (Spec v1.10 §3)"
+stand = "Werte: Startskript, gelesen 13.12.2026; Vorgabe: Anleitung von Paiton"
 
 [[variants.parameters]]
 name = "--kv"
@@ -74,7 +76,7 @@ name = "--max-num-seqs"
 type = "integer"
 default = "8"
 help = "höchstens gleichzeitig bearbeitete Anfragen"
-stand = "Startskript, gelesen 13.12.2026; Vorgabe: Anleitung (Spec v1.10 §3)"
+stand = "Startskript, gelesen 13.12.2026; Vorgabe: Anleitung von Paiton"
 
 [[variants.parameters]]
 name = "--thinking"
@@ -92,27 +94,27 @@ stand = "Startskript, gelesen 13.12.2026"
 [[variants.parameters]]
 name = "--fast-prefill"
 type = "bool"
-stand = "Anleitung (Spec v1.10 §3); im Startskript nicht genannt"
+stand = "Anleitung von Paiton; im Startskript nicht genannt"
 
 [[variants.parameters]]
 name = "--prefix-cache"
 type = "bool"
-stand = "Anleitung (Spec v1.10 §3); im Startskript nicht genannt"
+stand = "Anleitung von Paiton; im Startskript nicht genannt"
 
 [[variants.parameters]]
 name = "--vision"
 type = "bool"
-stand = "Anleitung (Spec v1.10 §3); im Startskript nicht genannt"
+stand = "Anleitung von Paiton; im Startskript nicht genannt"
 
 [[variants.parameters]]
 name = "--low-ram"
 type = "bool"
-stand = "Anleitung (Spec v1.10 §3); im Startskript nicht genannt"
+stand = "Anleitung von Paiton; im Startskript nicht genannt"
 
 [[variants.parameters]]
 name = "--vision-max-pixels"
 type = "integer"
-stand = "Anleitung (Spec v1.10 §3); im Startskript nicht genannt"
+stand = "Anleitung von Paiton; im Startskript nicht genannt"
 
 # Ungeprüft (Spec v1.8 §6): Hänger „0 tok/s“ auf Kernel 7.0.x laut Steering-Brief; die
 # Anleitung nennt als geprüften Stand nur Linux 6.17 mit amdgpu 7.1.3. Wirkt als Hinweis.
@@ -123,7 +125,7 @@ kind = "kernel"
 avoid = [{ minimum = "7.0", below = "7.1" }]
 severity = "hint"
 checked = false
-source = "Steering-Brief vom 13.12.2026, §3 A; Anleitung: geprüft nur Linux 6.17, andere Kernel ungeprüft"
+source = "Vorgaben des Auftraggebers vom 13.12.2026; Anleitung von Paiton: geprüft nur mit Linux 6.17"
 needed_for = ["start"]
 
 [prerequisites.hints]

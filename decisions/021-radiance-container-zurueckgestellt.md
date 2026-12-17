@@ -1,7 +1,7 @@
 # E-021 — Container-Variante von Radiance zurückgestellt
 
 - **Datum:** 13.12.2026
-- **Status:** vorgeschlagen
+- **Status:** ersetzt durch E-036
 - **Entschieden von:** Claude (Vorschlag)
 - **Betrifft:** Spec v1.10 §4; Rezept `radiance-recipe.toml`; ENG-025 bis ENG-028
 

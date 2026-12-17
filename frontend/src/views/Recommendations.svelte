@@ -3,11 +3,12 @@
   // Gruppe mit Zustand (AK1); Laden mit Rückfrage, Fortschritt und Abbruch (AK2); die Quelle
   // in einem neuen Tab ohne Bezug zur Seite (AK3); ungeprüfte Angaben erkennbar (AK4); nach
   // dem Laden ein Preset aus der Vorlage (AK5).
+  import { isActive, jobOf } from '../lib/downloads';
   import { formatBytes } from '../lib/format';
   import { store } from '../lib/store.svelte';
   import { transport } from '../lib/transport';
   import type {
-    DownloadConfirm,
+    DownloadConfirm as Ask,
     DownloadJob,
     Entry,
     EntryView,
@@ -16,11 +17,13 @@
     TemplateList,
     TemplatePresetResult,
   } from '../lib/types';
+  import DownloadConfirm from './DownloadConfirm.svelte';
+  import DownloadProgress from './DownloadProgress.svelte';
   import TextFileEditor from './TextFileEditor.svelte';
 
   let list = $state<Recommendations | null>(null);
   let templates = $state<TemplateInfo[]>([]);
-  let asking = $state<DownloadConfirm | null>(null);
+  let asking = $state<Ask | null>(null);
   let created = $state<TemplatePresetResult | null>(null);
   let chosen = $state<Record<string, string>>({});
   // AK7: Hinweise nach dem Entfernen je Eintrag; Rückfrage vor dem Löschen
@@ -64,15 +67,6 @@
     return out;
   });
 
-  /** laufender oder wartender Auftrag eines Eintrags, sonst der zuletzt gemeldete */
-  function jobOf(id: string): DownloadJob | null {
-    const jobs = store.downloads.filter((j) => j.entry === id);
-    return jobs.find((j) => j.state === 'running' || j.state === 'queued') ?? jobs[jobs.length - 1] ?? null;
-  }
-  function active(j: DownloadJob): boolean {
-    return j.state === 'running' || j.state === 'queued';
-  }
-
   function stateText(v: EntryView): string {
     switch (v.state.kind) {
       case 'not_installed':
@@ -90,15 +84,24 @@
     }
   }
 
-  // AK4: belegt ist, was `checked` nennt
-  const unchecked = (e: Entry, field: string) => !e.checked.includes(field);
+  // AK4: belegt ist, was `checked` nennt; die Karte zählt den Rest einmal auf. Die Einstufung
+  // ist eine Empfehlung und keine Angabe der Quelle.
+  function unchecked(e: Entry): string[] {
+    const shown: Array<[string, string, boolean]> = [
+      ['engine', 'Engine', true],
+      ['vram_mib', 'GPU-Speicher', e.vram_mib != null],
+      ['disk_bytes', 'Größe', e.disk_bytes != null],
+      ['why', 'Beschreibung', !!e.why],
+    ];
+    return shown.filter(([field, , there]) => there && !e.checked.includes(field)).map(([, label]) => label);
+  }
 
   // AK3: nur Adressen über HTTP(S); die Liste ist vom Benutzer bearbeitbar
   const safeUrl = (url: string) => /^https?:\/\//i.test(url);
 
   async function ask(e: Entry) {
     created = null;
-    const r = await store.attempt(() => transport.invoke<{ confirm: DownloadConfirm }>('downloads.start', { entry: e.id }));
+    const r = await store.attempt(() => transport.invoke<{ confirm: Ask }>('downloads.start', { entry: e.id }));
     if (r?.confirm) asking = r.confirm;
   }
 
@@ -108,8 +111,7 @@
     asking = null;
     const job = await store.attempt(() => transport.invoke<DownloadJob>('downloads.start', { entry, confirm: true }));
     if (job && 'id' in job) {
-      // Ereignisse sind maßgeblich: Kam der Fortschritt schon an, ist die Antwort älter.
-      if (!store.downloads.some((j) => j.id === job.id)) store.downloads = [...store.downloads, job];
+      store.trackDownload(job);
       void load();
     }
   }
@@ -163,18 +165,6 @@
     void store.attempt(() => transport.invoke('downloads.cancel', { id: j.id }));
   }
 
-  function progress(j: DownloadJob): { value: number; max: number } | null {
-    if (j.bytes_total) return { value: j.bytes_done ?? 0, max: j.bytes_total };
-    if (j.layers_total) return { value: j.layers_done ?? 0, max: j.layers_total };
-    return null;
-  }
-
-  function eta(s: number): string {
-    if (s < 60) return `${Math.round(s)} s`;
-    const m = Math.floor(s / 60);
-    return m < 60 ? `${m} min ${Math.round(s % 60)} s` : `${Math.floor(m / 60)} h ${m % 60} min`;
-  }
-
   // AK5: Vorlagen zum Eintrag und passende Installationen
   const templatesOf = (id: string) => templates.filter((t) => t.template.entry === id);
   const installsOf = (t: TemplateInfo) => store.engines.filter((i) => i.kind === t.template.engine);
@@ -195,13 +185,13 @@
   function openCreated() {
     if (!created) return;
     store.selectedPresetId = created.preset.id;
-    store.navigate = { tab: 'editor' };
+    store.navigate = { tab: 'templates' };
   }
 </script>
 
 <section class="recommendations" data-testid="recommendations">
   <div class="row head">
-    <h2>Empfehlungen</h2>
+    <h2>Modelle laden</h2>
     <span class="grow"></span>
     {#if list}
       <span class="muted small">{list.origin === 'own' ? 'eigene Fassung' : 'mitgelieferte Liste'} · Stand {list.version}</span>
@@ -222,11 +212,11 @@
       />
     </div>
   {/if}
-  <p class="muted small">Geladen wird nur, was hier steht, und nur auf ausdrückliche Aktion. Angaben ohne Beleg an der Quelle sind als „ungeprüft“ markiert.</p>
+  <p class="muted small">Geladen wird nur auf Klick. Was „ungeprüft“ ist, steht so nicht beim Herausgeber des Modells.</p>
   {#each list?.notes ?? [] as n}<p class="warn-text small">{n}</p>{/each}
   {#if created}
     <div class="card created" data-testid="template-result">
-      <p>Preset „{created.preset.name}“ angelegt{created.decided_by ? ` (${created.decided_by})` : ''}.</p>
+      <p>Template „{created.preset.name}“ angelegt{created.decided_by ? ` (${created.decided_by})` : ''}.</p>
       {#if created.unset.length}<p class="small warn-text">Ohne Wert, bitte im Editor setzen: <span class="mono">{created.unset.join(', ')}</span></p>{/if}
       {#each created.notes as n}<p class="small muted">{n}</p>{/each}
       <div class="row"><button class="primary" onclick={openCreated}>Im Editor öffnen</button></div>
@@ -237,37 +227,30 @@
     <div class="cards">
       {#each g.entries as v (v.entry.id)}
         {@const e = v.entry}
-        {@const j = jobOf(e.id)}
+        {@const j = jobOf(store.downloads, e.id)}
         <article class="card entry" data-testid="entry-{e.id}" aria-label={e.title}>
           <div class="row title">
             <h4>{e.title}</h4>
             <span class="grow"></span>
-            <span class="badge state" data-testid="entry-state">{j && active(j) ? (j.state === 'queued' ? 'wartet' : 'wird geladen') : stateText(v)}</span>
+            <span class="badge state" data-testid="entry-state">{j && isActive(j) ? (j.state === 'queued' ? 'wartet' : 'wird geladen') : stateText(v)}</span>
           </div>
           <dl class="facts small">
             <dt>Engine</dt>
-            <dd>{e.engine}{#if unchecked(e, 'engine')} <span class="unchecked">ungeprüft</span>{/if}</dd>
+            <dd>{e.engine}</dd>
             {#if e.tier}
               <dt>Einstufung</dt>
-              <dd>{e.tier}{#if unchecked(e, 'tier')} <span class="unchecked">ungeprüft</span>{/if}</dd>
+              <dd>{e.tier}</dd>
             {/if}
             <dt>GPU-Speicher</dt>
-            <dd>{e.vram_mib != null ? `ca. ${formatBytes(e.vram_mib * 1024 ** 2)}` : '–'}{#if e.vram_mib != null && unchecked(e, 'vram_mib')} <span class="unchecked">ungeprüft</span>{/if}</dd>
+            <dd>{e.vram_mib != null ? `ca. ${formatBytes(e.vram_mib * 1024 ** 2)}` : '–'}</dd>
             <dt>Größe</dt>
-            <dd>{e.disk_bytes != null ? formatBytes(e.disk_bytes) : '–'}{#if e.disk_bytes != null && unchecked(e, 'disk_bytes')} <span class="unchecked">ungeprüft</span>{/if}</dd>
+            <dd>{e.disk_bytes != null ? formatBytes(e.disk_bytes) : '–'}</dd>
           </dl>
-          <p class="why small">{e.why}{#if unchecked(e, 'why')} <span class="unchecked">ungeprüft</span>{/if}</p>
+          <p class="why small">{e.why}</p>
+          {#if unchecked(e).length}<p class="unchecked" data-testid="entry-unchecked">ungeprüft: {unchecked(e).join(', ')}</p>{/if}
           {#if v.path}<p class="mono small muted path">{v.path}</p>{/if}
-          {#if j && active(j)}
-            {@const p = progress(j)}
-            <div class="progress" data-testid="entry-progress">
-              {#if p}<progress value={p.value} max={p.max} aria-label="Fortschritt {e.title}"></progress>{/if}
-              <p class="small">
-                {#if j.bytes_total}{formatBytes(j.bytes_done ?? 0)} von {formatBytes(j.bytes_total)}{:else if j.layers_total}{j.layers_done ?? 0} von {j.layers_total} Schichten{:else}{j.message || 'läuft'}{/if}
-                {#if j.speed_bps != null} · {formatBytes(j.speed_bps)}/s{/if}
-                {#if j.eta_s != null} · noch {eta(j.eta_s)}{/if}
-              </p>
-            </div>
+          {#if j && isActive(j)}
+            <DownloadProgress job={j} title={e.title} />
           {:else if j && (j.state === 'failed' || j.state === 'cancelled') && j.message}
             <p class="small {j.state === 'failed' ? 'error-text' : 'muted'}">{j.message}</p>
           {/if}
@@ -278,7 +261,7 @@
               <a class="button" href={e.source_url} target="_blank" rel="noopener noreferrer">Quelle öffnen</a>
             {/if}
             <span class="grow"></span>
-            {#if j && active(j)}
+            {#if j && isActive(j)}
               <button class="danger" onclick={() => cancel(j)}>Abbrechen</button>
             {:else}
               {#if v.state.kind === 'partial' || v.state.kind === 'error'}
@@ -294,16 +277,16 @@
             {#each templatesOf(e.id) as t (t.template.id)}
               {@const installs = installsOf(t)}
               <div class="template small" data-testid="entry-template">
-                <span>Vorlage „{t.template.title}“</span>
+                <span>Template „{t.template.title}“</span>
                 {#if installs.length > 1}
                   <select aria-label="Installation für {t.template.title}" onchange={(ev) => (chosen = { ...chosen, [t.template.id]: (ev.currentTarget as HTMLSelectElement).value })}>
                     {#each installs as i (i.id)}<option value={i.id}>{i.name}</option>{/each}
                   </select>
                 {/if}
                 {#if installs.length}
-                  <button onclick={() => fromTemplate(t, e.id)}>Preset aus Vorlage anlegen</button>
+                  <button onclick={() => fromTemplate(t, e.id)}>Template übernehmen</button>
                 {:else}
-                  <span class="muted">Keine Installation von {t.template.engine} registriert</span>
+                  <span class="muted">{t.template.engine} ist noch nicht eingerichtet</span>
                 {/if}
               </div>
             {/each}
@@ -316,25 +299,7 @@
   {/each}
 </section>
 
-{#if asking}
-  <div class="scrim">
-    <div class="dialog float" role="dialog" aria-modal="true" aria-labelledby="dl-confirm-title" data-testid="download-confirm">
-      <h2 id="dl-confirm-title">Laden: {asking.title}</h2>
-      <dl class="facts">
-        <dt>Quelle</dt><dd class="mono">{asking.source}</dd>
-        <dt>Größe</dt><dd>{asking.size}</dd>
-        <dt>Ziel</dt><dd class="mono">{asking.target}</dd>
-        <dt>Freier Platz</dt><dd>{asking.free_bytes != null ? formatBytes(asking.free_bytes) : 'nicht ermittelbar'}</dd>
-        <dt>Befehl</dt><dd class="mono output">{asking.command}</dd>
-      </dl>
-      <div class="row actions">
-        <span class="grow"></span>
-        <button onclick={() => (asking = null)}>Abbrechen</button>
-        <button class="primary" onclick={start}>Laden</button>
-      </div>
-    </div>
-  </div>
-{/if}
+{#if asking}<DownloadConfirm ask={asking} onconfirm={start} onclose={() => (asking = null)} />{/if}
 
 {#if deleting}
   <div class="scrim">
@@ -344,7 +309,7 @@
         <dt>Pfad</dt><dd class="mono">{deleting.path}</dd>
         <dt>Größe</dt><dd>{deleting.size}</dd>
       </dl>
-      <p class="small">Die Dateien werden von der Platte gelöscht und lassen sich nicht wiederherstellen; Presets, die das Modell nennen, bleiben bestehen.</p>
+      <p class="small">Die Dateien werden von der Platte gelöscht und lassen sich nicht wiederherstellen; Templates, die das Modell nennen, bleiben bestehen.</p>
       <div class="row actions">
         <span class="grow"></span>
         <button onclick={() => (deleting = null)}>Abbrechen</button>
@@ -404,16 +369,9 @@
     overflow-wrap: anywhere;
   }
   .unchecked {
-    margin-left: 6px;
-    font-size: 11px;
-    font-style: italic;
+    margin: 0;
+    font-size: 12px;
     color: var(--muted);
-  }
-  .progress progress {
-    width: 100%;
-  }
-  .progress p {
-    margin: 4px 0 0;
   }
   .actions {
     gap: 8px;

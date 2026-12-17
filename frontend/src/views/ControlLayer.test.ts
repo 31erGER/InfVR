@@ -92,7 +92,7 @@ beforeEach(() => {
 });
 
 describe('Steuerungsebene in der Oberfläche', () => {
-  it('UI-008/AK1: am Preset lässt sich ein Regelsatz wählen, anwenden und abschalten; die Regeln sind lesbar', async () => {
+  it('UI-008/AK1: am Template lässt sich ein Regelsatz wählen, anwenden und abschalten; die Regeln sind lesbar', async () => {
     let guard: GuardRef | undefined;
     const r = render(GuardPicker, { props: { guard, onchange: (g: GuardRef | undefined) => (guard = g) } });
     const picker = screen.getByTestId('guard-picker');
@@ -114,7 +114,7 @@ describe('Steuerungsebene in der Oberfläche', () => {
     await fireEvent.click(within(picker).getByRole('button', { name: 'Regeln anzeigen' }));
     await waitFor(() => expect(within(picker).getByTestId('guard-rules').textContent).toBe(RULES));
     expect(called('guards.get')[0]!.params).toEqual({ id: 'lokal-sicher' });
-    // keiner: kein Regelsatz am Preset
+    // keiner: kein Regelsatz am Template
     await fireEvent.change(select, { target: { value: '' } });
     expect(guard).toBeUndefined();
   });

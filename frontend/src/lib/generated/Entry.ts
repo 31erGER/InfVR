@@ -4,7 +4,12 @@ import type { ActionKind } from "./ActionKind";
 /**
  * Ein Eintrag der Empfehlungsliste (DL-001/AK2).
  */
-export type Entry = { id: string, group: string, title: string, action: ActionKind, source_url: string, engine: string, tier?: string, why: string, image?: string, repo?: string, file?: string, url?: string, 
+export type Entry = { id: string, group: string, title: string, action: ActionKind, source_url: string, engine: string, tier?: string, why: string, image?: string, repo?: string, file?: string, 
+/**
+ * weitere Namen der Datei, etwa ältere; daran erkennt die Oberfläche eine selbst
+ * abgelegte Datei (START-003/AK1)
+ */
+other_names?: Array<string>, url?: string, 
 /**
  * Größe auf dem Datenträger in Bytes; Pflicht außer bei `manual_only`
  */

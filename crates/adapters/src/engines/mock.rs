@@ -187,6 +187,7 @@ impl EngineAdapter for MockConfigAdapter {
             model_names: ModelNames::Instances {
                 section: "models".into(),
                 aliases: None,
+                model: None,
             },
             own_model_switching: false,
         }

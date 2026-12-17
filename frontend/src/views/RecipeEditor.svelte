@@ -48,7 +48,7 @@
   }
 
   async function reset() {
-    if (!confirm('Rezept auf die mitgelieferte Vorlage zurücksetzen? Eigene Änderungen gehen verloren.')) return;
+    if (!confirm('Rezept auf die mitgelieferte Fassung zurücksetzen? Eigene Änderungen gehen verloren.')) return;
     const d = await store.attempt(() => transport.invoke<RecipeDoc>('recipes.reset', { kind }));
     if (d) apply(d);
   }
@@ -65,9 +65,9 @@
   <div class="editor" data-testid="recipe-{kind}">
     <div class="row">
       <h3>Rezept {doc.title}</h3>
-      {#if doc.customized}<span class="badge changed">vom Benutzer angepasst</span>{:else}<span class="badge">Vorlage</span>{/if}
+      {#if doc.customized}<span class="badge changed">vom Benutzer angepasst</span>{:else}<span class="badge">mitgeliefert</span>{/if}
       <span class="grow"></span>
-      {#if doc.customized && doc.has_template}<button onclick={reset}>Auf Vorlage zurücksetzen</button>{/if}
+      {#if doc.customized && doc.has_template}<button onclick={reset}>Auf mitgelieferte Fassung zurücksetzen</button>{/if}
     </div>
     {#if doc.error}<p class="error-text">Die Datei ist ungültig: {doc.error}</p>{/if}
     {#if doc.recipe}
@@ -80,7 +80,7 @@
               <span class="mono muted">{p.check.join(' ')}</span>
               {#if p.minimum}<span class="muted">ab {p.minimum}</span>{/if}
               {#if p.below}<span class="muted">unter {p.below}</span>{/if}
-              {#if p.needed_for?.length}<span class="muted">· für {p.needed_for.map((n) => (n === 'install' ? 'Bezug' : 'Registrieren')).join(', ')}</span>{/if}
+              {#if p.needed_for?.length}<span class="muted">· für {p.needed_for.map((n) => (n === 'install' ? 'Installation' : 'Registrieren')).join(', ')}</span>{/if}
             </p>
             {#if p.hints.default}<p class="muted small">Hinweis: {p.hints.default}</p>{/if}
           {/each}

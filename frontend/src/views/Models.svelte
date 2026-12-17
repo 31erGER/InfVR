@@ -88,7 +88,7 @@
     if (await store.attempt(() => transport.invoke('catalog.sources.enable', { id, enabled }))) await store.refreshCatalog(false);
   }
   async function removeSource(id: string, title: string) {
-    if (!confirm(`Quelle „${title}“ entfernen? Ihre Einträge verschwinden aus dem Katalog; Einträge mit Presets bleiben als einzeln aufgenommene. Die Modelldateien bleiben unberührt.`)) return;
+    if (!confirm(`Quelle „${title}“ entfernen? Ihre Einträge verschwinden aus dem Katalog; Einträge mit Templates bleiben als einzeln aufgenommene. Die Modelldateien bleiben unberührt.`)) return;
     if (await store.attempt(() => transport.invoke('catalog.sources.remove', { id }))) await store.refreshCatalog(false);
   }
 
@@ -173,12 +173,12 @@
   function newPreset() {
     if (!selected || !engineForNew) return;
     const usable = usableFor(selected, engineForNew);
-    if (!usable && !confirm('Für diese Engine ist das Modell als nicht verwendbar gekennzeichnet. Trotzdem ein Preset anlegen?')) return;
+    if (!usable && !confirm('Für diese Engine ist das Modell als nicht verwendbar gekennzeichnet. Trotzdem ein Template anlegen?')) return;
     store.newPresetFor(engineForNew, locationText(selected.entry.location), selected.entry.id);
   }
   function openPreset(id: string) {
     store.selectedPresetId = id;
-    store.navigate = { tab: 'editor' };
+    store.navigate = { tab: 'templates' };
   }
   // CMD-008/AK3: „Starten“ nimmt das Standard-Preset; ohne eines wird eines verlangt.
   let startChoice = $state<CatalogStart | null>(null);
@@ -196,11 +196,7 @@
   }
   async function startPreset(p: ServerPreset) {
     startChoice = null;
-    const r = await store.attempt(() =>
-      transport.invoke<StartResponse>(isRunning(store.state) ? 'server.restart' : 'server.start', { preset: p }),
-    );
-    if (r?.warnings.length) store.notices = [...store.notices, ...r.warnings];
-    if (r) store.navigate = { tab: 'dashboard' };
+    if (await store.startPreset(p)) store.navigate = { tab: 'start' };
   }
   async function markAndStart(p: ServerPreset) {
     const marked = { ...$state.snapshot(p), default_for_model: true } as ServerPreset;
@@ -245,7 +241,7 @@
     <p class="error-text">Katalogdatei: {catalog.file_error}. Der Katalog läuft leer weiter; die Datei wird nicht überschrieben.</p>
   {/if}
   {#if catalog?.scan.skipped.length}
-    <details class="skipped"><summary class="changed">{catalog.scan.skipped.length} Orte übersprungen</summary>
+    <details class="skipped"><summary class="changed">{catalog.scan.skipped.length === 1 ? "1 Ort" : `${catalog.scan.skipped.length} Orte`} übersprungen</summary>
       <ul>{#each catalog.scan.skipped as s}<li class="mono small">{s}</li>{/each}</ul>
     </details>
   {/if}
@@ -287,7 +283,7 @@
           <span class="mono small">{i.facts?.size_bytes != null ? formatBytes(i.facts.size_bytes) : '…'}</span>
           <span class="mono small">{i.facts?.max_context != null ? `${i.facts.max_context.toLocaleString('de-DE')} Tok.` : unknown}</span>
           <span class="small">{i.engines.filter((e) => e.usable).map((e) => e.name).join(', ') || '–'}</span>
-          <span class="small">{i.preset_count} Presets</span>
+          <span class="small">{i.preset_count} {i.preset_count === 1 ? 'Template' : 'Templates'}</span>
           <span class="state {i.state}">{stateText[i.state]}</span>
         </button>
       {:else}
@@ -329,7 +325,7 @@
           <span class="state {selected.state}">{stateText[selected.state]}</span> · Quelle: {selected.source}
         </p>
         {#if selected.state !== 'present'}
-          <p class="changed">Das Modell ist an diesem Ort nicht erreichbar. Eintrag, eigene Angaben und Presets bleiben erhalten.</p>
+          <p class="changed">Das Modell ist an diesem Ort nicht erreichbar. Eintrag, eigene Angaben und Templates bleiben erhalten.</p>
         {/if}
         <button onclick={() => (picker = 'reassign')}>Pfad neu zuweisen</button>
 
@@ -354,13 +350,13 @@
 
         <h4>Verwenden</h4>
         <div class="row">
-          <select bind:value={engineForNew} aria-label="Engine für Preset und Schätzung">
+          <select bind:value={engineForNew} aria-label="Engine für Template und Schätzung">
             {#each store.engines as e}
               <option value={e.id}>{e.name}{usableFor(selected, e.id) ? '' : ' (nicht verwendbar)'}</option>
             {/each}
           </select>
           <button class="primary" onclick={startEntry} disabled={store.state.state === 'stopping'}>Starten</button>
-          <button onclick={newPreset} disabled={!engineForNew}>Preset anlegen</button>
+          <button onclick={newPreset} disabled={!engineForNew}>Template anlegen</button>
           <button onclick={estimateFor} disabled={!engineForNew}>Speicher schätzen</button>
         </div>
         {#if estimate}
@@ -376,15 +372,15 @@
         {/if}
         {#if startChoice?.kind === 'choose'}
           <div class="changed" data-testid="choose-standard">
-            <p class="small">Für dieses Modell ist kein Standard-Preset markiert. Welches soll es sein?</p>
+            <p class="small">Für dieses Modell ist kein Standard-Template markiert. Welches soll es sein?</p>
             {#each startChoice.presets as p (p.id)}
               <button onclick={() => markAndStart(p)}>„{p.name}“ als Standard markieren und starten</button>
             {/each}
           </div>
         {:else if startChoice?.kind === 'create'}
-          <p class="changed small" data-testid="choose-standard">Für dieses Modell gibt es noch kein Preset. Erst eines anlegen und im Editor als Standard-Preset markieren.</p>
+          <p class="changed small" data-testid="choose-standard">Für dieses Modell gibt es noch kein Template. Erst eines anlegen und starten.</p>
         {/if}
-        <p class="small">Presets: {selected.preset_count}</p>
+        <p class="small">Templates: {selected.preset_count}</p>
         <ul class="presets">
           {#each presetsOf as p (p.id)}<li><button onclick={() => openPreset(p.id)}>{p.name}</button>{#if p.default_for_model}<span class="muted small standard">Standard</span>{/if}</li>{/each}
         </ul>
@@ -448,7 +444,7 @@
           <dt>Format</dt><dd>{probe.facts.formats.length ? probe.facts.formats.map(ft).join(', ') : 'unbekannt – lässt sich trotzdem aufnehmen'}</dd>
           <dt>Speicherplatz</dt><dd class="mono">{probe.facts.size_bytes != null ? formatBytes(probe.facts.size_bytes) : unknown}</dd>
           <dt>Kontextlänge</dt><dd class="mono">{probe.facts.max_context != null ? probe.facts.max_context.toLocaleString('de-DE') : unknown}</dd>
-          <dt>Verwendbar mit</dt><dd>{probe.engines.filter((e) => e.usable).map((e) => e.name).join(', ') || 'keiner registrierten Engine'}</dd>
+          <dt>Verwendbar mit</dt><dd>{probe.engines.filter((e) => e.usable).map((e) => e.name).join(', ') || 'keiner eingerichteten Engine'}</dd>
         </dl>
         {#if probe.existing}<p class="changed">Dieser Ort ist schon im Katalog; es entsteht kein zweiter Eintrag.</p>{/if}
         <p class="muted small">Aufgenommen wird nur ein Verweis; am Ort wird nichts angelegt oder verändert.</p>
@@ -472,7 +468,7 @@
       {:else}
         <p>Am neuen Ort liegt ein Modell im gleichen Format.</p>
       {/if}
-      <p class="muted small">Name, eigene Angaben und alle zugeordneten Presets bleiben; sie starten danach mit dem neuen Pfad.</p>
+      <p class="muted small">Name, eigene Angaben und alle zugeordneten Templates bleiben; sie starten danach mit dem neuen Pfad.</p>
       <div class="actions">
         <button onclick={() => (reassign = null)}>Abbrechen</button>
         <button class="primary" onclick={applyReassign}>Übernehmen</button>
@@ -487,7 +483,7 @@
       <h2>Aus dem Katalog entfernen</h2>
       <p>Entfernt wird nur der Verweis im Katalog. <strong>Die Modelldateien bleiben unverändert auf dem Datenträger.</strong></p>
       {#if removal.presets.length}
-        <p class="changed">Zugeordnete Presets bleiben mit ihrer Modellangabe erhalten: {removal.presets.join(', ')}</p>
+        <p class="changed">Zugeordnete Templates bleiben mit ihrer Modellangabe erhalten: {removal.presets.join(', ')}</p>
       {/if}
       <div class="actions">
         <button onclick={() => (removal = null)}>Abbrechen</button>

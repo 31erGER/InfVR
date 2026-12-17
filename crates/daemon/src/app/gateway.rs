@@ -6,7 +6,7 @@
 //! Wechsel entscheiden und reicht Anfrage wie Antwort unverändert an die laufende Engine
 //! weiter. Inhalte werden weder gespeichert noch protokolliert (GW-014/AK1).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::convert::Infallible;
 use std::future::Future;
 use std::net::{IpAddr, Ipv4Addr};
@@ -34,8 +34,9 @@ use infvr_core::app_settings::AppSettings;
 use infvr_core::gateway::access::{AccessRules, RequestMeta};
 use infvr_core::gateway::{
     Action, FixedConflict, FixedNames, ModelField, ModelName, ModelNames, NameConflict, Observed,
-    Rejection, Resolution, Route, SchedConfig, Scheduler, StopReason, fixed_name_conflicts,
-    name_conflicts, preset_names, read_model, replace_model, resolve_name, routes,
+    Rejection, Resolution, Route, SchedConfig, Scheduler, StopReason, fill_names,
+    fixed_name_conflicts, is_listed, name_conflicts, preset_names, read_model, replace_model,
+    resolve_name, routes,
 };
 use infvr_core::guardrail::{Effect, EffectKind, OnTrigger};
 use infvr_core::preset::ServerPreset;
@@ -108,14 +109,29 @@ struct Record {
     began: Instant,
 }
 
-/// Namen am Endpunkt, aus den Standard-Presets
+/// Namen am Endpunkt, aus allen Presets (Spec v1.12 §2)
 #[derive(Default)]
 pub(super) struct Table {
     routes: BTreeMap<String, Route>,
+    /// Namen, die nur die Engine vorgibt und die mehrere Presets tragen (GW-003/AK7), mit den
+    /// Modellnamen dieser Presets
+    ambiguous: BTreeMap<String, Vec<String>>,
+    /// Modellname je Preset (GW-003/AK1)
+    model_names: BTreeMap<Uuid, String>,
     /// Namen je Preset (aller Presets, auch der Ziele des festen Namens, GW-016/AK8), der
     /// erste ist der der Engine
     names: BTreeMap<Uuid, Vec<String>>,
     titles: BTreeMap<Uuid, String>,
+}
+
+impl Table {
+    /// Namen für `GET /v1/models` und die Oberfläche (GW-002/AK1)
+    fn listed(&self) -> impl Iterator<Item = &str> {
+        self.routes
+            .keys()
+            .map(String::as_str)
+            .filter(|n| is_listed(n))
+    }
 }
 
 enum Decision {
@@ -802,7 +818,7 @@ impl App {
                 }
                 Action::Stop(reason) => {
                     if reason == StopReason::Idle {
-                        self.supervisor().announce(
+                        self.supervisor().announce_routine(
                             "Modell-Endpunkt: Leerlaufzeit abgelaufen, der Server wird beendet"
                                 .into(),
                         );
@@ -833,7 +849,7 @@ impl App {
                     let to_title = self.gw_title(to);
                     let from_title = from.map(|f| self.gw_title(f));
                     if from.is_some() {
-                        self.supervisor().announce(format!(
+                        self.supervisor().announce_routine(format!(
                             "Modell-Endpunkt: Anfrage für „{trigger}“ – Wechsel zu „{to_title}“, dieser Server wird beendet"
                         ));
                     }
@@ -885,7 +901,7 @@ impl App {
                 .ok_or_else(|| {
                     err(
                         ErrorKind::BadRequest,
-                        format!("Preset {id} gibt es nicht mehr"),
+                        format!("Template {id} gibt es nicht mehr"),
                     )
                 })
         })
@@ -907,6 +923,73 @@ impl App {
             .unwrap_or_else(|| id.to_string())
     }
 
+    /// Presets mit Modellnamen: eingetragene bleiben, fehlende vergibt der Dienst, ohne die
+    /// Datei zu ändern (GW-003/AK6); dazu, welche er vergeben hat.
+    pub(super) fn name_presets(&self, presets: &mut [ServerPreset]) -> BTreeSet<Uuid> {
+        let settings = self.settings();
+        let fixed = FixedNames::from_settings(&settings);
+        fill_names(
+            presets,
+            |p| self.engine_model_names(p),
+            &[fixed.fixed, fixed.active],
+        )
+    }
+
+    /// Vergibt `preset` beim Speichern einen Modellnamen, wenn es keinen trägt (GW-003/AK6).
+    pub(super) fn give_name(&self, preset: &mut ServerPreset, others: &[ServerPreset]) {
+        preset.aliases.retain(|a| !a.trim().is_empty());
+        if !preset.aliases.is_empty() {
+            return;
+        }
+        let mut all: Vec<ServerPreset> = others
+            .iter()
+            .filter(|p| p.id != preset.id)
+            .cloned()
+            .collect();
+        all.push(preset.clone());
+        self.name_presets(&mut all);
+        if let Some(named) = all.pop() {
+            preset.aliases = named.aliases;
+        }
+    }
+
+    /// Trägt `name` als Modellnamen ein, wenn er noch frei ist (CMD-009/AK10).
+    pub(super) fn give_this_name(
+        &self,
+        preset: &mut ServerPreset,
+        name: &str,
+        others: &[ServerPreset],
+    ) {
+        let settings = self.settings();
+        let fixed = FixedNames::from_settings(&settings);
+        let name = infvr_core::gateway::slug(name);
+        let mut all: Vec<ServerPreset> = others
+            .iter()
+            .filter(|p| p.id != preset.id)
+            .cloned()
+            .collect();
+        self.name_presets(&mut all);
+        let used = all.iter().any(|p| p.aliases.contains(&name));
+        if !name.is_empty() && !used && name != fixed.fixed && name != fixed.active {
+            preset.aliases = vec![name];
+        }
+    }
+
+    /// Namen, die die Engine dem Preset gibt, ohne die eingetragenen.
+    fn engine_model_names(&self, preset: &ServerPreset) -> Vec<String> {
+        let Ok((_, adapter)) = self.install(preset.engine_id) else {
+            return Vec::new();
+        };
+        let mut bare = self.with_model_location(preset, adapter.as_ref());
+        bare.aliases.clear();
+        // Ob die Engine weitere Namen annimmt, ist hier gleich; das Schema zu lesen, kostete
+        // beim ersten Mal Sekunden und verbrauchte den Hinweis auf Änderungen.
+        preset_names(&bare, &adapter.profile().model_names, false)
+            .into_iter()
+            .map(|n| n.name)
+            .collect()
+    }
+
     /// Namen eines Presets am Endpunkt (GW-003/AK1); `None` ohne Adapter.
     pub(super) fn preset_model_names(&self, preset: &ServerPreset) -> Option<Vec<ModelName>> {
         let (inst, adapter) = self.install(preset.engine_id).ok()?;
@@ -922,6 +1005,16 @@ impl App {
                 .unwrap_or(false),
             _ => false,
         };
+        let resolved = self.with_model_location(preset, adapter.as_ref());
+        Some(preset_names(&resolved, &profile.model_names, list_param))
+    }
+
+    /// Das Preset mit der Modellangabe, die sich aus seinem Katalogeintrag ergibt.
+    fn with_model_location(
+        &self,
+        preset: &ServerPreset,
+        adapter: &dyn infvr_adapters::engines::EngineAdapter,
+    ) -> ServerPreset {
         let mut resolved = preset.clone();
         if let Some((location, _)) = preset
             .settings
@@ -930,28 +1023,24 @@ impl App {
         {
             resolved.settings.model_ref = Some(adapter.model_argument(&location));
         }
-        Some(preset_names(&resolved, &profile.model_names, list_param))
+        infvr_core::gateway::with_model_instance(
+            &mut resolved.settings,
+            &adapter.profile().model_names,
+        );
+        resolved
     }
 
-    /// Doppelte Namen, wenn `preset` so gespeichert würde (GW-003/AK2).
+    /// Doppelt eingetragene Namen, wenn `preset` so gespeichert würde (GW-003/AK2).
     pub(super) fn name_conflicts_with(
         &self,
         presets: &[ServerPreset],
         preset: &ServerPreset,
-        cleared: &[Uuid],
     ) -> Vec<NameConflict> {
-        let mut reachable: Vec<&ServerPreset> = presets
-            .iter()
-            .filter(|p| p.default_for_model && p.id != preset.id && !cleared.contains(&p.id))
-            .collect();
-        reachable.push(preset);
-        let entries: Vec<(&ServerPreset, Vec<ModelName>)> = reachable
+        let mut all: Vec<&ServerPreset> = presets.iter().filter(|p| p.id != preset.id).collect();
+        all.push(preset);
+        name_conflicts(&all)
             .into_iter()
-            .filter_map(|p| self.preset_model_names(p).map(|n| (p, n)))
-            .collect();
-        name_conflicts(&entries)
-            .into_iter()
-            .filter(|c| c.presets.contains(&preset.name))
+            .filter(|c| preset.aliases.contains(&c.name))
             .collect()
     }
 
@@ -970,19 +1059,39 @@ impl App {
     }
 
     fn build_table(&self) -> Table {
-        let listing = self.presets().list();
+        let mut listing = self.presets().list();
+        let given = self.name_presets(&mut listing.presets);
         let entries: Vec<(&ServerPreset, Vec<ModelName>)> = listing
             .presets
             .iter()
             .filter_map(|p| self.preset_model_names(p).map(|n| (p, n)))
+            .map(|(p, mut names)| {
+                // Einen vergebenen Namen kennt die Engine nicht: Er steht nicht in der Datei.
+                let own = names.first().map(|n| n.name.clone());
+                if given.contains(&p.id) {
+                    for n in names.iter_mut().filter(|n| p.aliases.contains(&n.name)) {
+                        n.rewrite_to = own.clone().filter(|o| *o != n.name);
+                    }
+                }
+                (p, names)
+            })
             .collect();
-        let reachable: Vec<(&ServerPreset, Vec<ModelName>)> = entries
+        let table = routes(&entries);
+        let model_names: BTreeMap<Uuid, String> = entries
             .iter()
-            .filter(|(p, _)| p.default_for_model)
-            .cloned()
+            .filter_map(|(p, _)| Some((p.id, p.aliases.first()?.clone())))
             .collect();
         Table {
-            routes: routes(&reachable),
+            ambiguous: table
+                .ambiguous
+                .into_iter()
+                .map(|(name, ids)| {
+                    let meant = ids.iter().filter_map(|i| model_names.get(i).cloned());
+                    (name, meant.collect())
+                })
+                .collect(),
+            routes: table.routes,
+            model_names,
             names: entries
                 .iter()
                 .map(|(p, n)| (p.id, n.iter().map(|m| m.name.clone()).collect()))
@@ -1021,11 +1130,41 @@ impl App {
         })
     }
 
-    /// erster Name des laufenden Presets am Endpunkt (für den Smoke-Test, GW-012/AK5)
+    /// Modellname des laufenden Presets am Endpunkt (für den Smoke-Test, GW-012/AK5)
     pub(super) async fn gw_running_name(&self) -> Option<String> {
         let current = lock(&self.gw().sched).view().current?;
         let table = self.gw_table().await;
-        table.names.get(&current).and_then(|n| n.first().cloned())
+        table.model_names.get(&current).cloned()
+    }
+
+    /// Testanfrage unter einem Modellnamen über den Modell-Endpunkt (START-003/AK8): Sie
+    /// wechselt wie jede andere Anfrage und wartet so lange, wie ein Wechsel dauern darf.
+    pub(super) async fn gw_test(
+        &self,
+        model: &str,
+        prompt: &str,
+        max_tokens: u32,
+    ) -> Result<infvr_core::smoke::SmokeResult, RemoteError> {
+        let address = self.gw_address().ok_or_else(|| {
+            err(
+                ErrorKind::NotAllowed,
+                "Der Modell-Endpunkt ist ausgeschaltet",
+            )
+        })?;
+        let s = self.settings();
+        let wait = s
+            .gateway_drain_s
+            .saturating_add(s.gateway_load_s)
+            .saturating_add(120);
+        infvr_adapters::smoke::run_smoke(
+            address.trim_end_matches("/v1"),
+            Some(model),
+            prompt,
+            max_tokens,
+            Duration::from_secs(wait),
+        )
+        .await
+        .map_err(|e| err(ErrorKind::Io, e.to_string()))
     }
 
     /// Sperre ein- oder ausschalten (GW-011).
@@ -1059,7 +1198,7 @@ impl App {
         };
         let models = lock(&gw.table)
             .as_ref()
-            .map(|t| t.routes.keys().cloned().collect())
+            .map(|t| t.listed().map(str::to_string).collect())
             .unwrap_or_default();
         GatewayStatus {
             enabled,
@@ -1325,7 +1464,7 @@ impl App {
         let fixed = FixedNames::from_settings(&settings);
         // GW-002: alle erreichbaren Namen, gleich ob geladen
         if parts.method == Method::GET && parts.uri.path() == "/v1/models" {
-            let mut names: Vec<&str> = table.routes.keys().map(String::as_str).collect();
+            let mut names: Vec<&str> = table.listed().collect();
             // GW-016/AK5: der feste Name, sobald ein Ziel gesetzt ist
             if !fixed.fixed.is_empty() && fixed.target.is_some_and(|t| table.names.contains_key(&t))
             {
@@ -1361,10 +1500,10 @@ impl App {
                     // GW-016/AK6: nichts starten, nichts beenden
                     let why = match target {
                         None => format!(
-                            "Der feste Modellname „{name}“ hat kein Ziel-Preset (Einstellung gateway_fixed_target). Ziel setzen: infvr-ctl ziel <Preset>."
+                            "Der feste Modellname „{name}“ hat kein Ziel-Template (Einstellung gateway_fixed_target). Ziel setzen: infvr-ctl ziel <Template>."
                         ),
                         Some(t) => format!(
-                            "Das Ziel-Preset {t} des festen Modellnamens „{name}“ gibt es nicht mehr oder seine Engine ist nicht registriert (Einstellung gateway_fixed_target). Neues Ziel setzen: infvr-ctl ziel <Preset>."
+                            "Das Ziel-Template {t} des festen Modellnamens „{name}“ gibt es nicht mehr oder seine Engine ist nicht mehr eingerichtet (Einstellung gateway_fixed_target). Neues Ziel setzen: infvr-ctl ziel <Template>."
                         ),
                     };
                     return error_response(StatusCode::NOT_FOUND, "model_not_found", &why, false);
@@ -1376,21 +1515,22 @@ impl App {
                 }
                 Resolution::Unknown => {
                     // GW-008/AK1: nichts starten, nichts beenden
-                    let known: Vec<&str> = table.routes.keys().map(String::as_str).collect();
-                    return error_response(
-                        StatusCode::NOT_FOUND,
-                        "model_not_found",
-                        &format!(
-                            "Das Modell „{name}“ ist am Modell-Endpunkt nicht bekannt. Erreichbar: {}",
-                            if known.is_empty() {
-                                "keines – ein Preset als Standard seines Modells markieren"
-                                    .to_string()
-                            } else {
-                                known.join(", ")
-                            }
+                    let known: Vec<&str> = table.listed().collect();
+                    let why = match table.ambiguous.get(&name) {
+                        // GW-003/AK7
+                        Some(meant) => format!(
+                            "Das Modell „{name}“ meint mehrere Templates. Einen ihrer Modellnamen verwenden: {}",
+                            meant.join(", ")
                         ),
-                        false,
-                    );
+                        None if known.is_empty() => format!(
+                            "Das Modell „{name}“ ist am Modell-Endpunkt nicht bekannt: Es gibt noch kein Template."
+                        ),
+                        None => format!(
+                            "Das Modell „{name}“ ist am Modell-Endpunkt nicht bekannt. Erreichbar: {}",
+                            known.join(", ")
+                        ),
+                    };
+                    return error_response(StatusCode::NOT_FOUND, "model_not_found", &why, false);
                 }
             },
             ModelField::Absent => (None, None),
@@ -1633,7 +1773,10 @@ impl App {
                             .into_iter()
                             .find(|p| p.id == id)
                             .ok_or_else(|| {
-                                err(ErrorKind::BadRequest, format!("Preset {id} gibt es nicht"))
+                                err(
+                                    ErrorKind::BadRequest,
+                                    format!("Template {id} gibt es nicht"),
+                                )
                             })?;
                         // GW-016/AK8: jedes startbare Preset, auch ohne Standard-Markierung
                         app.install(p.engine_id)?;

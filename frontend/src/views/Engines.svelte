@@ -88,12 +88,7 @@
   let lastPrereqs = $state<PrereqResult[]>([]);
   let checks = $state<Record<string, PrereqResult[]>>({});
   // START-004: Der leere Zustand führt zu den beiden Wegen, eine Engine zu bekommen.
-  let offers = $state<HTMLElement | null>(null);
   let programInput = $state<HTMLInputElement | null>(null);
-  function toOffers() {
-    offers?.scrollIntoView?.({ block: 'start' });
-    offers?.querySelector<HTMLButtonElement>('.variant button:not(:disabled)')?.focus();
-  }
   function toRegister() {
     programInput?.scrollIntoView?.({ block: 'center' });
     programInput?.focus();
@@ -133,8 +128,8 @@
 
   async function remove(e: EngineInstallation) {
     const text = managed(e)
-      ? `„${e.name}" entfernen? Die über die App bezogene Installation wird vollständig gelöscht.`
-      : `Registrierung „${e.name}" entfernen? Die Installation selbst bleibt unberührt.`;
+      ? `„${e.name}" entfernen? Die über InfVR installierte Engine wird vollständig gelöscht.`
+      : `„${e.name}“ aus der Liste entfernen? Die Installation selbst bleibt unberührt.`;
     if (!confirm(text)) return;
     await store.attempt(() => transport.invoke('engines.remove', { id: e.id }));
     await store.refreshEngines();
@@ -174,10 +169,13 @@
 
   {#if store.updateSearch === 'unasked'}
     <div class="card consent" data-testid="update-consent">
-      <p>Darf InfVR beim Öffnen der Oberfläche selbsttätig nach Engine-Updates suchen? Höchstens einmal in 24 Stunden; installiert wird nie selbsttätig. Abgefragt würden:</p>
-      <ul>
-        {#each sources as src}<li>{src.source} <span class="muted small">({src.engine}, {src.variant}{src.installed ? ', installiert' : ''})</span></li>{/each}
-      </ul>
+      <p>Darf InfVR beim Öffnen der Oberfläche selbsttätig nach Engine-Updates suchen? Höchstens einmal in 24 Stunden; installiert wird nie selbsttätig.</p>
+      <details>
+        <summary>Abgefragte Adressen anzeigen</summary>
+        <ul>
+          {#each sources as src}<li>{src.source} <span class="muted small">({src.engine}, {src.variant}{src.installed ? ', installiert' : ''})</span></li>{/each}
+        </ul>
+      </details>
       <div class="row">
         <span class="muted small grow">Ohne Antwort wird nicht gesucht. Die Entscheidung lässt sich in den Einstellungen ändern.</span>
         <button onclick={() => store.setUpdateSearch('denied')}>Nein</button>
@@ -193,55 +191,13 @@
 
   {#if store.loaded && !store.engines.length}
     <div class="card empty" data-testid="empty-engines">
-      <p>Noch keine Engine: Ohne Engine bleibt die App bedienbar, kann aber nichts starten.</p>
+      <p>Noch ist keine Engine eingerichtet.</p>
       <div class="row">
-        <button class="primary" onclick={toOffers}>Engine beziehen</button>
-        <button onclick={toRegister}>Vorhandene registrieren</button>
+        <button class="primary" onclick={() => store.openSetup()}>Mit dem Assistenten einrichten</button>
+        <button onclick={toRegister}>Vorhandene eintragen</button>
       </div>
     </div>
   {/if}
-
-  <div class="card" bind:this={offers}>
-    <h2>Engine beziehen</h2>
-    <p class="muted">Installiert eine Engine in ein eigenes Verzeichnis der App, nach einem Rezept, das du hier einsehen und anpassen kannst. Systempakete und Treiber installiert die App nie.</p>
-    {#each recipes as r (r.kind)}
-      <div class="offer" data-testid="offer-{r.kind}">
-        <div class="row">
-          <strong>{r.title}</strong>
-          {#if r.customized}<span class="badge changed">Rezept angepasst</span>{/if}
-          <span class="grow"></span>
-          <button onclick={() => (editing = editing === r.kind ? null : r.kind)}>{editing === r.kind ? 'Rezept schließen' : 'Rezept bearbeiten'}</button>
-        </div>
-        {#if r.error}<p class="error-text">Rezept ungültig: {r.error}</p>{/if}
-        {#each r.recipe?.variants ?? [] as v (v.id)}
-          <div class="row variant">
-            <span class="grow"><span>{v.title}</span>{#if v.description}<br /><span class="muted small">{v.description}</span>{/if}</span>
-            <button onclick={() => (installing = { kind: r.kind, variant: v.id })} disabled={jobRunning}>Beziehen …</button>
-          </div>
-        {:else}
-          {#if !r.error}<p class="muted small">Das Rezept enthält keine beziehbare Variante.</p>{/if}
-        {/each}
-      </div>
-    {:else}
-      <p class="muted">Keine Rezepte vorhanden.</p>
-    {/each}
-    <!-- außerhalb der Liste: ein Neuladen der Liste baut den Editor nicht neu auf -->
-    {#if editing}<RecipeEditor kind={editing} onchange={loadRecipes} />{/if}
-  </div>
-  {#if installing}
-    <InstallDialog kind={installing.kind} variant={installing.variant} onclose={() => (installing = null)} />
-  {/if}
-
-  <div class="card">
-    <h2>Installation registrieren</h2>
-    <p class="muted">Pfad zum Programm der Engine, z. B. <span class="mono">~/venvs/vllm/bin/vllm</span>. Erkannt werden Typ, Version und Startbefehl.</p>
-    <div class="row">
-      <input class="grow mono" placeholder="/pfad/zum/programm" bind:value={program} bind:this={programInput} aria-label="Pfad zum Programm der Engine" />
-      <input placeholder="Bezeichnung, z. B. vLLM (ROCm)" bind:value={name} />
-      <button class="primary" onclick={register} disabled={busy || !program.trim()}>{busy ? 'prüft …' : 'Registrieren'}</button>
-    </div>
-    {#if lastPrereqs.length}{@render prereqs(lastPrereqs)}{/if}
-  </div>
 
   {#if store.engines.length}
     <div class="row">
@@ -256,7 +212,7 @@
       <div class="row">
         <input class="title" value={e.name} onchange={(ev) => rename(e, (ev.currentTarget as HTMLInputElement).value)} />
         <span class="muted">{e.kind} {e.detected_version}</span>
-        {#if managed(e)}<span class="badge">über die App bezogen</span>{/if}
+        {#if managed(e)}<span class="badge">über InfVR installiert</span>{/if}
         <span class="grow"></span>
         {#if m}
           {#if u?.version_selectable}
@@ -266,7 +222,7 @@
             class:primary={u?.update_available}
             onclick={() => upgrade(e)}
             disabled={jobRunning}
-            title="Version nach Rezept beziehen; scheitert es, bleibt die bisherige"
+            title="Neue Version installieren; scheitert es, bleibt die bisherige"
           >Aktualisieren</button>
         {/if}
         <button onclick={() => check(e.kind)}>Voraussetzungen prüfen</button>
@@ -301,17 +257,61 @@
           <button onclick={() => removePrevious(e)} disabled={jobRunning}>Vorversion entfernen</button>
         </div>
       {/if}
-      <label class="env">Standard-Umgebungsvariablen dieser Installation
+      <details>
+        <summary>Umgebungsvariablen{Object.keys(e.default_env).length ? ` (${Object.keys(e.default_env).length})` : ''}</summary>
+      <label class="env">gelten für jeden Start dieser Installation, je Zeile NAME=Wert
         <textarea class="mono" rows="2" value={Object.entries(e.default_env).map(([k, v]) => `${k}=${v}`).join('\n')} onchange={(ev) => setEnv(e, (ev.currentTarget as HTMLTextAreaElement).value)} placeholder="HIP_VISIBLE_DEVICES=0"></textarea>
       </label>
+      </details>
       {#if checks[e.kind]}{@render prereqs(checks[e.kind])}{/if}
     </div>
   {/each}
 
   <div class="card">
-    <h2>Modelle</h2>
-    <p class="muted">Modelle auf dem Datenträger und im Hugging-Face-Cache verwaltet der Reiter <button class="link" onclick={() => (store.navigate = { tab: 'models' })}>Modelle</button>.</p>
+    <div class="row">
+      <h2 class="grow">Engine installieren</h2>
+      <button onclick={() => store.openSetup()}>Assistent öffnen</button>
+    </div>
+    <p class="muted">Jede Engine liegt in einem eigenen Ordner oder Container. Systempakete und Treiber installiert InfVR nicht selbst. Der Assistent sagt, was zu diesem Rechner passt.</p>
+    {#each recipes as r (r.kind)}
+      <div class="offer" data-testid="offer-{r.kind}">
+        <div class="row">
+          <strong>{r.title}</strong>
+          {#if r.customized}<span class="badge changed">Rezept angepasst</span>{/if}
+          <span class="grow"></span>
+          <button class="link" onclick={() => (editing = editing === r.kind ? null : r.kind)}>{editing === r.kind ? 'Rezept schließen' : 'Rezept bearbeiten'}</button>
+        </div>
+        {#if r.error}<p class="error-text">Rezept ungültig: {r.error}</p>{/if}
+        {#each r.recipe?.variants ?? [] as v (v.id)}
+          <div class="row variant">
+            <span class="grow"><span>{v.title}</span>{#if v.description}<br /><span class="muted small">{v.description}</span>{/if}</span>
+            <button onclick={() => (installing = { kind: r.kind, variant: v.id })} disabled={jobRunning}>Installieren …</button>
+          </div>
+        {:else}
+          {#if !r.error}<p class="muted small">Für diese Engine gibt es hier keine Installation; eine vorhandene lässt sich eintragen.</p>{/if}
+        {/each}
+      </div>
+    {:else}
+      <p class="muted">Keine Rezepte vorhanden.</p>
+    {/each}
+    <!-- außerhalb der Liste: ein Neuladen der Liste baut den Editor nicht neu auf -->
+    {#if editing}<RecipeEditor kind={editing} onchange={loadRecipes} />{/if}
   </div>
+  {#if installing}
+    <InstallDialog kind={installing.kind} variant={installing.variant} onclose={() => (installing = null)} />
+  {/if}
+
+  <div class="card">
+    <h2>Vorhandene Engine eintragen</h2>
+    <p class="muted">Pfad zum Programm der Engine, z. B. <span class="mono">~/venvs/vllm/bin/vllm</span>. Erkannt werden Typ, Version und Startbefehl.</p>
+    <div class="row">
+      <input class="grow mono" placeholder="/pfad/zum/programm" bind:value={program} bind:this={programInput} aria-label="Pfad zum Programm der Engine" />
+      <input placeholder="Bezeichnung, z. B. vLLM (ROCm)" bind:value={name} />
+      <button class="primary" onclick={register} disabled={busy || !program.trim()}>{busy ? 'prüft …' : 'Eintragen'}</button>
+    </div>
+    {#if lastPrereqs.length}{@render prereqs(lastPrereqs)}{/if}
+  </div>
+
 </section>
 
 <style>

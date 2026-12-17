@@ -12,15 +12,10 @@ import json
 import os
 import sys
 import time
-import traceback
 import urllib.request
 import uuid
 
-import gi
-
-gi.require_version('Gtk', '3.0')
-gi.require_version('WebKit2', '4.1')
-from gi.repository import GLib, Gtk, WebKit2  # noqa: E402
+from webansicht import Gtk, Steuerung, WebKit2, bis, js
 
 BASIS = 'http://127.0.0.1:5173'
 ARGUMENTE = [a for a in sys.argv[1:] if not a.startswith('--')]
@@ -28,8 +23,10 @@ ZIEL = ARGUMENTE[0] if ARGUMENTE else 'dist/bildschirmfotos'
 # --nur-belege: nur Farbschema, Unschärfe, Schriften und Leistung, keine Fotos
 NUR_BELEGE = '--nur-belege' in sys.argv
 BREITEN = [(1440, 1000, 'breit'), (1024, 800, 'mittel'), (390, 844, 'schmal')]
-ANSICHTEN = [('Dashboard', 'dashboard'), ('Parameter', 'parameter'), ('Modelle', 'modelle'),
-             ('Empfehlungen', 'empfehlungen'), ('Engines', 'engines'), ('Einstellungen', 'einstellungen')]
+# Reiter, Name der Bilder, Abschnitt der Ansicht
+ANSICHTEN = [('Start', 'start', None), ('Templates', 'templates', None), ('Modelle', 'modelle', 'Auf diesem Rechner'),
+             ('Modelle', 'modelle-laden', 'Modelle laden'), ('Engines', 'engines', None),
+             ('Einstellungen', 'einstellungen', None)]
 
 bericht: list[str] = []
 befunde: list[str] = []
@@ -67,7 +64,7 @@ def beispieldaten():
     def preset(name, port, extra, standard):
         return {
             'id': str(uuid.uuid4()), 'name': name, 'engine_id': engine_id,
-            # Durchsatz für die Anzeige im Dashboard (UI-008/AK4)
+            # Durchsatz für die Anzeige auf der Startseite (UI-008/AK4)
             'settings': {'model_ref': modell, 'values': {'--port': port}, 'env': {'MOCK_TOKENS_PER_S': '180'},
                          'raw_extra': extra, 'secret_env': {}},
             'schema_version_snapshot': '1.0.0', 'updated_at': '', 'default_for_model': standard,
@@ -87,6 +84,8 @@ def beispieldaten():
     rpc('server.start', {'preset': gespeichert[0]})
     # Ziel des festen Modellnamens (UI-006): das laufende Preset
     rpc('gateway.set_target', {'preset_id': gespeichert[0]['id'], 'start': False})
+    # Startseite mit Adresse und Zuständen (UI-009)
+    rpc('settings.set', {'key': 'gateway_enabled', 'value': True})
 
 
 # ---------------------------------------------------------------- Ablaufsteuerung
@@ -134,89 +133,6 @@ window.__ueberstand = () => {
 };
 true;
 """
-
-
-class Steuerung:
-    def __init__(self):
-        self.fenster = Gtk.Window()
-        self.fenster.set_decorated(False)
-        self.ansicht = WebKit2.WebView()
-        self.fenster.add(self.ansicht)
-        self.fenster.resize(1440, 1000)
-        self.fenster.show_all()
-        self.ablauf = None
-        self.fehler = None
-        self.ansicht.connect('load-changed', self._geladen)
-        self._beim_laden = None
-
-    def starte(self, ablauf):
-        self.ablauf = ablauf
-        GLib.idle_add(lambda: (self._weiter(None), False)[1])
-        Gtk.main()
-
-    def _weiter(self, wert, fehler=None):
-        try:
-            befehl = self.ablauf.throw(fehler) if fehler else self.ablauf.send(wert)
-        except StopIteration:
-            Gtk.main_quit()
-            return
-        except BaseException as e:  # noqa: BLE001 – jeder Fehler beendet den Lauf mit Meldung
-            self.fehler = e
-            traceback.print_exc()
-            Gtk.main_quit()
-            return
-        art = befehl[0]
-        if art == 'js':
-            self.ansicht.evaluate_javascript(befehl[1], -1, None, None, None, self._js_fertig, None)
-        elif art == 'warte':
-            GLib.timeout_add(befehl[1], lambda: (self._weiter(None), False)[1])
-        elif art == 'lade':
-            self._beim_laden = lambda: self._weiter(None)
-            self.ansicht.load_uri(befehl[1])
-        elif art == 'foto':
-            self.ansicht.get_snapshot(WebKit2.SnapshotRegion.VISIBLE, WebKit2.SnapshotOptions.NONE,
-                                      None, self._foto_fertig, befehl[1])
-        else:
-            self._weiter(None, RuntimeError(f'unbekannter Befehl {art}'))
-
-    def _geladen(self, _ansicht, ereignis):
-        if ereignis == WebKit2.LoadEvent.FINISHED and self._beim_laden:
-            f, self._beim_laden = self._beim_laden, None
-            GLib.idle_add(lambda: (f(), False)[1])
-
-    def _js_fertig(self, ansicht, ergebnis, _daten):
-        try:
-            wert = ansicht.evaluate_javascript_finish(ergebnis)
-            text = None if wert.is_undefined() or wert.is_null() else wert.to_string()
-        except GLib.Error as e:
-            self._weiter(None, RuntimeError(f'JavaScript: {e.message}'))
-            return
-        self._weiter(text)
-
-    def _foto_fertig(self, ansicht, ergebnis, pfad):
-        try:
-            ansicht.get_snapshot_finish(ergebnis).write_to_png(pfad)
-        except GLib.Error as e:
-            self._weiter(None, RuntimeError(f'Foto {pfad}: {e.message}'))
-            return
-        self._weiter(pfad)
-
-
-def js(code):
-    """Ausdruck auswerten; Ergebnis als JSON-Text."""
-    return ('js', f'JSON.stringify((() => {{ {code} }})())')
-
-
-def bis(ausdruck, frist_ms=20000, schritt_ms=200):
-    """Wartet, bis der Ausdruck wahr ist."""
-    ende = time.time() + frist_ms / 1000
-    while True:
-        wert = yield js(f'return !!({ausdruck});')
-        if wert == 'true':
-            return
-        if time.time() > ende:
-            raise RuntimeError(f'Frist abgelaufen: {ausdruck}')
-        yield ('warte', schritt_ms)
 
 
 def foto(name):
@@ -322,20 +238,21 @@ def ablauf(st: Steuerung):
     bericht.append(f'Schriften: {json.dumps(schriften, ensure_ascii=False)}')
 
     # 3. das Preset des laufenden Servers wählen, damit der Editor es zeigt
-    yield js("""const p = [...document.querySelectorAll('aside.presets button')]
+    yield from reiter('Templates')
+    yield js("""const p = [...document.querySelectorAll('aside.list button')]
         .find((b) => b.textContent.includes('langer Kontext'));
-      if (!p) throw new Error('Preset fehlt in der Leiste'); p.click(); return true;""")
+      if (!p) throw new Error('Template fehlt in der Liste'); p.click(); return true;""")
     yield ('warte', 500)
 
     # 4. Leistung: Bildabstände bei laufendem Terminal mit und ohne Unschärfe
-    yield from reiter('Dashboard')
+    yield from reiter('Start')
     mit = yield from messe_bilder()
     yield js("""const s = document.createElement('style'); s.id = '__ohne';
       s.textContent = '.float { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }';
       document.head.append(s); return true;""")
     ohne = yield from messe_bilder()
     yield js("document.getElementById('__ohne').remove(); return true;")
-    bericht.append('Bildabstände (ms) auf dem Dashboard, Terminal mit Ausgabe alle 100 ms, 4 s, Xvfb ohne GPU:')
+    bericht.append('Bildabstände (ms) auf der Startseite, Terminal mit Ausgabe alle 100 ms, 4 s, Xvfb ohne GPU:')
     for name, m in (('mit Unschärfe', mit), ('ohne Unschärfe', ohne)):
         bericht.append(f"  {name}: {m['bilder']} Bilder, Mittel {m['mittel']:.1f}, 95 % {m['p95']:.1f}, "
                        f"größter {m['max']:.1f}, über 50 ms: {m['ueber50']}")
@@ -352,10 +269,13 @@ def ablauf(st: Steuerung):
         for breite, hoehe, wort in BREITEN:
             st.fenster.resize(breite, hoehe)
             yield ('warte', 600)
-            for beschriftung, kurz in ANSICHTEN:
+            for beschriftung, kurz, abschnitt in ANSICHTEN:
                 name = f'{schema}-{wort}-{kurz}'
                 yield from reiter(beschriftung)
-                if kurz == 'dashboard':
+                if abschnitt:
+                    yield js(f"return __k({json.dumps(abschnitt)});")
+                    yield ('warte', 500)
+                if kurz == 'start':
                     yield from smoke_test()
                 yield from pruefe_rand(name)
                 yield from foto(name)
@@ -369,8 +289,8 @@ def ablauf(st: Steuerung):
 
 
 def dialoge(vorsilbe):
-    # Parameter: Auswahl des Modells (Menü)
-    yield from reiter('Parameter')
+    # Templates: Auswahl des Modells (Menü)
+    yield from reiter('Templates')
     yield js("return __k('Modell wählen');")
     yield ('warte', 400)
     yield from pruefe_rand(f'{vorsilbe}-menue-modell')
@@ -379,6 +299,8 @@ def dialoge(vorsilbe):
     yield ('warte', 200)
     # Modelle: Ort wählen, Eintrag entfernen
     yield from reiter('Modelle')
+    yield js("return __k('Auf diesem Rechner');")
+    yield ('warte', 300)
     yield js("return __k('Modell hinzufügen');")
     yield from bis("document.querySelector('[role=dialog]')")
     yield ('warte', 600)
@@ -393,33 +315,46 @@ def dialoge(vorsilbe):
     yield from pruefe_rand(f'{vorsilbe}-dialog-entfernen')
     yield from foto(f'{vorsilbe}-dialog-entfernen')
     yield from schliesse_dialog()
-    # Rahmen: Rückfrage beim Wechsel des Ziels, während ein Server läuft (UI-006/AK2)
+    # Start: Rückfrage beim Wechsel des Ziels, während ein Server läuft (UI-006/AK2)
+    yield from reiter('Start')
     yield js("""const s = document.querySelector('[data-testid=target] select');
         const o = [...s.options].find((o) => o.value && !o.disabled);
-        if (!o) throw new Error('kein anderes Preset zur Wahl');
+        if (!o) throw new Error('kein anderes Template zur Wahl');
         s.value = o.value; s.dispatchEvent(new Event('change', { bubbles: true })); return true;""")
     yield from bis("document.querySelector('[role=dialog]')")
     yield ('warte', 300)
     yield from pruefe_rand(f'{vorsilbe}-dialog-ziel')
     yield from foto(f'{vorsilbe}-dialog-ziel')
     yield from schliesse_dialog()
-    # Empfehlungen: Rückfrage vor dem Laden (UI-007/AK2)
-    yield from reiter('Empfehlungen')
+    # Modelle laden: Rückfrage vor dem Laden (UI-007/AK2)
+    yield from reiter('Modelle')
+    yield js("return __k('Modelle laden');")
+    yield ('warte', 500)
     yield js("return __k('Laden');")
     yield from bis("document.querySelector('[role=dialog]')")
     yield ('warte', 400)
     yield from pruefe_rand(f'{vorsilbe}-dialog-laden')
     yield from foto(f'{vorsilbe}-dialog-laden')
     yield from schliesse_dialog()
-    # Engines: Bezug
+    # Engines: Installation
     yield from reiter('Engines')
-    yield js("""const b = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Beziehen …');
-        if (!b) throw new Error('kein Angebot zum Beziehen'); b.click(); return true;""")
+    yield js("""const b = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Installieren …');
+        if (!b) throw new Error('kein Angebot zum Installieren'); b.click(); return true;""")
     yield from bis("document.querySelector('[role=dialog]')")
     yield ('warte', 1500)
-    yield from pruefe_rand(f'{vorsilbe}-dialog-bezug')
-    yield from foto(f'{vorsilbe}-dialog-bezug')
+    yield from pruefe_rand(f'{vorsilbe}-dialog-installation')
+    yield from foto(f'{vorsilbe}-dialog-installation')
     yield from schliesse_dialog()
+    # Einrichtungsassistent (START-003): erster Schritt
+    yield js("return __k('Assistent öffnen');")
+    yield from bis("document.querySelector('[data-testid=setup]')")
+    yield ('warte', 1500)
+    yield js("const b = [...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Engine ändern'); if (b) b.click(); return true;")
+    yield ('warte', 2500)
+    yield from pruefe_rand(f'{vorsilbe}-assistent')
+    yield from foto(f'{vorsilbe}-assistent')
+    yield js("return __k('Schließen', document.querySelector('[data-testid=setup]'));")
+    yield ('warte', 300)
 
 
 def main():

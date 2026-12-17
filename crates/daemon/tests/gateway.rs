@@ -421,8 +421,8 @@ fn listening_ports(pid: u32) -> Vec<(String, u16)> {
     out
 }
 
-/// GW-002/AK1, AK3, CMD-008/AK1: `GET /v1/models` nennt Namen und Aliase aller
-/// Standard-Presets, ohne einen Server zu starten; je Modell höchstens ein Standard.
+/// GW-002/AK1, AK3, CMD-008/AK1: `GET /v1/models` nennt die Namen aller Presets, ohne einen
+/// Server zu starten; je Modell höchstens ein Standard.
 /// GW-002/AK2: Jeder Name der Liste führt zu seinem Preset.
 #[tokio::test]
 async fn gw_002_ak1_ak2_ak3_cmd_008_ak1_liste() {
@@ -463,12 +463,17 @@ async fn gw_002_ak1_ak2_ak3_cmd_008_ak1_liste() {
         .iter()
         .map(|m| m["id"].as_str().unwrap().to_string())
         .collect();
-    assert_eq!(ids, vec!["alpha-lang", "beta"]);
+    assert_eq!(ids, vec!["a1", "alpha", "alpha-lang", "beta"]);
     assert_eq!(a.json()["object"], "list");
     assert_eq!(c.status().await.unwrap().state.kind(), StateKind::Idle);
     assert_eq!(env.engines_alive(), 0);
 
-    for (name, preset) in [("alpha-lang", "Alpha lang"), ("beta", "Preset beta")] {
+    for (name, preset) in [
+        ("alpha-lang", "Alpha lang"),
+        ("beta", "Preset beta"),
+        ("a1", "Preset alpha"),
+        ("alpha", "Preset alpha"),
+    ] {
         let answer = ask(port, name).await;
         assert_eq!(answer.status, 200, "{name}: {}", answer.text());
         assert_eq!(tokens(&answer).1, vec![name.to_string()]);
@@ -477,8 +482,8 @@ async fn gw_002_ak1_ak2_ak3_cmd_008_ak1_liste() {
     c.stop().await.unwrap();
 }
 
-/// GW-003/AK2: Doppelte Namen erreichbarer Presets verhindern das Speichern; beide werden
-/// genannt.
+/// GW-003/AK2: Doppelt eingetragene Namen verhindern das Speichern; beide Presets werden
+/// genannt, gleich ob eines als Standard markiert ist.
 #[tokio::test]
 async fn gw_003_ak2_doppelte_namen() {
     let mut env = Env::new("doppelt");
@@ -503,9 +508,169 @@ async fn gw_003_ak2_doppelte_namen() {
         "{}",
         e.message
     );
-    // ohne Markierung als Standard ist es nicht erreichbar und darf gespeichert werden
     b.default_for_model = false;
+    assert!(
+        c.call::<Value>("presets.save", json!({ "preset": b }))
+            .await
+            .is_err()
+    );
+    b.aliases = vec!["coder-2".into()];
     save(&mut c, &b).await;
+}
+
+/// Presets wie in der Oberfläche
+async fn presets(c: &mut Client) -> Vec<ServerPreset> {
+    let list: Value = c.call("presets.list", Value::Null).await.unwrap();
+    list["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|g| g["presets"].as_array().unwrap().clone())
+        .map(|p| serde_json::from_value(p).unwrap())
+        .collect()
+}
+
+/// GW-003/AK1, AK6, AK7, GW-004/AK7: Zwei Presets desselben Modells, ohne Markierung und ohne
+/// Angabe eines Namens: Beide sind sofort erreichbar, und eine Anfrage wechselt zwischen ihnen.
+/// Der vergebene Name steht in der Datei und übersteht ein Umbenennen. Der Pfad, den beide
+/// tragen, ist mehrdeutig und nennt ihre Modellnamen; mit Standard-Preset entscheidet dieses.
+#[tokio::test]
+async fn gw_003_ak1_ak6_ak7_gw_004_ak7_zwei_presets_eines_modells() {
+    let mut env = Env::new("zweivorlagen");
+    let mut c = env.client().await;
+    let engine = register(&mut c, "mock").await;
+    let plain = |name: &str| {
+        let mut p = ServerPreset::new(Uuid::new_v4(), name, engine);
+        p.settings.model_ref = Some("/modelle/Qwen4-35B".into());
+        p.settings.set(ParamPath::top("--port"), json!(free_port()));
+        p.settings.raw_extra = vec![env.marker.clone()];
+        p
+    };
+    let (short, long) = (plain("Kurzer Kontext"), plain("Langer Kontext"));
+    save(&mut c, &short).await;
+    save(&mut c, &long).await;
+    let names: BTreeMap<String, Vec<String>> = presets(&mut c)
+        .await
+        .into_iter()
+        .map(|p| (p.name, p.aliases))
+        .collect();
+    assert_eq!(names["Kurzer Kontext"], ["qwen4-35b"]);
+    assert_eq!(names["Langer Kontext"], ["langer-kontext"]);
+
+    let port = enable(&mut c).await;
+    assert_eq!(models(port).await, ["langer-kontext", "qwen4-35b"]);
+    for (name, preset) in [
+        ("qwen4-35b", "Kurzer Kontext"),
+        ("langer-kontext", "Langer Kontext"),
+        ("qwen4-35b", "Kurzer Kontext"),
+    ] {
+        let a = ask(port, name).await;
+        assert_eq!(a.status, 200, "{name}: {}", a.text());
+        assert_eq!(status(&mut c).await["state"]["preset"], preset);
+        assert_eq!(env.engines_alive(), 1);
+    }
+
+    let a = ask(port, "/modelle/Qwen4-35B").await;
+    assert_eq!(a.status, 404, "{}", a.text());
+    assert!(
+        a.text().contains("qwen4-35b") && a.text().contains("langer-kontext"),
+        "{}",
+        a.text()
+    );
+
+    // umbenennen und als Standard markieren: Name bleibt, der Pfad führt zum Standard
+    let mut renamed = presets(&mut c)
+        .await
+        .into_iter()
+        .find(|p| p.id == long.id)
+        .unwrap();
+    renamed.name = "Umbenannt".into();
+    renamed.default_for_model = true;
+    save(&mut c, &renamed).await;
+    assert_eq!(
+        models(port).await,
+        ["langer-kontext", "qwen4-35b", "active"]
+    );
+    let a = ask(port, "/modelle/Qwen4-35B").await;
+    assert_eq!(a.status, 200, "{}", a.text());
+    assert_eq!(status(&mut c).await["state"]["preset"], "Umbenannt");
+    c.stop().await.unwrap();
+}
+
+/// GW-003/AK6: Eine Preset-Datei ohne Modellnamen (von Hand angelegt oder älter) ist unter dem
+/// Namen erreichbar, den sie beim Speichern bekäme; die Datei bleibt unverändert.
+#[tokio::test]
+async fn gw_003_ak6_datei_ohne_modellnamen() {
+    let mut env = Env::new("ohnename");
+    let mut c = env.client().await;
+    let engine = register(&mut c, "mock").await;
+    let mut p = ServerPreset::new(Uuid::new_v4(), "Von Hand", engine);
+    p.settings.model_ref = Some("/modelle/glm".into());
+    p.settings.set(ParamPath::top("--port"), json!(free_port()));
+    p.settings.raw_extra = vec![env.marker.clone()];
+    save(&mut c, &p).await;
+    // den vergebenen Namen wieder aus der Datei nehmen
+    let file = find_file(&env.root, &format!("{}.toml", p.id)).expect("Preset-Datei");
+    let text = std::fs::read_to_string(&file).unwrap();
+    let old: String = text
+        .lines()
+        .filter(|l| !l.starts_with("aliases"))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    assert_ne!(text, old);
+    std::fs::write(&file, &old).unwrap();
+
+    let port = enable(&mut c).await;
+    assert_eq!(models(port).await, ["glm"]);
+    let a = ask(port, "glm").await;
+    assert_eq!(a.status, 200, "{}", a.text());
+    assert_eq!(presets(&mut c).await[0].aliases, ["glm"]);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), old);
+    c.stop().await.unwrap();
+}
+
+/// START-003/AK8: Die Testanfrage geht unter dem Modellnamen über den Modell-Endpunkt, startet
+/// dabei das Preset und liefert die Antwort; ohne Endpunkt sagt der Dienst das.
+#[tokio::test]
+async fn start_003_ak8_testanfrage() {
+    let mut env = Env::new("testanfrage");
+    let mut c = env.client().await;
+    let engine = register(&mut c, "mock").await;
+    save(&mut c, &standard(&env, engine, "alpha", &[])).await;
+    let ask = json!({ "model": "alpha", "prompt": "Hallo" });
+    let e = c
+        .call::<Value>("gateway.test", ask.clone())
+        .await
+        .unwrap_err();
+    assert!(e.to_string().contains("ausgeschaltet"), "{e}");
+    enable(&mut c).await;
+    let r: Value = c.call("gateway.test", ask).await.unwrap();
+    assert_eq!(r["text"], "Hallo aus der Mock-Engine.", "{r}");
+    assert_eq!(status(&mut c).await["state"]["preset"], "Preset alpha");
+    let e = c
+        .call::<Value>(
+            "gateway.test",
+            json!({ "model": "gibtsnicht", "prompt": "x" }),
+        )
+        .await
+        .unwrap_err();
+    assert!(e.to_string().contains("gibtsnicht"), "{e}");
+    c.stop().await.unwrap();
+}
+
+/// erste Datei dieses Namens unterhalb von `dir`
+fn find_file(dir: &Path, name: &str) -> Option<std::path::PathBuf> {
+    for e in std::fs::read_dir(dir).ok()?.flatten() {
+        let path = e.path();
+        if path.is_dir() {
+            if let Some(hit) = find_file(&path, name) {
+                return Some(hit);
+            }
+        } else if e.file_name() == name {
+            return Some(path);
+        }
+    }
+    None
 }
 
 /// GW-001/AK3, AK4, GW-004/AK1, AK3, AK4, AK5, GW-003/AK1, AK3, GW-012/AK2, AK4: Ein Client,
@@ -1451,7 +1616,6 @@ async fn gw_016_ak2_ak3_ak4_ak8_gw_017_ak2_ueber_den_festen_namen() {
     let port = enable(&mut c).await;
     // AK8: Ziel ohne Standard-Markierung, über die Einstellung selbst (AK1)
     set(&mut c, "gateway_fixed_target", json!(b.id.to_string())).await;
-    assert!(!models(port).await.contains(&"beta".to_string()));
 
     // AK2, AK3: wie eine Anfrage nach dem Ziel; die Engine sieht „beta"
     let r = ask(port, "local-default").await;

@@ -337,7 +337,7 @@ describe('Bezug mit Version und Eingaben; Radiance', () => {
   it('ENG-016/AK1, ENG-022/AK2: erkannte GPU-Familie und Version vor dem Bezug; beides geht in Vorschau und Bezug', async () => {
     render(Engines);
     const offer = await waitFor(() => screen.getByTestId('offer-radiance'));
-    await fireEvent.click(within(offer).getAllByRole('button', { name: 'Beziehen …' })[1]);
+    await fireEvent.click(within(offer).getAllByRole('button', { name: 'Installieren …' })[1]);
     const dialog = await waitFor(() => screen.getByRole('dialog'));
     const gpu = (await waitFor(() => within(dialog).getByLabelText('GPU-Familie'))) as HTMLInputElement;
     expect(gpu.value).toBe('gfx1201');
@@ -345,7 +345,7 @@ describe('Bezug mit Version und Eingaben; Radiance', () => {
     await fireEvent.input(gpu, { target: { value: 'gfx1151' } });
     await fireEvent.input(within(dialog).getByLabelText('Version'), { target: { value: '2.6.0' } });
     await waitFor(() => expect(dialog.textContent).toContain('cmake -DRAD_GPU_TARGETS=gfx1151 v2.6.0'));
-    await fireEvent.click(within(dialog).getByRole('button', { name: 'Bezug starten' }));
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Installieren' }));
     await waitFor(() =>
       expect(called('engines.install')[0]?.params).toEqual({ kind: 'radiance', variant: 'quellcode', version: '2.6.0', inputs: { gpu: 'gfx1151' } }),
     );
@@ -355,7 +355,7 @@ describe('Bezug mit Version und Eingaben; Radiance', () => {
     previewSelectable = false;
     render(Engines);
     const offer = await waitFor(() => screen.getByTestId('offer-radiance'));
-    await fireEvent.click(within(offer).getAllByRole('button', { name: 'Beziehen …' })[0]);
+    await fireEvent.click(within(offer).getAllByRole('button', { name: 'Installieren …' })[0]);
     const dialog = await waitFor(() => screen.getByRole('dialog'));
     await waitFor(() => expect(dialog.textContent).toContain('Bauen'));
     expect(within(dialog).queryByLabelText('Version')).toBeNull();
@@ -384,7 +384,7 @@ describe('Aktualisieren aus dem laufenden Betrieb', () => {
     await waitFor(() => expect(called('engines.upgrade')[0]?.params).toEqual({ id: 'm1', stop_server: true }));
   });
 
-  it('ENG-024/AK2, AK3: nach der Aktualisierung Schemaänderungen, betroffene Presets und das Angebot des Smoke-Tests; kein Neustart', async () => {
+  it('ENG-024/AK2, AK3: nach der Aktualisierung Schemaänderungen, betroffene Templates und das Angebot der Testanfrage; kein Neustart', async () => {
     store.lastUpgrade = 'm1';
     render(Engines);
     const result = await waitFor(() => screen.getByTestId('upgrade-result'));
@@ -392,7 +392,7 @@ describe('Aktualisieren aus dem laufenden Betrieb', () => {
     expect(result.textContent).toContain('--neu-flag');
     expect(result.textContent).toContain('--alt-flag');
     await waitFor(() => expect(result.textContent).toContain('Qwen schnell'));
-    expect(within(result).getByRole('button', { name: 'Preset starten und Smoke-Test' })).toBeTruthy();
+    expect(within(result).getByRole('button', { name: 'Starten und testen' })).toBeTruthy();
     expect(called('server.start').length).toBe(0);
   });
 });

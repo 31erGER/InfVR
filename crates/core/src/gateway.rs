@@ -66,6 +66,11 @@ pub enum ModelNames {
         #[ts(optional)]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         aliases: Option<String>,
+        /// Schlüssel eines Eintrags mit seiner Modelldatei; nimmt das gewählte Modell auf
+        /// ([`with_model_instance`], MDL-011/AK1)
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        model: Option<String>,
     },
 }
 
@@ -78,6 +83,55 @@ pub struct ModelName {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rewrite_to: Option<String>,
+}
+
+/// Trägt das gewählte Modell dort ein, wo eine Engine mit benannten Modellen es erwartet
+/// (MDL-011/AK1): im einzigen Eintrag des Abschnitts, ohne Eintrag in einem neuen mit dem
+/// Namen der Datei. Bei mehreren Einträgen steht das Modell in den Parametern.
+pub fn with_model_instance(settings: &mut LaunchSettings, names: &ModelNames) {
+    let ModelNames::Instances {
+        section,
+        model: Some(key),
+        ..
+    } = names
+    else {
+        return;
+    };
+    let Some(model) = settings.model_ref.clone().filter(|m| !m.trim().is_empty()) else {
+        return;
+    };
+    let instances: BTreeSet<String> = settings
+        .values
+        .keys()
+        .filter(|p| &p.section == section)
+        .filter_map(|p| p.instance.clone())
+        .collect();
+    let instance = if instances.len() > 1 {
+        return;
+    } else {
+        instances.into_iter().next().unwrap_or_else(|| {
+            let name = model_slug(&model);
+            if name.is_empty() {
+                FALLBACK_NAME.into()
+            } else {
+                name
+            }
+        })
+    };
+    settings.set(
+        ParamPath::instance(section.clone(), instance, key.clone()),
+        Value::String(model),
+    );
+}
+
+/// Name aus Pfad oder Kennung eines Modells: der letzte Teil, ohne `.rad`.
+fn model_slug(model: &str) -> String {
+    let last = model
+        .trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .unwrap_or(model);
+    slug(last.strip_suffix(".rad").unwrap_or(last))
 }
 
 fn text_list(value: Option<&Value>) -> Vec<String> {
@@ -110,7 +164,9 @@ fn engine_names(preset: &ServerPreset, names: &ModelNames) -> Vec<String> {
             let set = text_list(preset.settings.values.get(param));
             if set.is_empty() { model_ref() } else { set }
         }
-        ModelNames::Instances { section, aliases } => {
+        ModelNames::Instances {
+            section, aliases, ..
+        } => {
             let mut instances: Vec<&String> = preset
                 .settings
                 .values
@@ -189,7 +245,95 @@ pub fn with_model_names(
     settings
 }
 
-/// Ein Name, der in mehreren erreichbaren Presets vorkommt (GW-003/AK2).
+// --- Vergabe von Modellnamen (GW-003/AK6, Spec v1.12 §2) ----------------------------------
+
+/// Anfang eines Namens, wenn weder Modell noch Preset brauchbare Zeichen liefern
+const FALLBACK_NAME: &str = "template";
+
+/// Form eines vergebenen Modellnamens: Kleinbuchstaben, Ziffern, Punkt und Bindestrich.
+pub fn slug(text: &str) -> String {
+    let mut out = String::new();
+    for c in text.chars().flat_map(char::to_lowercase) {
+        match c {
+            'ä' => out.push_str("ae"),
+            'ö' => out.push_str("oe"),
+            'ü' => out.push_str("ue"),
+            'ß' => out.push_str("ss"),
+            c if c.is_ascii_alphanumeric() || c == '.' => out.push(c),
+            _ if out.ends_with('-') => {}
+            _ => out.push('-'),
+        }
+    }
+    out.trim_matches(['-', '.']).to_string()
+}
+
+/// Modellname für ein Preset ohne eigenen: aus dem Namen, den die Engine dem Modell gibt
+/// (`own`; von einem Pfad der letzte Teil), sonst aus dem Namen des Presets, zuletzt mit
+/// Nummer. Bei mehreren Modellen in einem Preset zählt nur dessen Name.
+pub fn suggest_name(preset: &ServerPreset, own: &[String], taken: &BTreeSet<String>) -> String {
+    let model = match own {
+        [one] => Some(model_slug(one)),
+        _ => None,
+    };
+    let named = slug(&preset.name);
+    let base = if named.is_empty() {
+        FALLBACK_NAME.to_string()
+    } else {
+        named
+    };
+    model
+        .filter(|m| !m.is_empty())
+        .into_iter()
+        .chain([base.clone()])
+        .chain((2u32..).map(|n| format!("{base}-{n}")))
+        .find(|name| !taken.contains(name))
+        .unwrap_or(base)
+}
+
+/// Gibt Presets ohne Modellnamen einen und nennt sie; die übrigen bleiben unverändert.
+/// `own` liefert die Namen der Engine, `reserved` die festen Namen des Endpunkts.
+pub fn fill_names(
+    presets: &mut [ServerPreset],
+    own: impl Fn(&ServerPreset) -> Vec<String>,
+    reserved: &[&str],
+) -> BTreeSet<Uuid> {
+    let engine: Vec<(Uuid, Vec<String>)> = presets.iter().map(|p| (p.id, own(p))).collect();
+    let mut entered: BTreeSet<String> = presets
+        .iter()
+        .flat_map(|p| p.aliases.iter().cloned())
+        .chain(reserved.iter().map(|s| s.to_string()))
+        .collect();
+    let mut filled = BTreeSet::new();
+    for p in presets.iter_mut() {
+        if p.aliases.iter().any(|a| !a.is_empty()) {
+            continue;
+        }
+        let mut taken = entered.clone();
+        taken.extend(
+            engine
+                .iter()
+                .filter(|(id, _)| *id != p.id)
+                .flat_map(|(_, names)| names.iter().cloned()),
+        );
+        let own = engine
+            .iter()
+            .find(|(id, _)| *id == p.id)
+            .map(|(_, names)| names.as_slice())
+            .unwrap_or_default();
+        let name = suggest_name(p, own, &taken);
+        entered.insert(name.clone());
+        p.aliases = vec![name];
+        filled.insert(p.id);
+    }
+    filled
+}
+
+/// Steht ein Name in der Liste des Endpunkts? Dateipfade nicht (GW-002/AK1).
+pub fn is_listed(name: &str) -> bool {
+    !name.starts_with('/')
+}
+
+/// Ein Name, der an mehreren Presets eingetragen ist (GW-003/AK2).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export)]
 pub struct NameConflict {
@@ -198,15 +342,13 @@ pub struct NameConflict {
     pub presets: Vec<String>,
 }
 
-/// Doppelte Namen unter den erreichbaren Presets; verglichen wird genau (GW-003/AK5).
-pub fn name_conflicts(entries: &[(&ServerPreset, Vec<ModelName>)]) -> Vec<NameConflict> {
+/// Doppelt eingetragene Namen; verglichen wird genau (GW-003/AK5).
+pub fn name_conflicts(presets: &[&ServerPreset]) -> Vec<NameConflict> {
     let mut by_name: BTreeMap<&str, Vec<String>> = BTreeMap::new();
-    for (preset, names) in entries {
-        for n in names {
-            let list = by_name.entry(n.name.as_str()).or_default();
-            if !list.contains(&preset.name) {
-                list.push(preset.name.clone());
-            }
+    for preset in presets {
+        let own: BTreeSet<&str> = preset.aliases.iter().map(String::as_str).collect();
+        for name in own.into_iter().filter(|n| !n.is_empty()) {
+            by_name.entry(name).or_default().push(preset.name.clone());
         }
     }
     by_name
@@ -226,16 +368,50 @@ pub struct Route {
     pub rewrite_to: Option<String>,
 }
 
-/// Zuordnung Name → Preset; bei doppelten Namen gilt der erste (die Oberfläche verhindert
-/// das Speichern, GW-003/AK2).
-pub fn routes(entries: &[(&ServerPreset, Vec<ModelName>)]) -> BTreeMap<String, Route> {
-    let mut out = BTreeMap::new();
+/// Alle Namen des Endpunkts außer den festen.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RouteTable {
+    pub routes: BTreeMap<String, Route>,
+    /// Namen, die nur die Engine vorgibt und die mehrere Presets tragen, ohne dass genau eines
+    /// davon Standard ist (GW-003/AK7)
+    pub ambiguous: BTreeMap<String, Vec<Uuid>>,
+}
+
+/// Zuordnung Name → Preset nach Rang (Spec v1.12 §2, GW-003/AK7): eingetragener Name, Name der
+/// Engine am einzigen Standard-Preset, Name der Engine am einzigen Träger; sonst mehrdeutig.
+pub fn routes(entries: &[(&ServerPreset, Vec<ModelName>)]) -> RouteTable {
+    let mut out = RouteTable::default();
+    let mut engine: BTreeMap<&str, Vec<(&ServerPreset, Route)>> = BTreeMap::new();
     for (preset, names) in entries {
         for n in names {
-            out.entry(n.name.clone()).or_insert_with(|| Route {
+            let route = Route {
                 preset: preset.id,
                 rewrite_to: n.rewrite_to.clone(),
-            });
+            };
+            if preset.aliases.contains(&n.name) {
+                out.routes.entry(n.name.clone()).or_insert(route);
+            } else {
+                engine.entry(&n.name).or_default().push((preset, route));
+            }
+        }
+    }
+    for (name, carriers) in engine {
+        if out.routes.contains_key(name) {
+            continue;
+        }
+        let mut standard = carriers.iter().filter(|(p, _)| p.default_for_model);
+        let chosen = match (standard.next(), standard.next(), carriers.as_slice()) {
+            (Some((_, route)), None, _) | (None, _, [(_, route)]) => Some(route.clone()),
+            _ => None,
+        };
+        match chosen {
+            Some(route) => {
+                out.routes.insert(name.to_string(), route);
+            }
+            None => {
+                let ids = carriers.iter().map(|(p, _)| p.id).collect();
+                out.ambiguous.insert(name.to_string(), ids);
+            }
         }
     }
     out

@@ -66,6 +66,6 @@ JSON
 
 mkdir -p "$ziel" && uebergib "$ziel"
 docker run --rm --init --network "container:$ui" --user "$BESITZER" \
-    -e HOME=/tmp -e XDG_RUNTIME_DIR=/tmp -e NO_AT_BRIDGE=1 -e LANG=de_DE.UTF-8 -e LANGUAGE=de \
+    -e HOME=/tmp -e XDG_RUNTIME_DIR=/tmp -e NO_AT_BRIDGE=1 -e LANG=de_DE.UTF-8 -e LANGUAGE=de -e PYTHONDONTWRITEBYTECODE=1 \
     -v "$SRC:/work/src" -w /work/src infvr-bildschirm \
     xvfb-run -a -s '-screen 0 1600x1200x24' python3 tools/bildschirmfotos.py "$ziel" "${weitere[@]}"

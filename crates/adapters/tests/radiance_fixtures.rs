@@ -222,7 +222,7 @@ fn eng_004_eng_012_ak4_profil() {
     }
 }
 
-/// ENG-023/AK1, AK4, AK5: Die Vorlage bietet Radiance vorgebaut und aus dem Quellcode an;
+/// ENG-023/AK1, AK4, AK5: Die Vorlage bietet Radiance in Docker, vorgebaut und aus dem Quellcode an;
 /// jede Variante nennt ihre Quelle und wie die neueste Version ermittelt wird.
 /// ENG-016/AK1: Der Bau aus dem Quellcode zeigt die GPU-Familie vor dem Bau als Eingabe
 /// mit Vorschlag.
@@ -231,13 +231,13 @@ fn eng_023_ak1_ak4_ak5_eng_016_ak1_vorlage() {
     let recipe = Recipe::from_toml(RadianceAdapter.default_recipe().unwrap()).unwrap();
     assert_eq!(recipe.engine, "radiance");
     let ids: Vec<&str> = recipe.variants.iter().map(|v| v.id.as_str()).collect();
-    assert_eq!(ids, vec!["vorgebaut", "quellcode"]);
+    assert_eq!(ids, vec!["docker", "vorgebaut", "quellcode"]);
     for v in &recipe.variants {
         assert!(!v.source.is_empty(), "{}", v.id);
         assert!(v.latest.is_some(), "{}", v.id);
         assert!(v.takes_version(), "{}", v.id);
     }
-    let build = &recipe.variants[1];
+    let build = &recipe.variants[2];
     let gpu = build.inputs.iter().find(|i| i.id == "gpu").unwrap();
     assert!(!gpu.detect.is_empty(), "Vorschlag aus der Erkennung");
     let plan = infvr_core::recipe::plan(
@@ -272,6 +272,7 @@ fn gw_013_ak1_ak2_ak3_eigener_modellwechsel() {
         ModelNames::Instances {
             section: "models".into(),
             aliases: Some("aliases".into()),
+            model: Some("model".into()),
         }
     );
     let s = schema();
@@ -325,4 +326,55 @@ fn gw_013_ak1_ak2_ak3_eigener_modellwechsel() {
         json!("/m/q.rad"),
     );
     assert!(RadianceAdapter.single_model_values(&one).is_empty());
+}
+
+/// ENG-032/AK6: Radiance nennt seine Version nicht; im Container steht die der Marke des
+/// Images an der Installation. Eine Marke ohne Version bleibt leer.
+#[test]
+fn eng_032_ak6_version_aus_der_marke() {
+    use infvr_adapters::run::{Captured, RunError};
+    use infvr_adapters::runner::Runner;
+    use std::collections::BTreeMap;
+    use std::path::Path;
+    use std::time::Duration;
+
+    struct Image(&'static str);
+    impl Runner for Image {
+        fn engine(
+            &self,
+            args: &[&str],
+            _env: &BTreeMap<String, String>,
+            _timeout: Duration,
+        ) -> Result<Captured, RunError> {
+            let help = args == ["--help"];
+            Ok(Captured {
+                code: Some(if help { 0 } else { 2 }),
+                stdout: if help { HELP.into() } else { String::new() },
+                stderr: String::new(),
+            })
+        }
+        fn tool(
+            &self,
+            program: &str,
+            _args: &[&str],
+            _env: &BTreeMap<String, String>,
+            _timeout: Duration,
+        ) -> Result<Captured, RunError> {
+            Err(RunError::NotFound(program.into()))
+        }
+        fn local_program(&self) -> Option<&Path> {
+            None
+        }
+        fn describe(&self) -> String {
+            self.0.into()
+        }
+    }
+    for (image, version) in [
+        ("stilldeadcode/radiance:2.10.1", "2.10.1"),
+        ("stilldeadcode/radiance:latest", ""),
+        ("registry.example:5000/radiance", ""),
+    ] {
+        let found = RadianceAdapter.detect_in(&Image(image)).unwrap();
+        assert_eq!(found.version, version, "{image}");
+    }
 }

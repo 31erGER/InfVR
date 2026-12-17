@@ -87,6 +87,17 @@ pub struct Input {
     pub default: String,
 }
 
+const DEFAULT_RANK: u32 = 100;
+
+fn default_rank() -> u32 {
+    DEFAULT_RANK
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_default_rank(rank: &u32) -> bool {
+    *rank == DEFAULT_RANK
+}
+
 /// Eine beziehbare Variante.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(deny_unknown_fields)]
@@ -99,6 +110,15 @@ pub struct Variant {
     /// woher geladen wird; die Oberfläche nennt es vor dem Bezug (DIST-005/AK5)
     #[serde(default)]
     pub source: String,
+    /// Hersteller der GPU, für die die Variante gebaut ist; ohne Angabe braucht sie keine
+    /// (START-003/AK6)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub gpu: Option<crate::telemetry::GpuVendor>,
+    /// Rang für die Empfehlung im Assistenten, kleiner zuerst (START-003/AK6)
+    #[serde(default = "default_rank", skip_serializing_if = "is_default_rank")]
+    #[ts(as = "Option<u32>", optional)]
+    pub rank: u32,
     /// Laufzeit der entstehenden Installation (ENG-025/AK1); gespeicherte Rezepte ohne das
     /// Feld sind lokal
     #[serde(default, skip_serializing_if = "crate::container::Runtime::is_local")]
@@ -543,7 +563,7 @@ pub fn validate_variants(variants: &[Variant]) -> Result<(), String> {
         }
         if v.source.trim().is_empty() {
             return Err(format!(
-                "{at}: Quelle fehlt (source) – die Oberfläche nennt sie vor dem Bezug"
+                "{at}: Quelle fehlt (source) – die Oberfläche nennt sie vor der Installation"
             ));
         }
         let only_dir = [DIR.to_string()];

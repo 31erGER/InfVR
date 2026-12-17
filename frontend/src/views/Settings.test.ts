@@ -211,10 +211,10 @@ describe('Einstellungen', () => {
     expect(screen.queryByTestId('secrets-volatile')).toBeNull();
   });
 
-  it('START-003/AK3: eine ausgeblendete Ersteinrichtung lässt sich wieder einblenden', async () => {
+  it('START-003/AK3: ein übersprungener Assistent lässt sich wieder einschalten', async () => {
     store.setupGuide = 'hidden';
     render(Settings);
-    const box = (await waitFor(() => screen.getByLabelText('Erste Schritte auf dem Dashboard zeigen'))) as HTMLInputElement;
+    const box = (await waitFor(() => screen.getByLabelText('Einrichtungsassistent beim Öffnen zeigen'))) as HTMLInputElement;
     expect(box.checked).toBe(false);
     await fireEvent.click(box);
     await waitFor(() => expect(called('settings.set').at(-1)?.params).toEqual({ key: 'setup_guide', value: 'guide' }));

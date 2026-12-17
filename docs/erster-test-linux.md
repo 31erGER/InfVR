@@ -1,8 +1,8 @@
 # Erster Test am Linux-Rechner: Paiton und Radiance
 
-Anleitung für den ersten Test mit echter GPU (E-029): InfVR aus dem Quellstand bauen, als eigenständiges Programm `infvr-server` starten und im Browser je einen Server mit **Radiance** (vorgebaut, als gewöhnliches Programm) und mit **Paiton** (vLLM mit dem Paiton-Plugin, im eigenen Container) starten.
+Anleitung für den ersten Test mit echter GPU (E-029): InfVR aus dem Quellstand bauen, als `infvr-server` starten und im Browser mit dem Assistenten zwei Modelle einrichten, zwischen denen ein Client wie Paperclip per Modellname wechselt.
 
-**Radiance ist die Vorgabe**, bis Paiton auf diesem Rechner stabil läuft oder der Kernel gepatcht ist (E-030): Es steht in der Empfehlungsliste vorn, und das erste Preset aus einer Radiance-Vorlage wird selbsttätig Ziel des festen Modellnamens `local-default`. Deshalb kommt Radiance in dieser Anleitung zuerst.
+**Radiance ist die Vorgabe**, bis Paiton auf diesem Rechner stabil läuft oder der Kernel gepatcht ist (E-030), und läuft in Docker (E-036). Paiton kommt danach.
 
 Was hier als „ungeprüft“ steht, ist an Dokumentation oder Installation noch nicht belegt; genau das soll der Test zeigen. Ergebnisse bitte nach dem [Abschnitt am Ende](#was-zurückmelden) zurückmelden.
 
@@ -10,12 +10,12 @@ Was hier als „ungeprüft“ steht, ist an Dokumentation oder Installation noch
 
 | Was | Prüfen mit | Wofür |
 |---|---|---|
-| `git`, Docker | `docker version` ohne `sudo` zeigt Client **und** Server | Bauen; Paiton läuft im Container. Fehlt der Server-Teil: Benutzer in die Gruppe `docker` aufnehmen (`sudo usermod -aG docker $USER`, neu anmelden). |
+| `git`, Docker | `docker version` ohne `sudo` zeigt Client **und** Server | Bauen; Radiance und Paiton laufen im Container. Fehlt der Server-Teil: Benutzer in die Gruppe `docker` aufnehmen (`sudo usermod -aG docker $USER`, neu anmelden). |
 | Treiber `amdgpu` | `ls -l /dev/kfd /dev/dri/` | GPU für beide Engines |
 | Gruppen `render` und `video` | `groups` | Zugriff auf `/dev/kfd` und `/dev/dri/renderD*` ohne `sudo` |
-| `curl`, `tar` | `curl --version`, `tar --version` | Radiance „Vorgebaut“ lädt das Image ohne Docker |
+| `curl`, `tar` | `curl --version`, `tar --version` | nur für Radiance „Ohne Docker, vorgebaut“ |
 | `hf` (Hugging Face CLI) | `hf version` | Modelle für Radiance aus der Empfehlungsliste; etwa `pipx install huggingface_hub` oder `uv tool install huggingface_hub`. InfVR prüft das vor dem Laden und nennt die Abhilfe. |
-| Platz | `df -h ~` | Paiton: rund 45 GB für die Gewichte unter `~/paiton-models/qwen4-35b` plus das Image (laut Empfehlungsliste 39,1 GiB, ungeprüft); Radiance: Modell 37,7 bis 38,9 GiB, Image 391 MiB (ungeprüft). InfVR verlangt zusätzlich 10 GB Reserve (einstellbar). |
+| Platz | `df -h ~` | Paiton: rund 45 GB für die Gewichte unter `~/paiton-models/qwen4-35b` plus das Image (laut Empfehlungsliste 39,1 GiB, ungeprüft); Radiance: je Modell 19,4 bis 43,0 GiB, dazu das Image. InfVR verlangt zusätzlich 10 GB Reserve (einstellbar). |
 
 ## 2. Tatsachen des Rechners
 
@@ -45,39 +45,40 @@ tar -xzf dist/infvr-server-*-x86_64-linux.tar.gz -C ~/Programme
 
 Der Bau läuft in Containern und braucht nur Docker. Er baut zuerst die Oberfläche (Node), dann mit Rust die beiden Programme `infvr-server` (Dienst, Modell-Endpunkt und eingebettete Oberfläche in einem Prozess) und `infvr-ctl` (Befehlsprogramm) und packt sie mit der Lizenz ins Archiv. Das Skript nennt jeden Schritt und zeigt die Ausgabe von Docker und cargo laufend; der erste Bau lädt Basis-Images und Pakete und dauert einige Minuten, spätere nutzen den Zwischenspeicher. Das Programm nennt die Adresse, in der Vorgabe `http://127.0.0.1:8787`; im Browser öffnen. Beenden mit Strg+C; laufende Server der Engines beendet InfVR dabei mit.
 
-Nicht den Container-Weg (`docker compose`) nehmen: Dort läuft InfVR selbst in einem Container und kann Paiton nicht als eigenen Container starten.
+Nicht den Container-Weg (`docker compose`) nehmen: Dort läuft InfVR selbst in einem Container und kann Radiance und Paiton nicht als eigene Container starten.
 
-## 4. Systemprüfung
+## 4. Erstes Modell einrichten
 
-**Einstellungen → Systemprüfung.** Sie nennt Treiber, Gerätedateien, Gruppen und Kernel. Erwartet: ein Hinweis zu Kernel 7.0.x für Paiton, sonst keine Mängel. Ein Bildschirmfoto der Liste hilft bei der Auswertung.
+Beim ersten Öffnen steht der Assistent da. Fehlt auf dem Rechner etwas, nennt er es und bietet die Abhilfe als Knopf an.
 
-## 5. Radiance (vorgebaut, Vorgabe)
+1. **Engine:** „Radiance, In Docker“ **Installieren**. InfVR lädt das Image mit `docker pull`.
+2. **Modell:** Schon geladene Modelle stehen unter „Auf diesem Rechner“. Sonst „Qwen4-35B-A3B, IQ4R“ **Laden**; die Rückfrage nennt Quelle, Größe, Ziel und freien Platz.
+3. **Template:** Vorschlag prüfen, **Template speichern**. Der Modellname darin ist der Name, unter dem Clients es anfragen.
+4. **Verbinden:** **Adresse einschalten**, dann **Testanfrage senden**. Darunter stehen Adresse, Schlüssel und Modellname für Paperclip und Pi.
 
-1. **Engines → Engine beziehen → Radiance**, Variante „Vorgebaut (AMD, aus dem Image)“, Version `latest` oder die neueste Marke. InfVR lädt das Image ohne Docker mit `curl` von Docker Hub und entpackt es in sein eigenes Verzeichnis. Der Betrieb mit GPU außerhalb eines Containers ist ungeprüft.
-2. **Empfehlungen:** etwa „Qwen4-35B-A3B IQ4R v4 (Radiance)“ **Laden**. Die Rückfrage nennt Quelle, Größe, Ziel und freien Platz; geladen wird mit `hf download`.
-3. Danach am Eintrag **Preset aus Vorlage anlegen**. Die Vorlage setzt `max-num-seqs` 4, weil die Bildschirme an der R9700 hängen (Wert des Briefs, vorläufig). Hat `local-default` noch kein Ziel, wird dieses Preset sein Ziel; die Ansicht sagt das, und die Karte **Ziel** zeigt es.
-4. **Parameter:** Preset prüfen; die Vorschau zeigt die erzeugte YAML-Konfiguration.
-5. **Dashboard → Starten.** Die Ausgabe steht im Terminal des Dashboards. Ist der Server bereit: **Smoke-Test** mit einem kurzen Prompt, danach **Beenden**; InfVR wartet, bis der GPU-Speicher frei ist.
+Die Werte des Templates stammen von der Modellkarte und aus der [Radiance-Anleitung](Radiance-auf-Kubuntu-26-einrichten.md) (E-037) und sind auf diesem Rechner ungeprüft.
+
+## 5. Zweites Modell und Wechsel
+
+**Weiteres Modell einrichten**, diesmal „Qwen3.8-27B, IQ5R“. Danach wechselt der Modellname in der Anfrage das Modell: InfVR beendet den laufenden Server, wartet auf den freien GPU-Speicher und startet das andere Template.
+
+```sh
+curl -s http://127.0.0.1:8788/v1/models     # nennt die Modellnamen der Templates
+curl -s http://127.0.0.1:8788/v1/chat/completions -H 'Content-Type: application/json' \
+  -d '{"model":"<Modellname>","messages":[{"role":"user","content":"Sag Hallo."}],"max_tokens":32}'
+```
+
+Die Startseite zeigt, welches Template läuft, und unter „Letzte Wechsel“, wie lange jeder gedauert hat.
 
 ## 6. Paiton (vLLM mit Paiton-Plugin)
 
-1. **Engines → Engine beziehen → Paiton**, Variante „Paiton: Qwen4-35B-A3B“. Marke des Images und Zwischenspeicher für die Gewichte wie vorgegeben lassen. **Bezug starten** lädt das Image mit `docker pull` als Auftrag mit Fortschritt; danach steht die Installation in der Liste.
-2. **Empfehlungen:** Der Eintrag „Paiton: Image für Qwen4-35B-A3B (ROCm)“ steht danach auf „geladen“. Dort **Preset aus Vorlage anlegen** (Gewichte 3bit; die Vorlage 4bit gibt es ebenso). Felder, die die Vorlage offen lässt, nennt die Ansicht; der Kontext ist als vorläufig markiert. Das Ziel von `local-default` bleibt dabei, wie es ist.
-3. **Parameter:** Preset prüfen. Die Vorschau zeigt den vollständigen `docker run`-Befehl mit `--device /dev/kfd` und dem gewählten `renderD*`.
-4. **Dashboard → Starten.** Beim ersten Start lädt das Image die Gewichte selbst in den Zwischenspeicher (rund 45 GB); das dauert. Die Ausgabe steht im Terminal des Dashboards.
-5. Ist der Server bereit: **Smoke-Test** im Dashboard mit einem kurzen Prompt. Danach **Beenden**; InfVR wartet, bis der GPU-Speicher frei ist. Bleibt Paiton bei 0 Token je Sekunde hängen, ist das der berichtete Fehler auf Kernel 7.0.x; bitte die letzten Zeilen des Terminals mitschicken.
-
-## 7. Optional: Modell-Endpunkt und fester Modellname
-
-**Dashboard, Kachel „Modell-Endpunkt“: Schalter „eingeschaltet“.** Danach nimmt `http://127.0.0.1:8788/v1` Anfragen an. Mit dem Modellnamen `local-default` geht jede Anfrage an das in der Karte **Ziel** gewählte Preset, nach Abschnitt 5 also an das Radiance-Preset. Ein Wechsel zwischen dem Paiton- und dem Radiance-Preset beendet den laufenden Server, wartet auf den freien GPU-Speicher und startet das andere.
-
-```sh
-curl -s http://127.0.0.1:8788/v1/chat/completions -H 'Content-Type: application/json' \
-  -d '{"model":"local-default","messages":[{"role":"user","content":"Sag Hallo."}],"max_tokens":32}'
-```
+1. **Start → Modell einrichten**, im ersten Schritt **Engine ändern → Weitere Möglichkeiten anzeigen → Paiton**, **Installieren**. Die Systemprüfung (Einstellungen) zeigt zu Kernel 7.0.x einen Hinweis, sonst sollte dort nichts Rotes stehen.
+2. Modell und Template wie oben. Beim ersten Start lädt das Image die Gewichte selbst in den Zwischenspeicher (rund 45 GB); das dauert.
+3. Bleibt Paiton bei 0 Token je Sekunde hängen, ist das der berichtete Fehler auf Kernel 7.0.x; bitte die letzten Zeilen des Terminals mitschicken.
 
 ## Was zurückmelden
 
-- Je Engine: Hat der Bezug geklappt? Startet der Server bis „bereit“? Kommt beim Smoke-Test eine Antwort, und wie viele Token je Sekunde zeigt das Dashboard?
-- Bei Fehlern: die letzten Zeilen des Terminals im Dashboard, oder den Absturzbericht. Wo er liegt, steht in der [Fehlersuche](fehlersuche.md#angaben-für-eine-fehlermeldung).
+- Je Engine: Hat die Installation geklappt? Startet der Server bis „bereit“? Kommt auf die Testanfrage eine Antwort?
+- Wechsel: Wie lange dauert er laut „Letzte Wechsel“, und bekommt Paperclip danach seine Antwort oder bricht es vorher ab?
+- Bei Fehlern: die letzten Zeilen des Terminals auf der Startseite, oder den Absturzbericht. Wo er liegt, steht in der [Fehlersuche](fehlersuche.md#angaben-für-eine-fehlermeldung).
 - Was in der Oberfläche fehlte, unklar war oder hakte.

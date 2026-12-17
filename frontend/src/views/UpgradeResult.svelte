@@ -44,7 +44,7 @@
     const r = await store.attempt(() => transport.invoke('server.start', { preset: $state.snapshot(preset) }));
     if (r !== undefined) {
       store.selectedPresetId = preset.id;
-      store.navigate = { tab: 'dashboard' };
+      store.navigate = { tab: 'start' };
       onclose();
     }
   }
@@ -68,27 +68,27 @@
     <p class="muted">Das Schema der Engine ist unverändert.</p>
   {/if}
   {#if affected.length}
-    <p>Betroffene Presets – im Editor wird je Abweichung entschieden, nichts ändert sich von selbst:</p>
+    <p>Betroffene Templates – im Editor wird je Abweichung entschieden, nichts ändert sich von selbst:</p>
     <ul>
       {#each affected as a (a.preset.id)}
         <li>
-          <button class="link" onclick={() => { store.selectedPresetId = a.preset.id; store.navigate = { tab: 'editor' }; }}>{a.preset.name}</button>
+          <button class="link" onclick={() => { store.openTemplate(a.preset.id); }}>{a.preset.name}</button>
           <span class="muted small">{a.deviations.map((d) => d.path).join(', ')}</span>
         </li>
       {/each}
     </ul>
   {:else if presets.length}
-    <p class="muted">Alle Presets dieser Installation passen zum Schema.</p>
+    <p class="muted">Alle Templates dieser Installation passen zum Schema.</p>
   {/if}
   {#if presets.length}
     <div class="row">
-      <span class="muted small grow">Der Server wird nicht von selbst gestartet. Zum Prüfen ein Preset starten und im Dashboard einen Prompt senden.</span>
+      <span class="muted small grow">Der Server wird nicht von selbst gestartet. Zum Prüfen ein Template starten und auf der Startseite eine Testanfrage senden.</span>
       {#if presets.length > 1}
-        <select aria-label="Preset für den Smoke-Test" bind:value={chosen}>
+        <select aria-label="Template für die Testanfrage" bind:value={chosen}>
           {#each presets as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
         </select>
       {/if}
-      <button class="primary" onclick={startSmoke}>Preset starten und Smoke-Test</button>
+      <button class="primary" onclick={startSmoke}>Starten und testen</button>
     </div>
   {/if}
 </div>

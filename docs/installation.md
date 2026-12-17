@@ -29,7 +29,7 @@ Gesetzt in der Umgebung oder in einer Datei `.env` neben der Compose-Datei. Ordn
 |---|---|---|
 | `INFVR_MODELLE` | Volume `infvr-modelle` | Ordner des Rechners mit Modellen; im Container nur lesend unter `/modelle` |
 | `INFVR_HF_CACHE` | Volume `infvr-hf` | Hugging-Face-Cache des Rechners, z. B. `~/.cache/huggingface`; im Container unter `/hf` |
-| `INFVR_DATEN` | Volume `infvr-daten` | Ort der Daten (Presets, Katalog, Einstellungen, bezogene Engines): Volume oder Ordner des Rechners |
+| `INFVR_DATEN` | Volume `infvr-daten` | Ort der Daten (Templates, Katalog, Einstellungen, installierte Engines): Volume oder Ordner des Rechners |
 | `INFVR_PORT` | `8787` | Port der Oberfläche auf dem Rechner |
 | `INFVR_MODELL_PORT` | `8788` | Port des Modell-Endpunkts auf dem Rechner |
 | `INFVR_IMAGE` | `ghcr.io/31erger/infvr:latest` | anderes Image, z. B. eine bestimmte Version |
@@ -38,11 +38,11 @@ Außerdem reicht die Compose-Datei `HF_TOKEN` und den Zugangsschlüssel aus der 
 
 ## Modell-Endpunkt
 
-Der Modell-Endpunkt ist eine feste Adresse für OpenAI-kompatible Clients, über die jedes Modell mit einem Standard-Preset erreichbar ist. Er ist in der Vorgabe aus und wird auf dem Dashboard eingeschaltet.
+Der Modell-Endpunkt ist eine feste Adresse für OpenAI-kompatible Clients, über die jedes Template unter seinem Modellnamen erreichbar ist, auch mehrere je Modell. Er ist in der Vorgabe aus; eingeschaltet wird er im Assistenten oder auf der Startseite.
 
-1. Im Parameter-Editor je Modell ein Preset als **Standard-Preset dieses Modells** markieren. Seine Modellnamen am Endpunkt sind die der Engine (bei vLLM `--served-model-name`, ohne Angabe die Modellangabe; bei Radiance die Schlüssel unter `models`) und die eingetragenen **Aliase**.
-2. Auf dem Dashboard „Modell-Endpunkt“ einschalten und die Adresse in den Client übernehmen, z. B. `http://127.0.0.1:8788/v1`. `GET /v1/models` nennt alle erreichbaren Namen.
-3. Eine Anfrage mit einem anderen Modellnamen lässt laufende Anfragen innerhalb der Abarbeitungsfrist zu Ende laufen, beendet den Server und startet das Standard-Preset des angefragten Modells; Anfragen warten so lange, höchstens bis zur Ladefrist.
+1. Jedes Template hat einen **Modellnamen in der Anfrage**, den InfVR beim Speichern vorschlägt, und beliebig viele weitere. Er muss eindeutig sein. Die Namen der Engine selbst (bei vLLM `--served-model-name`, bei Radiance die Schlüssel unter `models`) gelten zusätzlich und führen zum Standard-Template des Modells.
+2. Adresse einschalten und in den Client übernehmen, z. B. `http://127.0.0.1:8788/v1`; als Schlüssel genügt ein beliebiger Text. `GET /v1/models` nennt alle erreichbaren Namen.
+3. Eine Anfrage mit einem anderen Modellnamen lässt laufende Anfragen innerhalb der Abarbeitungsfrist zu Ende laufen, beendet den Server und startet das angefragte Template; Anfragen warten so lange, höchstens bis zur Ladefrist. Der Client braucht eine Wartezeit, die das Laden des Modells abdeckt.
 
 Der Endpunkt lauscht nur an `127.0.0.1` und leitet Anfragen und Antworten unverändert durch; er speichert keine Inhalte. Anfragen, die eine Webseite im Browser auslöst, weist er ab, solange deren Herkunft nicht unter Einstellungen → „Erlaubte Herkünfte“ steht (z. B. `http://localhost:3000` für eine Chat-Oberfläche im Browser); Programme außerhalb des Browsers brauchen keinen Eintrag. „Modell halten“ sperrt Wechsel. Port, Fristen, Mindesthaltezeit, Leerlaufzeit und das Verhalten während eines Wechsels stehen unter „Einstellungen“. Solange der Endpunkt eingeschaltet ist, bleibt der Hintergrunddienst auch ohne Oberfläche bestehen; in der Desktop-App startet ihn „Mit der Anmeldung starten“ als Benutzerdienst von systemd (`~/.config/systemd/user/infvr-daemon.service`). Im Container läuft der Dienst ohnehin durchgehend, die Compose-Datei veröffentlicht den Port nur am eigenen Rechner (`INFVR_MODELL_PORT`).
 
@@ -52,8 +52,8 @@ Das eigenständige Programm legt alles in Ordnern neben sich ab, wo immer es ent
 
 | Inhalt | Ort | im Container |
 |---|---|---|
-| Konfiguration: Presets, Engine-Register, Katalog, Einstellungen | `~/.config/infvr` | `/daten/config` |
-| Daten: über die App bezogene Engines, Rezepte | `~/.local/share/infvr` | `/daten/data` |
+| Konfiguration: Templates, Engine-Register, Katalog, Einstellungen | `~/.config/infvr` | `/daten/config` |
+| Daten: über die App installierte Engines, Rezepte | `~/.local/share/infvr` | `/daten/data` |
 | Zwischenspeicher: Parameter-Schemata, Angaben zu Modellen | `~/.cache/infvr` | `/daten/cache` |
 | Zustand: Sitzungsprotokolle, Absturzbericht | `~/.local/state/infvr` | `/daten/state` |
 
@@ -79,7 +79,7 @@ Alle Programme (`infvr`, `infvr-daemon`, `infvr-ctl`, `infvr-server`) verwenden 
 | `INFVR_ERLAUBTE_NAMEN` | `--allow-host` | Server-Modus: weitere erlaubte Namen für `Host` und `Origin` (`name:port`, mit Komma getrennt) |
 | `INFVR_ZUGANG` | – | Server-Modus: Zugangsschlüssel; ist er gesetzt, verlangt jede Anfrage ihn |
 | `INFVR_TERMINAL` | – | Terminal für den Knopf „Installieren“ der Systemprüfung (START-008); wird wie `x-terminal-emulator -e` aufgerufen. Ohne Angabe gilt das erste Terminal aus `terminals.toml` im Suchpfad |
-| `INFVR_AUSGABE` | `--ausgabe` | Server-Modus: `1` zeigt die Ausgabe der Engine und der Schritte eines Bezugs zusätzlich im Terminal (DIST-021/AK7) |
+| `INFVR_AUSGABE` | `--ausgabe` | Server-Modus: `1` zeigt die Ausgabe der Engine und der Schritte einer Installation zusätzlich im Terminal (DIST-021/AK7) |
 | `INFVR_VEROEFFENTLICHT_AN` | – | Server-Modus im Container: Adresse des Rechners, an die der Port veröffentlicht ist; setzt die Compose-Datei |
 
 ## Erscheinungsbild

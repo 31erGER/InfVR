@@ -95,6 +95,10 @@ pub enum Event {
     /// Eskalation beim Beenden u. Ä.
     Notice {
         message: String,
+        /// gehört zum gewöhnlichen Ablauf, etwa ein Wechsel des Modells; die Oberfläche
+        /// zeigt ihn nicht als Warnung (UI-009/AK7)
+        #[serde(default)]
+        routine: bool,
     },
     /// Stand eines Bezugs oder einer Aktualisierung (ENG-014, ENG-008); `None` nach dem
     /// Verwerfen eines beendeten Auftrags

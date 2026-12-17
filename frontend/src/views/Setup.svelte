@@ -1,59 +1,50 @@
 <script lang="ts">
-  // Ersteinrichtung (START-003): drei Schritte bis zum ersten laufenden Server. Jeder
-  // Schritt führt in die vorhandene Ansicht, in der er erledigt wird (AK2); abgehakt wird,
-  // was vorliegt, gleich auf welchem Weg es entstand (AK1).
-  import { mountHint, setupSteps, type SetupStep } from '../lib/setup';
+  // Einrichtungsassistent (START-003, Spec v1.12 §4): vier Schritte auf einer Seite. Offen ist
+  // der erste ohne Ergebnis; erledigte stehen mit Ergebnis in einer Zeile und lassen sich ändern.
+  import { backTo, setupSteps, type StepId } from '../lib/setup';
   import { store } from '../lib/store.svelte';
+  import SetupConnect from './SetupConnect.svelte';
+  import SetupEngine from './SetupEngine.svelte';
+  import SetupModel from './SetupModel.svelte';
+  import SetupTemplate from './SetupTemplate.svelte';
 
-  interface Props {
-    /** kleine Liste auf dem Dashboard statt der führenden Fassung */
-    compact?: boolean;
-  }
-  let { compact = false }: Props = $props();
+  // Ab jetzt bleibt er offen, auch wenn die Engine eingerichtet ist (AK3).
+  store.setupOpen = true;
 
-  let steps = $derived(setupSteps(store.engines, store.catalog, store.presets));
-  let next = $derived(steps.find((s) => !s.done)?.id ?? null);
-  // AK5: im Container die eingehängten Ordner und wie weitere eingehängt werden
-  let mounts = $derived(mountHint(store.info));
+  let steps = $derived(setupSteps(store.setup, store.engines, store.allPresets()));
+  // Der letzte Schritt bleibt nach der Antwort offen: Dort stehen die Angaben für Clients.
+  let current = $derived<StepId>(steps.find((s) => !s.done)?.id ?? 'connect');
 
-  function go(step: SetupStep) {
-    if (step.tab === 'editor') store.selectedPresetId = null;
-    store.navigate = { tab: step.tab };
+  function leave() {
+    store.setupOpen = false;
+    if (!store.engines.length) void store.setSetupGuide('hidden');
   }
 </script>
 
-<div class="card setup" class:compact data-testid="setup">
+<div class="card setup" data-testid="setup">
   <div class="row">
-    <h2>{compact ? 'Erste Schritte' : 'Willkommen bei InfVR'}</h2>
-    <span class="muted">{steps.filter((s) => s.done).length} von {steps.length} erledigt</span>
-    <span class="grow"></span>
-    {#if compact}
-      <button onclick={() => store.setSetupGuide('hidden')} title="Die Liste lässt sich in den Einstellungen wieder einblenden">Ausblenden</button>
-    {:else}
-      <button onclick={() => store.setSetupGuide('list')} title="Die Schritte bleiben als kleine Liste auf dem Dashboard">Überspringen</button>
-    {/if}
+    <h2 class="grow">Modell einrichten</h2>
+    <button onclick={leave} title="Auf der Startseite und unter „Engines“ lässt sich der Assistent wieder öffnen">{store.engines.length ? 'Schließen' : 'Überspringen'}</button>
   </div>
-  {#if !compact}
-    <p class="muted">
-      InfVR startet und überwacht eine Engine, bringt aber keine mit. Drei Schritte führen zum ersten laufenden Server;
-      jeder öffnet die Ansicht, in der er erledigt wird.
-    </p>
-  {/if}
   <ol>
-    {#each steps as step, i (step.id)}
-      <li class:done={step.done} class:next={step.id === next} data-testid="setup-{step.id}" aria-current={step.id === next ? 'step' : undefined}>
-        <span class="mark" aria-hidden="true">{step.done ? '✓' : i + 1}</span>
-        <div class="what">
-          <strong>{step.title}</strong>
-          <span class="state">{step.done ? 'erledigt' : 'offen'}</span>
-          {#if !compact || step.id === next}
-            <p class="muted">{step.text}</p>
-            {#if step.id === 'models' && mounts}
-              <p class="muted mounts" data-testid="setup-mounts">{mounts.mounts} {mounts.more}</p>
-            {/if}
+    {#each steps as s, i (s.id)}
+      <li class:done={s.done} class:open={s.id === current} data-testid="setup-{s.id}" aria-current={s.id === current ? 'step' : undefined}>
+        <div class="row line">
+          <span class="mark" aria-hidden="true">{s.done ? '✓' : i + 1}</span>
+          <strong>{s.title}</strong>
+          <span class="state grow">{#if s.done}{s.result}<span class="sr-only"> – erledigt</span>{:else}<span class="sr-only">offen</span>{/if}</span>
+          {#if s.done && s.id !== 'connect'}
+            <button onclick={() => (store.setup = backTo(store.setup, s.id))} aria-label="{s.title} ändern">Ändern</button>
           {/if}
         </div>
-        <button class:primary={step.id === next} onclick={() => go(step)}>{step.action}</button>
+        {#if s.id === current}
+          <div class="body">
+            {#if s.id === 'engine'}<SetupEngine />
+            {:else if s.id === 'model'}<SetupModel />
+            {:else if s.id === 'template'}<SetupTemplate />
+            {:else}<SetupConnect />{/if}
+          </div>
+        {/if}
       </li>
     {/each}
   </ol>
@@ -62,33 +53,27 @@
 <style>
   .setup {
     display: grid;
-    gap: 10px;
-    align-content: start;
-  }
-  .setup:not(.compact) {
-    max-width: 760px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    max-width: 880px;
   }
   ol {
     list-style: none;
     margin: 0;
     padding: 0;
-    display: grid;
-    gap: 2px;
   }
   li {
-    display: grid;
-    grid-template-columns: 28px 1fr auto;
-    gap: 12px;
-    align-items: center;
-    padding: 10px 0;
+    padding: 12px 0;
     border-top: 1px solid var(--line);
   }
-  .compact li {
-    padding: 6px 0;
+  .line {
+    gap: 12px;
+    min-height: var(--control-h);
   }
   .mark {
-    width: 24px;
-    height: 24px;
+    flex: none;
+    width: 26px;
+    height: 26px;
     border-radius: 50%;
     border: 1px solid var(--line);
     display: grid;
@@ -96,26 +81,32 @@
     font-size: 12px;
     color: var(--muted);
   }
-  li.next .mark {
+  .open .mark {
     border-color: var(--blue);
     color: var(--blue-text);
   }
-  li.done .mark {
+  .done .mark {
     border-color: var(--green);
     color: var(--green-text);
   }
-  .state {
-    margin-left: 8px;
-    font-size: 12px;
+  li:not(.open):not(.done) strong {
     color: var(--muted);
+    font-weight: 500;
   }
-  li.done .state {
-    color: var(--green-text);
+  .state {
+    color: var(--muted);
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
-  p {
-    margin: 2px 0 0;
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    padding: 8px 0 8px 38px;
   }
-  .mounts {
-    font-size: 12px;
+  @media (max-width: 639.98px) {
+    .body {
+      padding-left: 0;
+    }
   }
 </style>

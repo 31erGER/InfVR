@@ -105,15 +105,22 @@ impl InstallationStore {
             container: None,
         };
         inst.fingerprint = adapter.fingerprint(&inst);
-        let mut file = self.load()?;
-        file.installations.push(inst.clone());
-        self.save(&file)?;
+        self.add(&mut inst)?;
         Ok(inst)
     }
 
-    /// Trägt eine fertig erkannte Installation ein, etwa ein Image (ENG-025/AK1).
-    pub fn add(&self, inst: &EngineInstallation) -> Result<(), StoreError> {
+    /// Trägt eine fertig erkannte Installation ein, etwa ein Image (ENG-025/AK1). Ist ihr
+    /// Name schon vergeben, bekommt sie eine Nummer dazu (ENG-006/AK5).
+    pub fn add(&self, inst: &mut EngineInstallation) -> Result<(), StoreError> {
         let mut file = self.load()?;
+        let taken = |name: &str| file.installations.iter().any(|i| i.name == name);
+        if taken(&inst.name) {
+            let base = inst.name.clone();
+            inst.name = (2u32..)
+                .map(|n| format!("{base} {n}"))
+                .find(|name| !taken(name))
+                .unwrap_or(base);
+        }
         file.installations.push(inst.clone());
         self.save(&file)
     }

@@ -107,6 +107,24 @@ async fn get_json(host: &str, port: u16, path: &str) -> Result<Value, SmokeError
     serde_json::from_slice(&body).map_err(|e| SmokeError::Response(format!("{path}: {e}")))
 }
 
+/// Grund einer Ablehnung: die Meldung aus dem Fehlerkörper der OpenAI-Schnittstelle, sonst der
+/// Anfang des Körpers.
+fn refusal(status: u16, chunked: bool, body: &[u8]) -> String {
+    let body = if chunked {
+        ChunkedDecoder::default().feed(body).unwrap_or_default()
+    } else {
+        body.to_vec()
+    };
+    let message = serde_json::from_slice::<Value>(&body)
+        .ok()
+        .and_then(|v| {
+            let m = v.pointer("/error/message").or_else(|| v.get("message"))?;
+            m.as_str().map(str::to_string)
+        })
+        .unwrap_or_else(|| String::from_utf8_lossy(&body).chars().take(500).collect());
+    format!("{message} (HTTP {status})")
+}
+
 /// Sendet einen einzelnen Prompt gestreamt und misst die Leistungswerte (SMK-001/AK1–AK3).
 pub async fn run_smoke(
     endpoint_url: &str,
@@ -147,6 +165,11 @@ pub async fn run_smoke(
         )
         .await?;
         let (status, chunked, first_bytes) = read_head(&mut stream).await?;
+        if status != 200 {
+            let mut rest = first_bytes;
+            stream.read_to_end(&mut rest).await?;
+            return Err(SmokeError::Response(refusal(status, chunked, &rest)));
+        }
         let mut decoder = ChunkedDecoder::default();
         let mut sse = SseParser::default();
         let (mut text, mut first, mut last, mut deltas, mut usage) =
@@ -181,12 +204,6 @@ pub async fn run_smoke(
                 break;
             }
             pending.extend_from_slice(tmp.get(..n).unwrap_or_default());
-        }
-        if status != 200 {
-            return Err(SmokeError::Response(format!(
-                "HTTP {status}: {}",
-                sse.raw().join(" ")
-            )));
         }
         let tokens = usage.unwrap_or(deltas);
         Ok(SmokeResult {

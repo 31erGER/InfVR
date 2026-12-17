@@ -1,41 +1,56 @@
 <script lang="ts">
-  // Rahmen (Spec v1.7 §6.1, Entwurf E1): Kopfzeile mit schwebender Leiste der Reiter,
-  // Preset-Leiste als Kachel links.
-  import { isRunning, stateLabel, store } from './lib/store.svelte';
+  // Rahmen (Spec v1.7 §6.1, v1.12 §5): Kopfzeile mit der schwebenden Leiste der Reiter und dem
+  // laufenden Template, darunter die Ansicht.
+  import { isRunning, stateLabel, store, type Tab } from './lib/store.svelte';
   import { externalLinks } from './lib/links';
   import { transport } from './lib/transport';
   import Dashboard from './views/Dashboard.svelte';
-  import Editor from './views/Editor.svelte';
   import Engines from './views/Engines.svelte';
   import Settings from './views/Settings.svelte';
   import Models from './views/Models.svelte';
   import Recommendations from './views/Recommendations.svelte';
-  import TargetSwitch from './views/TargetSwitch.svelte';
+  import Templates from './views/Templates.svelte';
   import CloseDialog from './views/CloseDialog.svelte';
   import DaemonDialog from './views/DaemonDialog.svelte';
 
-  type Tab = 'dashboard' | 'editor' | 'models' | 'recommendations' | 'engines' | 'settings';
-  let tab = $state<Tab>('dashboard');
+  const TABS: Array<[Tab, string]> = [
+    ['start', 'Start'],
+    ['templates', 'Templates'],
+    ['models', 'Modelle'],
+    ['engines', 'Engines'],
+    ['settings', 'Einstellungen'],
+  ];
+  let tab = $state<Tab>('start');
+  /** Abschnitt der Ansicht „Modelle“: vorhandene oder die Empfehlungsliste (UI-010/AK3) */
+  let section = $state<'own' | 'load'>('own');
 
   store.start();
 
   // DIST-020/AK4: In der Desktop-App öffnen Links in einen neuen Tab im Browser des Systems.
   $effect(() => externalLinks(document, transport.openExternal && ((url: string) => store.attempt(() => transport.openExternal!(url)))));
 
-  // Wechsel, den eine Ansicht anfordert (z. B. „Preset anlegen“ im Katalog)
+  // Wechsel, den eine Ansicht anfordert (z. B. „Template anlegen“ im Katalog)
   let focusEntry = $state<string | null>(null);
   $effect(() => {
     const n = store.navigate;
     if (!n) return;
     tab = n.tab;
     focusEntry = n.entry ?? null;
+    if (n.tab === 'models') section = n.section ?? 'own';
     store.navigate = null;
   });
 
-  function open(id: string | null) {
-    store.selectedPresetId = id;
-    tab = 'editor';
+  // Der Reiter „Templates“ zeigt ein vorhandenes: das gewählte, das laufende oder das erste.
+  function open(id: Tab) {
+    if (id === 'templates' && !store.selectedPresetId && !store.presetSeed) {
+      const all = store.allPresets();
+      store.selectedPresetId = (all.find((p) => store.isActive(p)) ?? all[0])?.id ?? null;
+    }
+    tab = id;
   }
+
+  // UI-006/AK1: Was läuft, steht in jeder Ansicht.
+  let active = $derived(isRunning(store.state) ? (store.allPresets().find((p) => p.id === store.run?.preset_id)?.name ?? store.run?.label ?? 'Server') : null);
 </script>
 
 <div class="frame">
@@ -45,62 +60,56 @@
       <h1>InfVR</h1>
     </div>
     <nav class="tabs float" aria-label="Ansichten">
-      {#each [['dashboard', 'Dashboard'], ['editor', 'Parameter'], ['models', 'Modelle'], ['recommendations', 'Empfehlungen'], ['engines', 'Engines'], ['settings', 'Einstellungen']] as [id, label]}
-        <button class="tab" aria-current={tab === id ? 'page' : undefined} onclick={() => (tab = id as Tab)}>
+      {#each TABS as [id, label]}
+        <button class="tab" aria-current={tab === id ? 'page' : undefined} onclick={() => open(id)}>
           {label}{#if id === 'engines' && store.updateCount()}<span class="counter" title="Engine-Updates verfügbar">{store.updateCount()}</span>{/if}
         </button>
       {/each}
     </nav>
     <span class="grow"></span>
     {#if store.error}<span class="error-text">{store.error}</span>{/if}
+    <span class="running" data-testid="running">
+      {#if active}
+        <span class="dot" class:ok={store.state.state === 'ready'} class:warn={store.state.state !== 'ready'} aria-hidden="true"></span>
+        <strong>{active}</strong> <span class="muted">{stateLabel(store.state)}</span>
+      {:else if store.state.state === 'crashed'}
+        <span class="dot error" aria-hidden="true"></span><span class="error-text">{stateLabel(store.state)}</span>
+      {:else}
+        <span class="muted">kein Modell geladen</span>
+      {/if}
+    </span>
     <!-- UI-004/AK4: ohne Verbindung steht es als Text da, nicht nur als Farbe -->
-    <span class="conn" role="status" title={store.connected ? 'mit dem Dienst verbunden' : 'keine Verbindung zum Dienst'}>
-      <span class="dot" class:ok={store.connected} class:error={!store.connected} aria-hidden="true"></span>
-      {#if store.connected}<span class="sr-only">mit dem Dienst verbunden</span>{:else}<span class="error-text">keine Verbindung zum Dienst</span>{/if}
+    <span class="conn" role="status">
+      {#if store.connected}
+        <span class="sr-only">mit dem Dienst verbunden</span>
+      {:else if store.connectionKnown}
+        <span class="dot error" aria-hidden="true"></span><span class="error-text">keine Verbindung zum Dienst</span>
+      {:else}
+        <span class="muted">verbindet …</span>
+      {/if}
     </span>
   </header>
-  <div class="body">
-    <div class="side">
-    <!-- UI-006: Ziel des festen Modellnamens, von jeder Ansicht aus -->
-    <TargetSwitch />
-    <aside class="presets card">
-      <h2>Presets</h2>
-      {#each store.presets as group (group.model)}
-        <div class="group">
-          <p class="model mono">{group.model}</p>
-          {#each group.presets as p (p.id)}
-            <button class="preset" aria-pressed={store.selectedPresetId === p.id} onclick={() => open(p.id)}>
-              <span class="name">{p.name}</span>
-              {#if p.default_for_model || (store.run?.preset_id === p.id && isRunning(store.state))}
-                <span class="marks">
-                  {#if store.run?.preset_id === p.id && isRunning(store.state)}<span class="running"><span class="dot ok" aria-hidden="true"></span>{stateLabel(store.state)}</span>{/if}
-                  {#if p.default_for_model}<span class="standard" title="Standard-Preset des Modells (CMD-008)"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"></path></svg>Standard</span>{/if}
-                </span>
-              {/if}
-            </button>
-          {/each}
+  <main class="content">
+    {#if tab === 'start'}<Dashboard />
+    {:else if tab === 'templates'}<Templates />
+    {:else if tab === 'models'}
+      <div class="models">
+        <div class="row sections" role="group" aria-label="Modelle">
+          <button aria-pressed={section === 'own'} onclick={() => (section = 'own')}>Auf diesem Rechner</button>
+          <button aria-pressed={section === 'load'} onclick={() => (section = 'load')}>Modelle laden</button>
         </div>
-      {/each}
-      {#each store.presetErrors as e}<p class="error-text small">{e}</p>{/each}
-      <span class="grow"></span>
-      <button class="new accent-text" onclick={() => open(null)}>+ Neues Preset</button>
-    </aside>
-    </div>
-    <main class="content">
-      {#if tab === 'dashboard'}<Dashboard />
-      {:else if tab === 'editor'}<Editor />
-      {:else if tab === 'models'}<Models focus={focusEntry} />
-      {:else if tab === 'recommendations'}<Recommendations />
-      {:else if tab === 'engines'}<Engines />
-      {:else}<Settings />{/if}
-    </main>
-  </div>
+        <div class="section">
+          {#if section === 'own'}<Models focus={focusEntry} />{:else}<Recommendations />{/if}
+        </div>
+      </div>
+    {:else if tab === 'engines'}<Engines />
+    {:else}<Settings />{/if}
+  </main>
 </div>
 <CloseDialog />
 <DaemonDialog />
 
 <style>
-  /* Rahmen (Spec §6.1): Kopfzeile auf dem Grund, Preset-Leiste als Kachel, Inhalt */
   .frame {
     display: grid;
     grid-template-rows: auto minmax(0, 1fr);
@@ -129,93 +138,36 @@
   .brand h1 {
     font-size: 20px;
   }
+  .running,
   .conn {
     display: flex;
     align-items: center;
     gap: 8px;
     font-size: 13px;
-  }
-  .body {
-    display: grid;
-    grid-template-columns: clamp(240px, 20vw, 270px) minmax(0, 1fr);
-    gap: var(--gap);
-    min-height: 0;
-  }
-  .side {
-    display: flex;
-    flex-direction: column;
-    gap: var(--gap);
-    min-height: 0;
     min-width: 0;
-    overflow: auto;
   }
-  /* Die Preset-Leiste läuft in sich; das Ziel darüber bleibt stehen. */
-  .presets {
-    flex: 1 1 0;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: 22px 18px;
-    overflow: auto;
-    min-height: 160px;
-  }
-  .group {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    margin-top: 10px;
-  }
-  .model {
-    margin: 0;
-    font-size: 12px;
-    color: var(--muted);
+  .running strong {
     overflow-wrap: anywhere;
-  }
-  .preset {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 3px;
-    width: 100%;
-    min-height: 58px;
-    padding: 9px 14px;
-    text-align: left;
-  }
-  .preset .name {
-    overflow-wrap: anywhere;
-  }
-  .marks {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--muted);
-  }
-  .running {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    color: var(--green-text);
-  }
-  .standard {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-  }
-  .new {
-    min-height: 46px;
-    flex: 0 0 auto;
-  }
-  .small {
-    font-size: 12px;
   }
   .content {
     min-width: 0;
     min-height: 0;
     overflow: hidden;
   }
-  /* Unter 900 px rückt die Preset-Leiste über den Inhalt (Spec §6.1). */
+  .models {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 16px;
+    height: 100%;
+    min-height: 0;
+  }
+  .sections {
+    flex-wrap: wrap;
+  }
+  .section {
+    min-width: 0;
+    min-height: 0;
+  }
   @media (max-width: 899.98px) {
     .frame {
       height: auto;
@@ -223,16 +175,11 @@
       padding: 16px;
       gap: 16px;
     }
-    .body {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 16px;
-    }
-    .presets {
-      flex: 0 0 auto;
-      max-height: 40vh;
-    }
     .content {
       overflow: visible;
+    }
+    .models {
+      height: auto;
     }
   }
 </style>

@@ -1,0 +1,23 @@
+# Preset-Vorlage (CMD-009; E-037). kv-cache-dtype und Kontext stehen so im Beispiel der
+# Modellkarte (dort für IQ4R, mit 8 gleichzeitigen Anfragen), temp, top-p und 4 gleichzeitige
+# Anfragen in der Anleitung des Auftraggebers (docs/Radiance-auf-Kubuntu-26-einrichten.md).
+
+id = "radiance-qwen38-iq5r"
+title = "Qwen3.8-27B IQ5R"
+engine = "radiance"
+entry = "radiance-qwen38-iq5r-v4"
+model_name = "qwen3.8-27b"
+# E-030: Radiance ist die Vorgabe; als Ziel zählt das erste so angelegte Template
+default_target = true
+checked = false
+source = "Modellkarte StillDeadcode/qwen3.8-27b-iqr-v4 und Anleitung des Auftraggebers, gelesen 17.12.2026"
+provisional = ["max-num-seqs", "max-model-len"]
+
+[values]
+model = "{model_path}"
+max-model-len = 200000
+max-num-seqs = 4
+kv-cache-dtype = "fp8"
+tp = 1
+temp = 1.0
+top-p = 0.95

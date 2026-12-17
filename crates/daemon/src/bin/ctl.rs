@@ -63,7 +63,7 @@ mod unix {
         summary: "Befehle an den Hintergrunddienst von InfVR",
         usage: &[
             "[Schalter] status                   Stand als JSON",
-            "[Schalter] check                    Systemprüfung als Text (START-005)",
+            "[Schalter] check                    Systemprüfung als Text",
             "[Schalter] attach                   Stand und danach alle Ereignisse als JSON-Zeilen",
             "[Schalter] hold                     verbunden bleiben wie eine Oberfläche",
             "[Schalter] start [--health URL] [--endpoint URL] [--grace-ms N] [--env K=V]… -- PROGRAMM ARG…",
@@ -71,13 +71,13 @@ mod unix {
             "[Schalter] call METHODE [JSON|-]    beliebige Methode aufrufen (- liest JSON von der Eingabe)",
             "[Schalter] ziel [PRESET|keins] [--starten]",
             "                                    Ziel des festen Modellnamens zeigen oder setzen (Name oder Kennung)",
-            "[Schalter] empfehlungen             Empfehlungsliste mit Zustand, Pfad und freiem Platz (DL-002)",
-            "[Schalter] laden EINTRAG [--ja]     Eintrag laden; ohne --ja nur Quelle, Größe und Ziel (DL-003)",
+            "[Schalter] empfehlungen             Empfehlungsliste mit Zustand, Pfad und freiem Platz",
+            "[Schalter] laden EINTRAG [--ja]     Eintrag laden; ohne --ja nur Quelle, Größe und Ziel",
             "[Schalter] laden --stand | --abbrechen AUFTRAG",
             "                                    Aufträge mit Fortschritt zeigen oder einen abbrechen",
-            "[Schalter] vorlagen                 Preset-Vorlagen mit Quelle und Prüfstand (CMD-009)",
+            "[Schalter] vorlagen                 mitgelieferte Templates mit Quelle und Prüfstand",
             "[Schalter] vorlage VORLAGE --installation ID [--eintrag E] [--karte cardN] [--name NAME]",
-            "                                    Preset aus einer Vorlage anlegen",
+            "                                    Template aus einem mitgelieferten anlegen",
         ],
         opts: &[Opt {
             flag: "",
@@ -310,10 +310,10 @@ mod unix {
         match found.as_slice() {
             [id] => Ok((*id).to_string()),
             [] => Err(ClientError::Protocol(format!(
-                "kein Preset mit dem Namen „{word}“"
+                "kein Template mit dem Namen „{word}“"
             ))),
             _ => Err(ClientError::Protocol(format!(
-                "mehrere Presets heißen „{word}“; bitte die Kennung angeben"
+                "mehrere Templates heißen „{word}“; bitte die Kennung angeben"
             ))),
         }
     }

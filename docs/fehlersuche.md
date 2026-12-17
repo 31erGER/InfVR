@@ -36,7 +36,7 @@ Sie zeigt je Punkt ein Ergebnis – GPU, Engines, Voraussetzungen, Verzeichnisse
 
 **Eine Engine im Container (etwa Paiton) startet nicht: „Container-Laufzeit docker nicht erreichbar“.** Im Container-Weg läuft InfVR selbst in einem Container und hat keinen Zugriff auf die Container-Laufzeit des Rechners; das Image reicht ihren Socket bewusst nicht hinein (ENG-026/AK8). Engines im eigenen Container betreibt das [eigenständige Programm](../README.md#installation-als-eigenständiges-programm) auf dem Rechner. Dort muss der Benutzer die Laufzeit ohne `sudo` bedienen dürfen, etwa als Mitglied der Gruppe `docker` (`docker version` zeigt dann Client und Server).
 
-**Die Engine im Container sieht die falsche GPU.** InfVR reicht das Render-Gerät der im Preset gewählten GPU hinein: ohne Angabe das erste `renderD*` unter `/dev/dri`, mit `HIP_VISIBLE_DEVICES=<n>` das n-te ab 0. Welches Gerät zu welcher Karte gehört, zeigt `ls -l /dev/dri/by-path/` (PCI-Adresse) zusammen mit `lspci -nn | grep -i vga`. Im Container zählt die Variable wieder ab 0, weil dort nur diese GPU sichtbar ist (ENG-026/AK9); die Vorschau des Befehls zeigt beides.
+**Die Engine im Container sieht die falsche GPU.** InfVR reicht das Render-Gerät der im Template gewählten GPU hinein: ohne Angabe das erste `renderD*` unter `/dev/dri`, mit `HIP_VISIBLE_DEVICES=<n>` das n-te ab 0. Welches Gerät zu welcher Karte gehört, zeigt `ls -l /dev/dri/by-path/` (PCI-Adresse) zusammen mit `lspci -nn | grep -i vga`. Im Container zählt die Variable wieder ab 0, weil dort nur diese GPU sichtbar ist (ENG-026/AK9); die Vorschau des Befehls zeigt beides.
 
 **Ein eingegebenes Geheimnis ist nach dem Neustart weg.** Im Container gibt es keinen Schlüsselbund; eingegebene Werte gelten nur bis zum Neustart. Dauerhaft kommen sie als Umgebungsvariable oder als Datei unter `/run/secrets/<name>` in den Container, siehe [Installation im Container](../README.md#installation-im-container).
 
@@ -48,11 +48,11 @@ Sie zeigt je Punkt ein Ergebnis – GPU, Engines, Voraussetzungen, Verzeichnisse
 
 ## Engines und Modelle
 
-**Der Bezug einer Engine scheitert.** Die Ausgabe des Bezugs steht wie im Terminal in der Oberfläche; die Voraussetzungen (etwa `uv` oder Python) nennt die Ansicht „Engines“ vor dem Start samt Installationshinweis. Scheitert eine Aktualisierung, bleibt die bisherige Installation nutzbar.
+**Die Installation einer Engine scheitert.** Ihre Ausgabe steht wie im Terminal in der Oberfläche; die Voraussetzungen (etwa `uv` oder Python) nennt die Ansicht „Engines“ vor dem Start samt Installationshinweis. Scheitert eine Aktualisierung, bleibt die bisherige Installation nutzbar.
 
 **Ein Modell fehlt im Katalog.** Der Katalog zeigt nur, was unter den hinterlegten Quellen liegt. Im Container müssen die Ordner eingehängt sein (`INFVR_MODELLE`, `INFVR_HF_CACHE`); in der Oberfläche unter „Modelle“ die Quelle `/modelle` hinterlegen und neu einlesen.
 
-**Der Server startet nicht.** Die Terminalausgabe der Engine steht im Dashboard; der Absturzbericht und die Sitzungsprotokolle liegen im Verzeichnis für den Zustand, siehe [Orte der Daten](installation.md#orte-der-daten).
+**Der Server startet nicht.** Die Terminalausgabe der Engine steht auf der Startseite unter „Terminal“; der Absturzbericht und die Sitzungsprotokolle liegen im Verzeichnis für den Zustand, siehe [Orte der Daten](installation.md#orte-der-daten).
 
 ## Angaben für eine Fehlermeldung
 

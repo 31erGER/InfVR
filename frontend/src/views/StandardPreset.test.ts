@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// Standard-Preset je Modell (CMD-008) und Namen am Modell-Endpunkt (GW-003, GW-013) in
-// Presetleiste, Editor und Katalog – durch die ganze Oberfläche gegen einen simulierten Dienst.
+// Standard-Template je Modell (CMD-008) und Namen am Modell-Endpunkt (GW-003, GW-013) in
+// Liste der Templates, Editor und Katalog – durch die ganze Oberfläche gegen einen simulierten Dienst.
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CatalogItem, CatalogList, EngineInstallation, ServerPreset, SystemInfo } from '../lib/types';
@@ -94,11 +94,12 @@ beforeEach(() => {
   store.catalog = catalog();
 });
 
-describe('Standard-Preset', () => {
-  it('CMD-008/AK2: in der Presetleiste gekennzeichnet', async () => {
+describe('Standard-Template', () => {
+  it('CMD-008/AK2: in der Liste der Templates gekennzeichnet', async () => {
     render(App);
     await waitFor(() => expect(store.loaded).toBe(true));
-    const aside = document.querySelector('aside.presets') as HTMLElement;
+    await fireEvent.click(within(document.querySelector('nav')!).getByRole('button', { name: 'Templates' }));
+    const aside = await waitFor(() => screen.getByRole('complementary', { name: 'Templates' }));
     const lang = within(aside).getByRole('button', { name: /Lang/ });
     const schnell = within(aside).getByRole('button', { name: /Schnell/ });
     expect(lang.textContent).toContain('Standard');
@@ -115,7 +116,7 @@ describe('Standard-Preset', () => {
     expect(items[1].textContent).toContain('Standard');
   });
 
-  it('CMD-008/AK3: „Starten“ im Katalog startet das Standard-Preset', async () => {
+  it('CMD-008/AK3: „Starten“ im Katalog startet das Standard-Template', async () => {
     render(Models);
     await fireEvent.click(await waitFor(() => screen.getByTestId('entry-qwen')));
     await fireEvent.click(screen.getByRole('button', { name: 'Starten' }));
@@ -123,8 +124,8 @@ describe('Standard-Preset', () => {
     expect((called('server.start')[0].params as { preset: ServerPreset }).preset.id).toBe('p2');
   });
 
-  it('CMD-008/AK3: ohne Standard-Preset verlangt „Starten“ eines', async () => {
-    presets = [preset('p1', 'Schnell', false)];
+  it('CMD-008/AK3: ohne Standard-Template verlangt „Starten“ eines', async () => {
+    presets = [preset('p1', 'Schnell', false), preset('p2', 'Lang', false)];
     store.presets = [{ model: 'qwen', entry: 'id-qwen', presets }];
     render(Models);
     await fireEvent.click(await waitFor(() => screen.getByTestId('entry-qwen')));
@@ -136,24 +137,27 @@ describe('Standard-Preset', () => {
     expect((called('presets.save')[0].params as { preset: ServerPreset }).preset.default_for_model).toBe(true);
   });
 
-  it('CMD-008/AK4: vor dem Löschen des Standard-Presets ein Hinweis', async () => {
+  it('CMD-008/AK4: vor dem Löschen des Standard-Templates ein Hinweis', async () => {
     store.selectedPresetId = 'p2';
     render(Editor);
     await waitFor(() => screen.getByRole('button', { name: 'Löschen' }));
     window.confirm = vi.fn(() => false);
     await fireEvent.click(screen.getByRole('button', { name: 'Löschen' }));
-    expect(String(vi.mocked(window.confirm).mock.calls[0][0])).toContain('kein Standard-Preset mehr');
+    expect(String(vi.mocked(window.confirm).mock.calls[0][0])).toContain('Es ist das Standard-Template seines Modells.');
     expect(called('presets.delete').length).toBe(0);
   });
 
-  it('CMD-008/AK1, GW-003/AK1: Standard markieren und Aliase im Editor setzen', async () => {
+  it('CMD-008/AK1, GW-003/AK1: Standard markieren und Modellnamen im Editor setzen', async () => {
     store.selectedPresetId = 'p1';
     render(Editor);
     const fields = await waitFor(() => screen.getByTestId('endpoint-fields'));
-    await fireEvent.click(within(fields).getByRole('checkbox', { name: /Standard-Preset dieses Modells/ }));
-    const aliases = within(fields).getByLabelText(/Aliase/) as HTMLInputElement;
-    aliases.value = 'coder, schnell';
-    await fireEvent.change(aliases);
+    await fireEvent.click(within(fields).getByRole('checkbox', { name: /Standard dieses Modells/ }));
+    const name = within(fields).getByLabelText(/Modellname in der Anfrage/) as HTMLInputElement;
+    name.value = 'coder';
+    await fireEvent.change(name);
+    const more = within(fields).getByLabelText(/Weitere Modellnamen/) as HTMLInputElement;
+    more.value = 'schnell';
+    await fireEvent.change(more);
     await fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
     await waitFor(() => expect(called('presets.save').length).toBe(1));
     const saved = (called('presets.save')[0].params as { preset: ServerPreset }).preset;

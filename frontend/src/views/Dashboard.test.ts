@@ -81,18 +81,18 @@ beforeEach(() => {
 });
 
 describe('Dashboard', () => {
-  it('UI-003/AK1: je eine Kachel für Server, GPU-Werte, Terminal, Smoke-Test, aktive Parameter und Modell-Endpunkt', async () => {
+  it('UI-003/AK1: je eine Kachel für Server, GPU-Werte, Terminal, Testanfrage, aktive Parameter und letzte Wechsel', async () => {
     store.gateway = gatewayOn;
     render(Dashboard);
     await waitFor(() => expect(tiles()).toContain('GPU-Speicher'));
     // dazu die Ereignisse der Steuerungsebene am Modell-Endpunkt (UI-008/AK2)
-    expect(tiles()).toEqual(['Server', 'GPU-Speicher', 'Auslastung', 'Temperatur und Leistung', 'Terminal', 'Smoke-Test', 'Aktive Parameter', 'Modell-Endpunkt', 'Leitplanken und Wächter']);
+    expect(tiles()).toEqual(['Server', 'GPU-Speicher', 'Auslastung', 'Temperatur und Leistung', 'Terminal', 'Testanfrage', 'Aktive Parameter', 'Letzte Wechsel', 'Leitplanken und Wächter']);
     // aktive Parameter: Flag und Wert aus dem Befehl, der Befehl selbst bleibt sichtbar
     const params = screen.getByTestId('tile-params');
     expect(params.textContent).toContain('--max-model-len');
     expect(params.textContent).toContain('32768');
     expect(params.textContent).toContain('vllm serve /m/q --max-model-len 32768 --enforce-eager');
-    expect(within(params).getByRole('button', { name: 'Im Editor öffnen' })).toBeTruthy();
+    expect(within(params).getByRole('button', { name: 'Template bearbeiten' })).toBeTruthy();
   });
 
   it('UI-003/AK1: fehlt eine Funktion, entfällt ihre Kachel; die GPU-Kacheln wiederholen sich je GPU', async () => {
@@ -110,7 +110,7 @@ describe('Dashboard', () => {
       'Auslastung',
       'Temperatur und Leistung',
       'Terminal',
-      'Smoke-Test',
+      'Testanfrage',
     ]);
   });
 
@@ -122,12 +122,13 @@ describe('Dashboard', () => {
     expect(document.querySelector('section[aria-label="GPU"]')?.textContent).toContain('Keine GPU erkannt.');
   });
 
-  it('UI-003/AK1: die Ersteinrichtung bleibt als eigene Kachel über dem Raster sichtbar', async () => {
-    store.setupGuide = 'list';
+  it('UI-003/AK1: der Einrichtungsassistent steht als eigene Karte statt der Kacheln', async () => {
+    store.setupOpen = true;
     render(Dashboard);
     const setup = await waitFor(() => screen.getByTestId('setup'));
     expect(setup.closest('[data-testid="bento"]')).toBeNull();
     expect(setup.classList.contains('card')).toBe(true);
+    store.setupOpen = false;
   });
 
   it('UI-002/AK3, UI-002/AK5, UI-003/AK3: Tiefe nur an Bedienelementen, schwebend nur Leiste und Dialoge', async () => {
@@ -157,7 +158,7 @@ describe('Raster', () => {
     // Spalten mit minmax(0, …): Inhalt drückt das Raster nicht über die Breite hinaus.
     const narrow = rules.filter((r) => r.at.join() === '@media (max-width: 639.98px)');
     const reset = narrow.flatMap(selectors);
-    for (const sel of ['.server', '.params', '.bento > :global(.terminal)', '.bento > :global(.smoke)', '.bento > :global(.gateway)']) {
+    for (const sel of ['.server', '.params', '.bento > :global(.terminal)', '.bento > :global(.smoke)', '.bento > :global(.switches)', '.bento > :global(.target)', '.bento > :global(.events)']) {
       expect(reset, sel).toContain(sel);
     }
   });

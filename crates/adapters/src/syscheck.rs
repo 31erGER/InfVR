@@ -160,6 +160,25 @@ pub fn free_bytes(_path: &Path) -> Option<u64> {
     None
 }
 
+/// Wie die Container-Laufzeit antwortet (START-007/AK2).
+pub fn runtime_fact(program: &str) -> RuntimeFact {
+    let rt = CliRuntime::new(program);
+    match rt.version() {
+        Ok(v) => RuntimeFact {
+            program: program.to_string(),
+            version: Some(v),
+            error: None,
+            operating_system: rt.operating_system(),
+        },
+        Err(e) => RuntimeFact {
+            program: program.to_string(),
+            version: None,
+            error: Some(e),
+            operating_system: None,
+        },
+    }
+}
+
 /// Tatsachen für Engines im Container (START-007, Spec v1.10 §5.2): Kernel, Laufzeiten,
 /// Bildschirme je GPU, freier Platz der genannten Verzeichnisse und der Ablage jeder
 /// erreichbaren Laufzeit. Gelesen wird nur.
@@ -182,30 +201,17 @@ pub fn host_facts(env: &SystemEnv, programs: &[String], dirs: &[(String, PathBuf
         if !seen.insert(program.clone()) {
             continue;
         }
-        let rt = CliRuntime::new(program);
-        match rt.version() {
-            Ok(v) => {
-                if let Some(root) = rt.root_dir() {
-                    space.push(SpaceFact {
-                        title: format!("Ablage von {program}"),
-                        free_bytes: free_bytes(Path::new(&root)),
-                        path: root,
-                    });
-                }
-                runtimes.push(RuntimeFact {
-                    program: program.clone(),
-                    version: Some(v),
-                    error: None,
-                    operating_system: rt.operating_system(),
-                });
-            }
-            Err(e) => runtimes.push(RuntimeFact {
-                program: program.clone(),
-                version: None,
-                error: Some(e),
-                operating_system: None,
-            }),
+        let fact = runtime_fact(program);
+        if fact.version.is_some()
+            && let Some(root) = CliRuntime::new(program).root_dir()
+        {
+            space.push(SpaceFact {
+                title: format!("Ablage von {program}"),
+                free_bytes: free_bytes(Path::new(&root)),
+                path: root,
+            });
         }
+        runtimes.push(fact);
     }
     HostFacts {
         kernel,

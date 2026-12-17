@@ -87,6 +87,8 @@ export type { RemoveCheck } from './generated/RemoveCheck';
 export type { ScanStatus } from './generated/ScanStatus';
 export type { SourceKind } from './generated/SourceKind';
 export type { CheckItem } from './generated/CheckItem';
+export type { EngineOption } from './generated/EngineOption';
+export type { EngineOptions } from './generated/EngineOptions';
 export type { FixAction } from './generated/FixAction';
 export type { ViewLink } from './generated/ViewLink';
 export type { CheckStatus } from './generated/CheckStatus';

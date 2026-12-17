@@ -1,4 +1,5 @@
 // Gemeinsamer Zustand der Oberfläche: Verbindung, Serverzustand, Terminal, Presets.
+import { startChoice, type SetupChoice } from './setup';
 import { TerminalModel } from './terminal';
 import { browserThemeController, isAppearance, type ThemeController } from './theme';
 import { inDesktopApp, transport } from './transport';
@@ -22,6 +23,7 @@ import type {
   SettingsResponse,
   SetupGuide,
   Snapshot,
+  StartResponse,
   SystemInfo,
   UpdateInfo,
   UpdateSearch,
@@ -30,8 +32,13 @@ import type {
 /** Ereignisse der Leitplanken und Wächter in der Liste (UI-008/AK2) */
 export const CONTROL_EVENTS = 50;
 
+/** Reiter der Oberfläche (UI-010/AK3) */
+export type Tab = 'start' | 'templates' | 'models' | 'engines' | 'settings';
+
 class AppStore {
   connected = $state(false);
+  /** Gibt es schon eine Auskunft zur Verbindung? Vorher heißt es „verbindet …“ (UI-010/AK5). */
+  connectionKnown = $state(false);
   state = $state<ServerState>({ state: 'idle' });
   run = $state<RunInfo | null>(null);
   notices = $state<string[]>([]);
@@ -50,7 +57,11 @@ class AppStore {
   /** Modellkatalog (MDL-010); `null`, bis er einmal geladen ist */
   catalog = $state<CatalogList | null>(null);
   /** Wechsel des Reiters, angestoßen aus einer Ansicht (z. B. „Preset anlegen“) */
-  navigate = $state<{ tab: 'dashboard' | 'editor' | 'models' | 'recommendations' | 'engines' | 'settings'; entry?: string } | null>(null);
+  navigate = $state<{ tab: Tab; entry?: string; section?: 'own' | 'load' } | null>(null);
+  /** Einrichtungsassistent, vom Benutzer geöffnet (START-003/AK3) */
+  setupOpen = $state(false);
+  /** was darin gewählt ist; bleibt beim Wechsel des Reiters erhalten */
+  setup = $state<SetupChoice>(startChoice([]));
   /** Vorbelegung des nächsten neuen Presets (MDL-011/AK2) */
   presetSeed: { engine_id: string; model_ref: string; model_entry: string } | null = null;
   private catalogTimer: ReturnType<typeof setTimeout> | undefined;
@@ -118,7 +129,10 @@ class AppStore {
     }
     transport.subscribe(
       (e) => this.onEvent(e),
-      (c) => (this.connected = c),
+      (c) => {
+        this.connected = c;
+        this.connectionKnown = true;
+      },
     );
     void this.refreshGateway().catch(() => {});
     void this.refreshTarget().catch(() => {});
@@ -204,7 +218,8 @@ class AppStore {
         this.terminalVersion++;
         break;
       case 'notice':
-        this.notices = [...this.notices.slice(-4), e.message];
+        // UI-009/AK7: Gewöhnliches steht im Terminal und unter „Letzte Wechsel“
+        if (!e.routine) this.notices = [...this.notices.filter((n) => n !== e.message).slice(-4), e.message];
         break;
       case 'foreign_daemon':
         this.foreignDaemon = e.daemon;
@@ -216,6 +231,8 @@ class AppStore {
       case 'download': {
         const i = this.downloads.findIndex((j) => j.id === e.job.id);
         this.downloads = i < 0 ? [...this.downloads, e.job] : this.downloads.map((j, k) => (k === i ? e.job : j));
+        // Ein geladenes Image trägt der Dienst als Installation ein (ENG-028/AK1).
+        if (e.job.state === 'done') void this.refreshEngines().catch(() => {});
         break;
       }
       case 'control':
@@ -238,7 +255,7 @@ class AppStore {
     this.info = info ?? null;
   }
 
-  /** Ersteinrichtung überspringen (`list`), ausblenden (`hidden`) oder wieder zeigen (`guide`). */
+  /** Assistent von selbst zeigen (`guide`) oder nicht (`hidden`; START-003/AK3). */
   async setSetupGuide(value: SetupGuide) {
     const r = await this.attempt(() =>
       transport.invoke<SettingsResponse | null>('settings.set', { key: 'setup_guide', value }),
@@ -368,7 +385,43 @@ class AppStore {
   newPresetFor(engineId: string, modelRef: string, entryId: string) {
     this.presetSeed = { engine_id: engineId, model_ref: modelRef, model_entry: entryId };
     this.selectedPresetId = null;
-    this.navigate = { tab: 'editor' };
+    this.navigate = { tab: 'templates' };
+  }
+
+  /** Template zum Bearbeiten öffnen; `null` legt ein neues an. */
+  openTemplate(id: string | null) {
+    this.selectedPresetId = id;
+    this.navigate = { tab: 'templates' };
+  }
+
+  /** Einrichtungsassistent auf der Startseite öffnen (START-003/AK3). */
+  openSetup() {
+    this.setup = startChoice(this.engines);
+    this.setupOpen = true;
+    this.navigate = { tab: 'start' };
+  }
+
+  /** Antwort auf den Start eines Downloads merken; kam der Fortschritt schon an, ist sie älter. */
+  trackDownload(job: DownloadJob) {
+    if (!this.downloads.some((j) => j.id === job.id)) this.downloads = [...this.downloads, job];
+  }
+
+  /** Läuft dieses Template gerade, oder lädt oder endet es? */
+  isActive(p: ServerPreset): boolean {
+    return isRunning(this.state) && this.run?.preset_id === p.id;
+  }
+
+  /** Startet ein Template; ein laufender Server endet dafür (UI-009/AK4). */
+  async startPreset(p: ServerPreset): Promise<boolean> {
+    const r = await this.attempt(() =>
+      transport.invoke<StartResponse>(isRunning(this.state) ? 'server.restart' : 'server.start', { preset: $state.snapshot(p) }),
+    );
+    if (r?.warnings.length) this.notices = [...this.notices, ...r.warnings];
+    return r !== undefined;
+  }
+
+  async stopServer() {
+    await this.attempt(() => transport.invoke('stop'));
   }
 
   allPresets(): ServerPreset[] {

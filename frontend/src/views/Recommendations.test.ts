@@ -145,33 +145,29 @@ describe('Empfehlungen', () => {
     expect(called('downloads.start').length).toBe(0);
   });
 
-  it('UI-007/AK4: Angaben ohne Beleg an der Quelle sind als „ungeprüft“ erkennbar', async () => {
+  it('UI-007/AK4: Angaben ohne Beleg an der Quelle stehen einmal je Karte als „ungeprüft“', async () => {
     render(View);
     await waitFor(() => expect(card('qwen')).toBeTruthy());
-    const facts = (id: string) =>
-      [...card(id).querySelectorAll('dd, .why')].map((d) => [
-        d.classList.contains('why') ? 'Begründung' : d.previousElementSibling?.textContent,
-        d.textContent?.includes('ungeprüft'),
-      ]);
     // Qwen: nur Größe belegt
-    expect(Object.fromEntries(facts('qwen'))).toEqual({ Engine: true, Einstufung: true, 'GPU-Speicher': true, Größe: false, Begründung: true });
-    // Image: Engine, Begründung, Größe belegt
-    expect(Object.fromEntries(facts('paiton-img'))).toMatchObject({ Engine: false, Größe: false, Begründung: false });
+    expect(within(card('qwen')).getByTestId('entry-unchecked').textContent).toBe('ungeprüft: Engine, GPU-Speicher, Beschreibung');
+    expect(card('qwen').textContent?.match(/ungeprüft/g)).toHaveLength(1);
+    // Image: Engine, Beschreibung, Größe belegt
+    expect(within(card('paiton-img')).queryByTestId('entry-unchecked')).toBeNull();
   });
 
-  it('UI-007/AK5: nach dem Bezug bietet die Ansicht an, aus der Vorlage ein Preset anzulegen', async () => {
+  it('UI-007/AK5: nach dem Laden bietet die Ansicht an, das mitgelieferte Template anzulegen', async () => {
     list.entries[0] = { ...list.entries[0]!, state: { kind: 'installed' }, path: '/daten/modelle/org/qwen' };
     render(View);
     const offer = await waitFor(() => within(card('qwen')).getByTestId('entry-template'));
     expect(offer.textContent).toContain('Paiton: Qwen 35B');
-    await fireEvent.click(within(offer).getByRole('button', { name: 'Preset aus Vorlage anlegen' }));
+    await fireEvent.click(within(offer).getByRole('button', { name: 'Template übernehmen' }));
     await waitFor(() => expect(called('templates.preset').length).toBe(1));
     expect(called('templates.preset')[0]!.params).toEqual({ template: 'paiton-qwen', installation: 'e-paiton', entry: 'qwen' });
     const result = await waitFor(() => screen.getByTestId('template-result'));
     expect(result.textContent).toContain('--gpu-id');
     await fireEvent.click(within(result).getByRole('button', { name: 'Im Editor öffnen' }));
     expect(store.selectedPresetId).toBe('neu');
-    expect(store.navigate).toEqual({ tab: 'editor' });
+    expect(store.navigate).toEqual({ tab: 'templates' });
     // ohne Bezug keine Vorlage
     expect(within(card('paiton-img')).queryByTestId('entry-template')).toBeNull();
   });

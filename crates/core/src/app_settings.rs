@@ -505,7 +505,7 @@ impl AppSettings {
                     _ => Some(serde_json::from_value(value.clone()).map_err(|_| {
                         SettingError::WrongType {
                             key: setting.key(),
-                            expected: "Kennung eines Presets oder null",
+                            expected: "Kennung eines Templates oder null",
                         }
                     })?),
                 }

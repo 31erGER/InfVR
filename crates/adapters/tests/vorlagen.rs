@@ -148,9 +148,9 @@ fn cmd_009_ak1_ak8_mitgelieferte_vorlagen() {
     let list = list();
     let guards: Vec<&str> = BUNDLED.iter().map(|(id, _)| *id).collect();
     let ts = templates();
-    assert_eq!(ts.len(), 5);
+    assert_eq!(ts.len(), 6);
     for t in &ts {
-        assert!(!t.checked, "{}: Werte des Briefs sind ungeprüft", t.id);
+        assert!(!t.checked, "{}: auf dem Zielrechner noch ungeprüft", t.id);
         assert!(!t.source.is_empty());
         let entry = t.entry.as_deref().unwrap();
         assert!(
@@ -158,12 +158,15 @@ fn cmd_009_ak1_ak8_mitgelieferte_vorlagen() {
             "{}: Eintrag {entry} fehlt",
             t.id
         );
-        let guard = t.guard.as_deref().unwrap();
-        assert!(
-            guards.iter().any(|g| g.contains(guard)),
-            "{}: Regelsatz {guard}",
-            t.id
-        );
+        // Regelsatz nur, wo es einen für das Modell gibt
+        assert_eq!(t.guard.is_some(), t.id.contains("qwen4"), "{}", t.id);
+        if let Some(guard) = t.guard.as_deref() {
+            assert!(
+                guards.iter().any(|g| g.contains(guard)),
+                "{}: Regelsatz {guard}",
+                t.id
+            );
+        }
         assert!(engines::by_kind(&t.engine).is_some());
         assert!(
             soll(&format!("vorlage-{}.txt", t.id)).is_file(),
@@ -201,7 +204,9 @@ fn cmd_009_ak7_solldateien() {
             "radiance" => {
                 let r = instantiate(&t, &facts, &radiance);
                 assert!(r.deviations.is_empty(), "{}: {:?}", t.id, r.deviations);
-                assert_eq!(r.decided_by.as_deref(), Some("Bildschirm an card1 (DP-1)"));
+                // nur Vorlagen mit Fassungen entscheiden nach dem Bildschirm
+                let decided = (!t.variants.is_empty()).then_some("Bildschirm an card1 (DP-1)");
+                assert_eq!(r.decided_by.as_deref(), decided, "{}", t.id);
                 build_config_yaml(&r.settings, &radiance).unwrap()
             }
             "paiton" => {
@@ -269,7 +274,7 @@ fn cmd_009_ak3_ak4_ak5_fassung_vorlaeufig_regelsatz() {
 #[test]
 fn cmd_009_ak2_unbekanntes_wird_gekennzeichnet() {
     let (_, schema) = paiton_schema();
-    let text = TEMPLATES[3].1.replace(
+    let text = TEMPLATES[4].1.replace(
         "weights = \"4bit\"",
         "weights = \"2bit\"\ngibt-es-nicht = 1",
     );

@@ -1,14 +1,14 @@
 # InfVR
 
-**Eine schlanke Oberfläche für lokale Inferenz-Engines – alle Parameter sichtbar, ohne sie auswendig zu kennen.**
+**Eine Adresse für alle lokalen Modelle: Der Modellname in der Anfrage bestimmt, welche Engine mit welchen Einstellungen läuft.**
 
-InfVR startet, überwacht und beendet eine installierte Engine wie [vLLM](https://github.com/vllm-project/vllm) und zeigt ihre Terminalausgabe – ähnlich wie LM Studio für llama.cpp, aber ohne die Engine selbst mitzubringen. Die App liest **alle** Einstellungen zur Laufzeit aus der installierten Engine, gruppiert sie, macht sie durchsuchbar und über Bedienelemente setzbar und speichert sie je Modell als Preset.
+InfVR startet, überwacht und beendet eine installierte Engine wie [vLLM](https://github.com/vllm-project/vllm) und zeigt ihre Terminalausgabe – ähnlich wie LM Studio für llama.cpp, aber ohne die Engine selbst mitzubringen. Die App liest **alle** Einstellungen zur Laufzeit aus der installierten Engine, gruppiert sie, macht sie durchsuchbar und über Bedienelemente setzbar und speichert sie als Template. Jedes Template ist über einen festen Modell-Endpunkt unter seinem Namen erreichbar; fragt ein Client ein anderes an, wechselt InfVR das Modell. Geladen ist immer höchstens eines.
 
 > **Stand:** in Entwicklung. Die Funktionen sind gegen eine simulierte Engine und gegen ein echtes vLLM im Container getestet, aber **noch nicht auf echter GPU-Hardware abgenommen**. Eine erste Version ist noch nicht veröffentlicht; bis dahin entstehen Pakete und Image [aus dem Quellstand](#aus-dem-quellstand). Linux (x86_64) zuerst; macOS und Windows folgen später.
 
 ## Schnellstart
 
-Vier Wege unter Linux (x86_64). Die Engine bringt InfVR nicht mit: Nach dem ersten Start führt die Ersteinrichtung durch Engine, Modelle und erstes Preset. Jeden Weg Schritt für Schritt mit Optionen, Aktualisieren und Entfernen beschreibt der Abschnitt [Installation](#installation); Variablen, Orte der Daten und Sonderfälle stehen in der [Installationsanleitung](docs/installation.md), Hilfe bei Störungen in der [Fehlersuche](docs/fehlersuche.md). Den ersten Test mit echter GPU (Paiton und Radiance) beschreibt [Erster Test am Linux-Rechner](docs/erster-test-linux.md).
+Vier Wege unter Linux (x86_64). Die Engine bringt InfVR nicht mit: Nach dem ersten Start führt ein Assistent von der Engine bis zur ersten Antwort. Jeden Weg Schritt für Schritt mit Optionen, Aktualisieren und Entfernen beschreibt der Abschnitt [Installation](#installation); Variablen, Orte der Daten und Sonderfälle stehen in der [Installationsanleitung](docs/installation.md), Hilfe bei Störungen in der [Fehlersuche](docs/fehlersuche.md). Den ersten Test mit echter GPU (Paiton und Radiance) beschreibt [Erster Test am Linux-Rechner](docs/erster-test-linux.md).
 
 ### Eigenständiges Programm
 
@@ -67,16 +67,16 @@ Diese Anleitung beschreibt jeden Weg vollständig: Voraussetzungen, Laden und Pr
 | [AppImage](#installation-als-appimage) | andere Distributionen mit Desktop, Rechner ohne Administratorrechte | eigenes Fenster | nein |
 | [Container](#installation-im-container) | Rechner ohne Desktop, Server, Betrieb neben anderen Containern | im Browser | für Docker |
 
-Eigenständiges Programm, `.deb` und AppImage verwenden dieselben Verzeichnisse des Benutzers; wer zwischen ihnen wechselt, findet Presets, Katalog, Einstellungen und bezogene Engines vor. Der Container hält seine Daten in einem eigenen Volume.
+Eigenständiges Programm, `.deb` und AppImage verwenden dieselben Verzeichnisse des Benutzers; wer zwischen ihnen wechselt, findet Templates, Katalog, Einstellungen und installierte Engines vor. Der Container hält seine Daten in einem eigenen Volume.
 
 > **Noch keine Veröffentlichung?** Solange unter [Releases](https://github.com/31erGER/InfVR/releases) keine Version steht, führen die Download-Befehle ins Leere. Dann entstehen Pakete und Image aus dem Quellstand, siehe [Aus dem Quellstand](#aus-dem-quellstand); danach geht es bei „Installieren“ des jeweiligen Wegs weiter.
 
 ### Vor der Installation
 
 - **Rechner:** Linux auf x86_64. macOS und Windows folgen später.
-- **GPU-Treiber:** InfVR installiert nie Treiber, GPU-Laufzeiten oder Systempakete. Für AMD gehört der Treiber `amdgpu` mit ROCm-Unterstützung dazu, für NVIDIA der proprietäre Treiber; welche Versionen eine Engine braucht, nennt die App beim Bezug der Engine. Ohne GPU läuft alles mit einer CPU-Variante der Engine, nur langsam.
-- **Engine:** Keiner der Wege bringt eine Engine mit. Sie kommt nach dem ersten Start dazu, siehe [Nach der Installation](#nach-der-installation). Für den Bezug von vLLM braucht der Rechner Python 3.11 bis 3.14 mit `venv`, `uv` und `curl`; fehlt etwas, nennt die App den Befehl zum Nachinstallieren. Im Container ist alles dafür enthalten.
-- **Modelle:** InfVR lädt keine Modelle herunter. Es verweist auf Modelle, die schon auf dem Rechner liegen, als Ordner im Format von Hugging Face oder im Hugging-Face-Cache (`~/.cache/huggingface`).
+- **GPU-Treiber:** InfVR installiert nie Treiber, GPU-Laufzeiten oder Systempakete. Für AMD gehört der Treiber `amdgpu` mit ROCm-Unterstützung dazu, für NVIDIA der proprietäre Treiber; welche Versionen eine Engine braucht, nennt die App bei der Installation der Engine. Ohne GPU läuft alles mit einer CPU-Variante der Engine, nur langsam.
+- **Engine:** Keiner der Wege bringt eine Engine mit. Sie kommt nach dem ersten Start dazu, siehe [Nach der Installation](#nach-der-installation). Für die Installation von vLLM braucht der Rechner Python 3.11 bis 3.14 mit `venv`, `uv` und `curl`; fehlt etwas, nennt die App den Befehl zum Nachinstallieren. Im Container ist alles dafür enthalten.
+- **Modelle:** InfVR lädt nur Modelle seiner Empfehlungsliste, und nur auf Knopfdruck. Sonst verweist es auf Modelle, die schon auf dem Rechner liegen, als Ordner im Format von Hugging Face oder im Hugging-Face-Cache (`~/.cache/huggingface`).
 - **Prüfsummen:** Jede Veröffentlichung enthält die Datei `SHA256SUMS`. Nach dem Laden einer Datei im selben Ordner:
 
   ```sh
@@ -111,7 +111,7 @@ sha256sum --check --ignore-missing SHA256SUMS
 
 `dienst einrichten` legt die Dienstdatei `~/.config/systemd/user/infvr-server.service` an und schaltet sie mit `systemctl --user` ein; der Dienst startet sofort und mit jeder Anmeldung. Schalter hinter dem Befehl, etwa `--listen 127.0.0.1:9000`, übernimmt die Dienstdatei. `dienst entfernen` schaltet ihn aus und löscht die Datei. Beides geschieht nur auf diesen Befehl hin und ohne Administratorrechte. Soll der Dienst auch ohne Anmeldung laufen, muss das System es für den Benutzer erlauben (`loginctl enable-linger`).
 
-**Aktualisieren.** Programm oder Dienst beenden (`systemctl --user stop infvr-server`), das neue Archiv an derselben Stelle entpacken und wieder starten. Presets, Katalog, Einstellungen und bezogene Engines liegen in den Ordnern neben dem Programm und bleiben.
+**Aktualisieren.** Programm oder Dienst beenden (`systemctl --user stop infvr-server`), das neue Archiv an derselben Stelle entpacken und wieder starten. Templates, Katalog, Einstellungen und installierte Engines liegen in den Ordnern neben dem Programm und bleiben.
 
 **Entfernen.** `./infvr-server/infvr-server dienst entfernen`, dann den Ordner `infvr-server` löschen; damit sind auch Konfiguration, Daten und Protokolle weg ([Orte der Daten](docs/installation.md#orte-der-daten)). Geheimnisse liegen im Schlüsselbund des Betriebssystems.
 
@@ -139,7 +139,7 @@ Das Paket nutzt die Web-Ansicht des Systems (WebKitGTK); die Paketverwaltung ins
 
 4. **Prüfen** – ob der Rechner bereit ist, zeigt Einstellungen → Systemprüfung oder im Terminal `infvr check`.
 
-**Aktualisieren:** die neuere Datei laden und genauso mit `sudo apt install ./infvr_amd64.deb` installieren. Presets, Katalog, Einstellungen und bezogene Engines bleiben erhalten. Läuft dabei noch ein Dienst der alten Version – etwa weil ein Server weiterläuft –, bietet die neue Oberfläche an, ihn zu ersetzen; ein laufender Server wird nur nach Bestätigung beendet.
+**Aktualisieren:** die neuere Datei laden und genauso mit `sudo apt install ./infvr_amd64.deb` installieren. Templates, Katalog, Einstellungen und installierte Engines bleiben erhalten. Läuft dabei noch ein Dienst der alten Version – etwa weil ein Server weiterläuft –, bietet die neue Oberfläche an, ihn zu ersetzen; ein laufender Server wird nur nach Bestätigung beendet.
 
 **Bestimmte Version:** Jede Veröffentlichung enthält dasselbe Paket zusätzlich mit Versionsnummer im Namen (`infvr_<Version>_amd64.deb`), unter `https://github.com/31erGER/InfVR/releases/download/v<Version>/`.
 
@@ -149,7 +149,7 @@ Das Paket nutzt die Web-Ansicht des Systems (WebKitGTK); die Paketverwaltung ins
 sudo apt remove infvr
 ```
 
-Die Daten des Benutzers bleiben bestehen; ihre Orte nennt die [Installationsanleitung](docs/installation.md#orte-der-daten). Wer sie nicht mehr braucht, löscht diese Ordner von Hand. Über die App bezogene Engines liegen dort ebenfalls und verschwinden mit ihnen.
+Die Daten des Benutzers bleiben bestehen; ihre Orte nennt die [Installationsanleitung](docs/installation.md#orte-der-daten). Wer sie nicht mehr braucht, löscht diese Ordner von Hand. Über die App installierte Engines liegen dort ebenfalls und verschwinden mit ihnen.
 
 ### Installation als AppImage
 
@@ -188,7 +188,7 @@ Der Hintergrunddienst soll die Oberfläche überleben, das eingehängte AppImage
 
 ### Installation im Container
 
-Das Image enthält den Dienst im Server-Modus und die Oberfläche, aber keine Engine. Die Oberfläche läuft im Browser. Engines werden wie auf dem Desktop über die Oberfläche bezogen und liegen danach im Daten-Volume; sie überstehen so auch den Wechsel auf ein neueres Image.
+Das Image enthält den Dienst im Server-Modus und die Oberfläche, aber keine Engine. Die Oberfläche läuft im Browser. Engines werden wie auf dem Desktop über die Oberfläche installiert und liegen danach im Daten-Volume; sie überstehen so auch den Wechsel auf ein neueres Image.
 
 **Voraussetzungen:**
 
@@ -255,7 +255,7 @@ docker compose --profile amd pull && docker compose --profile amd up -d
 
 Die Daten liegen im Volume `infvr-daten` (oder im Ordner aus `INFVR_DATEN`) und bleiben erhalten.
 
-**Entfernen:** `docker compose --profile amd down` beendet und entfernt den Container; mit `down -v` werden auch die Volumes mit Presets, Katalog und bezogenen Engines gelöscht. Eingehängte Ordner des Rechners bleiben in jedem Fall unberührt.
+**Entfernen:** `docker compose --profile amd down` beendet und entfernt den Container; mit `down -v` werden auch die Volumes mit Templates, Katalog und installierten Engines gelöscht. Eingehängte Ordner des Rechners bleiben in jedem Fall unberührt.
 
 ### Aus dem Quellstand
 
@@ -279,34 +279,33 @@ Die Variable `INFVR_IMAGE=infvr:lokal` gehört dann auch in die Datei `.env`, da
 
 ### Nach der Installation
 
-Beim ersten Start führt die **Ersteinrichtung** durch drei Schritte; sie ist überspringbar und bleibt bis dahin als Liste auf dem Dashboard.
+Beim ersten Start öffnet sich der **Assistent**. Er lässt sich schließen und auf der Startseite oder unter „Engines“ wieder öffnen.
 
-1. **Engine** – unter „Engines“ entweder
-   - **beziehen:** eine Variante wählen (vLLM für NVIDIA, AMD oder nur CPU; Radiance vorgebaut oder aus dem Quellcode). Die App prüft die Voraussetzungen, zeigt jeden Schritt, bevor er läuft, und installiert in ein eigenes Verzeichnis. Das Rezept lässt sich vorher ansehen und anpassen. Oder
-   - **registrieren:** eine schon installierte Engine über den Pfad zu ihrem Programm aufnehmen, z. B. `~/venvs/vllm/bin/vllm`. Erkannt werden Typ, Version und alle Parameter.
-2. **Modelle** – unter „Modelle“ einen Modellordner als Quelle hinterlegen oder ein einzelnes Modell aufnehmen. Der Hugging-Face-Cache ist schon eingebaut. Der Katalog verweist nur auf die Dateien, er kopiert oder ändert nichts.
-3. **Preset** – unter „Modelle“ beim Modell „Preset anlegen“ oder unter „Parameter“ ein neues Preset; Parameter setzen, speichern, starten. Die Ausgabe der Engine erscheint auf dem Dashboard; ist der Server bereit, prüft der Smoke-Test mit einem einzelnen Prompt, ob er antwortet.
+1. **Engine** – er erkennt GPU und Docker und schlägt die passende Engine vor (vLLM, Radiance, Paiton); ein Knopf installiert sie in ein eigenes Verzeichnis oder als Container. Eine schon installierte Engine nimmt er über den Pfad zu ihrem Programm auf, z. B. `~/venvs/vllm/bin/vllm`.
+2. **Modell** – ein vorhandenes wählen, einen Ordner angeben oder ein empfohlenes laden. Vorhandene Dateien bleiben, wo sie sind.
+3. **Template** – der Vorschlag nennt Einstellungen und Modellnamen für die Anfrage.
+4. **Verbinden** – Adresse einschalten, Testanfrage senden, Angaben in den Client übernehmen.
 
-Optional danach: den **Modell-Endpunkt** auf dem Dashboard einschalten, um alle Modelle unter einer festen Adresse für OpenAI-kompatible Clients anzubieten; die Schritte stehen in der [Installationsanleitung](docs/installation.md#modell-endpunkt).
+Für jedes weitere Modell denselben Weg noch einmal; danach wechselt der Modellname in der Anfrage das Modell. Einzelheiten zum Endpunkt stehen in der [Installationsanleitung](docs/installation.md#modell-endpunkt).
 
 ## Funktionen
 
 - **Alle Parameter der Engine** – zur Laufzeit ermittelt, nie fest einprogrammiert. Nach einem Engine-Update erkennt die App neue, geänderte und entfallene Parameter und zeigt die Unterschiede.
-- **Modellkatalog** – Modelle auf dem Datenträger einzeln aufnehmen oder ganze Modellordner als Quelle hinterlegen; der Hugging-Face-Cache ist eingebaut. Angezeigt wird, was die Dateien hergeben (Format, Größe, Architektur, Kontextlänge, Datentyp, Quantisierung), dazu die Verwendbarkeit je Engine und eine Speicherschätzung. Presets hängen am Katalogeintrag; zieht ein Modell um, genügt es, den Pfad einmal neu zuzuweisen. Der Katalog verweist nur – er kopiert, ändert oder lädt keine Modelldateien.
-- **Presets je Modell** mit Prüfung gegen das aktuelle Schema, Befehlsvorschau in Echtzeit und Rückweg vom Befehl – bei Radiance vom Text der Konfigurationsdatei – in die Bedienelemente.
+- **Modellkatalog** – Modelle auf dem Datenträger einzeln aufnehmen oder ganze Modellordner als Quelle hinterlegen; der Hugging-Face-Cache ist eingebaut. Angezeigt wird, was die Dateien hergeben (Format, Größe, Architektur, Kontextlänge, Datentyp, Quantisierung), dazu die Verwendbarkeit je Engine und eine Speicherschätzung. Templates hängen am Katalogeintrag; zieht ein Modell um, genügt es, den Pfad einmal neu zuzuweisen. Der Katalog verweist nur – er kopiert, ändert oder lädt keine Modelldateien.
+- **Templates je Modell** mit Prüfung gegen das aktuelle Schema, Befehlsvorschau in Echtzeit und Rückweg vom Befehl – bei Radiance vom Text der Konfigurationsdatei – in die Bedienelemente.
 - **Server überlebt die Oberfläche** – ein Hintergrunddienst besitzt den Engine-Prozess. Fenster schließen, später wieder öffnen: dieselbe Instanz mit ihrer Ausgabe. Beim Schließen fragt die App nach, ob der Server weiterlaufen soll.
 - **Terminal wie im Terminal** – Farben, Fortschrittsbalken, Suche; der Verlauf ist begrenzt, damit lange Sitzungen den Arbeitsspeicher nicht füllen.
 - **GPU-Telemetrie** (AMD über sysfs, NVIDIA über `nvidia-smi`) und **Abschätzung des GPU-Speicherbedarfs** vor dem Start: Gewichte, KV-Cache und Grundbedarf, eingeordnet als unkritisch, knapp oder voraussichtlich zu groß.
-- **Engines beziehen und aktualisieren** nach anpassbaren Rezepten – mit Ausgabe wie im Terminal, abbrechbar; scheitert eine Aktualisierung, bleibt die bisherige Installation nutzbar. Nach Updates sucht die App auf Knopfdruck, selbsttätig nur nach einmaliger Zustimmung; installiert wird nur auf ausdrückliche Aktion. Die vorherige Version bleibt vorgehalten, ein Klick geht zu ihr zurück; wo das Rezept es vorsieht, lässt sich eine bestimmte Version beziehen.
+- **Engines installieren und aktualisieren** nach anpassbaren Rezepten – mit Ausgabe wie im Terminal, abbrechbar; scheitert eine Aktualisierung, bleibt die bisherige Installation nutzbar. Nach Updates sucht die App auf Knopfdruck, selbsttätig nur nach einmaliger Zustimmung; installiert wird nur auf ausdrückliche Aktion. Die vorherige Version bleibt vorgehalten, ein Klick geht zu ihr zurück; wo das Rezept es vorsieht, lässt sich eine bestimmte Version installieren.
 - **Systemprüfung** – zeigt in der Oberfläche und als Befehl, ob GPU, Engines, Voraussetzungen, Verzeichnisse, Ports und Schlüsselbund betriebsbereit sind, und nennt bei einem Mangel die Abhilfe.
-- **Modell-Endpunkt mit Modellwechsel auf Anfrage** – auf Wunsch eine feste Adresse (`http://127.0.0.1:8788/v1`) für alle Modelle: Fragt ein Client ein anderes Modell an, beendet die App den laufenden Server und startet das Standard-Preset des angefragten Modells. Anfragen und Antworten gehen unverändert durch; es ist immer höchstens ein Modell geladen. In der Vorgabe aus und nur am eigenen Rechner erreichbar.
-- **Fester Modellname** – Clients fragen `local-default` an und müssen weder Engine noch Modell kennen; der Name zeigt auf ein wählbares Ziel-Preset, das die Karte „Ziel“ in jeder Ansicht zeigt und mit einem Handgriff umschaltet. Vor jedem Start wartet die App, bis der GPU-Speicher des vorigen Servers frei ist; ein Wächter meldet Anfragen, die ohne Ausgabe hängen.
-- **Leitplanken** – auf Wunsch je Preset ein Regelsatz, der benannte Felder einer Anfrage begrenzt; jede Wirkung erscheint als Ereignis, in der Oberfläche zusammen mit denen des Wächters als Kachel im Dashboard. Dort steht auch der Durchsatz in Token je Sekunde, soweit die Engine ihn meldet (vLLM).
+- **Modell-Endpunkt mit Modellwechsel auf Anfrage** – auf Wunsch eine feste Adresse (`http://127.0.0.1:8788/v1`) für alle Modelle: Fragt ein Client ein anderes Modell an, beendet die App den laufenden Server und startet das angefragte Template. Anfragen und Antworten gehen unverändert durch; es ist immer höchstens ein Modell geladen. In der Vorgabe aus und nur am eigenen Rechner erreichbar.
+- **Fester Modellname** – Clients fragen `local-default` an und müssen weder Engine noch Modell kennen; der Name zeigt auf ein Template, das auf der Startseite gewählt wird. Vor jedem Start wartet die App, bis der GPU-Speicher des vorigen Servers frei ist; ein Wächter meldet Anfragen, die ohne Ausgabe hängen.
+- **Leitplanken** – auf Wunsch je Template ein Regelsatz, der benannte Felder einer Anfrage begrenzt; jede Wirkung erscheint als Ereignis, in der Oberfläche zusammen mit denen des Wächters als Kachel auf der Startseite. Dort steht auch der Durchsatz in Token je Sekunde, soweit die Engine ihn meldet (vLLM).
 - **Engines im Container** – Engines wie Paiton laufen in einem eigenen Container, gesteuert über das Kommandozeilenprogramm der Container-Laufzeit (Vorgabe `docker`); das Image bleibt über seine Kennung festgehalten, eine Aktualisierung hält das vorige als Vorversion vor.
-- **Empfehlungsliste** – eine anpassbare Liste von Modellen und Images mit Begründung und geschätztem Bedarf; in der Ansicht „Empfehlungen“ wird ein Eintrag nur auf ausdrückliche Aktion geladen, mit Rückfrage, Fortschritt und Abbruch. Aus Preset-Vorlagen entsteht danach ein passendes Preset.
-- **Steuerschnittstelle über HTTP** – Zustand, Umschalten des Ziels, Presets, Empfehlungen, Downloads und Kennzahlen über benannte Adressen am Port des Server-Modus, Ausgabe und Ereignisse als Server-Sent Events; Beschreibung in [`docs/steuerschnittstelle.md`](docs/steuerschnittstelle.md).
+- **Empfehlungsliste** – eine anpassbare Liste von Modellen und Images mit Begründung und geschätztem Bedarf; unter „Modelle laden“ wird ein Eintrag nur auf ausdrückliche Aktion geladen, mit Rückfrage, Fortschritt und Abbruch. Aus Vorlagen entsteht danach ein passendes Template.
+- **Steuerschnittstelle über HTTP** – Zustand, Umschalten des Ziels, Templates, Empfehlungen, Downloads und Kennzahlen über benannte Adressen am Port des Server-Modus, Ausgabe und Ereignisse als Server-Sent Events; Beschreibung in [`docs/steuerschnittstelle.md`](docs/steuerschnittstelle.md).
 - **Smoke-Test** mit einem einzelnen Prompt: Zeit bis zum ersten Token, Zeit je Token, Tokens pro Sekunde.
-- **Geheimnisse im Schlüsselbund des Betriebssystems**, nie in Presets oder Exporten; Export als Shell-Skript, systemd-Dienst oder vLLM-Konfigurationsdatei.
+- **Geheimnisse im Schlüsselbund des Betriebssystems**, nie in Templates oder Exporten; Export als Shell-Skript, systemd-Dienst oder vLLM-Konfigurationsdatei.
 - **Lokal und privat** – keine Telemetrie, ohne Zustimmung keine selbsttätigen Netzwerkzugriffe, kein Port, der außerhalb des eigenen Rechners erreichbar ist; in der Vorgabe gar keiner.
 
 Bewusst **nicht** enthalten: Chat, RAG, Agenten, Modellsuche und Modell-Download außer den Einträgen der Empfehlungsliste.
@@ -316,14 +315,14 @@ Bewusst **nicht** enthalten: Chat, RAG, Agenten, Modellsuche und Modell-Download
 | Engine | Stand |
 |---|---|
 | vLLM (ab 0.34) | unterstützt; Parameter über Introspektion, ersatzweise über `--help` |
-| Radiance (ab 2.0) | Adapter mit YAML-Konfigurationsdatei; Bezug vorgebaut (aus dem veröffentlichten Image) oder aus dem Quellcode für die GPU-Familie. Geprüft mit 2.7.0 ohne GPU; auf Zielhardware noch nicht abgenommen |
+| Radiance (ab 2.0) | Adapter mit YAML-Konfigurationsdatei; in Docker (Vorgabe), vorgebaut ohne Docker oder aus dem Quellcode für die GPU-Familie. Geprüft mit 2.7.0 ohne GPU; auf Zielhardware noch nicht abgenommen |
 
 Unterschiedliche Rechen-Backends (CUDA, ROCm, CPU) werden als getrennte Installationen geführt.
 
 Die Engine kommt auf einem von zwei Wegen dazu:
 
-- **Über die App beziehen:** Unter „Engines“ eine Variante wählen. Die App prüft die Voraussetzungen, zeigt die Schritte, wie sie ausgeführt werden, und installiert in ein eigenes Verzeichnis, das sich später vollständig entfernen lässt. Systempakete und Treiber installiert die App nie. Die Schritte stehen in einem Rezept, das sich in der App anpassen lässt.
-- **Selbst installieren** und in der App über den Pfad zum Programm registrieren (z. B. `~/venvs/vllm/bin/vllm`).
+- **Über die App installieren:** im Assistenten oder unter „Engines“ eine Variante wählen. Die App prüft die Voraussetzungen, zeigt die Schritte, wie sie ausgeführt werden, und installiert in ein eigenes Verzeichnis, das sich später vollständig entfernen lässt. Systempakete und Treiber installiert die App nie. Die Schritte stehen in einem Rezept, das sich in der App anpassen lässt.
+- **Selbst installieren** und in der App über den Pfad zum Programm eintragen (z. B. `~/venvs/vllm/bin/vllm`).
 
 ## Aufbau
 

@@ -1,0 +1,9 @@
+models:
+  "qwen3.8-27b":
+    kv-cache-dtype: "fp8"
+    max-model-len: 200000
+    max-num-seqs: 4
+    model: "/daten/modelle/StillDeadcode/qwen3.8-27b-iqr-v4/qwen3.8-27b-iq5r-v4.rad"
+    temp: 1.0
+    top-p: 0.95
+    tp: 1

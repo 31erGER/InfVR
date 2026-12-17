@@ -31,6 +31,7 @@ pub mod schema;
 pub mod schema_diff;
 pub mod secrets;
 pub mod settings;
+pub mod setup;
 pub mod shell;
 pub mod smoke;
 pub mod stall;

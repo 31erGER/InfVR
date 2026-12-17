@@ -5,14 +5,16 @@
   // Rechner Erkannten als Vorschlag (ENG-016/AK1).
   import { store } from '../lib/store.svelte';
   import { transport } from '../lib/transport';
-  import type { InstallPreview, PrereqResult } from '../lib/types';
+  import type { DownloadJob, InstallPreview, JobView, PrereqResult } from '../lib/types';
 
   interface Props {
     kind: string;
     variant: string;
     onclose: () => void;
+    /** der Auftrag, sobald er läuft */
+    onstarted?: (job: JobView | DownloadJob) => void;
   }
-  let { kind, variant, onclose }: Props = $props();
+  let { kind, variant, onclose, onstarted }: Props = $props();
 
   let preview = $state<InstallPreview | null>(null);
   let error = $state<string | null>(null);
@@ -49,15 +51,17 @@
   };
 
   async function start() {
-    const r = await store.attempt(() => transport.invoke('engines.install', request()));
-    if (r) onclose();
+    const r = await store.attempt(() => transport.invoke<JobView | DownloadJob>('engines.install', request()));
+    if (!r) return;
+    onstarted?.(r);
+    onclose();
   }
 </script>
 
 <div class="scrim">
   <div class="dialog float" role="dialog" aria-modal="true" aria-labelledby="install-title">
     <div class="row">
-      <h2 id="install-title">Beziehen: {preview?.plan.variant_title ?? variant}</h2>
+      <h2 id="install-title">Installieren: {preview?.plan.variant_title ?? variant}</h2>
       {#if preview?.customized}<span class="badge changed">vom Benutzer angepasst</span>{/if}
     </div>
     {#if error}<p class="error-text">{error}</p>{/if}
@@ -96,20 +100,22 @@
       {:else}
         <p class="muted">keine</p>
       {/each}
-      <h3>Schritte, wie sie ausgeführt werden</h3>
-      <ol class="steps">
-        {#each preview.plan.steps as s}
-          <li><span>{s.title}</span><code class="mono output">{s.line}</code></li>
-        {/each}
-      </ol>
       <h3>Quelle</h3>
       <p class="source" data-testid="install-source">{preview.plan.source}</p>
-      <p class="muted small">Der Bezug lädt aus dem Netz; das ist neben der Aktualisierung die einzige Funktion mit Netzzugriff.</p>
-      <p class="muted small">Ziel: <span class="mono">{preview.plan.dir}</span> – lässt sich später vollständig entfernen.</p>
+      <p class="muted small">Die Installation lädt aus dem Netz.{#if preview.plan.dir} Ziel: <span class="mono">{preview.plan.dir}</span> – lässt sich später vollständig entfernen.{/if}</p>
+      <!-- UI-010/AK4: was ausgeführt wird, ist einsehbar, steht aber nicht vor der Aktion -->
+      <details>
+        <summary>{preview.plan.steps.length} {preview.plan.steps.length === 1 ? 'Befehl' : 'Befehle'} anzeigen</summary>
+        <ol class="steps">
+          {#each preview.plan.steps as s}
+            <li><span>{s.title}</span><code class="mono output">{s.line}</code></li>
+          {/each}
+        </ol>
+      </details>
     {/if}
     <div class="actions">
       <button onclick={onclose}>Abbrechen</button>
-      <button class="primary" disabled={!preview || blocked} onclick={start}>Bezug starten</button>
+      <button class="primary" disabled={!preview || blocked} onclick={start}>Installieren</button>
     </div>
     {#if preview && blocked}<p class="error-text small">Erst die fehlenden Voraussetzungen installieren.</p>{/if}
   </div>

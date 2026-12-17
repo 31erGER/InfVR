@@ -146,7 +146,7 @@ const PROGRAM: Program = Program {
     summary: "InfVR: Steuerzentrale für lokale Inferenz-Engines (Desktop-Anwendung)",
     usage: &[
         "[Schalter]            Fenster öffnen; der Hintergrunddienst startet bei Bedarf",
-        "[Schalter] check      Systemprüfung als Text ausgeben (START-005)",
+        "[Schalter] check      Systemprüfung als Text ausgeben",
     ],
     opts: &[],
 };

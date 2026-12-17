@@ -98,7 +98,7 @@ impl InImage {
                 source: std::io::Error::new(
                     std::io::ErrorKind::NotFound,
                     format!(
-                        "das Image {} ist bei der Container-Laufzeit nicht vorhanden – erst beziehen (Empfehlungsliste oder Bezug der Engine); geladen wird nichts von selbst",
+                        "das Image {} ist bei der Container-Laufzeit nicht vorhanden – zuerst unter „Engines“ oder „Modelle“ laden; von selbst lädt InfVR nichts",
                         if self.label.is_empty() {
                             &self.image
                         } else {

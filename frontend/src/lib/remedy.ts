@@ -1,5 +1,10 @@
 // Abhilfe der Systemprüfung (START-008/AK9): `Befehle` in Backticks werden Code, Adressen
 // werden Links; der Rest bleibt Text. Nichts davon wird als HTML gedeutet.
+import type { CheckItem } from './types';
+
+/** Ergebnis eines Prüfpunkts in Worten */
+export const checkStatus: Record<CheckItem['status'], string> = { ok: 'in Ordnung', info: 'Hinweis', warning: 'Warnung', error: 'Mangel' };
+
 export type Segment = { kind: 'text' | 'code' | 'link'; text: string };
 
 const PATTERN = /`([^`]+)`|(https?:\/\/[^\s<>`]*[^\s<>`.,;:)])/g;

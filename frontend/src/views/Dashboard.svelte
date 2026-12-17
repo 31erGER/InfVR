@@ -1,36 +1,23 @@
 <script lang="ts">
-  // Laufender Server (D1) als Kacheln im Raster (Spec v1.7 §6.2, Entwurf E1): Server,
-  // GPU-Telemetrie, Terminal, Smoke-Test, aktive Parameter, Modell-Endpunkt. Eine Kachel
-  // gibt es nur für eine vorhandene Funktion (UI-003/AK1). Ohne Engine führt die
-  // Ersteinrichtung (START-003); ohne Server nennt die Ansicht den nächsten Schritt (START-004).
-  import { setupSteps, setupView } from '../lib/setup';
+  // Startseite (UI-009, Spec v1.12 §3): zuerst die Adresse mit den Modellnamen, darunter der
+  // laufende Server als Kacheln im Raster (Spec v1.7 §6.2): Server, GPU-Telemetrie, Terminal,
+  // Smoke-Test, aktive Parameter, Wechsel. Eine Kachel gibt es nur für eine vorhandene Funktion
+  // (UI-003/AK1). Ohne Engine führt der Einrichtungsassistent (START-003).
+  import { assistantShown } from '../lib/setup';
   import { isRunning, stateLabel, store } from '../lib/store.svelte';
   import { transport } from '../lib/transport';
   import type { Throughput } from '../lib/types';
   import ControlEvents from './ControlEvents.svelte';
-  import Gateway from './Gateway.svelte';
+  import Endpoint from './Endpoint.svelte';
   import Gpus from './Gpus.svelte';
   import Setup from './Setup.svelte';
   import Smoke from './Smoke.svelte';
+  import Switches from './Switches.svelte';
+  import TargetSwitch from './TargetSwitch.svelte';
   import Terminal from './Terminal.svelte';
 
   let s = $derived(store.state);
-  let setup = $derived(
-    store.loaded ? setupView(store.setupGuide, setupSteps(store.engines, store.catalog, store.presets)) : 'none',
-  );
-
-  // START-004/AK1: ein Satz, was fehlt, und die Aktion, die es behebt
-  let empty = $derived.by(() => {
-    if (!store.loaded || store.run || s.state !== 'idle') return null;
-    const first = store.allPresets()[0];
-    if (!store.engines.length) {
-      return { text: 'Es läuft kein Server, und noch ist keine Engine registriert.', action: 'Engine einrichten', go: () => (store.navigate = { tab: 'engines' }) };
-    }
-    if (!first) {
-      return { text: 'Es läuft kein Server, und noch gibt es kein Preset.', action: 'Preset anlegen', go: () => openPreset(null) };
-    }
-    return { text: 'Es läuft kein Server.', action: 'Preset wählen und starten', go: () => openPreset(store.selectedPresetId ?? first.id) };
-  });
+  let assistant = $derived(store.loaded && assistantShown(store.setupGuide, store.engines.length, store.setupOpen));
 
   // ENG-020/AK2, AK3: Hinweis nur, wenn die Engine des laufenden Servers betroffen ist; kein Dialog
   let runningUpdate = $derived.by(() => {
@@ -38,7 +25,7 @@
     return id ? (store.updates.find((u) => u.installation_id === id && u.update_available) ?? null) : null;
   });
 
-  // UI-008/AK4: Durchsatz, solange der Server bereit ist und das Dashboard offen
+  // UI-008/AK4: Durchsatz, solange der Server bereit ist und die Startseite offen
   let throughput = $state<Throughput | null>(null);
   $effect(() => {
     if (s.state !== 'ready') {
@@ -61,15 +48,6 @@
         ? 'wird gemessen …'
         : `${throughput.tokens_per_s.toFixed(1)} Token/s`,
   );
-
-  function openPreset(id: string | null) {
-    store.selectedPresetId = id;
-    store.navigate = { tab: 'editor' };
-  }
-
-  function stop() {
-    void store.attempt(() => transport.invoke('stop'));
-  }
 
   function restart() {
     void store.attempt(() => transport.invoke('server.restart'));
@@ -98,20 +76,13 @@
   });
 </script>
 
-{#if setup === 'guide'}
+{#if assistant}
   <section class="guide">
     <Setup />
   </section>
 {:else}
   <div class="scroller">
-  <!-- Ersteinrichtung und leerer Zustand über die volle Breite an erster Stelle (Spec §6.2) -->
-  {#if setup === 'list'}<div class="full"><Setup compact /></div>{/if}
-  {#if empty}
-    <div class="card full empty" data-testid="empty-dashboard">
-      <p>{empty.text}</p>
-      <button class="primary" onclick={empty.go}>{empty.action}</button>
-    </div>
-  {/if}
+  <div class="full"><Endpoint /></div>
   <section class="bento" data-testid="bento">
     <section class="card server" aria-label="Server" data-testid="tile-server">
       <div class="row">
@@ -173,7 +144,7 @@
       <span class="grow"></span>
       <div class="row controls">
         <button onclick={restart} disabled={!store.run || s.state === 'stopping'}>Neu starten</button>
-        <button class="danger" onclick={stop} disabled={!isRunning(s) || s.state === 'stopping'}>Stopp</button>
+        <button class="danger" onclick={() => store.stopServer()} disabled={!isRunning(s) || s.state === 'stopping'}>Stopp</button>
       </div>
     </section>
     <Gpus />
@@ -185,7 +156,7 @@
           <h2>Aktive Parameter</h2>
           <span class="grow"></span>
           {#if store.run.preset_id}
-            <button class="accent-text" onclick={() => openPreset(store.run?.preset_id ?? null)}>Im Editor öffnen</button>
+            <button class="accent-text" onclick={() => store.openTemplate(store.run?.preset_id ?? null)}>Template bearbeiten</button>
           {/if}
         </div>
         {#if active.length}
@@ -202,9 +173,11 @@
         </div>
       </section>
     {/if}
-    <Gateway />
+    <Switches />
+    <!-- UI-006: fester Modellname; erst mit Templates gibt es etwas zu wählen -->
+    {#if store.target && store.allPresets().length}<TargetSwitch />{/if}
     <!-- UI-008/AK2: Leitplanken und Wächter wirken am Modell-Endpunkt; ohne ihn keine Kachel -->
-    {#if store.gateway || store.controlEvents.length}<ControlEvents />{/if}
+    {#if store.gateway?.address || store.controlEvents.length}<ControlEvents />{/if}
   </section>
   </div>
 {/if}
@@ -247,23 +220,14 @@
     grid-row: span 2;
   }
   .params,
-  .bento > :global(.gateway),
+  .bento > :global(.switches),
+  .bento > :global(.target),
   .bento > :global(.events) {
     grid-column: span 2;
   }
   .guide {
     height: 100%;
     overflow: auto;
-  }
-  .empty {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 12px 16px;
-  }
-  .empty p {
-    flex: 1 1 240px;
-    margin: 0;
   }
   .upper {
     text-transform: uppercase;
@@ -374,7 +338,8 @@
     .bento > :global(*),
     .bento > :global(.terminal),
     .bento > :global(.smoke),
-    .bento > :global(.gateway),
+    .bento > :global(.switches),
+    .bento > :global(.target),
     .bento > :global(.events) {
       grid-column: auto;
       grid-row: auto;

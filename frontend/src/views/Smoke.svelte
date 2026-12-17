@@ -22,8 +22,8 @@
   const fmt = (v: number | null, unit: string) => (v == null ? '–' : `${v.toFixed(1)} ${unit}`);
 </script>
 
-<section class="card smoke" aria-label="Smoke-Test">
-  <h2>Smoke-Test</h2>
+<section class="card smoke" aria-label="Testanfrage">
+  <h2>Testanfrage</h2>
   <p class="muted note">{ready ? 'ein einzelner Prompt an /v1/chat/completions' : 'erst verfügbar, wenn der Server bereit ist'}</p>
   {#if gatewayOn}
     <label class="row via"><input type="checkbox" bind:checked={viaGateway} /> über den Modell-Endpunkt</label>

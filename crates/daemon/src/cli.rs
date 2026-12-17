@@ -29,13 +29,13 @@ pub const DIR_OPTS: &[Opt] = &[
         flag: "--config-dir",
         arg: "ORDNER",
         env: "INFVR_CONFIG_DIR",
-        help: "Konfiguration: Presets, Engine-Register, Katalog, Einstellungen",
+        help: "Konfiguration: Templates, Engine-Register, Katalog, Einstellungen",
     },
     Opt {
         flag: "--data-dir",
         arg: "ORDNER",
         env: "INFVR_DATA_DIR",
-        help: "Daten: über die App bezogene Engines, Rezepte",
+        help: "Daten: über die App installierte Engines, Rezepte",
     },
     Opt {
         flag: "--cache-dir",

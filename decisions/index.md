@@ -24,7 +24,7 @@ Erzeugt von `_tools/build-index.ps1` — nicht von Hand bearbeiten. Regeln und V
 | [E-018](018-messfenster-stillstand.md) | Messfenster des Stillstandswächters | 13.12.2026 | vorgeschlagen | Claude (Vorschlag) | – |
 | [E-019](019-server-modus-ohne-container.md) | Server-Modus ohne Container: Schnellstart, Sperre, Archiv | 13.12.2026 | vorgeschlagen | Claude (Vorschlag) | ja |
 | [E-020](020-images-festhalten.md) | Images festhalten und nie selbst ziehen | 13.12.2026 | vorgeschlagen | Claude (Vorschlag) | – |
-| [E-021](021-radiance-container-zurueckgestellt.md) | Container-Variante von Radiance zurückgestellt | 13.12.2026 | vorgeschlagen | Claude (Vorschlag) | ja |
+| [E-021](021-radiance-container-zurueckgestellt.md) | Container-Variante von Radiance zurückgestellt | 13.12.2026 | ersetzt durch E-036 | Claude (Vorschlag) | ja |
 | [E-022](022-ablage-der-downloads.md) | Ablage von Empfehlungsliste, Vermerken, Vorlagen und Modellen | 13.12.2026 | vorgeschlagen | Claude (Vorschlag) | – |
 | [E-023](023-vorlagen-zuordnung-der-schluessel.md) | Vorlagen: Zuordnung der Schlüssel und Wahl der Variante | 13.12.2026 | vorgeschlagen | Claude (Vorschlag) | – |
 | [E-024](024-kernelversion-aus-osrelease.md) | Kernelversion aus `/proc/sys/kernel/osrelease` | 13.12.2026 | vorgeschlagen | Claude (Vorschlag) | – |
@@ -37,6 +37,10 @@ Erzeugt von `_tools/build-index.ps1` — nicht von Hand bearbeiten. Regeln und V
 | [E-031](031-protokoll-im-terminal.md) | Protokoll des Server-Modus im Terminal | 14.12.2026 | vorgeschlagen | Claude, auf Wunsch des Auftraggebers | ja |
 | [E-032](032-daten-im-programmordner.md) | Daten des eigenständigen Programms im Programmordner | 14.12.2026 | angenommen | Auftraggeber | – |
 | [E-033](033-installationsbefehl-im-terminal.md) | Installationsbefehle per Knopf in einem Terminal | 14.12.2026 | angenommen | Auftraggeber | – |
+| [E-034](034-jedes-preset-erreichbar.md) | Jedes Preset ist per Modellname erreichbar, der Endpunkt steht im Mittelpunkt | 17.12.2026 | angenommen | Auftraggeber | – |
+| [E-035](035-begriffe-und-reiter.md) | „Template" statt „Preset", fünf Reiter | 17.12.2026 | vorgeschlagen | Claude (Vorschlag) | ja |
+| [E-036](036-radiance-im-container.md) | Radiance läuft in der Vorgabe im Container | 17.12.2026 | angenommen | Auftraggeber | ja |
+| [E-037](037-werte-der-radiance-templates.md) | Werte der Radiance-Templates nach Modellkarte und Anleitung | 17.12.2026 | vorgeschlagen | Claude, Bestätigung durch den Auftraggeber offen | ja |
 
 ## Bestätigung des Auftraggebers offen
 
@@ -45,8 +49,9 @@ Erzeugt von `_tools/build-index.ps1` — nicht von Hand bearbeiten. Regeln und V
 - [E-018](018-messfenster-stillstand.md) — Messfenster des Stillstandswächters
 - [E-019](019-server-modus-ohne-container.md) — Server-Modus ohne Container: Schnellstart, Sperre, Archiv
 - [E-020](020-images-festhalten.md) — Images festhalten und nie selbst ziehen
-- [E-021](021-radiance-container-zurueckgestellt.md) — Container-Variante von Radiance zurückgestellt
 - [E-022](022-ablage-der-downloads.md) — Ablage von Empfehlungsliste, Vermerken, Vorlagen und Modellen
 - [E-023](023-vorlagen-zuordnung-der-schluessel.md) — Vorlagen: Zuordnung der Schlüssel und Wahl der Variante
 - [E-024](024-kernelversion-aus-osrelease.md) — Kernelversion aus `/proc/sys/kernel/osrelease`
 - [E-031](031-protokoll-im-terminal.md) — Protokoll des Server-Modus im Terminal
+- [E-035](035-begriffe-und-reiter.md) — „Template" statt „Preset", fünf Reiter
+- [E-037](037-werte-der-radiance-templates.md) — Werte der Radiance-Templates nach Modellkarte und Anleitung

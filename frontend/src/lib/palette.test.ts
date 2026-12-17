@@ -49,7 +49,7 @@ const PAIRS: Pair[] = [
   { group: 'Knopf gegen Spur, aus', fg: ['--knob-bg'], bg: ['--track-off'], min: GRAPHIC },
   { group: 'Knopf gegen Spur, an', fg: ['--knob-bg'], bg: ['--track-on'], min: GRAPHIC },
   { group: 'Statuspunkt gegen Kachel und Grund', fg: ['--green', '--amber', '--red', '--blue'], bg: ['--surface', '--bg'], min: GRAPHIC },
-  { group: 'Statuspunkt „läuft“ gegen Eintrag der Preset-Leiste', fg: ['--green'], bg: ['--control-bg', '--selected-bg'], min: GRAPHIC },
+  { group: 'Statuspunkt „läuft“ gegen Eintrag der Template-Leiste', fg: ['--green'], bg: ['--control-bg', '--selected-bg'], min: GRAPHIC },
   { group: 'Symbol auf getönter Fläche', fg: ['--blue-text'], bg: ['--blue-tint'], min: GRAPHIC },
   { group: 'Fokusrahmen gegen Grund, Kachel, Schaltfläche', fg: ['--focus'], bg: ['--bg', '--surface', '--control-bg'], min: GRAPHIC },
 ];

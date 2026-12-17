@@ -4,6 +4,7 @@
   // Entwicklungsmodus im Browser funktioniert (Dienst im Container).
   import { untrack } from 'svelte';
   import { formatBytes } from '../lib/format';
+  import { store } from '../lib/store.svelte';
   import { transport } from '../lib/transport';
   import type { Browse } from '../lib/types';
 
@@ -31,8 +32,13 @@
     }
   }
 
+  // Gibt es den vorgeschlagenen Ordner nicht, beginnt die Auswahl an der Vorgabe des Dienstes.
+  async function open() {
+    if (start) await go(start);
+    if (!view) await go(null);
+  }
   $effect(() => {
-    untrack(() => void go(start));
+    untrack(() => void open());
   });
 
   const join = (dir: string, name: string) => (dir.endsWith('/') ? dir + name : `${dir}/${name}`);
@@ -74,7 +80,7 @@
       </ul>
     {/if}
     <div class="actions">
-      <span class="muted small grow">Gewählt wird ein Ort, an dem der Dienst liest; im Container sind das die eingehängten Ordner.</span>
+      <span class="muted small grow">{#if store.info?.container}InfVR läuft im Container und sieht nur die dort eingehängten Ordner.{/if}</span>
       <button onclick={onclose}>Abbrechen</button>
       <button class="primary" onclick={() => view && onpick(view.path)} disabled={!view}>Diesen Ordner wählen</button>
     </div>

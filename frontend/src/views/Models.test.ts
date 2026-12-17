@@ -109,7 +109,7 @@ describe('Katalogansicht', () => {
   it('MDL-010/AK1, AK4, AK5: Spalten, Zahl und Gesamtgröße, laufender Server gekennzeichnet', async () => {
     render(Models);
     const row = await waitFor(() => screen.getByTestId('entry-qwen'));
-    for (const text of ['Hugging-Face-Ordner', '16.0 GiB', '40.960 Tok.', 'vLLM', '2 Presets', 'vorhanden']) {
+    for (const text of ['Hugging-Face-Ordner', '16.0 GiB', '40.960 Tok.', 'vLLM', '2 Templates', 'vorhanden']) {
       expect(row.textContent).toContain(text);
     }
     expect(within(row).getByTitle('Modell des laufenden Servers')).toBeTruthy();
@@ -143,17 +143,17 @@ describe('Katalogansicht', () => {
     await fireEvent.click(within(picker).getByRole('button', { name: 'wählen' }));
     const preview = await waitFor(() => screen.getByRole('dialog', { name: 'Erkannt' }));
     expect(preview.textContent).toContain('unbekannt – lässt sich trotzdem aufnehmen');
-    expect(preview.textContent).toContain('keiner registrierten Engine');
+    expect(preview.textContent).toContain('keiner eingerichteten Engine');
     await fireEvent.click(within(preview).getByRole('button', { name: 'Aufnehmen' }));
     await waitFor(() => expect(called('catalog.add')[0]?.params).toEqual({ path: '/modelle/neu' }));
   });
 
-  it('MDL-010/AK6, MDL-011/AK2: Preset anlegen öffnet den Editor mit Modell und Engine', async () => {
+  it('MDL-010/AK6, MDL-011/AK2: Template anlegen öffnet den Editor mit Modell und Engine', async () => {
     render(Models);
     await fireEvent.click(await waitFor(() => screen.getByTestId('entry-qwen')));
-    await fireEvent.click(screen.getByRole('button', { name: 'Preset anlegen' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Template anlegen' }));
     expect(store.presetSeed).toEqual({ engine_id: 'e1', model_ref: '/modelle/qwen', model_entry: 'id-qwen' });
-    expect(store.navigate).toEqual({ tab: 'editor' });
+    expect(store.navigate).toEqual({ tab: 'templates' });
   });
 
   it('MDL-010/AK6: Pfad kopieren; im Browser kein Dateimanager', async () => {
@@ -168,7 +168,7 @@ describe('Katalogansicht', () => {
     expect(files.disabled).toBe(!transport.showInFileManager);
   });
 
-  it('MDL-012/AK5, MDL-015/AK2: Entfernen nennt die Presets und sagt, dass nur der Verweis geht', async () => {
+  it('MDL-012/AK5, MDL-015/AK2: Entfernen nennt die Templates und sagt, dass nur der Verweis geht', async () => {
     render(Models);
     await fireEvent.click(await waitFor(() => screen.getByTestId('entry-qwen')));
     await fireEvent.click(screen.getByRole('button', { name: 'Aus dem Katalog entfernen' }));
@@ -203,7 +203,7 @@ describe('Katalogansicht', () => {
     );
   });
 
-  it('MDL-017/AK1, AK3: Speicherschätzung für den Eintrag mit einer gewählten Engine, ohne Preset', async () => {
+  it('MDL-017/AK1, AK3: Speicherschätzung für den Eintrag mit einer gewählten Engine, ohne Template', async () => {
     render(Models);
     await fireEvent.click(await waitFor(() => screen.getByTestId('entry-qwen')));
     await fireEvent.click(screen.getByRole('button', { name: 'Speicher schätzen' }));

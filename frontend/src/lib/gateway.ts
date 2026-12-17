@@ -1,6 +1,6 @@
 // Modell-Endpunkt (GW-012) und Standard-Preset (CMD-008): Texte und Entscheidungen der
 // Oberfläche, ohne Darstellung.
-import type { GatewayStatus, ServerPreset, Stage, SwitchResult } from './types';
+import type { EngineInstallation, GatewayStatus, RunInfo, ServerPreset, ServerState, Stage, SwitchResult } from './types';
 
 const stageText: Record<Stage, string> = {
   draining: 'arbeitet laufende Anfragen ab',
@@ -26,6 +26,41 @@ export function gatewayStateText(s: GatewayStatus): string {
       break;
   }
   return s.locked && s.state.kind !== 'off' ? `${text} · Wechsel gesperrt` : text;
+}
+
+/** Name, unter dem Anfragen dieses Template meinen: der erste eingetragene (GW-003/AK1). */
+export function modelName(p: ServerPreset): string {
+  return p.aliases?.[0] ?? '';
+}
+
+export type Tone = 'ok' | 'warn' | 'error' | 'idle';
+
+/** Was mit einem Template gerade ist (UI-009/AK2, AK6). */
+export function templateState(
+  p: ServerPreset,
+  s: { gateway: GatewayStatus | null; state: ServerState; run: RunInfo | null; engines: EngineInstallation[] },
+): { text: string; tone: Tone } {
+  if (!s.engines.some((e) => e.id === p.engine_id)) return { text: 'nicht startbar', tone: 'error' };
+  const g = s.gateway;
+  if (g?.state.kind === 'switching' && g.state.to === p.name) {
+    return { text: `wird geladen – ${stageText[g.state.stage]}`, tone: 'warn' };
+  }
+  if (s.run?.preset_id === p.id) {
+    switch (s.state.state) {
+      case 'ready':
+        return { text: 'läuft', tone: 'ok' };
+      case 'crashed':
+        return { text: 'abgestürzt', tone: 'error' };
+      case 'idle':
+        break;
+      case 'stopping':
+        return { text: 'wird beendet', tone: 'warn' };
+      default:
+        return { text: 'wird geladen', tone: 'warn' };
+    }
+  }
+  if (!g?.address) return { text: 'aus', tone: 'idle' };
+  return g.locked ? { text: 'gesperrt, solange ein Modell gehalten wird', tone: 'idle' } : { text: 'startet bei Anfrage', tone: 'idle' };
 }
 
 /** Dauer eines Wechsels (GW-012/AK2). */
@@ -66,15 +101,18 @@ export type CatalogStart =
   | { kind: 'choose'; presets: ServerPreset[] }
   | { kind: 'create' };
 
-/** „Starten“ im Katalog: das Standard-Preset, sonst wird eines verlangt (CMD-008/AK3). */
+/** „Starten“ im Katalog: das Standard-Template oder das einzige, sonst wird eines verlangt
+ *  (CMD-008/AK3). */
 export function catalogStart(presets: ServerPreset[]): CatalogStart {
-  const standard = presets.find((p) => p.default_for_model);
-  if (standard) return { kind: 'start', preset: standard };
+  const chosen = presets.find((p) => p.default_for_model) ?? (presets.length === 1 ? presets[0] : null);
+  if (chosen) return { kind: 'start', preset: chosen };
   return presets.length ? { kind: 'choose', presets } : { kind: 'create' };
 }
 
-/** Rückfrage vor dem Löschen; beim Standard-Preset mit Hinweis (CMD-008/AK4). */
+/** Rückfrage vor dem Löschen mit den Folgen (CMD-008/AK4). */
 export function deleteWarning(p: ServerPreset): string {
-  if (!p.default_for_model) return `Preset „${p.name}“ löschen?`;
-  return `Preset „${p.name}“ löschen? Es ist das Standard-Preset seines Modells: Danach hat das Modell kein Standard-Preset mehr und ist über den Modell-Endpunkt nicht erreichbar, bis ein anderes Preset als Standard markiert ist.`;
+  const name = modelName(p);
+  const gone = name ? ` Anfragen nach „${name}“ erreichen danach kein Modell mehr.` : '';
+  const standard = p.default_for_model ? ' Es ist das Standard-Template seines Modells.' : '';
+  return `Template „${p.name}“ löschen?${standard}${gone}`;
 }

@@ -60,6 +60,21 @@ fn gpu_index(settings: &LaunchSettings) -> usize {
         .unwrap_or(0)
 }
 
+/// Neueste Version laut Abfrage des Rezepts (ENG-018/AK1, ENG-022/AK1); der Benutzer hat den
+/// Bezug ausgelöst.
+fn newest_version(v: &infvr_core::recipe::Variant) -> Result<String, RemoteError> {
+    let latest = v
+        .latest
+        .as_ref()
+        .ok_or_else(|| bad("Version (Marke des Images) fehlt"))?;
+    crate::updates::lookup(latest).map_err(|e| {
+        err(
+            ErrorKind::NotAllowed,
+            format!("Neueste Version nicht ermittelbar ({}): {e}", latest.source),
+        )
+    })
+}
+
 /// Render-Gerät der gewählten GPU (`{render}`): n-tes `renderD*` unter `<dev>/dri`.
 fn render_device(dev_root: &Path, settings: &LaunchSettings) -> Option<String> {
     let mut found: Vec<String> = std::fs::read_dir(dev_root.join("dri"))
@@ -284,7 +299,7 @@ impl App {
         match rt.image(&image) {
             Ok(Some(_)) => {}
             Ok(None) => blockers.push(format!(
-                "das Image {} ist bei der Container-Laufzeit nicht vorhanden – erst beziehen (Empfehlungsliste oder Bezug der Engine); geladen wird nichts von selbst",
+                "das Image {} ist bei der Container-Laufzeit nicht vorhanden – zuerst unter „Engines“ oder „Modelle“ laden; von selbst lädt InfVR nichts",
                 if image == c.image {
                     c.image.clone()
                 } else {
@@ -439,7 +454,7 @@ impl App {
             err(
                 ErrorKind::NotAllowed,
                 format!(
-                    "das Image {} ist bei der Container-Laufzeit nicht vorhanden – erst beziehen; geladen wird nichts von selbst",
+                    "das Image {} ist bei der Container-Laufzeit nicht vorhanden – zuerst laden; von selbst lädt InfVR nichts",
                     p.image
                 ),
             )
@@ -492,7 +507,7 @@ impl App {
                         container: Some(container),
                     };
                     inst.fingerprint = engines::install_fingerprint(adapter.as_ref(), &inst);
-                    self.installations().add(&inst).map_err(io)?;
+                    self.installations().add(&mut inst).map_err(io)?;
                     let prerequisites = self
                         .recipe(adapter.as_ref())
                         .map(|r| infvr_adapters::prereq_check::check_recipe(&r))
@@ -507,7 +522,7 @@ impl App {
         }
         Err(err(
             ErrorKind::BadRequest,
-            format!("nicht registriert – {}", causes.join("; ")),
+            format!("nicht eingetragen – {}", causes.join("; ")),
         ))
     }
 }
@@ -598,9 +613,10 @@ impl App {
             image = image.replace(&format!("{{{k}}}"), val);
         }
         if image.contains("{version}") {
-            let version = version
-                .filter(|v| !v.trim().is_empty())
-                .ok_or_else(|| bad("Version (Marke des Images) fehlt"))?;
+            let version = match version.filter(|v| !v.trim().is_empty()) {
+                Some(v) => v,
+                None => newest_version(v)?,
+            };
             image = image.replace("{version}", &version);
         }
         if image.contains('{') || !infvr_core::recipe::safe_value(&image) {
@@ -626,6 +642,45 @@ impl App {
         self.enqueue(task).map(Some)
     }
 
+    /// Wie ein geladenes Image der Empfehlungsliste einzutragen ist (ENG-028/AK1): nach der
+    /// Container-Variante seiner Engine mit demselben Repository, sonst nach deren einziger.
+    /// `None`, wenn es keine gibt oder das Image schon eingetragen ist.
+    pub(super) fn register_after_pull(&self, kind: &str, image: &str) -> Option<ImageParams> {
+        let known = self.installations().list().unwrap_or_default();
+        if known
+            .iter()
+            .any(|i| i.container.as_ref().is_some_and(|c| c.image == image))
+        {
+            return None;
+        }
+        let adapter = engines::by_kind(kind)?;
+        let recipe = self.recipe(adapter.as_ref())?;
+        let containers: Vec<_> = recipe
+            .variants
+            .iter()
+            .filter(|v| v.is_container())
+            .collect();
+        let v = containers
+            .iter()
+            .find(|v| {
+                v.container
+                    .as_ref()
+                    .is_some_and(|c| repository(&c.image) == repository(image))
+            })
+            .or_else(|| containers.first().filter(|_| containers.len() == 1))?;
+        Some(ImageParams {
+            image: image.to_string(),
+            name: recipe.title.clone(),
+            kind: Some(kind.to_string()),
+            container_program: Some(self.container_program()),
+            options: v.id.clone(),
+            inputs: self
+                .input_defaults(adapter.as_ref(), &v.id)
+                .into_iter()
+                .collect(),
+        })
+    }
+
     /// Aktualisierung einer Container-Installation: lädt das Image (mit neuer Marke, sonst
     /// dieselbe bewegliche Marke) als Auftrag (ENG-028/AK3). Aktualisiert wird nie selbsttätig.
     pub(super) fn container_upgrade(
@@ -637,7 +692,20 @@ impl App {
             .container
             .as_ref()
             .ok_or_else(|| bad("keine Container-Installation"))?;
-        let image = match version.filter(|v| !v.trim().is_empty()) {
+        // ENG-022/AK1: ohne Angabe die neueste, wenn das Rezept die Marke nach der Version wählt
+        let newest = || -> Result<Option<String>, RemoteError> {
+            engines::by_kind(&inst.kind)
+                .and_then(|a| self.recipe(a.as_ref()))
+                .and_then(|r| r.variants.into_iter().find(|v| v.id == c.options))
+                .filter(|v| v.takes_version())
+                .map(|v| newest_version(&v))
+                .transpose()
+        };
+        let version = match version.filter(|v| !v.trim().is_empty()) {
+            Some(v) => Some(v),
+            None => newest()?,
+        };
+        let image = match version {
             Some(v) => format!("{}:{v}", repository(&c.image)),
             None => c.image.clone(),
         };

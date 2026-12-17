@@ -237,6 +237,100 @@ fn docker_desktop(os: &str) -> bool {
     os.contains("Docker Desktop")
 }
 
+/// Punkt zu einer Container-Laufzeit (START-007/AK2, START-008/AK9).
+pub(crate) fn runtime_item(rt: &RuntimeFact, unavailable: Option<&str>) -> CheckItem {
+    let area = "Rechner";
+    let title = format!("Container-Laufzeit {}", rt.program);
+    match (&rt.version, &rt.error) {
+        (Some(v), _) => {
+            let os = rt.operating_system.clone().unwrap_or_default();
+            if docker_desktop(&os) {
+                let mut entry = item(
+                    area,
+                    title,
+                    CheckStatus::Warning,
+                    format!("Version {v}, ohne Administratorrechte erreichbar · {os}: virtuelle Maschine ohne die Gerätedateien des Rechners"),
+                    Some("Docker Engine der Distribution verwenden (etwa `docker context use default`); Docker Desktop reicht die GPU nicht durch.".into()),
+                );
+                // START-008/AK9
+                entry.fix = Some(host_fix(
+                    unavailable,
+                    "docker-engine",
+                    "Zur Docker Engine wechseln",
+                    DOCKER_ENGINE,
+                ));
+                entry
+            } else {
+                item(
+                    area,
+                    title,
+                    CheckStatus::Ok,
+                    format!(
+                        "Version {v}, ohne Administratorrechte erreichbar{}",
+                        if os.is_empty() {
+                            String::new()
+                        } else {
+                            format!(" · {os}")
+                        }
+                    ),
+                    None,
+                )
+            }
+        }
+        (None, error) => {
+            let error = error.clone().unwrap_or_default();
+            let not_found = error.contains("nicht gefunden");
+            let mut entry = item(
+                area,
+                title,
+                if not_found {
+                    CheckStatus::Info
+                } else {
+                    CheckStatus::Warning
+                },
+                if not_found {
+                    "nicht gefunden – nur für Engines im Container nötig".to_string()
+                } else {
+                    format!("nicht erreichbar: {error}")
+                },
+                Some(if not_found {
+                    "Docker oder Podman nach der Anleitung der Distribution einrichten; InfVR installiert die Laufzeit nicht.".to_string()
+                } else {
+                    format!(
+                        "Benutzer des Dienstes Zugriff auf {} geben (etwa Gruppe docker: `sudo usermod -aG docker $USER`, danach neu anmelden).",
+                        rt.program
+                    )
+                }),
+            );
+            // START-008/AK9: Docker erreichbar machen
+            let lower = error.to_lowercase();
+            if is_docker(&rt.program) && !not_found {
+                if lower.contains("permission denied") {
+                    entry.fix = Some(host_fix(
+                        unavailable,
+                        "docker-gruppe",
+                        "Zur Gruppe docker hinzufügen",
+                        DOCKER_GROUP,
+                    ));
+                } else if lower.contains("is the docker daemon running")
+                    && !lower.contains("desktop")
+                {
+                    entry.remedy = Some(format!(
+                        "Den Dienst Docker der Distribution starten (`{DOCKER_START}`)."
+                    ));
+                    entry.fix = Some(host_fix(
+                        unavailable,
+                        "docker-starten",
+                        "Docker starten",
+                        DOCKER_START,
+                    ));
+                }
+            }
+            entry
+        }
+    }
+}
+
 fn host_items(facts: &SystemFacts, out: &mut Vec<CheckItem>) {
     let host = &facts.host;
     let area = "Rechner";
@@ -253,102 +347,14 @@ fn host_items(facts: &SystemFacts, out: &mut Vec<CheckItem>) {
             CheckStatus::Info,
             "Der Dienst läuft selbst in einem Container; Engine-Container startet er dort nicht",
             Some(
-                "Für Engines im Container den Server-Modus ohne Container verwenden (eigenständiges Programm, DIST-019)."
+                "Für Engines im Container den Server-Modus ohne Container verwenden (eigenständiges Programm)."
                     .into(),
             ),
         ));
     }
     // START-007/AK2
     for rt in &host.runtimes {
-        let title = format!("Container-Laufzeit {}", rt.program);
-        match (&rt.version, &rt.error) {
-            (Some(v), _) => {
-                let os = rt.operating_system.clone().unwrap_or_default();
-                if docker_desktop(&os) {
-                    let mut entry = item(
-                        area,
-                        title,
-                        CheckStatus::Warning,
-                        format!("Version {v}, ohne Administratorrechte erreichbar · {os}: virtuelle Maschine ohne die Gerätedateien des Rechners"),
-                        Some("Docker Engine der Distribution verwenden (etwa `docker context use default`); Docker Desktop reicht die GPU nicht durch.".into()),
-                    );
-                    // START-008/AK9
-                    entry.fix = Some(host_fix(
-                        facts,
-                        "docker-engine",
-                        "Zur Docker Engine wechseln",
-                        DOCKER_ENGINE,
-                    ));
-                    out.push(entry);
-                } else {
-                    out.push(item(
-                        area,
-                        title,
-                        CheckStatus::Ok,
-                        format!(
-                            "Version {v}, ohne Administratorrechte erreichbar{}",
-                            if os.is_empty() {
-                                String::new()
-                            } else {
-                                format!(" · {os}")
-                            }
-                        ),
-                        None,
-                    ));
-                }
-            }
-            (None, error) => {
-                let error = error.clone().unwrap_or_default();
-                let not_found = error.contains("nicht gefunden");
-                let mut entry = item(
-                    area,
-                    title,
-                    if not_found {
-                        CheckStatus::Info
-                    } else {
-                        CheckStatus::Warning
-                    },
-                    if not_found {
-                        "nicht gefunden – nur für Engines im Container nötig".to_string()
-                    } else {
-                        format!("nicht erreichbar: {error}")
-                    },
-                    Some(if not_found {
-                        "Docker oder Podman nach der Anleitung der Distribution einrichten; InfVR installiert die Laufzeit nicht.".to_string()
-                    } else {
-                        format!(
-                            "Benutzer des Dienstes Zugriff auf {} geben (etwa Gruppe docker: `sudo usermod -aG docker $USER`, danach neu anmelden).",
-                            rt.program
-                        )
-                    }),
-                );
-                // START-008/AK9: Docker erreichbar machen
-                let lower = error.to_lowercase();
-                if is_docker(&rt.program) && !not_found {
-                    if lower.contains("permission denied") {
-                        entry.fix = Some(host_fix(
-                            facts,
-                            "docker-gruppe",
-                            "Zur Gruppe docker hinzufügen",
-                            DOCKER_GROUP,
-                        ));
-                    } else if lower.contains("is the docker daemon running")
-                        && !lower.contains("desktop")
-                    {
-                        entry.remedy = Some(format!(
-                            "Den Dienst Docker der Distribution starten (`{DOCKER_START}`)."
-                        ));
-                        entry.fix = Some(host_fix(
-                            facts,
-                            "docker-starten",
-                            "Docker starten",
-                            DOCKER_START,
-                        ));
-                    }
-                }
-                out.push(entry);
-            }
-        }
+        out.push(runtime_item(rt, facts.fix_unavailable.as_deref()));
     }
     // START-007/AK3
     if host.displays.is_empty() {
@@ -447,14 +453,53 @@ fn item(
 }
 
 /// Abhilfe der Rechnerprüfung im Terminal (START-008/AK9).
-fn host_fix(facts: &SystemFacts, id: &str, label: &str, command: &str) -> FixAction {
+fn host_fix(unavailable: Option<&str>, id: &str, label: &str, command: &str) -> FixAction {
     FixAction {
         engine: HOST_FIX.into(),
         prereq: id.into(),
         label: label.into(),
         command: command.into(),
-        unavailable: facts.fix_unavailable.clone(),
+        unavailable: unavailable.map(str::to_string),
     }
+}
+
+/// Knopf mit dem Befehl der Distribution zu einer fehlenden Voraussetzung (START-008/AK2).
+fn prereq_fix(kind: &str, p: &PrereqResult, unavailable: Option<&str>) -> Option<FixAction> {
+    p.command.as_ref().map(|command| FixAction {
+        engine: kind.to_string(),
+        prereq: p.id.clone(),
+        label: "Installieren".into(),
+        command: command.clone(),
+        unavailable: unavailable.map(str::to_string),
+    })
+}
+
+/// Eine fehlende Voraussetzung an ihrer Variante im Assistenten (START-003/AK7).
+pub(crate) fn missing_item(kind: &str, p: &PrereqResult, unavailable: Option<&str>) -> CheckItem {
+    let mut detail = match p.status {
+        PrereqStatus::Outdated => "passt nicht",
+        _ => "fehlt",
+    }
+    .to_string();
+    if let Some(found) = &p.found {
+        detail.push_str(&format!(", gefunden {found}"));
+    }
+    if let Some(required) = &p.required {
+        detail.push_str(&format!(", verlangt {required}"));
+    }
+    let mut entry = item(
+        "Voraussetzungen",
+        p.title.clone(),
+        if p.blocking {
+            CheckStatus::Error
+        } else {
+            CheckStatus::Warning
+        },
+        detail,
+        p.hint.clone(),
+    );
+    entry.fix = prereq_fix(kind, p, unavailable);
+    entry
 }
 
 fn view(view: &str, label: &str) -> Option<ViewLink> {
@@ -469,12 +514,12 @@ fn is_docker(program: &str) -> bool {
     program.rsplit('/').next() == Some("docker")
 }
 
-fn gib(bytes: u64) -> String {
+pub(crate) fn gib(bytes: u64) -> String {
     let tenths = bytes.saturating_mul(10) / (1024 * 1024 * 1024);
     format!("{},{} GiB", tenths / 10, tenths % 10)
 }
 
-fn vendor(v: GpuVendor) -> &'static str {
+pub(crate) fn vendor_name(v: GpuVendor) -> &'static str {
     match v {
         GpuVendor::Amd => "AMD",
         GpuVendor::Nvidia => "NVIDIA",
@@ -492,7 +537,7 @@ fn gpu_items(facts: &SystemFacts, out: &mut Vec<CheckItem>) {
             AREA,
             format!("GPU {}", gpu.index),
             CheckStatus::Ok,
-            format!("{} · {} · {memory}", gpu.name, vendor(gpu.vendor)),
+            format!("{} · {} · {memory}", gpu.name, vendor_name(gpu.vendor)),
             None,
         ));
     }
@@ -554,11 +599,11 @@ fn engine_items(facts: &SystemFacts, out: &mut Vec<CheckItem>) {
             "Engines",
             "Installationen",
             CheckStatus::Info,
-            "noch keine Engine registriert",
-            Some("Unter „Engines“ eine Engine beziehen oder eine vorhandene registrieren.".into()),
+            "noch keine Engine eingerichtet",
+            Some("Unter „Engines“ eine Engine installieren oder eine vorhandene eintragen.".into()),
         );
         // START-008/AK9
-        entry.view = view("engines", "Engine beziehen");
+        entry.view = view("engines", "Engine einrichten");
         out.push(entry);
     }
     for engine in &facts.engines {
@@ -569,7 +614,7 @@ fn engine_items(facts: &SystemFacts, out: &mut Vec<CheckItem>) {
                 title.clone(),
                 CheckStatus::Error,
                 format!("Programm {} nicht gefunden", engine.program),
-                Some("Die Installation unter „Engines“ entfernen und neu registrieren oder die Engine neu beziehen.".into()),
+                Some("Die Installation unter „Engines“ entfernen und neu eintragen oder die Engine neu installieren.".into()),
             );
             entry.view = view("engines", "Zu den Engines");
             out.push(entry);
@@ -617,7 +662,7 @@ fn prereq_items(facts: &SystemFacts, out: &mut Vec<CheckItem>) {
                 detail.push_str(&format!(", verlangt {required}"));
             }
             detail.push_str(match check.needed_for.as_slice() {
-                [Purpose::Install] => " · nötig für den Bezug über InfVR",
+                [Purpose::Install] => " · nötig für die Installation über InfVR",
                 [Purpose::Register] => " · nötig für eine selbst installierte Engine",
                 [Purpose::Start] => " · nötig für den Start",
                 _ => "",
@@ -660,13 +705,7 @@ fn prereq_items(facts: &SystemFacts, out: &mut Vec<CheckItem>) {
                 remedy,
             );
             // START-008/AK2, AK5: Knopf mit dem Befehl der Distribution
-            entry.fix = p.command.as_ref().map(|command| FixAction {
-                engine: group.kind.clone(),
-                prereq: p.id.clone(),
-                label: "Installieren".into(),
-                command: command.clone(),
-                unavailable: facts.fix_unavailable.clone(),
-            });
+            entry.fix = prereq_fix(&group.kind, p, facts.fix_unavailable.as_deref());
             out.push(entry);
         }
     }
@@ -992,7 +1031,7 @@ mod tests {
         assert_eq!(
             status(vec![Purpose::Install], vec![], true).status,
             CheckStatus::Warning,
-            "nur der Bezug: eine selbst installierte Engine lässt sich trotzdem registrieren"
+            "nur die Installation über InfVR: eine selbst installierte Engine lässt sich trotzdem eintragen"
         );
         assert_eq!(status(vec![], vec![], true).status, CheckStatus::Error);
         let only = status(
@@ -1110,7 +1149,7 @@ mod tests {
         facts.engines[0].program_found = false;
         assert_eq!(engines(&facts).unwrap().view, "engines");
         facts.engines.clear();
-        assert_eq!(engines(&facts).unwrap().label, "Engine beziehen");
+        assert_eq!(engines(&facts).unwrap().label, "Engine einrichten");
     }
 
     /// START-005/AK5: simulierte Umgebung ohne GPU, mit nicht beschreibbarem Verzeichnis
@@ -1208,7 +1247,7 @@ mod tests {
             }
         }
         assert!(r.text.starts_with("InfVR 0.1.0 – Systemprüfung\n"));
-        assert!(r.text.contains("noch keine Engine registriert"));
+        assert!(r.text.contains("noch keine Engine eingerichtet"));
         assert!(r.text.contains("gelten nur bis zum Neustart"));
     }
 }

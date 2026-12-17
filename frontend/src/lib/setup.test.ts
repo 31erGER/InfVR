@@ -1,40 +1,79 @@
 import { describe, expect, it } from 'vitest';
-import { mountHint, setupSteps, setupView } from './setup';
-import type { CatalogList, EngineInstallation, PresetGroup, SystemInfo } from './types';
+import { assistantShown, backTo, loadableFor, modelsFor, mountHint, setupSteps, startChoice, suggestName, templatesFor } from './setup';
+import type { CatalogItem, EngineInstallation, EntryView, ServerPreset, SystemInfo, TemplateInfo } from './types';
 
-const engine = { id: 'e1' } as EngineInstallation;
-const catalog = (n: number) => ({ items: Array.from({ length: n }, () => ({})) }) as unknown as CatalogList;
-const presets = (n: number) => [{ model: 'm', entry: null, presets: Array.from({ length: n }, () => ({})) }] as unknown as PresetGroup[];
-const done = (...a: Parameters<typeof setupSteps>) => setupSteps(...a).map((s) => s.done);
+const engine = { id: 'e1', name: 'Radiance', detected_version: '2.10.1' } as EngineInstallation;
+const preset = { id: 'p1', name: 'Qwen4', engine_id: 'e1', aliases: ['qwen4'] } as unknown as ServerPreset;
+const model = { ref: '/m/Qwen4-35B.rad', entry: 'm1', name: 'Qwen4 35B' };
 
-describe('Ersteinrichtung', () => {
-  it('START-003/AK1: drei Schritte; erledigt ist, wessen Ergebnis vorliegt – gleich auf welchem Weg', () => {
-    expect(setupSteps([], null, []).map((s) => s.id)).toEqual(['engine', 'models', 'preset']);
-    expect(done([], null, [])).toEqual([false, false, false]);
-    expect(done([engine], catalog(0), presets(0))).toEqual([true, false, false]);
-    // Der Katalog füllt sich auch ohne Zutun, etwa aus dem Hugging-Face-Cache.
-    expect(done([], catalog(2), [])).toEqual([false, true, false]);
-    expect(done([engine], catalog(1), presets(1))).toEqual([true, true, true]);
+describe('Einrichtungsassistent', () => {
+  it('START-003/AK1: vier Schritte; erledigt ist, wessen Ergebnis vorliegt', () => {
+    const open = startChoice([]);
+    const steps = setupSteps(open, [], []);
+    expect(steps.map((s) => s.title)).toEqual(['Engine', 'Modell', 'Template', 'Verbinden']);
+    expect(steps.map((s) => s.done)).toEqual([false, false, false, false]);
+
+    const all = { ...open, engine: 'e1', model, preset: 'p1', answered: true };
+    const done = setupSteps(all, [engine], [preset]);
+    expect(done.map((s) => s.done)).toEqual([true, true, true, true]);
+    expect(done.map((s) => s.result)).toEqual(['Radiance 2.10.1', 'Qwen4 35B', 'Qwen4 · Modellname qwen4', 'Antwort erhalten']);
+    // ohne Engine oder Template ist offen, was darauf aufbaut
+    expect(setupSteps(all, [], [preset]).map((s) => s.done)).toEqual([false, false, false, false]);
+    expect(setupSteps(all, [engine], []).map((s) => s.done)).toEqual([true, true, false, false]);
   });
 
-  it('START-003/AK2: jeder Schritt führt in eine vorhandene Ansicht', () => {
-    expect(setupSteps([], null, []).map((s) => s.tab)).toEqual(['engines', 'models', 'editor']);
+  it('START-003/AK1: Vorhandenes ist wählbar – die einzige Engine ist schon gewählt; „Ändern“ öffnet, was darauf aufbaut', () => {
+    expect(startChoice([engine]).engine).toBe('e1');
+    expect(startChoice([engine, { ...engine, id: 'e2' }]).engine).toBeNull();
+    const all = { ...startChoice([engine]), model, preset: 'p1', answered: true };
+    expect(backTo(all, 'template')).toMatchObject({ engine: 'e1', model, preset: null, answered: false });
+    expect(backTo(all, 'model')).toMatchObject({ engine: 'e1', model: null, preset: null });
+    expect(backTo(all, 'engine')).toMatchObject({ engine: null, model: null, preset: null });
   });
 
-  it('START-003/AK3: führt ohne Engine, ist überspringbar und ausblendbar; die Liste bleibt, bis alles erledigt ist', () => {
-    const open = setupSteps([], null, []);
-    const engineDone = setupSteps([engine], catalog(0), []);
-    const all = setupSteps([engine], catalog(1), presets(1));
-    expect(setupView('guide', open)).toBe('guide');
-    // übersprungen: Liste statt Führung
-    expect(setupView('list', open)).toBe('list');
-    // ausgeblendet
-    expect(setupView('hidden', open)).toBe('none');
-    // Mit registrierter Engine bleibt die Liste auf dem Dashboard …
-    expect(setupView('guide', engineDone)).toBe('list');
-    // … bis alle Schritte erledigt sind.
-    expect(setupView('guide', all)).toBe('none');
-    expect(setupView('list', all)).toBe('none');
+  it('START-003/AK3: führt von selbst nur ohne Engine und wenn nicht übersprungen; sonst auf Aufruf', () => {
+    expect(assistantShown('guide', 0, false)).toBe(true);
+    expect(assistantShown('guide', 1, false)).toBe(false);
+    expect(assistantShown('hidden', 0, false)).toBe(false);
+    expect(assistantShown('list', 0, false)).toBe(false);
+    expect(assistantShown('hidden', 3, true)).toBe(true);
+  });
+
+  it('START-003/AK2: nur Modelle und Ladbares, das die Engine lesen kann', () => {
+    const item = (name: string, usable: boolean, state = 'present') =>
+      ({ name, state, engines: [{ engine_id: 'e1', usable }] }) as unknown as CatalogItem;
+    const r = modelsFor([item('b', true), item('a', true), item('gguf', false), item('weg', true, 'missing')], 'e1');
+    expect(r.usable.map((i) => i.name)).toEqual(['a', 'b']);
+    expect(r.others).toBe(2);
+    const entry = (id: string, engineKind: string, action: string, kind: string) =>
+      ({ entry: { id, engine: engineKind, action }, state: { kind } }) as unknown as EntryView;
+    const list = [
+      entry('neu', 'radiance', 'hf_download', 'not_installed'),
+      entry('da', 'radiance', 'hf_download', 'installed'),
+      entry('image', 'radiance', 'docker_pull', 'not_installed'),
+      entry('fremd', 'paiton', 'hf_download', 'not_installed'),
+    ];
+    expect(loadableFor(list, 'radiance').map((v) => v.entry.id)).toEqual(['neu']);
+  });
+
+  it('START-003/AK2: mitgelieferte Templates nur zum gewählten Modell, auch bei selbst abgelegter Datei', () => {
+    const t = (id: string, entry: string) => ({ template: { id, entry, engine: 'radiance' } }) as unknown as TemplateInfo;
+    const templates = [t('t-iq4', 'iq4'), t('t-iq5', 'iq5')];
+    const entries = [{ id: 'iq4', file: 'qwen4-iq4-1215.rad', other_names: ['qwen4-iq4.rad'] }, { id: 'iq5', file: 'qwen4-iq5.rad' }];
+    const pick = (ref: string, item: Partial<CatalogItem> | null = null) =>
+      templatesFor(templates, entries, 'radiance', { ...model, ref }, item as CatalogItem | null).map((x) => x.template.id);
+    expect(pick('/opt/radiance/models/qwen4-iq5.rad')).toEqual(['t-iq5']);
+    expect(pick('/anders/umbenannt.rad', { recommendation: 'iq4' })).toEqual(['t-iq4']);
+    // auch unter einem älteren Dateinamen
+    expect(pick('/opt/radiance/models/qwen4-iq4.rad')).toEqual(['t-iq4']);
+    expect(pick('/m/anderes.rad')).toEqual([]);
+  });
+
+  it('GW-003/AK6: Vorschlag für den Modellnamen in der Form des Dienstes', () => {
+    expect(suggestName('/m/Qwen4-35B-A3B-iq4r.rad', [])).toBe('qwen4-35b-a3b-iq4r');
+    expect(suggestName('Qwen/Qwen3.8 Coder_7B', [])).toBe('qwen3.8-coder-7b');
+    expect(suggestName('/m/qwen4.rad', ['qwen4', 'qwen4-2'])).toBe('qwen4-3');
+    expect(suggestName('///', [])).toBe('modell');
   });
 
   it('START-003/AK5: im Container die eingehängten Ordner und wie weitere eingehängt werden', () => {

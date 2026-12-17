@@ -312,6 +312,7 @@ impl Bridge {
                             Some(daemon) => sink.event(&Event::ForeignDaemon { daemon }),
                             None => sink.event(&Event::Notice {
                                 message: r.message.clone(),
+                                routine: false,
                             }),
                         }
                     }

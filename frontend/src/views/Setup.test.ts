@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-// Ersteinrichtung und leere Ansichten (START-003, START-004) – durch die ganze Oberfläche,
-// gegen einen simulierten Dienst, der sich Engines, Katalog und Presets merkt.
+// Einrichtungsassistent und leere Ansichten (START-003, START-004) – durch die ganze Oberfläche,
+// gegen einen simulierten Dienst, der sich Engines, Katalog und Templates merkt.
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CatalogItem, CatalogList, EngineInstallation, ServerPreset, SetupGuide, SystemInfo } from '../lib/types';
-import { idleSnapshot, installBackend } from '../test/backend';
+import type { CatalogItem, CatalogList, EngineInstallation, EngineOption, EngineOptions, GatewayStatus, ServerPreset, SetupGuide, SystemInfo } from '../lib/types';
+import { RpcFailure, idleSnapshot, installBackend } from '../test/backend';
 
 // jsdom kennt keine Größenbeobachtung (Terminalansicht).
 vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
@@ -36,6 +36,44 @@ let items: CatalogItem[] = [];
 let presets: ServerPreset[] = [];
 let guide: SetupGuide = 'guide';
 let info: SystemInfo = desktop;
+let gatewayOn = false;
+/** Antwort auf die Testanfrage; ein Text heißt Fehler */
+let answer: string | null = null;
+/** Auftrag, mit dem `engines.install` antwortet */
+let installJob: unknown = null;
+
+const option = (over: Partial<EngineOption>): EngineOption => ({
+  kind: 'mock', engine: 'Simulierte Engine', variant: 'bild', title: 'In Docker', description: 'Läuft im Container.', source: 'docker.io/beispiel',
+  runtime: 'container', fits: true, recommended: false, reason: '', needs: [], blocked: false, ...over,
+});
+let options: EngineOptions = { gpus: [], options: [] };
+
+const gateway = (): GatewayStatus => ({
+  enabled: gatewayOn, address: gatewayOn ? 'http://127.0.0.1:8788/v1' : null, error: null, state: gatewayOn ? { kind: 'idle' } : { kind: 'off' },
+  locked: false, running: 0, waiting: 0, models: [], history: [],
+});
+/** mitgeliefertes Template zu einem Eintrag der Empfehlungsliste */
+const shipped = {
+  template: {
+    id: 'pruef-vorlage', title: 'Prüfmodell, abgestimmt', engine: 'mock', entry: 'pruef', model_name: 'pruef', checked: false, source: 'q',
+    provisional: [], values: {}, variants: [],
+  },
+  origin: 'shipped', file: '',
+};
+const recommendations = {
+  version: 1, origin: 'shipped', notes: [],
+  entries: [
+    {
+      entry: {
+        id: 'pruef', group: 'Modelle', title: 'Prüfmodell', action: 'hf_download', source_url: 'https://huggingface.co/x/y', engine: 'mock',
+        why: 'klein', repo: 'x/y', file: 'pruef.rad', disk_bytes: 2 * 1024 ** 3, vram_mib: 3072, checked: [],
+      },
+      state: { kind: 'not_installed' },
+    },
+  ],
+};
+const loaded = () =>
+  ({ ...model, name: 'Prüfmodell', recommendation: 'pruef', entry: { ...model.entry, id: 'id-pruef', location: { kind: 'path', path: '/modelle/pruef.rad' } } }) as unknown as CatalogItem;
 
 const settings = () => ({
   settings: { ring_lines: 5000, session_logs: false, log_sessions_kept: 20, setup_guide: guide },
@@ -56,7 +94,17 @@ const schema = {
   grouping: { warnings: [], groups: [{ id: 'essential', title: 'Wesentliches', params: [{ key: '--port', section: '', name: '--port', priority: 1, basic: true, is_new: false }] }] },
 };
 
-const backend = installBackend((method, params: { key?: string; value?: unknown; path?: string; preset?: ServerPreset }) => {
+interface Params {
+  key?: string;
+  value?: unknown;
+  path?: string;
+  preset?: ServerPreset;
+  confirm?: boolean;
+  name?: string;
+  model?: string;
+  model_path?: string;
+}
+const backend = installBackend((method, params: Params) => {
   switch (method) {
     case 'engines.list': return engines;
     case 'presets.list': return { groups: presets.length ? [{ model: 'pruefmodell', entry: 'id-pruefmodell', presets }] : [], errors: [] };
@@ -65,11 +113,31 @@ const backend = installBackend((method, params: { key?: string; value?: unknown;
     case 'settings.get': return settings();
     case 'settings.set':
       if (params.key === 'setup_guide') guide = params.value as SetupGuide;
+      if (params.key === 'gateway_enabled') gatewayOn = !!params.value;
       return settings();
     case 'system.info': return info;
     case 'status': return idleSnapshot;
     case 'telemetry.read': return { gpus: [], samples: 0, notes: [] };
     case 'recipes.list': return [];
+    case 'setup.engines': return options;
+    case 'engines.install': return installJob;
+    case 'system.fix': return { terminal: 'konsole', command: 'sudo apt install docker.io' };
+    case 'gateway.status': return gateway();
+    case 'templates.list': return { templates: [shipped], errors: [] };
+    case 'recommendations.list': return recommendations;
+    case 'downloads.list': return [];
+    case 'downloads.start':
+      return params.confirm
+        ? { id: 'd1', entry: 'pruef', title: 'Prüfmodell', state: 'running', bytes_done: 0, bytes_total: 100, message: '', command: 'hf download x/y', target: '/modelle' }
+        : { confirm: { entry: 'pruef', title: 'Prüfmodell', source: 'x/y', size_bytes: 1, size: '2,0 GiB', target: '/modelle', command: 'hf download x/y', free_bytes: 10 * 1024 ** 3 } };
+    case 'templates.preset': {
+      const preset = { id: 'p-vorlage', name: params.name ?? 'Prüfmodell, abgestimmt', engine_id: 'e1', aliases: ['pruef'], settings: { model_ref: params.model_path ?? null, values: {}, env: {}, raw_extra: [], secret_env: {} }, schema_version_snapshot: '', updated_at: '' } as ServerPreset;
+      presets = [...presets, preset];
+      return { preset, unset: [], deviations: [], notes: [] };
+    }
+    case 'gateway.test':
+      if (answer) throw new RpcFailure({ kind: 'io', message: answer });
+      return { model: params.model, text: `Ich bin ${params.model}.`, raw: [], completion_tokens: 5, total_ms: 100, ttft_ms: 10, tpot_ms: 10, tokens_per_s: 42 };
     case 'secrets.list': return { store: 'Schlüsselbund', persistent: true, secrets: [] };
     case 'engines.register':
       engines = [engine];
@@ -84,7 +152,7 @@ const backend = installBackend((method, params: { key?: string; value?: unknown;
     case 'command.preview': return { line: 'mock-engine serve /modelle/pruefmodell', segments: [], config_file: null, endpoint_url: 'http://127.0.0.1:8000' };
     case 'presets.check': return [];
     case 'presets.save':
-      presets = [params.preset!];
+      presets = [...presets.filter((p) => p.id !== params.preset!.id), params.preset!];
       return params.preset;
     case 'server.start': return { state: { state: 'starting', pid: 7, stage: 'lädt', started_at_ms: Date.now() }, warnings: [] };
     default: return null;
@@ -93,11 +161,14 @@ const backend = installBackend((method, params: { key?: string; value?: unknown;
 
 const { store } = await import('../lib/store.svelte');
 const { default: App } = await import('../App.svelte');
+const { startChoice } = await import('../lib/setup');
 
 const called = (m: string) => backend.calls.filter((c) => c.method === m);
 // Reiter der Kopfzeile (auch Ansichten haben Schaltflächen dieses Namens)
 const tab = (name: string) => fireEvent.click(within(document.querySelector('nav')!).getByRole('button', { name }));
 const step = (id: string) => screen.getByTestId(`setup-${id}`);
+const click = (el: HTMLElement, name: string | RegExp) => fireEvent.click(within(el).getByRole('button', { name }));
+const isOpen = (id: string) => step(id).getAttribute('aria-current') === 'step';
 
 async function open() {
   render(App);
@@ -114,98 +185,198 @@ beforeEach(() => {
   presets = [];
   guide = 'guide';
   info = desktop;
+  gatewayOn = false;
+  answer = null;
+  options = { gpus: [], options: [] };
   Object.assign(store, {
+    setupOpen: false, setup: startChoice([]), gateway: null, downloads: [], job: null, notices: [],
     loaded: false, engines: [], presets: [], catalog: null, setupGuide: 'guide', info: null,
     selectedPresetId: null, navigate: null, presetSeed: null, state: { state: 'idle' }, run: null, error: null, connected: false,
   });
 });
 
-describe('Ersteinrichtung', () => {
-  it('START-003/AK1: ohne Engine zeigt das Dashboard die drei Schritte als Liste, alle offen', async () => {
+/** Schritt „Engine“ mit einem vorhandenen Programm */
+async function registerEngine() {
+  await fireEvent.input(await waitFor(() => within(step('engine')).getByLabelText(/schon auf diesem Rechner/)), { target: { value: '/work/target/debug/mock-engine' } });
+  await click(step('engine'), 'Eintragen');
+  await waitFor(() => expect(isOpen('model')).toBe(true));
+}
+
+describe('Einrichtungsassistent', () => {
+  it('START-003/AK1, AK3: ohne Engine führt er von selbst, mit vier Schritten', async () => {
     await open();
     const setup = await waitFor(() => screen.getByTestId('setup'));
-    expect(setup.textContent).toContain('0 von 3 erledigt');
-    expect(within(setup).getAllByRole('listitem').map((li) => li.querySelector('strong')?.textContent)).toEqual(['Engine', 'Modelle', 'Erstes Preset']);
-    for (const id of ['engine', 'models', 'preset']) expect(step(id).textContent).toContain('offen');
-    // Der erste offene Schritt ist der nächste.
-    expect(step('engine').getAttribute('aria-current')).toBe('step');
+    const items = within(setup).getAllByTestId(/^setup-(engine|model|template|connect)$/);
+    expect(items.map((li) => li.querySelector('strong')?.textContent)).toEqual(['Engine', 'Modell', 'Template', 'Verbinden']);
+    expect(isOpen('engine')).toBe(true);
   });
 
-  it('START-003/AK2, AK4: wer nur den Schritten folgt, erreicht einen laufenden Server der simulierten Engine', async () => {
+  it('START-003/AK1, AK2, AK8: alle Schritte auf einer Seite bis zur Antwort über die Adresse, danach ein weiteres Modell', async () => {
     await open();
-    // Schritt 1 führt in die Ansicht „Engines“; dort wird die Engine registriert.
-    await fireEvent.click(within(await waitFor(() => step('engine'))).getByRole('button', { name: 'Zu den Engines' }));
-    await fireEvent.click(await waitFor(() => screen.getByRole('button', { name: 'Vorhandene registrieren' })));
-    const program = screen.getByLabelText('Pfad zum Programm der Engine');
-    expect(document.activeElement).toBe(program);
-    await fireEvent.input(program, { target: { value: '/work/target/debug/mock-engine' } });
-    await fireEvent.click(screen.getByRole('button', { name: 'Registrieren' }));
-    await waitFor(() => expect(store.engines.length).toBe(1));
+    await waitFor(() => screen.getByTestId('setup'));
+    await registerEngine();
+    expect(step('engine').textContent).toContain('Simulierte Engine 1.0.0');
 
-    // Zurück auf dem Dashboard ist Schritt 1 abgehakt, Schritt 2 der nächste.
-    await tab('Dashboard');
-    await waitFor(() => expect(step('engine').textContent).toContain('erledigt'));
-    expect(step('models').getAttribute('aria-current')).toBe('step');
-    await fireEvent.click(within(step('models')).getByRole('button', { name: 'Zu den Modellen' }));
-    await fireEvent.click(await waitFor(() => screen.getByRole('button', { name: 'Einzelnes Modell hinzufügen' })));
+    // Modell: von einem Ort auf dem Rechner
+    await click(step('model'), 'Datei oder Ordner wählen');
     const picker = await waitFor(() => screen.getByRole('dialog'));
     await fireEvent.click(await waitFor(() => within(picker).getByRole('button', { name: 'wählen' })));
-    const preview = await waitFor(() => screen.getByRole('dialog', { name: 'Erkannt' }));
-    await fireEvent.click(within(preview).getByRole('button', { name: 'Aufnehmen' }));
-    await waitFor(() => expect(store.catalog?.items.length).toBe(1));
+    await waitFor(() => expect(isOpen('template')).toBe(true));
+    expect(step('model').textContent).toContain('pruefmodell');
 
-    // Schritt 3 führt in „Parameter“ mit einem neuen Preset: Modell wählen, speichern, starten.
-    await tab('Dashboard');
-    await waitFor(() => expect(step('models').textContent).toContain('erledigt'));
-    await fireEvent.click(within(step('preset')).getByRole('button', { name: 'Preset anlegen' }));
-    await fireEvent.click(await waitFor(() => screen.getByRole('button', { name: 'Modell wählen' })));
-    await fireEvent.click(await waitFor(() => screen.getByRole('option', { name: /pruefmodell/ })));
-    await fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
-    await waitFor(() => expect(store.allPresets().length).toBe(1));
-    const start = screen.getByRole('button', { name: 'Starten' }) as HTMLButtonElement;
-    await waitFor(() => expect(start.disabled).toBe(false));
-    await fireEvent.click(start);
-    await waitFor(() => expect(called('server.start').length).toBe(1));
-    const sent = called('server.start')[0]!.params as { preset: ServerPreset };
-    expect(sent.preset.engine_id).toBe('e1');
-    expect(sent.preset.settings.model_ref).toBe('/modelle/pruefmodell');
+    // Template: Vorgaben der Engine, Name und Modellname vorgeschlagen und änderbar
+    const alias = (await waitFor(() => within(step('template')).getByLabelText('Modellname in Anfragen'))) as HTMLInputElement;
+    expect(alias.value).toBe('pruefmodell');
+    await fireEvent.input(alias, { target: { value: 'coder' } });
+    await click(step('template'), 'Template speichern');
+    await waitFor(() => expect(isOpen('connect')).toBe(true));
+    const saved = (called('presets.save')[0].params as Params).preset!;
+    expect(saved).toMatchObject({ name: 'pruefmodell', engine_id: 'e1', aliases: ['coder'], settings: { model_ref: '/modelle/pruefmodell', model_entry: 'id-pruefmodell' } });
 
-    // Der Dienst meldet den Server als bereit; alle Schritte sind erledigt, die Liste ist weg.
-    await backend.emit({ kind: 'state', state: { state: 'ready', pid: 7, started_at_ms: Date.now(), endpoint_url: 'http://127.0.0.1:8000' } });
-    await tab('Dashboard');
-    await waitFor(() => expect(within(screen.getByTestId('tile-server')).getByText('bereit')).toBeTruthy());
-    expect(screen.queryByTestId('setup')).toBeNull();
-    // Aufgerufen wurden nur die Wege der vorhandenen Ansichten.
-    expect(called('engines.register').length).toBe(1);
-    expect(called('catalog.add').length).toBe(1);
-    expect(called('presets.save').length).toBe(1);
+    // Verbinden: Eingeschaltet wird erst auf Klick
+    expect(called('settings.set')).toEqual([]);
+    await click(step('connect'), 'Adresse einschalten');
+    await waitFor(() => expect(step('connect').textContent).toContain('http://127.0.0.1:8788/v1'));
+    expect(called('settings.set')[0].params).toEqual({ key: 'gateway_enabled', value: true });
+    await click(step('connect'), 'Testanfrage senden');
+    await waitFor(() => expect(screen.getByTestId('setup-answer').textContent).toContain('Ich bin coder.'));
+    expect(called('gateway.test')[0].params).toMatchObject({ model: 'coder' });
+    // Angaben für Clients
+    expect(within(step('connect')).getByTestId('client-text').textContent).toContain('coder');
+    // kein Schritt verlangte eine andere Ansicht
+    expect(document.querySelector('nav [aria-current]')!.textContent).toContain('Start');
+
+    // Weiteres Modell: Die Engine ist gewählt, offen ist das Modell.
+    await click(step('connect'), 'Weiteres Modell einrichten');
+    await waitFor(() => expect(isOpen('model')).toBe(true));
+    await click(screen.getByTestId('setup'), 'Schließen');
+    await waitFor(() => expect(screen.getByTestId('templates').textContent).toContain('coder'));
   });
 
-  it('START-003/AK3: überspringen lässt die Liste auf dem Dashboard, ausblenden entfernt sie – beides bleibt gespeichert', async () => {
+  it('START-003/AK8: ein Fehler der Testanfrage steht im Schritt, der Schritt bleibt offen', async () => {
+    engines = [engine];
+    items = [model];
+    gatewayOn = true;
+    answer = 'simulierter Absturz beim Laden';
+    presets = [{ id: 'p1', name: 'Erstes', engine_id: 'e1', aliases: ['erstes'], settings: { model_ref: '/modelle/pruefmodell', model_entry: 'id-pruefmodell', values: {}, env: {}, raw_extra: [], secret_env: {} }, schema_version_snapshot: '', updated_at: '' } as ServerPreset];
     await open();
-    const setup = await waitFor(() => screen.getByTestId('setup'));
-    expect(setup.textContent).toContain('Willkommen');
-    await fireEvent.click(within(setup).getByRole('button', { name: 'Überspringen' }));
-    await waitFor(() => expect(screen.getByTestId('setup').textContent).toContain('Erste Schritte'));
-    expect(called('settings.set').at(-1)?.params).toEqual({ key: 'setup_guide', value: 'list' });
-    // Das Dashboard darunter ist wieder da, die Liste steht darüber.
-    expect(screen.getByTestId('empty-dashboard')).toBeTruthy();
-    await fireEvent.click(within(screen.getByTestId('setup')).getByRole('button', { name: 'Ausblenden' }));
-    await waitFor(() => expect(screen.queryByTestId('setup')).toBeNull());
-    expect(called('settings.set').at(-1)?.params).toEqual({ key: 'setup_guide', value: 'hidden' });
+    store.openSetup();
+    // AK1: Vorhandenes lässt sich wählen
+    await fireEvent.click(await waitFor(() => within(step('model')).getByRole('button', { name: 'pruefmodell verwenden' })));
+    await fireEvent.click(await waitFor(() => within(step('template')).getByRole('button', { name: 'Erstes verwenden' })));
+    await fireEvent.click(await waitFor(() => within(step('connect')).getByRole('button', { name: 'Testanfrage senden' })));
+    await waitFor(() => expect(screen.getByTestId('setup-error').textContent).toContain('simulierter Absturz beim Laden'));
+    expect(within(step('connect')).queryByTestId('client-text')).toBeNull();
+    expect(called('presets.save')).toEqual([]);
+    // „Ändern“ öffnet einen früheren Schritt
+    await click(step('model'), 'Modell ändern');
+    await waitFor(() => expect(isOpen('model')).toBe(true));
   });
 
-  it('START-003/AK3: mit registrierter Engine bleiben die offenen Schritte als Liste', async () => {
+  it('START-003/AK6: zuerst die Empfehlung mit Begründung, das Übrige auf Wunsch; ohne GPU alles', async () => {
+    options = {
+      gpus: ['Radeon AI PRO R9700'],
+      options: [option({ recommended: true, reason: 'passt zur Radeon AI PRO R9700' }), option({ variant: 'cuda', title: 'Für NVIDIA', fits: false, reason: 'braucht eine GPU von NVIDIA' })],
+    };
+    await open();
+    const first = await waitFor(() => screen.getByTestId('option-mock-bild'));
+    expect(screen.getByTestId('setup-gpu').textContent).toContain('Radeon AI PRO R9700');
+    expect(first.textContent).toContain('empfohlen');
+    expect(first.textContent).toContain('passt zur Radeon AI PRO R9700');
+    expect(screen.queryByTestId('option-mock-cuda')).toBeNull();
+    await click(step('engine'), 'Weitere Möglichkeiten anzeigen');
+    expect(screen.getByTestId('option-mock-cuda').textContent).toContain('braucht eine GPU von NVIDIA');
+  });
+
+  it('START-003/AK6: ohne erkannte GPU sagt er das und zeigt alles', async () => {
+    options = { gpus: [], options: [option({ recommended: true }), option({ variant: 'cpu', title: 'Ohne GPU' })] };
+    await open();
+    await waitFor(() => expect(screen.getByTestId('setup-gpu').textContent).toContain('Keine GPU erkannt'));
+    expect(screen.getByTestId('option-mock-cpu')).toBeTruthy();
+  });
+
+  it('START-003/AK7: fehlende Voraussetzungen stehen an der Variante, mit Knopf; danach wird erneut geprüft', async () => {
+    const need = {
+      area: 'Voraussetzungen', title: 'Docker', status: 'error' as const, detail: 'fehlt', remedy: null,
+      fix: { engine: 'mock', prereq: 'docker', label: 'Installieren', command: 'sudo apt install docker.io' },
+    };
+    options = { gpus: ['R9700'], options: [option({ recommended: true, blocked: true, needs: [need] })] };
+    await open();
+    const card = await waitFor(() => screen.getByTestId('option-mock-bild'));
+    const row = within(card).getByTestId('fix');
+    expect(row.textContent).toContain('sudo apt install docker.io');
+    const install = within(card).getAllByRole('button', { name: 'Installieren' })[0] as HTMLButtonElement;
+    expect(install.disabled).toBe(true);
+    await click(row, 'Installieren');
+    await waitFor(() => expect(called('system.fix')[0].params).toEqual({ engine: 'mock', prereq: 'docker' }));
+    options = { gpus: ['R9700'], options: [option({ recommended: true })] };
+    await click(card, 'Erneut prüfen');
+    await waitFor(() => expect((within(screen.getByTestId('option-mock-bild')).getByRole('button', { name: 'Installieren' }) as HTMLButtonElement).disabled).toBe(false));
+  });
+
+  it('START-003/AK2, AK7: Installation im Container mit Fortschritt im Schritt; die neue Engine ist danach gewählt', async () => {
+    options = { gpus: ['R9700'], options: [option({ recommended: true })] };
+    const job = { id: 'd9', entry: 'engine:mock/bild', title: 'In Docker', state: 'running' as const, layers_done: 1, layers_total: 4, message: '', command: 'docker pull', target: 'Docker' };
+    installJob = job;
+    await open();
+    await click(await waitFor(() => screen.getByTestId('option-mock-bild')), 'Installieren');
+    await waitFor(() => expect(within(step('engine')).getByTestId('entry-progress').textContent).toContain('1 von 4 Schichten'));
+    engines = [engine];
+    await backend.emit({ kind: 'download', job: { ...job, state: 'done' } });
+    await waitFor(() => expect(isOpen('model')).toBe(true));
+    expect(store.setup.engine).toBe('e1');
+  });
+
+  it('START-003/AK2, AK7: Installation ohne Container: Schritt und eingeklappte Ausgabe; ein Fehler steht im Schritt', async () => {
+    options = { gpus: ['R9700'], options: [option({ recommended: true, runtime: 'local', variant: 'lokal' })] };
+    const job = { id: 'j1', kind: 'install' as const, engine: 'mock', variant: 'lokal', title: 'Lokal', state: { state: 'running' as const, step: 2, step_count: 3, step_title: 'Entpacken' } };
+    installJob = job;
+    await open();
+    await click(await waitFor(() => screen.getByTestId('option-mock-lokal')), 'Installieren');
+    await backend.emit({ kind: 'job', job });
+    await waitFor(() => expect(screen.getByTestId('setup-progress').textContent).toContain('Schritt 2 von 3: Entpacken'));
+    expect((within(step('engine')).getByText('Ausgabe anzeigen').closest('details') as HTMLDetailsElement).open).toBe(false);
+    await backend.emit({ kind: 'job', job: { ...job, state: { state: 'failed', message: 'kein Platz' } } });
+    await waitFor(() => expect(screen.getByTestId('setup-failed').textContent).toContain('kein Platz'));
+    expect(isOpen('engine')).toBe(true);
+  });
+
+  it('START-003/AK2: ein Modell der Empfehlungsliste laden; danach ist es gewählt und sein mitgeliefertes Template vorgeschlagen', async () => {
     engines = [engine];
     await open();
-    const setup = await waitFor(() => screen.getByTestId('setup'));
-    expect(setup.textContent).toContain('Erste Schritte');
-    expect(setup.textContent).toContain('1 von 3 erledigt');
+    store.openSetup();
+    await fireEvent.click(within(await waitFor(() => screen.getByTestId('setup-load-pruef'))).getByRole('button', { name: 'Laden' }));
+    await fireEvent.click(within(await waitFor(() => screen.getByTestId('download-confirm'))).getByRole('button', { name: 'Laden' }));
+    await waitFor(() => expect(within(step('model')).getByTestId('entry-progress')).toBeTruthy());
+    items = [loaded()];
+    await backend.emit({ kind: 'catalog_changed' });
+    await waitFor(() => expect(isOpen('template')).toBe(true));
+    const radio = (await waitFor(() => within(step('template')).getByRole('radio', { name: /Prüfmodell, abgestimmt/ }))) as HTMLInputElement;
+    expect(radio.checked).toBe(true);
+    await click(step('template'), 'Template speichern');
+    await waitFor(() => expect(isOpen('connect')).toBe(true));
+    expect(called('templates.preset')[0].params).toMatchObject({ template: 'pruef-vorlage', installation: 'e1', model_path: '/modelle/pruef.rad' });
+    expect(step('template').textContent).toContain('pruef');
   });
 
-  it('START-003/AK5: im Container nennt der Schritt „Modelle“ die eingehängten Ordner und wie weitere eingehängt werden', async () => {
-    info = { ...desktop, mode: 'server', container: true, model_mounts: [{ path: '/modelle', empty: true }], secrets_persistent: false };
+  it('START-003/AK3: überspringbar, ausblendbar und von Startseite und „Engines“ aus wieder aufrufbar', async () => {
     await open();
+    await click(await waitFor(() => screen.getByTestId('setup')), 'Überspringen');
+    await waitFor(() => expect(screen.queryByTestId('setup')).toBeNull());
+    expect(called('settings.set').at(-1)?.params).toEqual({ key: 'setup_guide', value: 'hidden' });
+    await click(screen.getByTestId('empty-dashboard'), 'Modell einrichten');
+    await waitFor(() => expect(screen.getByTestId('setup')).toBeTruthy());
+    await click(screen.getByTestId('setup'), 'Überspringen');
+    await tab('Engines');
+    await click(await waitFor(() => screen.getByTestId('empty-engines')), 'Mit dem Assistenten einrichten');
+    await waitFor(() => expect(screen.getByTestId('setup')).toBeTruthy());
+  });
+
+  it('START-003/AK5: im Container nennt der Schritt „Modell“ die eingehängten Ordner und wie weitere eingehängt werden', async () => {
+    info = { ...desktop, mode: 'server', container: true, model_mounts: [{ path: '/modelle', empty: true }], secrets_persistent: false };
+    engines = [engine];
+    await open();
+    store.openSetup();
     const hint = await waitFor(() => screen.getByTestId('setup-mounts'));
     expect(hint.textContent).toContain('/modelle (leer)');
     expect(hint.textContent).toContain('INFVR_MODELLE');
@@ -233,7 +404,7 @@ describe('Leere Ansichten', () => {
     sentenceAndAction(dashboard);
     expect(dashboard.textContent).toContain('keine Engine');
 
-    await tab('Parameter');
+    await tab('Templates');
     const editor = await waitFor(() => screen.getByTestId('empty-editor'));
     sentenceAndAction(editor);
 
@@ -246,43 +417,36 @@ describe('Leere Ansichten', () => {
     await tab('Engines');
     const enginesView = await waitFor(() => screen.getByTestId('empty-engines'));
     sentenceAndAction(enginesView);
-    expect(within(enginesView).getByRole('button', { name: 'Engine beziehen' })).toBeTruthy();
-    expect(within(enginesView).getByRole('button', { name: 'Vorhandene registrieren' })).toBeTruthy();
+    expect(within(enginesView).getByRole('button', { name: 'Mit dem Assistenten einrichten' })).toBeTruthy();
+    expect(within(enginesView).getByRole('button', { name: 'Vorhandene eintragen' })).toBeTruthy();
   });
 
   it('START-004/AK1: die Aktion führt zur Behebung', async () => {
     guide = 'hidden';
     await open();
-    // Dashboard ohne Engine → Engines
-    await fireEvent.click(within(await waitFor(() => screen.getByTestId('empty-dashboard'))).getByRole('button', { name: 'Engine einrichten' }));
-    await waitFor(() => expect(screen.getByTestId('empty-engines')).toBeTruthy());
-    // Parameter ohne Engine → Engines
-    await tab('Parameter');
+    // Startseite und Templates ohne Engine → Assistent
+    await click(await waitFor(() => screen.getByTestId('empty-dashboard')), 'Modell einrichten');
+    await waitFor(() => expect(screen.getByTestId('setup')).toBeTruthy());
+    store.setupOpen = false;
+    await tab('Templates');
     await fireEvent.click(within(await waitFor(() => screen.getByTestId('empty-editor'))).getByRole('button'));
-    await waitFor(() => expect(screen.getByTestId('empty-engines')).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId('setup')).toBeTruthy());
+    store.setupOpen = false;
     // Modelle → Auswahl eines Ordners
     await tab('Modelle');
     await fireEvent.click(within(await waitFor(() => screen.getByTestId('empty-models'))).getByRole('button', { name: 'Modellordner als Quelle hinterlegen' }));
     await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy());
   });
 
-  it('START-004/AK1: mit Engine, aber ohne Preset oder ohne Server nennt das Dashboard den nächsten Schritt', async () => {
+  it('START-004/AK1: mit Engine, aber ohne Template führt die Startseite in den Assistenten', async () => {
     guide = 'hidden';
     engines = [engine];
     await open();
     const empty = await waitFor(() => screen.getByTestId('empty-dashboard'));
-    expect(empty.textContent).toContain('kein Preset');
-    await fireEvent.click(within(empty).getByRole('button', { name: 'Preset anlegen' }));
-    await waitFor(() => expect(screen.getByLabelText('Name des Presets')).toBeTruthy());
-
-    // Mit Preset: wählen und starten
-    store.presets = [{ model: 'pruefmodell', entry: null, presets: [{ id: 'p1', name: 'Erstes', engine_id: 'e1', settings: { model_ref: 'm', values: {}, env: {}, raw_extra: [], secret_env: {} }, schema_version_snapshot: '', updated_at: '' }] }];
-    await tab('Dashboard');
-    const withPreset = await waitFor(() => screen.getByTestId('empty-dashboard'));
-    expect(within(withPreset).getByRole('button', { name: 'Preset wählen und starten' })).toBeTruthy();
-    // Läuft ein Server, ist die Ansicht nicht leer.
-    await backend.emit({ kind: 'state', state: { state: 'ready', pid: 7, started_at_ms: Date.now(), endpoint_url: 'http://127.0.0.1:8000' } });
-    await waitFor(() => expect(screen.queryByTestId('empty-dashboard')).toBeNull());
+    expect(empty.textContent).toContain('kein Template');
+    await click(empty, 'Modell einrichten');
+    // Die einzige Engine ist schon gewählt.
+    await waitFor(() => expect(isOpen('model')).toBe(true));
   });
 
   it('START-004/AK2: ein Filter ohne Treffer zeigt keine leere Liste, sondern hebt sich per Schaltfläche auf', async () => {

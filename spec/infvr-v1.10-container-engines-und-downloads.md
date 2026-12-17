@@ -399,4 +399,4 @@ Alle ohne Docker, ohne Netz, ohne GPU.
 
 ## 11 — Zurückgestellt: llama.cpp (ENG-031, DL-010)
 
-Nach E-012 in Phase 13, Priorität KANN. Umfang, wenn es angegangen wird: ein Adapter für `llama-server` (Schema aus der Hilfeausgabe, Vulkan-Bau als eigene Installation nach ENG-005), Einträge der Gruppe C in der Empfehlungsliste und die Verknüpfung der zweiten Teildatei eines geteilten GGUF-Modells unter dem Namen, den die erste erwartet. Alle Angaben des Briefs dazu sind ungeprüft.
+Nach E-012 in Phase 14, Priorität KANN. Umfang, wenn es angegangen wird: ein Adapter für `llama-server` (Schema aus der Hilfeausgabe, Vulkan-Bau als eigene Installation nach ENG-005), Einträge der Gruppe C in der Empfehlungsliste und die Verknüpfung der zweiten Teildatei eines geteilten GGUF-Modells unter dem Namen, den die erste erwartet. Alle Angaben des Briefs dazu sind ungeprüft.

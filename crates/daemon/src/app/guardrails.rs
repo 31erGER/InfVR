@@ -104,7 +104,7 @@ impl App {
             Err(e) => {
                 self.set_active_guard(None);
                 let message = format!(
-                    "Prüfung vor dem Start: {e}. „{}“ startet nicht; den Regelsatz korrigieren oder am Preset abschalten.",
+                    "Prüfung vor dem Start: {e}. „{}“ startet nicht; den Regelsatz korrigieren oder am Template abschalten.",
                     preset.name
                 );
                 self.supervisor().announce(message.clone());

@@ -55,7 +55,9 @@ default = "uv für den eigenen Benutzer installieren (ohne Administratorrechte):
 [[prerequisites]]
 id = "curl"
 title = "curl (Abfrage der neuesten Version)"
-check = ["curl", "--version"]
+# nur suchen, nicht ausführen: curl mit OpenLDAP (Debian, Ubuntu) fragt schon beim Start den
+# eigenen Rechnernamen im DNS ab (gemessen am 17.12.2026 mit curl 8.5.0)
+check = ["sh", "-c", "command -v curl"]
 needed_for = ["install"]
 
 [prerequisites.hints]
@@ -68,7 +70,10 @@ default = "curl installieren: https://curl.se/download.html"
 [[variants]]
 id = "cuda"
 title = "NVIDIA (CUDA)"
-description = "Vorgebaute Pakete für CUDA 13; braucht einen NVIDIA-Treiber ab R580. Laut Anleitung ist nach jedem Bezug `vllm download-kernels` nötig, sonst werden Kernel beim Start übersetzt. Laut Anleitung ist 0.32.0 die letzte Version mit Paketen für CUDA 12.9; dafür nennt sie einen eigenen Index je Version (https://wheels.vllm.ai/<Version>/), der hier nicht verwendet wird."
+description = "Vorgebaute Pakete für CUDA 13; braucht einen NVIDIA-Treiber ab R580."
+gpu = "nvidia"
+rank = 30
+checked = "Anleitung von vLLM: Nach jedem Bezug ist `vllm download-kernels` nötig, sonst werden Kernel beim Start übersetzt. 0.32.0 ist die letzte Version mit Paketen für CUDA 12.9; deren eigener Index wird hier nicht verwendet"
 program = "{dir}/venv/bin/vllm"
 source = "PyPI (pypi.org) und PyTorch-Index (download.pytorch.org) über uv; Python von uv (github.com/astral-sh/python-build-standalone); Kernel über vllm download-kernels"
 
@@ -103,7 +108,10 @@ run = ["{dir}/venv/bin/vllm", "download-kernels"]
 [[variants]]
 id = "rocm"
 title = "AMD (ROCm)"
-description = "Vorgebaute Pakete für ROCm (glibc ab 2.35); der Stand `rocm101` bringt das ROCm-SDK selbst mit. Die Tabelle der Anleitung ordnet jedem ROCm-Stand eine Python-Version zu: `rocm101` Python 3.14, `rocm700` (vLLM 0.14.0 bis 0.18.0) und `rocm721` Python 3.12. Nicht auf einer AMD-GPU geprüft."
+description = "Vorgebaute Pakete für ROCm; das ROCm-SDK kommt mit. Braucht glibc ab 2.35."
+gpu = "amd"
+rank = 40
+checked = "Tabelle der Anleitung: rocm101 mit Python 3.14, rocm700 (vLLM 0.14.0 bis 0.18.0) und rocm721 mit Python 3.12. Nicht auf einer AMD-GPU geprüft"
 program = "{dir}/venv/bin/vllm"
 source = "Paketindex von vLLM für ROCm (wheels.vllm.ai/rocm) und PyPI (pypi.org) über uv; Python von uv (github.com/astral-sh/python-build-standalone)"
 
@@ -144,7 +152,9 @@ run = ["uv", "pip", "install", "--python", "{dir}/venv/bin/python", "vllm=={vers
 [[variants]]
 id = "cpu"
 title = "Nur CPU (zum Ausprobieren)"
-description = "Ohne GPU, langsam. Im Projekt-Container für vLLM 0.34.0 geprüft (Registrieren und Schema-Ermittlung); die Anleitung nennt für CPU sonst Pakete direkt aus den GitHub-Releases."
+description = "Ohne GPU, langsam; zum Ausprobieren."
+rank = 90
+checked = "Für vLLM 0.34.0 geprüft (Registrieren und Parameter); die Anleitung nennt für CPU sonst Pakete direkt aus den GitHub-Releases"
 program = "{dir}/venv/bin/vllm"
 source = "PyPI (pypi.org) und PyTorch-Index für CPU (download.pytorch.org) über uv; Python von uv (github.com/astral-sh/python-build-standalone)"
 

@@ -8,7 +8,7 @@ installBackend(() => null);
 const { store } = await import('../lib/store.svelte');
 const { default: Smoke } = await import('./Smoke.svelte');
 
-describe('Smoke-Test', () => {
+describe('Testanfrage', () => {
   it('SMK-001/AK5: ohne bereiten Server gesperrt', () => {
     store.state = { state: 'starting', pid: 1, started_at_ms: 0, stage: '' };
     render(Smoke);

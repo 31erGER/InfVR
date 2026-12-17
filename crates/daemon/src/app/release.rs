@@ -63,13 +63,14 @@ impl App {
                 }
                 Check::Free(levels) => {
                     // AK6: Dauer und Werte
-                    self.supervisor().announce(freed_line(waited, &levels));
+                    self.supervisor()
+                        .announce_routine(freed_line(waited, &levels));
                     return Ok(());
                 }
                 Check::Busy(levels) => {
                     if !announced {
                         self.supervisor()
-                            .announce(waiting_line(&levels, s.gpu_release_wait_s));
+                            .announce_routine(waiting_line(&levels, s.gpu_release_wait_s));
                         announced = true;
                     }
                     if began.elapsed() >= wait {

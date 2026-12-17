@@ -1,5 +1,5 @@
 //! Mitgelieferte Rezepte mit Container-Variante gegen Solldateien (ENG-026/AK5, AK8;
-//! ENG-029/AK1, AK3, AK5).
+//! ENG-029/AK1, AK3, AK5; ENG-032/AK1, AK2, AK4, AK5).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -10,9 +10,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
-use infvr_adapters::engines::{self, EngineAdapter, PaitonAdapter};
+use infvr_adapters::engines::{
+    self, EngineAdapter, PaitonAdapter, RadianceAdapter, parse_radiance_help,
+};
 use infvr_core::container::{ContainerFacts, ContainerInstall, Runtime, plan_container_launch};
-use infvr_core::engine::{EngineInstallation, InstallOrigin};
+use infvr_core::engine::{EngineInstallation, InstallOrigin, LaunchPlan, plan_launch};
 use infvr_core::prereq::Recipe;
 use infvr_core::recipe::{recipe_schema, warnings};
 use infvr_core::schema::SchemaSource;
@@ -40,6 +42,27 @@ fn compare(name: &str, actual: &str) {
         "weicht von {} ab",
         path.display()
     );
+}
+
+/// DIST-005/AK1: Die Prüfungen der Rezepte laufen ohne Zutun, sobald sich der Assistent
+/// öffnet; keine führt ein Programm aus, das dabei ins Netz greift. curl tut das über
+/// OpenLDAP schon bei `--version`.
+#[test]
+fn dist_005_ak1_pruefungen_ohne_netz() {
+    for adapter in infvr_adapters::engines::all() {
+        let Some(text) = adapter.default_recipe() else {
+            continue;
+        };
+        let recipe = Recipe::from_toml(text).unwrap();
+        for p in &recipe.prerequisites {
+            assert!(
+                !p.check.first().is_some_and(|c| c == "curl" || c == "wget"),
+                "{}: {:?}",
+                adapter.profile().kind,
+                p.check
+            );
+        }
+    }
 }
 
 /// Alle mitgelieferten Rezepte mit Container-Variante: (Art, Rezept)
@@ -147,11 +170,15 @@ fn paiton_line() -> String {
 fn eng_026_ak5_ak8_solldateien_der_mitgelieferten_rezepte() {
     let recipes = container_recipes();
     let kinds: Vec<&str> = recipes.iter().map(|(k, _)| k.as_str()).collect();
-    // Radiance im Container folgt, wenn die Compose-Dateien gelesen sind (Spec v1.10 §4)
     assert_eq!(
         kinds,
-        ["paiton"],
+        ["radiance", "paiton"],
         "neue Container-Variante braucht eine Solldatei"
+    );
+    compare("paiton-qwen4-35b.befehl.txt", &paiton_line());
+    compare(
+        "radiance-docker.befehl.txt",
+        &radiance_plans().1.command.to_shell_line(),
     );
     for (kind, r) in &recipes {
         assert!(warnings(r).is_empty(), "{kind}: {:?}", warnings(r));
@@ -163,7 +190,210 @@ fn eng_026_ak5_ak8_solldateien_der_mitgelieferten_rezepte() {
             );
         }
     }
-    compare("paiton-qwen4-35b.befehl.txt", &paiton_line());
+}
+
+const RADIANCE_HELP: &str = include_str!("fixtures/radiance-2.7.0-help.txt");
+const MODEL: &str = "/home/u/modelle/qwen4-35b-a3b-iq4r-v4-df2.rad";
+const CONFIG: &str = "/run/user/1000/infvr/engine.yaml";
+
+/// Dasselbe Preset ohne Docker und im Container.
+fn radiance_plans() -> (LaunchPlan, LaunchPlan) {
+    let recipe = Recipe::from_toml(RadianceAdapter.default_recipe().unwrap()).unwrap();
+    let v = recipe.variants.iter().find(|v| v.id == "docker").unwrap();
+    let schema = parse_radiance_help(RADIANCE_HELP).unwrap();
+    let mut s = LaunchSettings::default();
+    s.set(
+        ParamPath::instance("models", "qwen4-35b-a3b", "model"),
+        json!(MODEL),
+    );
+    s.set(
+        ParamPath::instance("models", "qwen4-35b-a3b", "max-num-seqs"),
+        json!(4),
+    );
+    s.env.insert("HIP_VISIBLE_DEVICES".into(), "0".into());
+    let native = EngineInstallation {
+        id: uuid::Uuid::nil(),
+        name: "Radiance".into(),
+        kind: "radiance".into(),
+        program: "/home/u/.local/share/infvr/engines/radiance/radiance".into(),
+        detected_version: "2.10.1".into(),
+        fingerprint: String::new(),
+        default_env: BTreeMap::new(),
+        origin: InstallOrigin::External,
+        runtime: Runtime::Local,
+        container: None,
+    };
+    let local = plan_launch(
+        &s,
+        &schema,
+        &native,
+        &RadianceAdapter.profile(),
+        Some(CONFIG),
+        None,
+    )
+    .unwrap();
+    let c = ContainerInstall {
+        program: "docker".into(),
+        image: v
+            .container
+            .as_ref()
+            .unwrap()
+            .image
+            .replace("{version}", "2.10.1"),
+        digest: "stilldeadcode/radiance@sha256:0000000000000000000000000000000000000000000000000000000000000002".into(),
+        options: v.id.clone(),
+        inputs: BTreeMap::new(),
+        previous: None,
+    };
+    let inst = EngineInstallation {
+        program: c.image.clone(),
+        runtime: Runtime::Container,
+        container: Some(c.clone()),
+        ..native
+    };
+    let mut f = facts(&c);
+    f.existing = BTreeSet::from([MODEL.to_string()]);
+    let inside = plan_container_launch(
+        &s,
+        &schema,
+        &inst,
+        &c,
+        &RadianceAdapter.profile(),
+        v.container.as_ref().unwrap(),
+        &f,
+        &engines::image_ref(&c),
+        &BTreeSet::new(),
+        Some(CONFIG),
+        None,
+    )
+    .unwrap();
+    (local, inside)
+}
+
+/// ENG-032/AK1: Optionen der Anleitung. ENG-032/AK2: Nur der Port des Presets an seiner
+/// Adresse ist offen, und nur die gewählte GPU wird hineingereicht.
+#[test]
+fn eng_032_ak1_ak2_optionen_der_anleitung() {
+    let line = radiance_plans().1.command.to_shell_line();
+    for part in [
+        " --init ",
+        " --ulimit memlock=-1 ",
+        " --security-opt seccomp=unconfined ",
+        " --device /dev/kfd --device /dev/dri/renderD128 ",
+        " --group-add 993 --group-add 992 ",
+        " -p 127.0.0.1:8000:8000 ",
+        &format!(" -v {MODEL}:{MODEL}:ro "),
+        &format!(" -v {CONFIG}:{CONFIG}:ro "),
+        &format!(" --config {CONFIG}"),
+    ] {
+        assert!(format!("{line} ").contains(part), "{part} fehlt: {line}");
+    }
+    assert!(!line.contains("--network"), "{line}");
+    assert!(!line.contains("--device /dev/dri "), "{line}");
+}
+
+/// ENG-032/AK5: Ein Preset für Radiance gilt unverändert für beide Varianten; die
+/// Konfigurationsdatei unterscheidet sich nur in der Adresse, an der die Engine lauscht.
+#[test]
+fn eng_032_ak5_gleiches_preset_beider_varianten() {
+    let (local, inside) = radiance_plans();
+    let lines = |p: &LaunchPlan| -> Vec<String> {
+        p.config_file
+            .clone()
+            .unwrap()
+            .lines()
+            .filter(|l| {
+                let l = l.trim();
+                !l.starts_with("host:") && !l.starts_with("port:") && l != "server:"
+            })
+            .map(str::to_string)
+            .collect()
+    };
+    assert_eq!(lines(&local), lines(&inside));
+    assert!(inside.config_file.unwrap().contains("0.0.0.0"));
+    assert_eq!(local.endpoint_url, inside.endpoint_url);
+}
+
+/// ENG-032/AK4: Nur die Varianten ohne Docker nennen die Grenze für gesperrten Speicher, als
+/// Hinweis mit Abhilfe und Quelle.
+#[test]
+fn eng_032_ak4_grenze_fuer_gesperrten_speicher() {
+    use infvr_core::prereq::Severity;
+    use infvr_core::recipe::Purpose;
+    let recipe = Recipe::from_toml(RadianceAdapter.default_recipe().unwrap()).unwrap();
+    for (variant, named) in [("docker", false), ("vorgebaut", true), ("quellcode", true)] {
+        for purpose in [Purpose::Install, Purpose::Start] {
+            let found = recipe
+                .prerequisites_for_variant(purpose, variant)
+                .find(|p| p.id == "memlock");
+            assert_eq!(found.is_some(), named, "{variant}");
+            if let Some(p) = found {
+                assert_eq!(p.severity, Severity::Hint);
+                assert!(p.hints.contains_key("default") && !p.source.is_empty());
+            }
+        }
+    }
+}
+
+/// ENG-032/AK3, START-003/AK6: Jede Variante der mitgelieferten Rezepte nennt ihren Rang; für
+/// eine AMD-GPU steht Radiance in Docker vorn, für NVIDIA vLLM mit CUDA.
+#[test]
+fn eng_032_ak3_start_003_ak6_raenge_der_mitgelieferten_rezepte() {
+    use infvr_core::setup::{HostForSetup, RecipeForSetup, engine_options};
+    use infvr_core::syscheck::RuntimeFact;
+    use infvr_core::telemetry::{GpuSample, GpuVendor};
+    let recipes: Vec<RecipeForSetup> = engines::all()
+        .into_iter()
+        .filter_map(|a| {
+            let recipe = Recipe::from_toml(a.default_recipe()?).unwrap();
+            Some(RecipeForSetup {
+                kind: a.profile().kind,
+                recipe,
+                results: Vec::new(),
+            })
+        })
+        .collect();
+    let mut ranks = BTreeSet::new();
+    for r in &recipes {
+        for v in &r.recipe.variants {
+            assert!(
+                v.rank < 100 && ranks.insert(v.rank),
+                "{}/{}: eigener Rang fehlt",
+                r.kind,
+                v.id
+            );
+        }
+    }
+    for (vendor, kind, variant) in [
+        (GpuVendor::Amd, "radiance", "docker"),
+        (GpuVendor::Nvidia, "vllm", "cuda"),
+    ] {
+        let host = HostForSetup {
+            gpus: vec![GpuSample {
+                index: 0,
+                vendor,
+                name: "GPU".into(),
+                vram_used_bytes: None,
+                vram_total_bytes: None,
+                utilization_pct: None,
+                temperature_c: None,
+                power_w: None,
+            }],
+            container: false,
+            runtime: RuntimeFact {
+                program: "docker".into(),
+                version: Some("29".into()),
+                error: None,
+                operating_system: None,
+            },
+            fix_unavailable: None,
+        };
+        let first = engine_options(&host, &recipes).options.remove(0);
+        assert_eq!(
+            (first.kind.as_str(), first.variant.as_str()),
+            (kind, variant)
+        );
+    }
 }
 
 /// Wörter eines Befehls ohne die erlaubten Abweichungen (ENG-029/AK5, Spec v1.10 §3): Name,

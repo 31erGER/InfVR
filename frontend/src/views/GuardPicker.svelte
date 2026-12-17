@@ -104,7 +104,7 @@
   {#if text !== null}<pre class="output mono rules" data-testid="guard-rules">{text}</pre>{/if}
   {#if editing !== null && guard}
     <p class="muted small">
-      Gilt für jedes Preset, das diesen Regelsatz nennt. Eine eigene Fassung eines mitgelieferten Regelsatzes geht ihm vor; gespeichert wird nur, was die Prüfung besteht.
+      Gilt für jedes Template, das diesen Regelsatz nennt. Eine eigene Fassung eines mitgelieferten Regelsatzes geht ihm vor; gespeichert wird nur, was die Prüfung besteht.
     </p>
     <TextFileEditor
       label="Regelsatz {guard.id} (TOML)"

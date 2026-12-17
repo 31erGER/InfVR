@@ -82,23 +82,30 @@ beforeEach(() => {
 });
 
 describe('Umschalter für das Ziel des festen Modellnamens', () => {
-  it('UI-006/AK1: der Rahmen zeigt festen Namen, Ziel mit Engine, Modell und Preset und den Zustand – in jeder Ansicht', async () => {
+  it('UI-006/AK1: die Startseite zeigt festen Namen und Ziel, der Rahmen in jeder Ansicht das laufende Template mit Zustand', async () => {
     await open();
-    for (const name of ['Dashboard', 'Parameter', 'Modelle', 'Empfehlungen', 'Engines', 'Einstellungen']) {
+    store.state = { state: 'ready', pid: 7, started_at_ms: 1, endpoint_url: 'http://127.0.0.1:8000' } as typeof store.state;
+    store.run = { preset_id: 'p1', label: 'Qwen schnell' } as typeof store.run;
+    for (const name of ['Templates', 'Modelle', 'Engines', 'Einstellungen', 'Start']) {
       await tab(name);
-      expect(screen.getByTestId('fixed-name').textContent).toBe('local-default');
+      const running = screen.getByTestId('running').textContent;
+      expect(running).toContain('Qwen schnell');
+      expect(running).toContain('bereit');
     }
+    store.state = { state: 'idle' };
+    store.run = null;
+    await waitFor(() => expect(screen.getByTestId('running').textContent).toContain('kein Modell geladen'));
+    expect(screen.getByTestId('fixed-name').textContent).toBe('local-default');
     const what = within(box()).getByTestId('target-what');
     expect(what.textContent).toContain('vLLM ROCm');
     expect(what.textContent).toContain('Qwen');
     expect(what.textContent).toContain('Qwen schnell');
-    expect(within(box()).getByTestId('target-state').textContent).toBe('untätig');
   });
 
-  it('UI-006/AK2: ein anderes startbares Preset wird Ziel und gestartet; ohne laufenden Server ohne Rückfrage', async () => {
+  it('UI-006/AK2: ein anderes startbares Template wird Ziel und gestartet; ohne laufenden Server ohne Rückfrage', async () => {
     await open();
     const select = within(box()).getByRole('combobox') as HTMLSelectElement;
-    // nur startbare Presets stehen zur Wahl
+    // nur startbare Templates stehen zur Wahl
     const options = [...select.options].map((o) => o.textContent);
     expect(options.some((o) => o?.includes('Verwaist'))).toBe(false);
     await fireEvent.change(select, { target: { value: 'p2' } });
@@ -126,7 +133,7 @@ describe('Umschalter für das Ziel des festen Modellnamens', () => {
     expect(called('gateway.set_target')[0]!.params).toEqual({ preset_id: 'p2', start: true });
   });
 
-  it('UI-006/AK3: läuft ein anderes Preset als das Ziel, steht das da mit dem Angebot, es als Ziel zu setzen', async () => {
+  it('UI-006/AK3: läuft ein anderes Template als das Ziel, steht das da mit dem Angebot, es als Ziel zu setzen', async () => {
     target = { ...target, running: { id: 'p2', name: 'Paiton Coder' } };
     await open();
     const other = within(box()).getByTestId('running-other');
@@ -141,10 +148,11 @@ describe('Umschalter für das Ziel des festen Modellnamens', () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     await open();
-    await waitFor(() => expect(within(box()).getByTestId('target-address').textContent).toBe('http://127.0.0.1:8788/v1'));
-    await fireEvent.click(within(box()).getByRole('button', { name: 'Name kopieren' }));
+    const endpoint = screen.getByTestId('gateway');
+    await waitFor(() => expect(within(endpoint).getByTestId('gateway-address').textContent).toContain('http://127.0.0.1:8788/v1'));
+    await fireEvent.click(within(box()).getByRole('button', { name: 'Festen Namen kopieren' }));
     expect(writeText).toHaveBeenCalledWith('local-default');
-    await fireEvent.click(within(box()).getByRole('button', { name: 'Adresse kopieren' }));
+    await fireEvent.click(within(endpoint).getByRole('button', { name: 'Adresse kopieren' }));
     expect(writeText).toHaveBeenCalledWith('http://127.0.0.1:8788/v1');
   });
 });

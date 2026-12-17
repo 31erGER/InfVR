@@ -8,4 +8,9 @@ import type { ScanStatus } from "./ScanStatus";
 import type { ServerState } from "./ServerState";
 import type { Snapshot } from "./Snapshot";
 
-export type Event = { "kind": "state", state: ServerState, } | { "kind": "output", text: string, } | { "kind": "resync", snapshot: Snapshot, } | { "kind": "gateway", status: GatewayStatus, } | { "kind": "notice", message: string, } | { "kind": "job", job: JobView | null, } | { "kind": "job_output", text: string, } | { "kind": "catalog_changed" } | { "kind": "catalog_progress", scan: ScanStatus, } | { "kind": "foreign_daemon", daemon: DaemonInfo, } | { "kind": "control", event: ControlEvent, } | { "kind": "download", job: DownloadJob, };
+export type Event = { "kind": "state", state: ServerState, } | { "kind": "output", text: string, } | { "kind": "resync", snapshot: Snapshot, } | { "kind": "gateway", status: GatewayStatus, } | { "kind": "notice", message: string, 
+/**
+ * gehört zum gewöhnlichen Ablauf, etwa ein Wechsel des Modells; die Oberfläche
+ * zeigt ihn nicht als Warnung (UI-009/AK7)
+ */
+routine: boolean, } | { "kind": "job", job: JobView | null, } | { "kind": "job_output", text: string, } | { "kind": "catalog_changed" } | { "kind": "catalog_progress", scan: ScanStatus, } | { "kind": "foreign_daemon", daemon: DaemonInfo, } | { "kind": "control", event: ControlEvent, } | { "kind": "download", job: DownloadJob, };

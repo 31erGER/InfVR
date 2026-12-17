@@ -57,7 +57,7 @@ impl Protokoll {
             Event::Gateway { status } => self.gateway(status),
             Event::Job { job } => self.job(job.as_ref()),
             Event::Download { job } => self.download(job),
-            Event::Notice { message } => vec![("server", one_line(message))],
+            Event::Notice { message, .. } => vec![("server", one_line(message))],
             Event::Control { event } => vec![("steuerung", control(event))],
             Event::Output { text } if self.ausgabe => mirror(&mut self.out, text, "engine-ausgabe"),
             Event::JobOutput { text } if self.ausgabe => {
@@ -528,6 +528,7 @@ mod tests {
         let lines = p.event(
             &Event::Notice {
                 message: "erste\nzweite\n".into(),
+                routine: false,
             },
             None,
         );
@@ -830,6 +831,7 @@ mod tests {
             stall,
             Event::Notice {
                 message: "GPU-Speicher frei nach 1200 ms".into(),
+                routine: true,
             },
         ] {
             all.extend(texts(&p.event(&e, None)));
@@ -883,6 +885,7 @@ mod tests {
         for i in 0..10 {
             tx.send(Event::Notice {
                 message: format!("n{i}"),
+                routine: false,
             })
             .unwrap();
         }

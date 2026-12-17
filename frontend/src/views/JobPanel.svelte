@@ -19,7 +19,7 @@
 {#if job}
   <div class="card job" data-testid="job">
     <div class="row">
-      <h2>{job.kind === 'install' ? 'Bezug' : 'Aktualisierung'}: {job.title}</h2>
+      <h2>{job.kind === 'install' ? 'Installation' : 'Aktualisierung'}: {job.title}</h2>
       <span class="grow"></span>
       {#if job.state.state === 'running'}
         <span class="muted">Schritt {job.state.step} von {job.state.step_count}: {job.state.step_title}</span>
@@ -29,12 +29,12 @@
       {/if}
     </div>
     {#if job.state.state === 'succeeded'}
-      <p class="ok-text">Abgeschlossen – die Installation ist geprüft und registriert.</p>
+      <p class="ok-text">Fertig – die Installation ist geprüft und eingetragen.</p>
     {:else if job.state.state === 'failed'}
       <p class="error-text">Gescheitert: {job.state.message}</p>
       <p class="muted small">
         {job.kind === 'install'
-          ? 'Es wurde nichts registriert. Eine selbst installierte Engine lässt sich weiterhin über ihren Pfad registrieren.'
+          ? 'Es wurde nichts eingetragen. Eine selbst installierte Engine lässt sich weiterhin über ihren Pfad eintragen.'
           : 'Die bisherige Installation bleibt unverändert nutzbar.'}
       </p>
     {:else if job.state.state === 'cancelled'}

@@ -112,7 +112,7 @@ const { default: Editor } = await import('./Editor.svelte');
 
 const preset: ServerPreset = {
   id: 'p1',
-  name: 'Mein Preset',
+  name: 'Mein Template',
   engine_id: 'e1',
   settings: { model_ref: 'm', values: { '--port': 8001 }, env: {}, raw_extra: [], secret_env: {} },
   schema_version_snapshot: '1.0.0',
@@ -132,7 +132,7 @@ beforeEach(() => {
 });
 
 describe('Parameter-Editor', () => {
-  it('CMD-003/AK1: Bedienelemente und Vorschau zeigen die Werte des Presets', async () => {
+  it('CMD-003/AK1: Bedienelemente und Vorschau zeigen die Werte des Templates', async () => {
     render(Editor);
     await waitFor(() => expect(screen.getByDisplayValue('8001')).toBeTruthy());
     await waitFor(() => expect(screen.getAllByText('engine serve m --port 8001').length).toBeGreaterThan(0));
@@ -150,7 +150,7 @@ describe('Parameter-Editor', () => {
   it('PROC-006/AK1: geänderte Parameter eines laufenden Servers gelten erst nach Neustart', async () => {
     store.state = { state: 'ready', pid: 1, started_at_ms: 0, endpoint_url: 'http://127.0.0.1:8001' };
     store.run = {
-      label: 'Mein Preset',
+      label: 'Mein Template',
       command_line: '',
       segments: [],
       endpoint_url: '',

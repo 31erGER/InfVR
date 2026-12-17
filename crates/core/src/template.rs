@@ -76,7 +76,7 @@ pub struct PresetTemplate {
 impl PresetTemplate {
     pub fn from_toml(text: &str, file: &str) -> Result<PresetTemplate, String> {
         let t: PresetTemplate = toml::from_str(text).map_err(|e| format!("{file}: {e}"))?;
-        let fail = |reason: &str| Err(format!("{file}: Vorlage „{}“: {reason}", t.id));
+        let fail = |reason: &str| Err(format!("{file}: Template „{}“: {reason}", t.id));
         if t.id.is_empty()
             || !t
                 .id

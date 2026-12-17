@@ -50,11 +50,11 @@ pub struct ServerPreset {
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum PresetFileError {
-    #[error("Preset-Datei ist ungültig: {0}")]
+    #[error("Template-Datei ist ungültig: {0}")]
     Parse(String),
-    #[error("Preset-Datei hat Format {found}, unterstützt wird {expected}")]
+    #[error("Template-Datei hat Format {found}, unterstützt wird {expected}")]
     UnsupportedFormat { found: u64, expected: u64 },
-    #[error("Preset lässt sich nicht als TOML schreiben: {0}")]
+    #[error("Template lässt sich nicht als TOML schreiben: {0}")]
     Serialize(String),
 }
 

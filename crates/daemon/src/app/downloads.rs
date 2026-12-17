@@ -667,7 +667,7 @@ impl App {
             return Err(err(
                 ErrorKind::NotAllowed,
                 format!(
-                    "„{}“ hat keinen Bezug, nur die Quelle {}",
+                    "„{}“ lässt sich nicht laden, es gibt nur die Quelle {}",
                     entry.title, entry.source_url
                 ),
             ));
@@ -738,7 +738,13 @@ impl App {
             space_dir: target_path.clone().or(root.map(PathBuf::from)),
             target: target_path,
             disk_bytes: size,
-            after: After::Nothing,
+            // ENG-028/AK1: ein Image gleich als Installation eintragen
+            after: entry
+                .image
+                .as_deref()
+                .filter(|_| entry.action == ActionKind::DockerPull)
+                .and_then(|image| self.register_after_pull(&entry.engine, image))
+                .map_or(After::Nothing, After::Register),
         };
         to_value(self.enqueue(task)?)
     }
@@ -1039,7 +1045,12 @@ impl App {
             .templates
             .into_iter()
             .find(|t| t.template.id == p.template)
-            .ok_or_else(|| bad(format!("Vorlage „{}“ gibt es nicht", p.template)))?;
+            .ok_or_else(|| {
+                bad(format!(
+                    "das mitgelieferte Template „{}“ gibt es nicht",
+                    p.template
+                ))
+            })?;
         let t = info.template;
         let inst = self
             .installations()
@@ -1048,7 +1059,7 @@ impl App {
             .ok_or_else(|| bad("Installation nicht gefunden"))?;
         if inst.kind != t.engine {
             return Err(bad(format!(
-                "die Vorlage gilt für {}, die Installation ist {}",
+                "das Template ist für {} gedacht, die Installation ist {}",
                 t.engine, inst.kind
             )));
         }
@@ -1061,11 +1072,13 @@ impl App {
             let path = local_path(&entry, &self.download_dir().display().to_string())?;
             Path::new(&path).is_file().then_some(path)
         });
+        // ein vorhandenes Modell des Benutzers geht dem Eintrag der Liste vor (START-003/AK1)
+        let model_path = p.model_path.clone().or(model_path);
         let (display_on_gpu, display_detail) = self.display_fact(p.card.as_deref());
         let facts = TemplateFacts {
             display_on_gpu,
             display_detail,
-            model_path,
+            model_path: model_path.clone(),
         };
         let r = instantiate(&t, &facts, &schema);
         let mut preset = ServerPreset::new(
@@ -1074,14 +1087,32 @@ impl App {
             inst.id,
         );
         preset.settings = r.settings;
+        // MDL-012: dem Katalogeintrag zuordnen, wo die Engine das Modell als Eintrag führt; die
+        // Modellauswahl zeigt es dann
+        if matches!(
+            adapter.profile().model_names,
+            infvr_core::gateway::ModelNames::Instances { model: Some(_), .. }
+        ) {
+            preset.settings.model_ref = model_path;
+            self.associate(&mut preset.settings);
+        }
         preset.schema_version_snapshot = inst.detected_version.clone();
         preset.provisional = r.provisional;
         preset.template = Some(t.id.clone());
         preset.guard = r.guard;
+        // CMD-009/AK10: der Modellname der Vorlage, sofern frei, sonst nach GW-003/AK6
+        let others = self.presets().list().presets;
+        if let Some(name) = &t.model_name {
+            self.give_this_name(&mut preset, name, &others);
+        }
+        self.give_name(&mut preset, &others);
         self.presets().save(&preset).map_err(io)?;
         let mut notes = r.notes;
         if !t.checked {
-            notes.push(format!("Werte der Vorlage ungeprüft; Quelle: {}", t.source));
+            notes.push(format!(
+                "Werte auf diesem Rechner ungeprüft; Quelle: {}",
+                t.source
+            ));
         }
         Ok((
             TemplatePresetResult {
@@ -1192,7 +1223,7 @@ impl App {
                 if default_target && target.target.is_none() && target.target_missing.is_none() {
                     self.gw_set_target(Some(r.preset.id), false).await?;
                     r.notes.push(format!(
-                        "Ziel des festen Modellnamens „{}“ ist jetzt dieses Preset (Vorgabe der Vorlage)",
+                        "Ziel des festen Modellnamens „{}“ ist jetzt dieses Template",
                         target.fixed_name
                     ));
                 }
@@ -1216,6 +1247,9 @@ pub(super) struct TemplatePresetParams {
     pub card: Option<String>,
     #[serde(default)]
     pub name: Option<String>,
+    /// vorhandene Modelldatei, etwa aus dem Katalog
+    #[serde(default)]
+    pub model_path: Option<String>,
 }
 
 /// Neuer Auftrag im Zustand „wartet“.

@@ -10,12 +10,16 @@
 # - CMakeLists.txt: Die GPU-Familie für `RAD_GPU_TARGETS` ermittelt der Bau mit
 #   `amdgpu-arch` oder `offload-arch` (gesucht in /opt/rocm/bin, /opt/rocm/llvm/bin und
 #   $ROCM_PATH), gefiltert auf `gfx…`, mehrere mit `;` getrennt.
+# Nachgelesen am 17.12.2026 (Radiance 2.10.1), für die Variante „docker“ (ENG-032):
+# - docs/DOCKER.md und deploy/compose/tp1.yaml: `docker run --network host --init
+#   --ulimit memlock=-1 --device /dev/kfd --device /dev/dri --security-opt
+#   seccomp=unconfined --group-add <render> --group-add <video> …`.
 #
 # Aufbau wie bei vLLM: `[variants.latest]` ermittelt die neueste Version, `{version}` setzt
 # sie in die Schritte ein, `[[variants.inputs]]` sind Angaben, die vor dem Bezug sichtbar und
 # änderbar sind (`detect` schlägt einen Wert vor; dort nur Befehle ohne Netz).
 #
-# Radiance selbst kennt kein `--version`. Beide Varianten legen deshalb ein Startskript
+# Radiance selbst kennt kein `--version`. Die Varianten ohne Docker legen deshalb ein Startskript
 # `{dir}/radiance` an, das auf `--version` die bezogene Version nennt und sonst Radiance
 # startet; registriert wird dieses Skript.
 format = 1
@@ -24,8 +28,10 @@ title = "Radiance"
 
 [[prerequisites]]
 id = "curl"
-title = "curl (Abfrage der Versionen, Laden des Images)"
-check = ["curl", "--version"]
+title = "curl"
+# nur suchen, nicht ausführen: curl mit OpenLDAP (Debian, Ubuntu) fragt schon beim Start den
+# eigenen Rechnernamen im DNS ab (gemessen am 17.12.2026 mit curl 8.5.0)
+check = ["sh", "-c", "command -v curl"]
 needed_for = ["install"]
 
 [prerequisites.hints]
@@ -37,7 +43,7 @@ default = "curl installieren: https://curl.se/download.html"
 
 [[prerequisites]]
 id = "tar"
-title = "tar (Entpacken des Images)"
+title = "tar"
 check = ["tar", "--version"]
 needed_for = ["install"]
 variants = ["vorgebaut"]
@@ -104,10 +110,68 @@ variants = ["quellcode"]
 [prerequisites.hints]
 default = "ROCm 10.1 (oder 7.2) nach der Anleitung von AMD installieren: https://rocm.docs.amd.com/ – liegt es nicht unter /opt/rocm, ROCM_PATH setzen"
 
+# docs/DOCKER.md: `--ulimit memlock=-1`, nötig für `ngram-placement: ram`. Ohne Docker gilt die
+# Grenze des angemeldeten Benutzers.
+[[prerequisites]]
+id = "memlock"
+title = "Speicher sperren (memlock)"
+check = ["sh", "-c", "[ \"$(ulimit -l)\" = unlimited ]"]
+severity = "hint"
+source = "Radiance, docs/DOCKER.md"
+needed_for = ["install", "start"]
+variants = ["vorgebaut", "quellcode"]
+
+[prerequisites.hints]
+default = "Nur für ngram-placement: ram nötig. In /etc/security/limits.d/ für den Benutzer „memlock unlimited“ eintragen und neu anmelden, oder Radiance in Docker verwenden."
+
+# Abgeleitet: Ohne Zugriff auf /dev/kfd rechnet ROCm nicht auf der GPU (docs/DOCKER.md reicht
+# das Gerät und die Gruppen render und video hinein).
+[[prerequisites]]
+id = "kfd"
+title = "Zugriff auf die AMD-GPU (/dev/kfd)"
+kind = "device"
+path = "/dev/kfd"
+severity = "hint"
+source = "Radiance, docs/DOCKER.md"
+needed_for = ["install"]
+
+[prerequisites.hints]
+ubuntu = "sudo usermod -aG render,video \"$USER\" && echo 'Gruppen gesetzt; sie gelten nach der nächsten Anmeldung.'"
+debian = "sudo usermod -aG render,video \"$USER\" && echo 'Gruppen gesetzt; sie gelten nach der nächsten Anmeldung.'"
+default = "Treiber amdgpu laden und den Benutzer in die Gruppe von /dev/kfd aufnehmen (meist render), danach neu anmelden."
+
+# ENG-032, Spec v1.12 §6. Abweichend von der Anleitung nur der Port des Presets statt des
+# Netzes des Rechners und nur das Render-Gerät der gewählten GPU statt /dev/dri; Letzteres ist
+# mit echter GPU ungeprüft.
+[[variants]]
+id = "docker"
+title = "In Docker"
+description = "Das veröffentlichte Image, rund 460 MB. Auf dem Rechner ist außer Docker und dem Treiber nichts nötig."
+gpu = "amd"
+rank = 10
+runtime = "container"
+source = "Docker Hub (hub.docker.com/r/stilldeadcode/radiance)"
+checked = "Optionen nach docs/DOCKER.md und deploy/compose/tp1.yaml, gelesen 17.12.2026 (Radiance 2.10.1); Betrieb mit nur einem Render-Gerät ist mit echter GPU ungeprüft"
+
+[variants.container]
+image = "stilldeadcode/radiance:{version}"
+devices = ["/dev/kfd", "{render}"]
+group_add = ["{gid:/dev/kfd}", "{gid:{render}}"]
+options = ["--init", "--ulimit", "memlock=-1", "--security-opt", "seccomp=unconfined"]
+
+[variants.latest]
+run = ["curl", "-fsSL", "--max-time", "20", "https://hub.docker.com/v2/repositories/stilldeadcode/radiance/tags?page_size=100"]
+extract = { regex = '"name":"([0-9]+\.[0-9]+\.[0-9]+)"' }
+source = "Docker Hub (hub.docker.com, Marken von stilldeadcode/radiance)"
+changes = "https://codeberg.org/StillDeadcode/radiance/tags"
+
 [[variants]]
 id = "vorgebaut"
-title = "Vorgebaut (AMD, aus dem Image)"
-description = "Inhalt des veröffentlichten Images stilldeadcode/radiance, ohne Docker entnommen und als gewöhnliches Programm gestartet. Das Image enthält Kernel für gfx1201, gfx12-generic, gfx11-generic und gfx1151 (README) und bringt seine Bibliotheken samt eigenem Lader mit; der Rechner braucht nur den amdgpu-Treiber (laut README mit Unterstützung für ROCm 10.1). Geprüft ohne GPU (Erkennen, Schema, --check, Start bis zum Laden eines Modells); der Betrieb mit GPU außerhalb eines Containers ist ungeprüft."
+title = "Ohne Docker, vorgebaut"
+description = "Dasselbe Programm aus dem Image, ohne Docker entnommen und direkt gestartet. Braucht nur den amdgpu-Treiber."
+gpu = "amd"
+rank = 20
+checked = "README, gelesen 09.12.2026: Kernel für gfx1201, gfx12-generic, gfx11-generic und gfx1151. Ohne GPU geprüft (Erkennen, Parameter, Start bis zum Laden eines Modells); der Betrieb mit GPU außerhalb von Docker ist ungeprüft"
 program = "{dir}/radiance"
 source = "Docker Hub (registry-1.docker.io, Image stilldeadcode/radiance; Anmeldung über auth.docker.io ohne Konto)"
 
@@ -161,8 +225,11 @@ chmod +x '{dir}/radiance'
 
 [[variants]]
 id = "quellcode"
-title = "Aus dem Quellcode (AMD, für die GPU dieses Rechners)"
-description = "Baut Radiance für die erkannte GPU-Familie nativ auf diesem Rechner (ENG-016). Braucht ROCm 10.1 oder 7.2, git, CMake ab 3.21, Ninja und einen C++20-Übersetzer; der Bau dauert. Ungeprüft: Der Bau wurde mangels ROCm und GPU nicht ausgeführt."
+title = "Aus dem Quellcode"
+description = "Baut Radiance auf diesem Rechner für die erkannte GPU. Dauert, und braucht ROCm 10.1 oder 7.2 sowie Bauwerkzeuge."
+gpu = "amd"
+rank = 60
+checked = "README und CMakeLists.txt, gelesen 09.12.2026; der Bau wurde mangels ROCm und GPU nicht ausgeführt"
 program = "{dir}/radiance"
 source = "Quellcode von Codeberg (codeberg.org/StillDeadcode/radiance, Marke v<Version>)"
 

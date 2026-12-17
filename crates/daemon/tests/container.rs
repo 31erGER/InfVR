@@ -387,10 +387,7 @@ async fn eng_025_ak4_ak6_reste_und_gleichnamiger_container() {
 async fn eng_027_ak2_ak3_schema_aus_dem_image() {
     let env = Env::new("schema");
     let e = env.register("example/fehlt:1", "").await.unwrap_err();
-    assert!(
-        e.contains("nicht vorhanden") && e.contains("beziehen"),
-        "{e}"
-    );
+    assert!(e.contains("nicht vorhanden") && e.contains("laden"), "{e}");
     assert!(!env.calls().iter().any(|c| c[0] == "pull"));
 
     env.pull("example/mock:1");

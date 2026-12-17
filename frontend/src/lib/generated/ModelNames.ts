@@ -3,4 +3,9 @@
 /**
  * Wie die Engine Modellnamen annimmt; liefert der Adapter (GW-003, GW-013/AK3).
  */
-export type ModelNames = { "kind": "model_ref" } | { "kind": "param", param: string, } | { "kind": "instances", section: string, aliases?: string, };
+export type ModelNames = { "kind": "model_ref" } | { "kind": "param", param: string, } | { "kind": "instances", section: string, aliases?: string, 
+/**
+ * Schlüssel eines Eintrags mit seiner Modelldatei; nimmt das gewählte Modell auf
+ * ([`with_model_instance`], MDL-011/AK1)
+ */
+model?: string, };

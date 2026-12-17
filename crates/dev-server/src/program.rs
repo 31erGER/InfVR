@@ -73,7 +73,7 @@ pub const OPTS: &[Opt] = &[
         flag: "--ausgabe",
         arg: "",
         env: "INFVR_AUSGABE",
-        help: "Ausgabe der Engine und der Schritte eines Bezugs zusätzlich im Terminal (Variable: 1)",
+        help: "Ausgabe der Engine und der Schritte einer Installation zusätzlich im Terminal (Variable: 1)",
     },
     Opt {
         flag: "",

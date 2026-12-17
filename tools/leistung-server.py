@@ -188,7 +188,7 @@ def ablauf(arbeit, umgebung):
             yield ('warte', 10)
         yield ('lade', BASIS + '/')
         while True:
-            wert = yield ('js', "!!document.querySelector('.conn .dot.ok')")
+            wert = yield ('js', "!!document.querySelector('.conn .sr-only')")
             if wert == 'true':
                 break
             if time.monotonic() - beginn > 30:

@@ -179,7 +179,7 @@ describe('Engines beziehen', () => {
     uvPresent = false;
     render(Engines);
     const offer = await waitFor(() => screen.getByTestId('offer-vllm'));
-    await fireEvent.click(within(offer).getAllByRole('button', { name: 'Beziehen …' })[0]);
+    await fireEvent.click(within(offer).getAllByRole('button', { name: 'Installieren …' })[0]);
     const dialog = await waitFor(() => screen.getByRole('dialog'));
     await waitFor(() => expect(dialog.textContent).toContain('uv venv --python 3.14 /daten/engines/vllm-rocm-…/venv'));
     expect(dialog.textContent).toContain('vom Benutzer angepasst');
@@ -187,7 +187,20 @@ describe('Engines beziehen', () => {
     expect(screen.getByTestId('install-source').textContent).toContain('wheels.vllm.ai/rocm');
     expect(dialog.textContent).toContain('fehlt');
     expect(dialog.textContent).toContain('astral.sh/uv/install.sh');
-    expect((within(dialog).getByRole('button', { name: 'Bezug starten' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(dialog).getByRole('button', { name: 'Installieren' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('UI-010/AK4: ausgeführte Befehle sind eingeklappt und stehen nicht vor dem Knopf', async () => {
+    uvPresent = true;
+    render(Engines);
+    const offer = await waitFor(() => screen.getByTestId('offer-vllm'));
+    await fireEvent.click(within(offer).getAllByRole('button', { name: 'Installieren …' })[0]);
+    const dialog = await waitFor(() => screen.getByRole('dialog'));
+    const command = await waitFor(() => within(dialog).getByText(/uv venv --python 3\.14/));
+    const details = command.closest('details');
+    expect(details).not.toBeNull();
+    expect(details!.open).toBe(false);
+    expect(details!.querySelector('summary')?.textContent).toMatch(/Befehle? anzeigen/);
   });
 
   it('ENG-014/AK3: Ausgabe des Bezugs wie im Terminal, Abbruch möglich', async () => {
@@ -205,15 +218,15 @@ describe('Engines beziehen', () => {
     await waitFor(() => expect(panel.textContent).toContain('keine halbe Installation'));
   });
 
-  it('ENG-014/AK7: ein gescheiterter Schritt wird benannt, Registrieren bleibt möglich', async () => {
+  it('ENG-014/AK7: ein gescheiterter Schritt wird benannt, Eintragen bleibt möglich', async () => {
     store.start();
     render(Engines);
     await waitFor(() => expect(store.connected).toBe(true));
     await backend.emit({ kind: 'job', job: job({ state: 'failed', message: 'Schritt 2 „vLLM installieren“ endete mit Exit-Code 1' }) });
     const panel = await waitFor(() => screen.getByTestId('job'));
     expect(panel.textContent).toContain('Exit-Code 1');
-    expect(panel.textContent).toContain('über ihren Pfad registrieren');
-    expect(screen.getByRole('button', { name: 'Registrieren' })).toBeTruthy();
+    expect(panel.textContent).toContain('über ihren Pfad eintragen');
+    expect(screen.getByRole('button', { name: 'Eintragen' })).toBeTruthy();
   });
 
   it('ENG-008/AK1: Aktualisieren nur für über die App bezogene Installationen', async () => {
@@ -238,7 +251,7 @@ describe('Rezepte bearbeiten', () => {
     expect(editor.textContent).toContain('AMD (ROCm)');
     expect(editor.textContent).toContain('uv venv {dir}/venv');
     expect(editor.textContent).toContain('Hinweis: curl … | sh');
-    expect(editor.textContent).toContain('für Bezug');
+    expect(editor.textContent).toContain('für Installation');
   });
 
   it('ENG-018/AK5, ENG-018/AK4: die Abfrage der neuesten Version ist je Variante sichtbar; ohne Angaben steht, dass nicht gesucht wird', async () => {
@@ -273,7 +286,7 @@ describe('Rezepte bearbeiten', () => {
     await waitFor(() => expect(called('recipes.duplicate_variant')[0]?.params).toEqual({ kind: 'vllm', variant: 'rocm', id: 'rocm-nightly' }));
 
     window.confirm = vi.fn(() => true);
-    await fireEvent.click(await waitFor(() => within(editor).getByRole('button', { name: 'Auf Vorlage zurücksetzen' })));
+    await fireEvent.click(await waitFor(() => within(editor).getByRole('button', { name: 'Auf mitgelieferte Fassung zurücksetzen' })));
     await waitFor(() => expect(called('recipes.reset').length).toBe(1));
   });
 });
@@ -283,7 +296,7 @@ describe('Gestaltung', () => {
     render(Engines);
     const offer = await waitFor(() => screen.getByTestId('offer-vllm'));
     expectDepthOnlyOnControls();
-    await fireEvent.click(within(offer).getAllByRole('button', { name: 'Beziehen …' })[0]);
+    await fireEvent.click(within(offer).getAllByRole('button', { name: 'Installieren …' })[0]);
     const dialog = await waitFor(() => screen.getByRole('dialog'));
     expect(dialog.classList.contains('float')).toBe(true);
     await waitFor(() => expect(dialog.textContent).toContain('uv venv'));
