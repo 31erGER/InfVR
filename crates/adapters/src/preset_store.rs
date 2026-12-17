@@ -3,7 +3,7 @@
 //! geänderte Dateien werden beim nächsten Laden übernommen.
 
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use infvr_core::preset::ServerPreset;
 use uuid::Uuid;
@@ -20,11 +20,79 @@ pub struct PresetListing {
 #[derive(Debug, Clone)]
 pub struct PresetStore {
     dir: PathBuf,
+    /// vom Benutzer gewählt: Fehlt der Ordner, ist er nicht erreichbar (CMD-005/AK6)
+    chosen: bool,
 }
 
 impl PresetStore {
     pub fn new(dir: PathBuf) -> Self {
-        PresetStore { dir }
+        PresetStore { dir, chosen: false }
+    }
+
+    /// Ablage in einem vom Benutzer gewählten Ordner. Fehlt er, etwa weil ein Datenträger
+    /// nicht eingehängt ist, wird das gemeldet und nichts angelegt (CMD-005/AK6).
+    pub fn chosen(dir: PathBuf) -> Self {
+        PresetStore { dir, chosen: true }
+    }
+
+    fn unreachable(&self) -> Option<String> {
+        (self.chosen && !self.dir.is_dir()).then(|| {
+            format!(
+                "Der Ordner der Templates {} ist nicht erreichbar; ist der Datenträger eingehängt? Ein anderer Ordner steht unter „Einstellungen“.",
+                self.dir.display()
+            )
+        })
+    }
+
+    /// Kopiert alle Presets nach `to` (CMD-005/AK5) und nennt die Dateien, die danach am
+    /// alten Ort überflüssig sind. Bei einem Konflikt geschieht nichts.
+    pub fn copy_to(&self, to: &Path) -> Result<Vec<PathBuf>, String> {
+        let shown = to.display();
+        std::fs::create_dir_all(to)
+            .map_err(|e| format!("{shown} lässt sich nicht anlegen: {e}"))?;
+        if !crate::files::writable(to) {
+            return Err(format!("In {shown} darf InfVR nicht schreiben"));
+        }
+        let same = |a: &Path, b: &Path| matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b);
+        if same(&self.dir, to) {
+            return Ok(Vec::new());
+        }
+        let there = PresetStore::new(to.to_path_buf()).list().presets;
+        let (mut obsolete, mut copies, mut conflicts) = (Vec::new(), Vec::new(), Vec::new());
+        for file in self.files() {
+            let text =
+                std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+            let dest = to.join(file.file_name().unwrap_or_default());
+            let preset = ServerPreset::from_toml(&text).ok();
+            let twin = preset
+                .as_ref()
+                .and_then(|p| there.iter().find(|t| t.id == p.id));
+            let conflict = match (&preset, twin) {
+                (Some(p), Some(t)) => t.differs_from(p),
+                _ => dest.exists() && std::fs::read_to_string(&dest).ok().as_ref() != Some(&text),
+            };
+            if conflict {
+                conflicts.push(preset.map_or_else(|| dest.display().to_string(), |p| p.name));
+            } else if twin.is_none() && !dest.exists() {
+                copies.push((dest, text));
+            }
+            obsolete.push(file);
+        }
+        if !conflicts.is_empty() {
+            return Err(format!(
+                "In {shown} liegen schon andere Fassungen von: {}. Nichts wurde verschoben.",
+                conflicts.join(", ")
+            ));
+        }
+        for (i, (dest, text)) in copies.iter().enumerate() {
+            if let Err(e) = write_atomic(dest, text.as_bytes()) {
+                for (done, _) in copies.iter().take(i) {
+                    let _ = std::fs::remove_file(done);
+                }
+                return Err(format!("{}: {e}", dest.display()));
+            }
+        }
+        Ok(obsolete)
     }
 
     fn files(&self) -> Vec<PathBuf> {
@@ -48,6 +116,7 @@ impl PresetStore {
     /// Liest alle Presets neu von der Platte, nach Namen sortiert.
     pub fn list(&self) -> PresetListing {
         let mut listing = PresetListing::default();
+        listing.errors.extend(self.unreachable());
         for path in self.files() {
             match std::fs::read_to_string(&path)
                 .map_err(|e| e.to_string())
@@ -80,6 +149,9 @@ impl PresetStore {
     /// nichts geschrieben (CMD-005/AK2); sonst erhält es den aktuellen Zeitstempel.
     /// Rückgabe: ob geschrieben wurde.
     pub fn save(&self, preset: &ServerPreset) -> io::Result<bool> {
+        if let Some(e) = self.unreachable() {
+            return Err(io::Error::new(io::ErrorKind::NotFound, e));
+        }
         let path = self.path_of(preset.id);
         let existing = std::fs::read_to_string(&path)
             .ok()

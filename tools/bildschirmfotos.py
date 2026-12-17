@@ -353,6 +353,19 @@ def dialoge(vorsilbe):
     yield ('warte', 2500)
     yield from pruefe_rand(f'{vorsilbe}-assistent')
     yield from foto(f'{vorsilbe}-assistent')
+    # … dann Modell und Template; in der nächsten Breite sind sie schon gewählt (START-003/AK10)
+    ohne = "const b = [...document.querySelectorAll('[data-testid=setup] button')].find((b) => %s); if (b) b.click(); return true;"
+    for name, weiter in [('modell', "b.getAttribute('aria-label') === 'Modell ändern'"),
+                         ('template', "b.getAttribute('aria-label')?.endsWith(' verwenden')")]:
+        yield js(ohne % "b.textContent.trim() === 'Beibehalten'")
+        yield ('warte', 800)
+        if name == 'template' and json.loads((yield js("return !!document.querySelector('#setup-alias');"))):
+            pass
+        else:
+            yield js(ohne % weiter)
+        yield ('warte', 1500)
+        yield from pruefe_rand(f'{vorsilbe}-assistent-{name}')
+        yield from foto(f'{vorsilbe}-assistent-{name}')
     yield js("return __k('Schließen', document.querySelector('[data-testid=setup]'));")
     yield ('warte', 300)
 

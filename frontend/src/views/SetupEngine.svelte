@@ -2,6 +2,7 @@
   // Schritt „Engine“ (START-003/AK6, AK7): vorhandene wählen, die zum Rechner passende
   // installieren oder ein vorhandenes Programm angeben.
   import { isActive, jobOf } from '../lib/downloads';
+  import { chooseEngine } from '../lib/setup';
   import { store } from '../lib/store.svelte';
   import { transport } from '../lib/transport';
   import type { DownloadJob, EngineOption, EngineOptions, JobView, RegisterResponse } from '../lib/types';
@@ -12,11 +13,9 @@
 
   let found = $state<EngineOptions | null>(null);
   let checking = $state(false);
-  let all = $state(false);
   let details = $state<EngineOption | null>(null);
   /** gescheiterte oder abgebrochene Installation; ihre Ausgabe bleibt an der Variante stehen (AK7) */
   let failed = $state<{ key: string; text: string; job: string } | null>(null);
-  let program = $state('');
   let registering = $state(false);
 
   async function look() {
@@ -30,10 +29,10 @@
   let options = $derived(found?.options ?? []);
   let recommended = $derived(options.find((o) => o.recommended) ?? null);
   // AK6: zuerst die Empfehlung; ohne erkannte GPU oder ohne Empfehlung alles
-  let showAll = $derived(all || !recommended || !found?.gpus.length);
+  let showAll = $derived(store.setupDraft.allEngines || !recommended || !found?.gpus.length);
   let shown = $derived(showAll ? options : recommended ? [recommended] : []);
 
-  const choose = (id: string) => (store.setup = { ...store.setup, engine: id, installing: null });
+  const choose = (id: string) => (store.setup = chooseEngine(store.setup, id, store.catalog?.items ?? []));
 
   // --- Installation ---------------------------------------------------------------------
   let installing = $derived(store.setup.installing);
@@ -99,7 +98,7 @@
 
   async function register() {
     registering = true;
-    const path = program.trim();
+    const path = store.setupDraft.program.trim();
     const r = await store.attempt(() => transport.invoke<RegisterResponse>('engines.register', { program: path, name: path.split('/').pop() || path }));
     registering = false;
     if (!r) return;
@@ -113,7 +112,7 @@
   <ul class="lined list">
     {#each store.engines as e (e.id)}
       <li class="row">
-        <span class="grow"><strong>{e.name}</strong> <span class="muted">{e.detected_version}</span></span>
+        <span class="grow"><strong>{e.name}</strong> <span class="muted">{e.detected_version}</span>{#if e.id === store.setup.engine}<span class="badge">gewählt</span>{/if}</span>
         <button onclick={() => choose(e.id)} disabled={!!installing} aria-label="{e.name} verwenden">Verwenden</button>
       </li>
     {/each}
@@ -168,14 +167,14 @@
 {/each}
 
 {#if found && !showAll}
-  <button class="link more" onclick={() => (all = true)}>Weitere Möglichkeiten anzeigen</button>
+  <button class="link more" onclick={() => (store.setupDraft.allEngines = true)}>Weitere Möglichkeiten anzeigen</button>
 {/if}
 {#if found && showAll}
   <div class="own">
     <label for="setup-program">Eine Engine ist schon auf diesem Rechner installiert</label>
     <div class="row">
-      <input id="setup-program" class="grow mono" placeholder="/pfad/zum/programm" bind:value={program} />
-      <button onclick={register} disabled={registering || !program.trim() || !!installing}>{registering ? 'prüft …' : 'Eintragen'}</button>
+      <input id="setup-program" class="grow mono" placeholder="/pfad/zum/programm" bind:value={store.setupDraft.program} />
+      <button onclick={register} disabled={registering || !store.setupDraft.program.trim() || !!installing}>{registering ? 'prüft …' : 'Eintragen'}</button>
     </div>
   </div>
 {/if}

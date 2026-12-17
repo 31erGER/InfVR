@@ -45,20 +45,70 @@ export interface SetupChoice {
   installing: Installing | null;
   /** Eintrag der Empfehlungsliste, der für den Schritt „Modell“ geladen wird */
   loading: string | null;
+  /** mit „Ändern“ geöffneter Schritt; seine Auswahl gilt weiter (AK10) */
+  open: StepId | null;
 }
+
+/** Angefangene Eingaben (AK10). `null`: nichts eingegeben, es gilt der Vorschlag. */
+export interface SetupDraft {
+  /** Pfad eines vorhandenen Programms */
+  program: string;
+  /** alle Möglichkeiten für eine Engine anzeigen */
+  allEngines: boolean;
+  /** noch nicht übernommener Modellordner */
+  folder: string | null;
+  /** Pfad oder Kennung eines einzelnen Modells */
+  single: string;
+  /** Startwerte, Name, Modellname und Ordner des Templates */
+  base: string | null;
+  name: string | null;
+  alias: string | null;
+  dir: string | null;
+  /**
+   * In diesem Durchgang gespeichertes Template; es wird geändert. Dazu die Startwerte und was
+   * der Benutzer selbst als Namen eingetragen hat – das gilt auch für ein anderes Modell.
+   */
+  made: { id: string; base: string; name: string | null; alias: string | null } | null;
+  prompt: string;
+}
+
+export const emptyDraft = (): SetupDraft => ({
+  program: '',
+  allEngines: false,
+  folder: null,
+  single: '',
+  base: null,
+  name: null,
+  alias: null,
+  dir: null,
+  made: null,
+  prompt: 'Antworte mit einem kurzen Satz: Wer bist du?',
+});
 
 /** Anfang: Gibt es genau eine Engine, ist sie gewählt (AK1). */
 export function startChoice(engines: EngineInstallation[]): SetupChoice {
-  return { engine: engines.length === 1 ? engines[0].id : null, model: null, preset: null, answered: false, installing: null, loading: null };
+  return { engine: engines.length === 1 ? engines[0].id : null, model: null, preset: null, answered: false, installing: null, loading: null, open: null };
 }
 
-/** „Ändern“: zurück zu einem Schritt; was darauf aufbaut, ist wieder offen. */
-export function backTo(choice: SetupChoice, step: StepId): SetupChoice {
-  const c: SetupChoice = { ...choice, answered: false };
-  if (step !== 'connect') c.preset = null;
-  if (step === 'engine' || step === 'model') c.model = null;
-  if (step === 'engine') c.engine = null;
-  return c;
+/** Schritt ohne Änderung verlassen (AK10) */
+export const keep = (c: SetupChoice): SetupChoice => ({ ...c, open: null, loading: null });
+
+/**
+ * Engine wählen. Eine andere als bisher macht das Template ungültig und das Modell dann, wenn
+ * sie es nicht lesen kann (AK10).
+ */
+export function chooseEngine(c: SetupChoice, id: string, items: CatalogItem[]): SetupChoice {
+  const next = { ...c, engine: id, installing: null, open: null };
+  if (id === c.engine) return next;
+  const item = c.model?.entry ? items.find((i) => i.entry.id === c.model?.entry) : null;
+  const readable = !c.model?.entry || (!!item && usableFor(item, id));
+  return { ...next, model: readable ? c.model : null, preset: null, answered: false };
+}
+
+/** Modell wählen; ein anderes als bisher macht das Template ungültig (AK10). */
+export function chooseModel(c: SetupChoice, model: ModelChoice): SetupChoice {
+  const next = { ...c, model, loading: null, open: null };
+  return model.ref === c.model?.ref ? next : { ...next, preset: null, answered: false };
 }
 
 export interface SetupStep {
@@ -81,6 +131,16 @@ export function setupSteps(choice: SetupChoice, engines: EngineInstallation[], p
     step('template', 'Template', preset && `${preset.name} · Modellname ${preset.aliases?.[0] ?? ''}`),
     step('connect', 'Verbinden', preset && choice.answered ? 'Antwort erhalten' : null),
   ];
+}
+
+/**
+ * Der offene Schritt: der mit „Ändern“ geöffnete, sonst der erste ohne Ergebnis. Der letzte
+ * bleibt nach der Antwort offen; dort stehen die Angaben für Clients.
+ */
+export function currentStep(choice: SetupChoice, steps: SetupStep[]): StepId {
+  const first = steps.find((s) => !s.done)?.id ?? 'connect';
+  const at = (id: StepId) => steps.findIndex((s) => s.id === id);
+  return choice.open && at(choice.open) < at(first) ? choice.open : first;
 }
 
 /**

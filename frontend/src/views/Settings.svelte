@@ -2,12 +2,13 @@
   // Einstellungen (D4): Grenzen in Zeilen und Sitzungen, mit erwartetem Bedarf; jede
   // Einstellung einzeln zurücksetzbar; Bereichsfehler nennen den Bereich (RES-006).
   // Dazu die Systemprüfung (START-005), die Zugangsdaten (MDL-002, DIST-014) und – nur im
-  // AppImage – der Eintrag im Anwendungsmenü (DIST-010/AK4).
+  // AppImage – der Eintrag im Anwendungsmenü (DIST-010/AK4). Ordner: SettingsFolders.
   import { checkStatus } from '../lib/remedy';
   import { store } from '../lib/store.svelte';
   import { inDesktopApp, transport } from '../lib/transport';
   import type { Appearance, CheckItem, MenuStatus, SecretList, SettingsResponse as Response, SystemReport } from '../lib/types';
   import Checks from './Checks.svelte';
+  import SettingsFolders from './SettingsFolders.svelte';
 
   const appearances: Array<[Appearance, string]> = [
     ['system', 'System'],
@@ -153,6 +154,7 @@
         </div>
       </div>
     </div>
+    <SettingsFolders />
     <div class="card" data-testid="system-check">
       <div class="row">
         <h2>Systemprüfung</h2>

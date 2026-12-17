@@ -9,7 +9,7 @@
   import Copy from './Copy.svelte';
   import Terminal from './Terminal.svelte';
 
-  let prompt = $state('Antworte mit einem kurzen Satz: Wer bist du?');
+  let prompt = $derived(store.setupDraft.prompt);
   let busy = $state(false);
   let result = $state<SmokeResult | null>(null);
   let error = $state<string | null>(null);
@@ -57,7 +57,7 @@
     <Copy text={g.address} label="Adresse kopieren" />
   </div>
   <div class="row">
-    <input class="grow" aria-label="Text der Testanfrage" bind:value={prompt} disabled={busy} />
+    <input class="grow" aria-label="Text der Testanfrage" bind:value={store.setupDraft.prompt} disabled={busy} />
     <button class:primary={!store.setup.answered} onclick={send} disabled={busy || !prompt.trim() || !name}>{busy ? 'wartet …' : 'Testanfrage senden'}</button>
   </div>
   {#if busy}

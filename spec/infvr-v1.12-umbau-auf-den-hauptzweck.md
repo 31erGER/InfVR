@@ -46,7 +46,7 @@ Von oben nach unten:
 
 ## 4 — Einrichtungsassistent (START-003)
 
-Vier Schritte auf einer Seite; der aktuelle ist offen, erledigte sind eine Zeile mit Ergebnis und „Ändern".
+Vier Schritte auf einer Seite; der aktuelle ist offen, erledigte sind eine Zeile mit Ergebnis und „Ändern". Auswahl und Eingaben bleiben dabei erhalten (START-003/AK10, E-039).
 
 | Schritt | Inhalt | Erledigt, wenn |
 |---|---|---|

@@ -21,6 +21,18 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     std::fs::rename(&tmp, path)
 }
 
+/// Darf der Dienst in diesem Ordner Dateien anlegen?
+#[cfg(unix)]
+pub fn writable(dir: &Path) -> bool {
+    use nix::unistd::{AccessFlags, access};
+    dir.is_dir() && access(dir, AccessFlags::W_OK | AccessFlags::X_OK).is_ok()
+}
+
+#[cfg(not(unix))]
+pub fn writable(_dir: &Path) -> bool {
+    false
+}
+
 fn env_dir(own: &str, xdg: &str, home_rel: &str) -> PathBuf {
     let var = |n: &str| {
         std::env::var_os(n)

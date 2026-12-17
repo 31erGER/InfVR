@@ -52,9 +52,12 @@ Nicht den Container-Weg (`docker compose`) nehmen: Dort läuft InfVR selbst in e
 Beim ersten Öffnen steht der Assistent da. Fehlt auf dem Rechner etwas, nennt er es und bietet die Abhilfe als Knopf an.
 
 1. **Engine:** „Radiance, In Docker“ **Installieren**. InfVR lädt das Image mit `docker pull`.
-2. **Modell:** Schon geladene Modelle stehen unter „Auf diesem Rechner“. Sonst „Qwen4-35B-A3B, IQ4R“ **Laden**; die Rückfrage nennt Quelle, Größe, Ziel und freien Platz.
-3. **Template:** Vorschlag prüfen, **Template speichern**. Der Modellname darin ist der Name, unter dem Clients es anfragen.
+2. **Modell:** Zuerst den Ordner angeben, in dem deine Modelle liegen (etwa `/home/<name>/ai/models`), und **Übernehmen**. InfVR sagt sofort, wie viele Modelle darin liegen und wie viele die Engine lesen kann. Dann eines wählen oder „Qwen4-35B-A3B, IQ4R“ **Laden**; es landet in diesem Ordner. Die Rückfrage nennt Quelle, Größe, Ziel und freien Platz.
+   GGUF-Dateien zählt InfVR mit, aber noch keine Engine in InfVR liest sie: Radiance nimmt `.rad` und Hugging-Face-Ordner, vLLM Hugging-Face-Ordner.
+3. **Template:** Ein Template ist die gespeicherte Startkonfiguration aus Engine, Modell und Einstellungen. Alles ist ausgefüllt; prüfen und **Template speichern**. Der Modellname darin ist der Name, unter dem Clients es anfragen. Die Templates liegen als kleine Textdateien in einem eigenen Ordner, vorgeschlagen wird `templates` neben dem Modellordner.
 4. **Verbinden:** **Adresse einschalten**, dann **Testanfrage senden**. Darunter stehen Adresse, Schlüssel und Modellname für Paperclip und Pi.
+
+Mit **Ändern** lässt sich jeder Schritt wieder öffnen, ohne Eingaben zu verlieren; **Beibehalten** verlässt ihn unverändert. Beide Ordner, auch ein anderer Modellordner für eine einzelne Engine, stehen später unter **Einstellungen → Ordner**.
 
 Die Werte des Templates stammen von der Modellkarte und aus der [Radiance-Anleitung](Radiance-auf-Kubuntu-26-einrichten.md) (E-037) und sind auf diesem Rechner ungeprüft.
 

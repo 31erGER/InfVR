@@ -1186,3 +1186,61 @@ async fn dl_003_ak6_dl_007_ak4_laufender_server() {
     .await
     .unwrap();
 }
+
+/// MDL-018/AK3, AK4; DL-007/AK3: Downloads landen im abweichenden Ordner ihrer Engine, sonst im
+/// Modellordner. Nach einem Wechsel bleibt ein geladenes Modell bekannt und löschbar; was der
+/// Benutzer selbst dort liegen hat, wird nicht überschrieben.
+#[tokio::test]
+async fn mdl_018_ak3_ak4_ordner_und_downloads() {
+    let env = Env::new("ordner");
+    env.setup().await;
+    env.set("mode", "ok");
+    let a = env.start("modell-a").await;
+    env.wait_state(&a.id, DownloadState::Done).await;
+    assert!(env.model("pub/repo-a/a.rad").is_file());
+
+    let (all, rad) = (env.root.join("alle"), env.root.join("nur-radiance"));
+    std::fs::create_dir_all(all.join("pub/repo-b")).unwrap();
+    std::fs::write(all.join("pub/repo-b/b.rad"), b"vom Benutzer").unwrap();
+    let set = async |key: &str, value: Value| {
+        env.call("settings.set", json!({ "key": key, "value": value }))
+            .await
+            .unwrap();
+    };
+    set("download_dir", json!(all)).await;
+    // schon geladen, am alten Ort
+    let view = env.state_of("modell-a").await;
+    assert_eq!(view["state"]["kind"], "installed");
+    assert_eq!(view["path"], json!(env.model("pub/repo-a/a.rad")));
+    assert_eq!(view["owned"], true);
+    // eigene Datei des Benutzers: vorhanden, aber nicht unsere
+    let view = env.state_of("modell-b").await;
+    assert_eq!(view["state"]["kind"], "installed");
+    assert!(view.get("owned").is_none());
+    let e = env
+        .call(
+            "downloads.start",
+            json!({ "entry": "modell-b", "confirm": true }),
+        )
+        .await
+        .unwrap_err();
+    assert!(e.contains("liegt schon unter"), "{e}");
+
+    set("engine_model_dirs", json!({ "radiance": rad })).await;
+    std::fs::remove_file(all.join("pub/repo-b/b.rad")).unwrap();
+    let b = env.start("modell-b").await;
+    env.wait_state(&b.id, DownloadState::Done).await;
+    assert!(rad.join("pub/repo-b/b.rad").is_file());
+
+    // gelöscht wird am vermerkten Ort, nie eine gleichnamige Datei im neuen Ordner
+    std::fs::create_dir_all(rad.join("pub/repo-a")).unwrap();
+    std::fs::write(rad.join("pub/repo-a/a.rad"), b"vom Benutzer").unwrap();
+    env.call(
+        "downloads.delete",
+        json!({ "entry": "modell-a", "confirm": true }),
+    )
+    .await
+    .unwrap();
+    assert!(!env.model("pub/repo-a/a.rad").exists());
+    assert!(rad.join("pub/repo-a/a.rad").is_file());
+}

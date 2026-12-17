@@ -400,6 +400,17 @@ pub struct Recorded {
     /// Digest eines geladenen Images
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub digest: Option<String>,
+    /// Modellordner, in den geladen wurde; der eingestellte kann sich ändern (MDL-018/AK4)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dir: Option<String>,
+}
+
+impl Recorded {
+    /// Das System hat diesen Eintrag geladen oder damit begonnen; was am vermerkten Ort
+    /// liegt, stammt von ihm.
+    pub fn begun(&self) -> bool {
+        self.owned || self.partial || self.running || self.error.is_some()
+    }
 }
 
 /// Bewertet den Zustand ohne Netz (DL-002/AK2, AK4). `present`: Datei liegt am Ablageort,

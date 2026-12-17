@@ -21,7 +21,7 @@
 
   let filter = $state<CatalogFilter>({ ...emptyFilter });
   let selectedId = $state<string | null>(null);
-  let picker = $state<null | 'add' | 'source' | 'reassign'>(null);
+  let picker = $state<null | 'add' | 'folder' | 'source' | 'reassign'>(null);
   let probe = $state<CatalogProbe | null>(null);
   let reassign = $state<ReassignCheck | null>(null);
   let reassignPath = $state('');
@@ -76,6 +76,12 @@
       await store.refreshCatalog(false);
       selectedId = item.entry.id;
     }
+  }
+
+  // MDL-018: Der erste Ordner ist der Modellordner für alle Engines.
+  async function setModelFolder(path: string) {
+    picker = null;
+    if (await store.attempt(() => transport.invoke('settings.set', { key: 'download_dir', value: path }))) await store.refreshCatalog(true);
   }
 
   // --- Quellen (MDL-004, MDL-005) ----------------------------------------------------
@@ -234,7 +240,7 @@
     {:else}
       <button onclick={scan}>Neu einlesen</button>
     {/if}
-    <button onclick={() => (picker = 'source')}>Quelle hinzufügen</button>
+    <button onclick={() => (picker = 'source')}>Weiteren Ordner durchsuchen</button>
     <button class="primary" onclick={() => (picker = 'add')}>Modell hinzufügen</button>
   </div>
   {#if catalog?.file_error}
@@ -301,7 +307,7 @@
             <p>Noch kein Modell im Katalog: Er verweist auf Modelle, die schon auf dem Rechner liegen.</p>
             {#if mounts}<p class="muted small">{mounts.mounts} {mounts.more}</p>{/if}
             <div class="row">
-              <button class="primary" onclick={() => (picker = 'source')}>Modellordner als Quelle hinterlegen</button>
+              <button class="primary" onclick={() => (picker = 'folder')}>Modellordner wählen</button>
               <button onclick={() => (picker = 'add')}>Einzelnes Modell hinzufügen</button>
             </div>
           </div>
@@ -397,12 +403,12 @@
   </div>
 
   <details class="card sources">
-    <summary><strong>Quellen</strong> <span class="muted">({catalog?.sources.length ?? 0})</span></summary>
+    <summary><strong>Durchsuchte Ordner</strong> <span class="muted">({catalog?.sources.length ?? 0})</span></summary>
     {#each catalog?.sources ?? [] as s (s.source.id)}
       <div class="row source">
         <label class="row"><input type="checkbox" checked={s.source.enabled} onchange={(e) => enableSource(s.source.id, (e.currentTarget as HTMLInputElement).checked)} /> {s.title}</label>
         <span class="muted small">
-          {s.source.kind === 'folder' ? `Ordner, Suchtiefe ${s.source.max_depth ?? 4}` : s.source.kind === 'hf_cache' ? 'eingebaut' : 'von einer Engine'} · {s.found} Modelle
+          {s.source.kind === 'folder' ? `Ordner, Suchtiefe ${s.source.max_depth ?? 4}` : s.source.kind === 'hf_cache' ? 'eingebaut' : s.source.engine === 'downloads' ? 'Modellordner, änderbar in den Einstellungen' : 'von einer Engine'} · {s.found} Modelle
         </span>
         <span class="grow"></span>
         {#if s.source.kind === 'folder'}<button onclick={() => removeSource(s.source.id, s.title)}>Entfernen</button>{/if}
@@ -427,7 +433,9 @@
 {#if picker === 'add'}
   <PathPicker title="Modell hinzufügen: Ordner oder Datei wählen" files onpick={probePath} onclose={() => (picker = null)} />
 {:else if picker === 'source'}
-  <PathPicker title="Modellordner als Quelle hinterlegen" onpick={addSource} onclose={() => (picker = null)} />
+  <PathPicker title="Ordner wählen, der zusätzlich durchsucht wird" onpick={addSource} onclose={() => (picker = null)} />
+{:else if picker === 'folder'}
+  <PathPicker title="Modellordner für alle Engines wählen" onpick={setModelFolder} onclose={() => (picker = null)} />
 {:else if picker === 'reassign' && selected}
   <PathPicker title="Neuen Ort für „{selected.name}“ wählen" files onpick={checkReassign} onclose={() => (picker = null)} />
 {/if}

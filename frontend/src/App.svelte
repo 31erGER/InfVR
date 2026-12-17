@@ -150,6 +150,8 @@
     overflow-wrap: anywhere;
   }
   .content {
+    /* hält verborgene Texte für Vorlesehilfen im Rahmen; sonst rollt die ganze Seite mit */
+    position: relative;
     min-width: 0;
     min-height: 0;
     overflow: hidden;

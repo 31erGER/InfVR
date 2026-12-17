@@ -302,6 +302,78 @@ pub struct CatalogProbe {
     pub existing: Option<Uuid>,
 }
 
+/// Ergebnis der Prüfung eines Modellordners (MDL-018/AK1, AK2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum FolderState {
+    Ok,
+    Missing,
+    /// eine Datei, kein Ordner
+    File,
+    /// selbst ein Modell, kein Ordner mit Modellen
+    Model,
+    Unreadable,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct FormatCount {
+    pub title: String,
+    pub count: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct EngineCount {
+    pub engine_id: Uuid,
+    pub name: String,
+    pub kind: String,
+    /// Modelle, die diese Engine lesen kann
+    pub usable: u32,
+    /// Bezeichnungen der Formate, die ihr Adapter meldet
+    pub reads: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct FolderCheck {
+    /// absoluter Pfad, so wie er übernommen wird
+    pub path: String,
+    pub state: FolderState,
+    /// Downloads sind dort möglich
+    pub writable: bool,
+    pub found: u32,
+    pub formats: Vec<FormatCount>,
+    pub engines: Vec<EngineCount>,
+    /// nach 10 Sekunden oder an der Grenze der Ordnerzahl beendet
+    pub incomplete: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct EngineFolder {
+    pub kind: String,
+    pub title: String,
+    /// abweichender Modellordner (MDL-018/AK3)
+    pub path: Option<String>,
+}
+
+/// Ordner der Modelle und Presets, wie sie gerade gelten (MDL-018, CMD-005/AK5).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct Folders {
+    pub models: String,
+    /// vom Benutzer gewählt
+    pub models_chosen: bool,
+    pub engines: Vec<EngineFolder>,
+    pub templates: String,
+    pub templates_chosen: bool,
+    /// Vorschlag neben dem Modellordner, solange keiner gewählt ist (START-003/AK9)
+    pub templates_suggested: Option<String>,
+    pub template_count: u32,
+}
+
 /// Prüfung vor dem Neuzuweisen eines Pfads (MDL-013/AK3).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export)]

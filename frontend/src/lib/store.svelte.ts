@@ -1,5 +1,5 @@
 // Gemeinsamer Zustand der Oberfläche: Verbindung, Serverzustand, Terminal, Presets.
-import { startChoice, type SetupChoice } from './setup';
+import { emptyDraft, startChoice, type SetupChoice, type SetupDraft } from './setup';
 import { TerminalModel } from './terminal';
 import { browserThemeController, isAppearance, type ThemeController } from './theme';
 import { inDesktopApp, transport } from './transport';
@@ -62,6 +62,8 @@ class AppStore {
   setupOpen = $state(false);
   /** was darin gewählt ist; bleibt beim Wechsel des Reiters erhalten */
   setup = $state<SetupChoice>(startChoice([]));
+  /** angefangene Eingaben des Assistenten (START-003/AK10) */
+  setupDraft = $state<SetupDraft>(emptyDraft());
   /** Vorbelegung des nächsten neuen Presets (MDL-011/AK2) */
   presetSeed: { engine_id: string; model_ref: string; model_entry: string } | null = null;
   private catalogTimer: ReturnType<typeof setTimeout> | undefined;
@@ -394,9 +396,14 @@ class AppStore {
     this.navigate = { tab: 'templates' };
   }
 
-  /** Einrichtungsassistent auf der Startseite öffnen (START-003/AK3). */
+  /**
+   * Einrichtungsassistent auf der Startseite öffnen (START-003/AK3). Ein angefangener
+   * Durchgang geht weiter, nach einem gespeicherten Template beginnt ein neuer (AK10).
+   */
   openSetup() {
-    this.setup = startChoice(this.engines);
+    const s = this.setup;
+    if (s.preset || s.answered) this.setupDraft = emptyDraft();
+    if (s.preset || s.answered || !this.engines.some((e) => e.id === s.engine)) this.setup = { ...startChoice(this.engines), installing: s.installing };
     this.setupOpen = true;
     this.navigate = { tab: 'start' };
   }

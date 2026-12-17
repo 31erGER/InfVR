@@ -1,0 +1,13 @@
+# Verbreitete Modelldateien, die der Katalog zählt und führt, auch wenn keine eingerichtete
+# Engine sie liest (MDL-018/AK5). Ob eine Engine ein Format liest, meldet allein ihr Adapter.
+format = 1
+
+[[files]]
+id = "gguf"
+title = "GGUF"
+extension = ".gguf"
+# Begleitdatei für Bilder und Ton, wird mit --mmproj neben dem Modell übergeben
+companions = ["mmproj"]
+# Teile heißen <Teil>-of-<Anzahl>, je fünfstellig, ab 00001
+shards = true
+source = "ggml-org/ggml, docs/gguf.md, und ggml-org/llama.cpp, docs/multimodal.md, gelesen am 17.12.2026"

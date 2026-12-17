@@ -461,7 +461,7 @@ needed_for = ["start"]
         find("Bildschirm an card1").detail,
         "kein Bildschirm angeschlossen"
     );
-    let downloads = find("Freier Platz · Ablage der Downloads");
+    let downloads = find("Freier Platz · Modellordner");
     assert!(downloads.detail.contains("/data/modelle: ") && downloads.detail.contains("frei"));
     assert!(
         find("Freier Platz · Datenverzeichnis")

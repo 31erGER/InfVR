@@ -882,7 +882,9 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
   - AK2: Unverändertes erneutes Speichern ändert die Datei nicht (stabile Reihenfolge der Schlüssel), sodass die Dateien unter Versionskontrolle sinnvoll vergleichbar sind.
   - AK3: WENN eine Preset-Datei außerhalb des Produkts geändert oder hinzugefügt wird, DANN übernimmt das Produkt sie beim nächsten Laden.
   - AK4: Die Datei enthält keine geheimen Werte.
-- **Details:** Ort laut Spec: `$XDG_CONFIG_HOME/infvr/`, Format TOML oder JSON. Bezug zur Referenz: APP-024, PRE-004.
+  - AK5: Der Ordner der Presets ist einstellbar. WENN er geändert wird, DANN ziehen die vorhandenen Presets dorthin um und dort schon liegende werden übernommen; FALLS dort ein anderes Preset mit derselben Kennung oder demselben Dateinamen liegt, DANN wird die Änderung abgelehnt und nichts verschoben.
+  - AK6: FALLS der eingestellte Ordner nicht erreichbar ist, DANN nennt die Oberfläche das, und das System legt ihn nicht von selbst neu an.
+- **Details:** Ort in der Vorgabe: `presets/` im Konfigurationsverzeichnis, Format TOML oder JSON. Bezug zur Referenz: APP-024, PRE-004.
 - **Quelle:** Spec §2.1 · CLAUDE.md
 
 ### CMD-006 — Export als eigenständig lauffähiges Artefakt
@@ -1269,6 +1271,20 @@ Architektur, Datenmodell und Abläufe dazu stehen in [`spec/infvr-v1.2-modellkat
 - **Abhängigkeiten:** RES-004
 - **Quelle:** abgeleitet · Bezug zur Referenz: DISC-005, LOAD-020
 
+### MDL-018 — Ein Modellordner für alle Engines
+- **Priorität:** MUSS  ·  **Phase:** 13  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Das System MUSS einen Modellordner führen, der für alle Engines gilt: Es durchsucht ihn und legt Downloads dort ab.
+- **Akzeptanzkriterien:**
+  - AK1: Der Modellordner ist im Einrichtungsassistenten und in den Einstellungen wählbar; ein Ordner, den es nicht gibt, der nicht lesbar ist oder der selbst ein Modell ist, wird nicht übernommen und der Grund genannt. Einen fehlenden Ordner legt das System auf ausdrücklichen Klick an.
+  - AK2: WENN ein Ordner angegeben wird, DANN nennt die Oberfläche sofort die Zahl der gefundenen Modelle je Format und wie viele davon die gewählte Engine lesen kann; ohne Schreibrechte sagt sie, dass Downloads dort nicht gehen.
+  - AK3: Je Engine-Art lässt sich ein abweichender Ordner festlegen: Downloads für sie landen dort, und er wird zusätzlich durchsucht. Ohne Angabe gilt der Modellordner.
+  - AK4: WENN der Modellordner geändert wird, DANN bleiben vom System geladene Modelle am alten Ort bekannt und verwendbar; verschoben wird nichts.
+  - AK5: Verbreitete Modelldateien, die keine eingerichtete Engine liest (etwa GGUF), werden gezählt und geführt, aber keiner Engine zugeordnet. Begleitdateien und weitere Teile eines geteilten Modells zählen nicht als eigene Modelle. Welche Dateien das sind, steht in einer Datendatei mit Quelle.
+  - AK6: Ein einzeln eingegebener Pfad wird nur übernommen, wenn dort ein Modell liegt, das die Engine lesen kann, eine Kennung nur in der Form „Anbieter/Modell".
+- **Details:** Suchtiefe wie MDL-004. Die Prüfung endet nach 10 Sekunden und nennt dann, dass sie nicht fertig wurde. Anlass: Im Assistenten galt der eingegebene Modellordner ungeprüft als Modell, und der Schritt „Template" übernahm den Pfad als Namen.
+- **Abhängigkeiten:** MDL-004, MDL-006, DL-007, START-003
+- **Quelle:** Auftraggeber am 17.12.2026 · E-038
+
 ## Smoke-Test
 
 ### SMK-001 — Einzelprompt-Test gegen den laufenden Server
@@ -1597,9 +1613,11 @@ Aufbau der Dokumentation, Ersteinrichtung und Systemprüfung stehen in [`spec/in
   - AK6: Der Schritt „Engine" zeigt zuerst, was zur erkannten GPU passt, und empfiehlt eine Variante mit Begründung; alles Übrige ist auf Wunsch sichtbar. Ohne erkannte GPU sagt er das und zeigt alles.
   - AK7: Fehlende Voraussetzungen stehen im Schritt „Engine" an der Variante, mit derselben Abhilfe per Knopf wie in der Systemprüfung (START-008); danach prüft der Assistent erneut. Die Ausgabe des Bezugs läuft sichtbar mit und bleibt nach einem Fehler an der Variante stehen; läuft beim Öffnen schon ein Bezug, zeigt der Schritt ihn. Befehle und Einzelheiten sind einsehbar, aber eingeklappt.
   - AK8: Der Schritt „Verbinden" schaltet den Modell-Endpunkt auf ausdrücklichen Klick ein (GW-001 AK1 bleibt), sendet eine Testanfrage unter dem Modellnamen und zeigt Antwort oder Fehler; danach nennt er die Angaben für Clients (UI-009 AK5) und bietet „Weiteres Modell einrichten" an.
+  - AK9: Der Schritt „Modell" fragt zuerst nach dem Modellordner (MDL-018). Der Schritt „Template" sagt, was ein Preset ist und dass es nur zu prüfen und zu speichern ist; jedes Feld nennt seinen Zweck, und kein Name ist mit einem Pfad vorbelegt. Ist der Ordner der Presets noch nicht gewählt, schlägt er `templates` neben dem Modellordner vor, sofern dort geschrieben werden darf.
+  - AK10: Auswahl und Eingaben bleiben erhalten, wenn der Benutzer einen anderen Schritt oder Reiter öffnet oder den Assistenten schließt, bevor ein Preset gespeichert ist. „Ändern" öffnet einen Schritt mit allem, was dort gewählt und eingegeben ist, und lässt sich ohne Änderung wieder verlassen; spätere Schritte sind nur dann wieder offen, wenn die Änderung ihr Ergebnis ungültig macht. Ein im selben Durchgang gespeichertes Preset wird dabei geändert, nicht ein zweites angelegt. „Weiteres Modell einrichten" beginnt leer.
 - **Details:** Bis zum 17.12.2026 bestand die Ersteinrichtung aus drei Verweisen in die vorhandenen Ansichten und endete vor dem Modell-Endpunkt; der Auftraggeber nahm das als holprig wahr (E-034).
 - **Abhängigkeiten:** ENG-006, ENG-014, MDL-003, CMD-001, CMD-009, GW-001, GW-003, START-008
-- **Quelle:** Präzisierung (p) · Spec v1.3 · Spec v1.12 §4 · E-034 · Bezug zur Referenz: APP-020
+- **Quelle:** Präzisierung (p) · Spec v1.3 · Spec v1.12 §4 · E-034 · E-038 · E-039 · Bezug zur Referenz: APP-020
 
 ### START-004 — Leere Ansichten nennen den nächsten Schritt
 - **Priorität:** MUSS  ·  **Phase:** 5  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
@@ -1797,6 +1815,7 @@ Die folgenden Ansichten (Phase 11) entstehen erst nach der Freigabe nach DEV-006
   - AK3: Es gibt höchstens fünf Reiter: Start, Templates, Modelle, Engines, Einstellungen. Die Empfehlungsliste ist Teil der Ansicht „Modelle".
   - AK4: Ausgeführte Befehle, Rezepttexte und Angaben zur Herkunft sind eingeklappt erreichbar und stehen nicht vor der Aktion, zu der sie gehören.
   - AK5: Solange die Verbindung zum Dienst erst aufgebaut wird, zeigt die Oberfläche „verbindet …" und keinen Fehler.
+  - AK6: Die Ansicht „Templates" sagt in einem Satz, was ein Template ist und wie es gestartet wird, und nennt den Ordner, in dem die Templates liegen; Modelle stehen dort mit ihrem Namen, der volle Pfad ist nachrangig sichtbar.
 - **Details:** In Requirements, Specs, Dateien und Befehlen bleibt der Begriff „Preset".
 - **Abhängigkeiten:** CMD-009, UI-007
 - **Quelle:** Auftraggeber am 17.12.2026 · Spec v1.12 §5 · E-035
@@ -2225,7 +2244,7 @@ Eine gepflegte Liste empfohlener Images, Repositories und Modelldateien und ihr 
 - **Priorität:** MUSS  ·  **Phase:** 10  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
 - **Anforderung:** Das System MUSS geladene Modelle an einem einstellbaren Ort ablegen und im Modellkatalog führen.
 - **Akzeptanzkriterien:**
-  - AK1: Der Ablageort ist einstellbar; in der Vorgabe liegt er im Datenverzeichnis. Modelle liegen dort nach Herausgeber und Repository geordnet.
+  - AK1: Der Ablageort ist der Modellordner (MDL-018); in der Vorgabe liegt er im Datenverzeichnis. Modelle liegen dort nach Herausgeber und Repository geordnet.
   - AK2: Der Ablageort ist von selbst eine Quelle des Modellkatalogs (MDL-004); ein geladenes Modell erscheint dort ohne weiteres Zutun mit dem Verweis auf seinen Eintrag der Empfehlungsliste.
   - AK3: Innerhalb des Ablageorts schreibt und löscht das System nur, was es selbst geladen hat; für alle anderen Orte gilt MDL-015 unverändert.
   - AK4: Ein geladenes Modell löscht nur eine eigene Aktion mit Rückfrage; solange das laufende Preset es nutzt, wird sie verweigert.

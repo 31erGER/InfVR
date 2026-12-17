@@ -61,6 +61,9 @@ fn res_006_ak1_res_001_ak1_einstellungen_und_standard() {
             // Downloads (DL-004, DL-007)
             "download_dir",
             "download_reserve_gb",
+            // Ordner (CMD-005/AK5, MDL-018/AK3)
+            "template_dir",
+            "engine_model_dirs",
         ]
     );
 }
@@ -350,4 +353,45 @@ fn ui_001_ak1_ak4_erscheinungsbild_ist_eine_einstellung() {
     assert_eq!(old.appearance, Appearance::System);
     assert_eq!(Setting::from_key("appearance"), Some(Setting::Appearance));
     assert_eq!(Setting::Appearance.range(), None);
+}
+
+/// MDL-018/AK3, CMD-005/AK5: Ordner sind absolut oder leer; ein leerer Pfad nimmt die
+/// Abweichung einer Engine zurück, und alles überdauert das Speichern.
+#[test]
+fn mdl_018_ak3_cmd_005_ak5_ordner() {
+    let mut s = AppSettings::default();
+    s.set(
+        Setting::DownloadDir,
+        &serde_json::json!(" /home/a/ai/models/ "),
+    )
+    .unwrap();
+    assert_eq!(s.download_dir, "/home/a/ai/models");
+    s.set(
+        Setting::TemplateDir,
+        &serde_json::json!("/home/a/ai/templates"),
+    )
+    .unwrap();
+    s.set(
+        Setting::EngineModelDirs,
+        &serde_json::json!({ "radiance": "/home/a/rad", "vllm": "" }),
+    )
+    .unwrap();
+    assert_eq!(s.engine_model_dirs.len(), 1);
+    assert_eq!(AppSettings::from_toml(&s.to_toml().unwrap()).unwrap(), s);
+    for bad in [
+        serde_json::json!("ai/templates"),
+        serde_json::json!("/a/../b"),
+        serde_json::json!(3),
+    ] {
+        assert!(s.set(Setting::TemplateDir, &bad).is_err(), "{bad}");
+        assert!(
+            s.set(
+                Setting::EngineModelDirs,
+                &serde_json::json!({ "radiance": bad })
+            )
+            .is_err()
+        );
+    }
+    s.reset(Setting::EngineModelDirs);
+    assert!(s.engine_model_dirs.is_empty());
 }

@@ -79,6 +79,8 @@ pub(super) struct Task {
     pub secrets: Vec<String>,
     /// Ziel von Dateien und Repositories; daran wird der Fortschritt gemessen (DL-005/AK1)
     pub target: Option<PathBuf>,
+    /// Modellordner, unter dem das Ziel liegt (MDL-018/AK4)
+    pub dir: Option<String>,
     /// Verzeichnis, dessen freier Platz zählt; `None`: nicht ermittelbar (DL-004/AK3)
     pub space_dir: Option<PathBuf>,
     pub disk_bytes: u64,
@@ -212,11 +214,13 @@ impl App {
     pub(super) fn loaded_models(&self) -> BTreeMap<String, String> {
         let (list, _, _) = self.recommendation_list();
         let records = self.records();
-        let dir = self.download_dir().display().to_string();
         list.entries
             .iter()
-            .filter(|e| records.get(&e.id).is_some_and(|r| r.owned))
-            .filter_map(|e| Some((local_path(e, &dir)?, e.id.clone())))
+            .filter_map(|e| {
+                let rec = records.get(&e.id).filter(|r| r.owned)?;
+                let dir = self.entry_dir(e, Some(rec)).display().to_string();
+                Some((local_path(e, &dir)?, e.id.clone()))
+            })
             .collect()
     }
 
@@ -224,7 +228,7 @@ impl App {
         self.inner.dirs.data.join("downloads.json")
     }
 
-    fn records(&self) -> BTreeMap<String, Recorded> {
+    pub(super) fn records(&self) -> BTreeMap<String, Recorded> {
         std::fs::read_to_string(self.records_path())
             .ok()
             .and_then(|t| serde_json::from_str(&t).ok())
@@ -259,8 +263,6 @@ impl App {
                 }))
                 .collect()
         };
-        let dir = self.download_dir();
-        let dir_s = dir.display().to_string();
         let rt = CliRuntime::new(&self.container_program());
         let mut runtime_root: Option<Option<String>> = None;
         let entries = list
@@ -269,6 +271,8 @@ impl App {
             .map(|e| {
                 let (present, path, free) = match e.action {
                     ActionKind::HfDownload | ActionKind::GitClone => {
+                        let dir = self.entry_dir(e, records.get(&e.id));
+                        let dir_s = dir.display().to_string();
                         let path = local_path(e, &dir_s);
                         let present = path.as_deref().is_some_and(|p| {
                             let p = Path::new(p);
@@ -473,6 +477,7 @@ impl App {
             r.running = true;
             r.error = None;
             r.partial = false;
+            r.dir = task.dir.clone();
         });
         self.publish(&task.job);
 
@@ -672,8 +677,19 @@ impl App {
                 ),
             ));
         }
-        let dir = self.download_dir();
+        let records = self.records();
+        let rec = records.get(entry_id);
+        let dir = self.entry_dir(entry, rec);
         let dir_s = dir.display().to_string();
+        // DL-007/AK3: eigene Dateien des Benutzers im Modellordner bleiben seine
+        if !rec.is_some_and(Recorded::begun)
+            && let Some(path) = local_path(entry, &dir_s).filter(|p| Path::new(p).exists())
+        {
+            return Err(err(
+                ErrorKind::NotAllowed,
+                format!("„{}“ liegt schon unter {path}", entry.title),
+            ));
+        }
         let program = self.container_program();
         let cmd =
             command(&list, entry, &dir_s, &program).map_err(|e| err(ErrorKind::NotAllowed, e))?;
@@ -736,6 +752,7 @@ impl App {
             env,
             secrets,
             space_dir: target_path.clone().or(root.map(PathBuf::from)),
+            dir: target_path.is_some().then(|| dir_s.clone()),
             target: target_path,
             disk_bytes: size,
             // ENG-028/AK1: ein Image gleich als Installation eintragen
@@ -806,7 +823,7 @@ impl App {
                 format!("„{}“ ist nicht unvollständig", entry.title),
             ));
         }
-        let dir_s = self.download_dir().display().to_string();
+        let dir_s = self.own_dir(&entry, &rec);
         let (freed, message) = match entry.action {
             ActionKind::HfDownload => {
                 let t = PathBuf::from(target(&entry, &dir_s).unwrap_or_default());
@@ -850,7 +867,7 @@ impl App {
                 ),
             ));
         }
-        let dir_s = self.download_dir().display().to_string();
+        let dir_s = self.own_dir(&entry, &rec);
         let path = match entry.action {
             ActionKind::HfDownload | ActionKind::GitClone => local_path(&entry, &dir_s),
             ActionKind::DockerPull | ActionKind::ManualOnly => None,
@@ -1069,7 +1086,8 @@ impl App {
         let entry_id = p.entry.clone().or_else(|| t.entry.clone());
         let model_path = entry_id.as_deref().and_then(|id| {
             let entry = self.entry_of(id).ok()?;
-            let path = local_path(&entry, &self.download_dir().display().to_string())?;
+            let dir = self.entry_dir(&entry, self.records().get(id));
+            let path = local_path(&entry, &dir.display().to_string())?;
             Path::new(&path).is_file().then_some(path)
         });
         // ein vorhandenes Modell des Benutzers geht dem Eintrag der Liste vor (START-003/AK1)

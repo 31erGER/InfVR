@@ -5,6 +5,8 @@
 //! Grenzen werden in greifbaren Größen geführt (Zeilen, Sitzungen, Sekunden); den daraus
 //! zu erwartenden Bedarf rechnet [`AppSettings::estimate`] aus (RES-006/AK2, RES-001/AK5).
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
@@ -79,10 +81,15 @@ pub struct AppSettings {
     pub gpu_release_wait_s: u64,
     /// Verhalten bei Ablauf der Wartefrist (PROC-014/AK3)
     pub gpu_release_on_timeout: ReleaseTimeout,
-    /// Ablageort der Downloads, absolut; leer heißt `<Datenverzeichnis>/modelle` (DL-007/AK1)
+    /// Modellordner für alle Engines, absolut: wird durchsucht und nimmt Downloads auf; leer
+    /// heißt `<Datenverzeichnis>/modelle` (MDL-018, DL-007/AK1)
     pub download_dir: String,
     /// Reserve über dem Platzbedarf eines Downloads in GB (DL-004/AK1)
     pub download_reserve_gb: u64,
+    /// Ordner der Presets, absolut; leer heißt `<Konfiguration>/presets` (CMD-005/AK5)
+    pub template_dir: String,
+    /// Engine-Art → abweichender Modellordner (MDL-018/AK3)
+    pub engine_model_dirs: BTreeMap<String, String>,
 }
 
 /// Verhalten, wenn der GPU-Speicher innerhalb der Wartefrist nicht frei wird (PROC-014/AK3).
@@ -171,6 +178,8 @@ impl Default for AppSettings {
             gpu_release_on_timeout: ReleaseTimeout::Fail,
             download_dir: String::new(),
             download_reserve_gb: 10,
+            template_dir: String::new(),
+            engine_model_dirs: BTreeMap::new(),
         }
     }
 }
@@ -207,10 +216,12 @@ pub enum Setting {
     GpuReleaseOnTimeout,
     DownloadDir,
     DownloadReserveGb,
+    TemplateDir,
+    EngineModelDirs,
 }
 
 impl Setting {
-    pub const ALL: [Setting; 29] = [
+    pub const ALL: [Setting; 31] = [
         Setting::RingLines,
         Setting::SessionLogs,
         Setting::LogSessionsKept,
@@ -240,6 +251,8 @@ impl Setting {
         Setting::GpuReleaseOnTimeout,
         Setting::DownloadDir,
         Setting::DownloadReserveGb,
+        Setting::TemplateDir,
+        Setting::EngineModelDirs,
     ];
 
     pub fn key(self) -> &'static str {
@@ -273,6 +286,8 @@ impl Setting {
             Setting::GpuReleaseOnTimeout => "gpu_release_on_timeout",
             Setting::DownloadDir => "download_dir",
             Setting::DownloadReserveGb => "download_reserve_gb",
+            Setting::TemplateDir => "template_dir",
+            Setting::EngineModelDirs => "engine_model_dirs",
         }
     }
 
@@ -294,6 +309,8 @@ impl Setting {
             Setting::GpuReleaseWaitS => Some((1, 3_600)),
             Setting::DownloadReserveGb => Some((0, 10_000)),
             Setting::DownloadDir
+            | Setting::TemplateDir
+            | Setting::EngineModelDirs
             | Setting::SessionLogs
             | Setting::SetupGuide
             | Setting::UpdateSearch
@@ -382,9 +399,26 @@ fn valid_origin(origin: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '[' | ']'))
 }
 
-/// Leer oder ein absoluter Pfad ohne `..` (DL-007/AK1).
-fn valid_download_dir(dir: &str) -> bool {
+/// Leer oder ein absoluter Pfad ohne `..` (DL-007/AK1, CMD-005/AK5).
+fn valid_dir(dir: &str) -> bool {
     dir.is_empty() || (dir.starts_with('/') && !dir.split('/').any(|c| c == ".."))
+}
+
+/// Pfad eines Ordners aus dem Wert einer Einstellung, ohne Schrägstrich am Ende.
+fn folder(setting: Setting, value: &Value) -> Result<String, SettingError> {
+    let dir = value.as_str().ok_or(SettingError::WrongType {
+        key: setting.key(),
+        expected: "Text",
+    })?;
+    let dir = dir.trim();
+    if !valid_dir(dir) {
+        return Err(SettingError::WrongType {
+            key: setting.key(),
+            expected: "absoluter Pfad oder leer",
+        });
+    }
+    let short = dir.trim_end_matches('/');
+    Ok(if short.is_empty() { dir } else { short }.to_string())
 }
 
 fn check_range(setting: Setting, n: u64) -> Result<u64, SettingError> {
@@ -530,18 +564,25 @@ impl AppSettings {
                     })?
             }
             Setting::DownloadDir => {
-                let dir = value.as_str().ok_or(SettingError::WrongType {
+                self.download_dir = folder(setting, value)?;
+            }
+            Setting::TemplateDir => {
+                self.template_dir = folder(setting, value)?;
+            }
+            Setting::EngineModelDirs => {
+                let map = value.as_object().ok_or(SettingError::WrongType {
                     key: setting.key(),
-                    expected: "Text",
+                    expected: "Engine-Art mit Pfad",
                 })?;
-                let dir = dir.trim();
-                if !valid_download_dir(dir) {
-                    return Err(SettingError::WrongType {
-                        key: setting.key(),
-                        expected: "absoluter Pfad oder leer",
-                    });
+                let mut dirs = BTreeMap::new();
+                for (kind, dir) in map {
+                    let dir = folder(setting, dir)?;
+                    // ein leerer Pfad heißt: es gilt wieder der Modellordner
+                    if !dir.is_empty() {
+                        dirs.insert(kind.clone(), dir);
+                    }
                 }
-                self.download_dir = dir.to_string();
+                self.engine_model_dirs = dirs;
             }
             Setting::DownloadReserveGb => {
                 self.download_reserve_gb = check_range(setting, number()?)?
@@ -587,6 +628,8 @@ impl AppSettings {
             Setting::GpuReleaseOnTimeout => self.gpu_release_on_timeout = d.gpu_release_on_timeout,
             Setting::DownloadDir => self.download_dir = d.download_dir,
             Setting::DownloadReserveGb => self.download_reserve_gb = d.download_reserve_gb,
+            Setting::TemplateDir => self.template_dir = d.template_dir,
+            Setting::EngineModelDirs => self.engine_model_dirs = d.engine_model_dirs,
         }
     }
 
@@ -620,11 +663,23 @@ impl AppSettings {
         )?;
         check_range(Setting::GpuReleaseWaitS, self.gpu_release_wait_s)?;
         check_range(Setting::DownloadReserveGb, self.download_reserve_gb)?;
-        if !valid_download_dir(&self.download_dir) {
-            return Err(SettingError::WrongType {
-                key: Setting::DownloadDir.key(),
-                expected: "absoluter Pfad oder leer",
-            });
+        let dirs = [
+            (Setting::DownloadDir, &self.download_dir),
+            (Setting::TemplateDir, &self.template_dir),
+        ]
+        .into_iter()
+        .chain(
+            self.engine_model_dirs
+                .values()
+                .map(|d| (Setting::EngineModelDirs, d)),
+        );
+        for (setting, dir) in dirs {
+            if !valid_dir(dir) {
+                return Err(SettingError::WrongType {
+                    key: setting.key(),
+                    expected: "absoluter Pfad oder leer",
+                });
+            }
         }
         if !self.gateway_fixed_name.is_empty()
             && self.gateway_fixed_name == self.gateway_active_name

@@ -371,7 +371,7 @@
           </select>
         </label>
         <div class="grow model-field">
-          <span>Modell (Pfad oder Bezeichner)</span>
+          <span>Modell, das geladen wird</span>
           <ModelPicker engineId={draft.engine_id} modelRef={draft.settings.model_ref ?? null} modelEntry={draft.settings.model_entry} onchange={setModel} />
         </div>
         <button onclick={() => draft && loadSchema(draft.engine_id, true)} disabled={loadingSchema}>

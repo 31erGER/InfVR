@@ -875,3 +875,217 @@ async fn mdl_014_ak6_mdl_017_ak2_server_und_schaetzung() {
         "{estimate}"
     );
 }
+
+/// MDL-018/AK1, AK2, AK5: Die Prüfung nennt Zustand, Zahl je Format und wie viele Modelle eine
+/// Engine lesen kann; sie legt nur auf Wunsch an und übernimmt nichts. GGUF zählt, auch ohne
+/// Engine dafür; Teile und Begleitdateien zählen nicht.
+#[tokio::test]
+async fn mdl_018_ak1_ak2_ak5_ordner_pruefen() {
+    let mut env = Env::new("ordner");
+    let dir = env.models();
+    model(&dir.join("Qwen/Qwen3-8B"));
+    for f in [
+        "gguf/klein.gguf",
+        "gguf/gross-00001-of-00003.gguf",
+        "gguf/gross-00002-of-00003.gguf",
+        "gguf/gross-00003-of-00003.gguf",
+        "gguf/mmproj-klein-f16.gguf",
+        "gguf/liesmich.txt",
+    ] {
+        write(&dir.join(f), b"x");
+    }
+    let mut c = env.client().await;
+    let engine = register_mock(&mut c).await;
+    let shown = dir.display().to_string();
+    let check = |path: String, create: bool| json!({ "path": path, "create": create });
+
+    let r: Value = c
+        .call("folders.check", check(format!(" {shown}/ "), false))
+        .await
+        .unwrap();
+    assert_eq!(r["path"], shown.as_str());
+    assert_eq!((&r["state"], &r["writable"]), (&json!("ok"), &json!(true)));
+    assert_eq!(r["found"], 3, "{r}");
+    let count = |title: &str| {
+        let f = r["formats"].as_array().unwrap();
+        f.iter().find(|f| f["title"] == title).unwrap()["count"].clone()
+    };
+    assert_eq!(count("GGUF"), 2);
+    assert_eq!(count("Hugging-Face-Ordner"), 1);
+    assert_eq!(r["engines"][0]["engine_id"], engine.to_string());
+    assert_eq!(r["engines"][0]["usable"], 1);
+    assert_eq!(
+        r["engines"][0]["reads"],
+        json!(["Hugging-Face-Ordner", "Mock-Modelldatei"])
+    );
+    assert_eq!(r["incomplete"], false);
+
+    // Gründe, aus denen ein Ordner nicht taugt
+    for (path, state) in [
+        (format!("{shown}/fehlt"), "missing"),
+        (format!("{shown}/gguf/liesmich.txt"), "file"),
+        (format!("{shown}/gguf/klein.gguf"), "model"),
+        (format!("{shown}/Qwen/Qwen3-8B"), "model"),
+    ] {
+        let r: Value = c
+            .call("folders.check", check(path.clone(), false))
+            .await
+            .unwrap();
+        assert_eq!(r["state"], state, "{path}");
+        assert_eq!(r["found"], 0);
+    }
+    assert!(!dir.join("fehlt").exists(), "nichts von selbst angelegt");
+    let relative = c
+        .call::<Value>("folders.check", check("ai/models".into(), false))
+        .await;
+    assert!(relative.unwrap_err().to_string().contains("vollständiger"));
+    let r: Value = c
+        .call("folders.check", check(format!("{shown}/neu/tief"), true))
+        .await
+        .unwrap();
+    assert_eq!((&r["state"], &r["found"]), (&json!("ok"), &json!(0)));
+    assert!(dir.join("neu/tief").is_dir());
+
+    // Übernehmen ist die Einstellung; danach führt der Katalog alles daraus, auch GGUF
+    let f: Value = c.call("folders.get", Value::Null).await.unwrap();
+    assert_eq!(f["models_chosen"], false);
+    let _: Value = c
+        .call(
+            "settings.set",
+            json!({ "key": "download_dir", "value": shown }),
+        )
+        .await
+        .unwrap();
+    let list = scan(&mut c).await;
+    assert_eq!(list["items"].as_array().unwrap().len(), 3, "{list}");
+    let gguf = item(&list, "klein.gguf");
+    assert_eq!(gguf["facts"]["formats"], json!(["gguf"]));
+    assert_eq!(gguf["engines"][0]["usable"], false);
+    assert_eq!(gguf["source"], shown.as_str());
+}
+
+/// MDL-018/AK3: Ein abweichender Ordner einer Engine-Art wird zusätzlich durchsucht.
+#[tokio::test]
+async fn mdl_018_ak3_abweichender_ordner() {
+    let mut env = Env::new("abweichend");
+    let (all, own) = (env.root.join("alle"), env.root.join("nur-mock"));
+    model(&all.join("Gemeinsam"));
+    model(&own.join("Eigenes"));
+    let mut c = env.client().await;
+    register_mock(&mut c).await;
+    for (key, value) in [
+        ("download_dir", json!(all)),
+        ("engine_model_dirs", json!({ "mock": own })),
+    ] {
+        let _: Value = c
+            .call("settings.set", json!({ "key": key, "value": value }))
+            .await
+            .unwrap();
+    }
+    let list = scan(&mut c).await;
+    assert_eq!(names(&list), ["Eigenes", "Gemeinsam"]);
+    let f: Value = c.call("folders.get", Value::Null).await.unwrap();
+    assert_eq!(f["models"], json!(all));
+    assert_eq!(f["engines"][0]["kind"], "mock");
+    assert_eq!(f["engines"][0]["path"], json!(own));
+}
+
+/// CMD-005/AK5, AK6 und START-003/AK9: Vorschlag neben dem Modellordner, Umzug samt schon
+/// dort liegender Presets, Ablehnung bei einem Konflikt, Meldung bei fehlendem Ordner.
+#[tokio::test]
+async fn cmd_005_ak5_ak6_start_003_ak9_ordner_der_templates() {
+    let mut env = Env::new("templates");
+    let models = env.root.join("ai/models");
+    model(&models.join("M"));
+    let mut c = env.client().await;
+    let engine = register_mock(&mut c).await;
+    let p = save_preset(
+        &mut c,
+        engine,
+        "Eins",
+        &models.join("M").display().to_string(),
+    )
+    .await;
+    let set = |dir: &Path| json!({ "key": "template_dir", "value": dir });
+    let file = format!("{}.toml", p.id);
+    let old = env.root.join("config/presets");
+
+    let f: Value = c.call("folders.get", Value::Null).await.unwrap();
+    assert_eq!(
+        f["templates_suggested"],
+        Value::Null,
+        "kein Modellordner gewählt"
+    );
+    let _: Value = c
+        .call(
+            "settings.set",
+            json!({ "key": "download_dir", "value": models }),
+        )
+        .await
+        .unwrap();
+    let f: Value = c.call("folders.get", Value::Null).await.unwrap();
+    let beside = env.root.join("ai/templates");
+    assert_eq!(f["templates_suggested"], json!(beside));
+    assert_eq!(f["template_count"], 1);
+    assert!(!beside.exists(), "ein Vorschlag legt nichts an");
+
+    // Umzug
+    let _: Value = c.call("settings.set", set(&beside)).await.unwrap();
+    assert!(beside.join(&file).is_file() && !old.join(&file).exists());
+    let f: Value = c.call("folders.get", Value::Null).await.unwrap();
+    assert_eq!(f["templates"], json!(beside));
+    assert_eq!(f["templates_chosen"], true);
+    let two = save_preset(
+        &mut c,
+        engine,
+        "Zwei",
+        &models.join("M").display().to_string(),
+    )
+    .await;
+    assert!(beside.join(format!("{}.toml", two.id)).is_file());
+
+    // derselbe Ordner über eine Verknüpfung: nichts geht verloren
+    let link = env.root.join("verknuepft");
+    std::os::unix::fs::symlink(&beside, &link).unwrap();
+    let _: Value = c.call("settings.set", set(&link)).await.unwrap();
+    assert!(beside.join(&file).is_file());
+
+    // Konflikt: andere Fassung desselben Presets am Ziel
+    let other = env.root.join("anders");
+    let text = std::fs::read_to_string(beside.join(&file)).unwrap();
+    write(
+        &other.join("x.toml"),
+        text.replace("Eins", "Eins, anders").as_bytes(),
+    );
+    let e = c
+        .call::<Value>("settings.set", set(&other))
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("Eins") && e.contains("Nichts"), "{e}");
+    assert!(beside.join(&file).is_file());
+    assert_eq!(std::fs::read_dir(&other).unwrap().count(), 1);
+    let f: Value = c.call("folders.get", Value::Null).await.unwrap();
+    assert_eq!(f["templates"], json!(link), "unverändert");
+
+    // nicht erreichbar: melden, nichts anlegen, nichts speichern
+    std::fs::remove_file(&link).unwrap();
+    let list: Value = c.call("presets.list", Value::Null).await.unwrap();
+    let error = list["errors"][0].as_str().unwrap();
+    assert!(error.contains("nicht erreichbar"), "{error}");
+    let mut lost = ServerPreset::new(Uuid::new_v4(), "Drei", engine);
+    lost.settings.model_ref = Some("m".into());
+    let saved = c
+        .call::<Value>("presets.save", json!({ "preset": lost }))
+        .await;
+    assert!(saved.unwrap_err().to_string().contains("nicht erreichbar"));
+    assert!(!link.exists());
+
+    // zurück auf die Vorgabe nimmt die Presets wieder mit
+    let _: Value = c.call("settings.set", set(&beside)).await.unwrap();
+    let _: Value = c
+        .call("settings.reset", json!({ "key": "template_dir" }))
+        .await
+        .unwrap();
+    assert!(old.join(&file).is_file() && !beside.join(&file).exists());
+}

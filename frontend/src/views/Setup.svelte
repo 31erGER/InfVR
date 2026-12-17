@@ -1,7 +1,7 @@
 <script lang="ts">
   // Einrichtungsassistent (START-003, Spec v1.12 §4): vier Schritte auf einer Seite. Offen ist
   // der erste ohne Ergebnis; erledigte stehen mit Ergebnis in einer Zeile und lassen sich ändern.
-  import { backTo, setupSteps, type StepId } from '../lib/setup';
+  import { currentStep, keep, setupSteps, type StepId } from '../lib/setup';
   import { store } from '../lib/store.svelte';
   import SetupConnect from './SetupConnect.svelte';
   import SetupEngine from './SetupEngine.svelte';
@@ -12,8 +12,7 @@
   store.setupOpen = true;
 
   let steps = $derived(setupSteps(store.setup, store.engines, store.allPresets()));
-  // Der letzte Schritt bleibt nach der Antwort offen: Dort stehen die Angaben für Clients.
-  let current = $derived<StepId>(steps.find((s) => !s.done)?.id ?? 'connect');
+  let current = $derived<StepId>(currentStep(store.setup, steps));
 
   function leave() {
     store.setupOpen = false;
@@ -34,7 +33,11 @@
           <strong>{s.title}</strong>
           <span class="state grow">{#if s.done}{s.result}<span class="sr-only"> – erledigt</span>{:else}<span class="sr-only">offen</span>{/if}</span>
           {#if s.done && s.id !== 'connect'}
-            <button onclick={() => (store.setup = backTo(store.setup, s.id))} aria-label="{s.title} ändern">Ändern</button>
+            {#if s.id !== current}
+              <button onclick={() => (store.setup = { ...store.setup, open: s.id })} aria-label="{s.title} ändern">Ändern</button>
+            {:else if !store.setup.installing}
+              <button onclick={() => (store.setup = keep(store.setup))} title="Auswahl behalten und weiter">Beibehalten</button>
+            {/if}
           {/if}
         </div>
         {#if s.id === current}

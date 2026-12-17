@@ -324,6 +324,58 @@ pub struct ModelFormat {
     pub matcher: FormatMatcher,
 }
 
+/// Verbreitete Modelldatei, die der Katalog führt, auch wenn keine Engine sie liest
+/// (MDL-018/AK5). Das Wissen steht in einer Datendatei.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KnownFile {
+    pub id: String,
+    pub title: String,
+    /// Dateiendung mit Punkt
+    pub extension: String,
+    /// Anfang der Namen von Begleitdateien, die kein eigenes Modell sind
+    #[serde(default)]
+    pub companions: Vec<String>,
+    /// Geteilte Modelle heißen `…-<Teil>-of-<Anzahl>`; nur der erste Teil zählt
+    #[serde(default)]
+    pub shards: bool,
+    pub source: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KnownFiles {
+    pub format: u32,
+    pub files: Vec<KnownFile>,
+}
+
+impl KnownFile {
+    pub fn model_format(&self) -> ModelFormat {
+        ModelFormat {
+            id: self.id.clone(),
+            title: self.title.clone(),
+            matcher: FormatMatcher::Extension(self.extension.clone()),
+        }
+    }
+
+    /// Gehört die Datei zu einem Modell, ohne selbst eines zu sein?
+    pub fn is_companion(&self, name: &str) -> bool {
+        let lower = name.to_ascii_lowercase();
+        let Some(stem) = lower.strip_suffix(&self.extension.to_ascii_lowercase()) else {
+            return false;
+        };
+        let number = |s: &str| s.parse::<u32>().ok();
+        let later_part = || {
+            let (left, total) = stem.rsplit_once("-of-")?;
+            let (_, part) = left.rsplit_once('-')?;
+            number(total)?;
+            Some(number(part)? > 1)
+        };
+        self.companions.iter().any(|c| stem.starts_with(c.as_str()))
+            || (self.shards && later_part().unwrap_or(false))
+    }
+}
+
 /// Das Format „Hugging-Face-Ordner“, wie ein Adapter es meldet, der es laden kann.
 pub fn hf_folder_format() -> ModelFormat {
     ModelFormat {

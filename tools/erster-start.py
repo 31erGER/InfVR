@@ -118,13 +118,12 @@ def richte_ein(programm, ordner, modell, erstes):
     schritt = f'{modell}: Modell'
     yield from bis("document.querySelector('[data-testid=setup-engine].done')")
     if erstes:
-        yield from klick('Datei oder Ordner wählen')
-        yield from bis("document.querySelector('[role=dialog] .entries')")
-        yield js(f"return __schreib('[role=dialog] input', {json.dumps(ordner)});")
-        yield from klick('Öffnen', '[role=dialog]')
-        yield from bis(f"document.querySelector('[role=dialog]').textContent.includes({json.dumps(modell)})")
+        # ein Ordner für alle Engines, sofort geprüft (MDL-018)
+        yield from bis("document.querySelector('#folder-models-path')")
+        yield js(f"return __schreib('#folder-models-path', {json.dumps(ordner)});")
+        yield from klick('Modellordner übernehmen')
+        yield from bis("document.querySelector('[data-testid=folder-result]')?.textContent.includes('2 Modelle gefunden')")
         yield from foto('ordner')
-        yield from klick('Diesen Ordner wählen', '[role=dialog]')
     yield from bis(f"__knopf({json.dumps(modell + ' verwenden')})")
     yield from foto('modell')
     yield from klick(modell + ' verwenden')
@@ -133,7 +132,23 @@ def richte_ein(programm, ordner, modell, erstes):
     yield from bis("document.querySelector('#setup-alias')?.value")
     yield from foto('template')
     name = json.loads((yield js("return document.querySelector('#setup-alias').value;")))
+    if erstes:
+        # Der Vorschlag liegt neben dem Modellordner (START-003/AK9) …
+        neben = os.path.join(os.path.dirname(ordner), 'templates')
+        vorschlag = json.loads((yield js("return document.querySelector('#setup-dir').value;")))
+        if vorschlag != neben:
+            raise RuntimeError(f'Ordner für Templates: „{vorschlag}“ statt „{neben}“')
+        # … und ein Blick zurück verwirft nichts (AK10).
+        name += '-eigen'
+        yield js(f"return __schreib('#setup-alias', {json.dumps(name)});")
+        yield from klick('Modell ändern')
+        yield from klick('Beibehalten')
+        yield from bis(f"document.querySelector('#setup-alias')?.value === {json.dumps(name)}")
     yield from klick('Template speichern')
+    if erstes:
+        yield from bis("document.querySelector('[data-testid=setup-template].done')")
+        if len(os.listdir(neben)) != 1:
+            raise RuntimeError(f'in {neben} liegt nicht genau ein Template')
 
     schritt = f'{modell}: Verbinden'
     if erstes:

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assistantShown, backTo, loadableFor, modelsFor, mountHint, setupSteps, startChoice, suggestName, templatesFor } from './setup';
+import { assistantShown, chooseEngine, chooseModel, currentStep, keep, loadableFor, modelsFor, mountHint, setupSteps, startChoice, suggestName, templatesFor, type SetupChoice } from './setup';
 import type { CatalogItem, EngineInstallation, EntryView, ServerPreset, SystemInfo, TemplateInfo } from './types';
 
 const engine = { id: 'e1', name: 'Radiance', detected_version: '2.10.1' } as EngineInstallation;
@@ -22,13 +22,32 @@ describe('Einrichtungsassistent', () => {
     expect(setupSteps(all, [engine], []).map((s) => s.done)).toEqual([true, true, false, false]);
   });
 
-  it('START-003/AK1: Vorhandenes ist wählbar – die einzige Engine ist schon gewählt; „Ändern“ öffnet, was darauf aufbaut', () => {
+  it('START-003/AK1: Vorhandenes ist wählbar – die einzige Engine ist schon gewählt', () => {
     expect(startChoice([engine]).engine).toBe('e1');
     expect(startChoice([engine, { ...engine, id: 'e2' }]).engine).toBeNull();
+  });
+
+  it('START-003/AK10: „Ändern“ öffnet einen Schritt und verwirft nichts; offen wird nur, was nicht mehr gilt', () => {
     const all = { ...startChoice([engine]), model, preset: 'p1', answered: true };
-    expect(backTo(all, 'template')).toMatchObject({ engine: 'e1', model, preset: null, answered: false });
-    expect(backTo(all, 'model')).toMatchObject({ engine: 'e1', model: null, preset: null });
-    expect(backTo(all, 'engine')).toMatchObject({ engine: null, model: null, preset: null });
+    const at = (c: SetupChoice) => currentStep(c, setupSteps(c, [engine, { ...engine, id: 'e2' }], [preset]));
+    expect(at(all)).toBe('connect');
+    const back = { ...all, open: 'model' as const };
+    expect(at(back)).toBe('model');
+    expect(setupSteps(back, [engine], [preset]).every((s) => s.done)).toBe(true);
+    // unverändert verlassen oder dasselbe noch einmal wählen
+    expect(keep(back)).toEqual(all);
+    expect(chooseModel(back, model)).toEqual(all);
+    expect(chooseEngine({ ...all, open: 'engine' }, 'e1', [])).toEqual(all);
+    // ein anderes Modell braucht ein anderes Template
+    const other = chooseModel(back, { ...model, ref: '/m/anders.rad' });
+    expect(other).toMatchObject({ engine: 'e1', preset: null, answered: false });
+    expect(at(other)).toBe('template');
+    // eine andere Engine behält das Modell nur, wenn sie es lesen kann
+    const item = (usable: boolean) => [{ entry: { id: 'm1' }, engines: [{ engine_id: 'e2', usable }] }] as unknown as CatalogItem[];
+    expect(chooseEngine(all, 'e2', item(true))).toMatchObject({ engine: 'e2', model, preset: null });
+    expect(at(chooseEngine(all, 'e2', item(false)))).toBe('model');
+    // ein offener Schritt gilt nicht, solange ein früherer kein Ergebnis hat
+    expect(at({ ...all, engine: null, open: 'template' })).toBe('engine');
   });
 
   it('START-003/AK3: führt von selbst nur ohne Engine und wenn nicht übersprungen; sonst auf Aufruf', () => {

@@ -114,10 +114,19 @@ gpu_release_wait_s: number,
  */
 gpu_release_on_timeout: ReleaseTimeout, 
 /**
- * Ablageort der Downloads, absolut; leer heißt `<Datenverzeichnis>/modelle` (DL-007/AK1)
+ * Modellordner für alle Engines, absolut: wird durchsucht und nimmt Downloads auf; leer
+ * heißt `<Datenverzeichnis>/modelle` (MDL-018, DL-007/AK1)
  */
 download_dir: string, 
 /**
  * Reserve über dem Platzbedarf eines Downloads in GB (DL-004/AK1)
  */
-download_reserve_gb: number, };
+download_reserve_gb: number, 
+/**
+ * Ordner der Presets, absolut; leer heißt `<Konfiguration>/presets` (CMD-005/AK5)
+ */
+template_dir: string, 
+/**
+ * Engine-Art → abweichender Modellordner (MDL-018/AK3)
+ */
+engine_model_dirs: { [key in string]: string }, };

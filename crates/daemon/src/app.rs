@@ -64,6 +64,7 @@ use tokio::sync::watch;
 
 mod container;
 mod downloads;
+mod folders;
 mod gateway;
 mod guardrails;
 mod release;
@@ -446,7 +447,7 @@ impl App {
             &env,
             &programs,
             &[
-                ("Ablage der Downloads".into(), self.download_dir()),
+                ("Modellordner".into(), self.download_dir()),
                 ("Datenverzeichnis".into(), dirs.data.clone()),
             ],
         );
@@ -759,21 +760,17 @@ impl App {
     /// Kontext des Einlesens: Orte, Formate aller Adapter, beigesteuerte Ordner.
     fn catalog_ctx(&self) -> ScanContext {
         let env = |k: &str| std::env::var(k).ok();
-        let adapters = engines::all();
-        let mut formats = Vec::new();
+        let formats = self.model_formats();
         let mut adapter_sources = Vec::new();
-        for a in &adapters {
-            for f in a.model_formats() {
-                if !formats.contains(&f) {
-                    formats.push(f);
-                }
-            }
+        for a in &engines::all() {
             for path in a.model_sources(&env) {
                 adapter_sources.push(adapter_source(&a.profile().kind, &path));
             }
         }
-        // DL-007/AK2: der Ablageort der Downloads ist von selbst eine Quelle
-        adapter_sources.push(adapter_source("downloads", &self.download_dir()));
+        // DL-007/AK2, MDL-018: der Modellordner ist von selbst eine Quelle
+        for dir in self.model_folders() {
+            adapter_sources.push(adapter_source("downloads", &dir));
+        }
         let with_presets = self
             .presets()
             .list()
@@ -931,6 +928,7 @@ impl App {
             .lock()
             .map(|u| u.clone())
             .unwrap_or_default();
+        let ctx = self.catalog_ctx();
         let source_title = |e: &CatalogEntry| match &e.origin {
             EntryOrigin::Manual => "einzeln aufgenommen".to_string(),
             EntryOrigin::Source { id } => file
@@ -940,6 +938,10 @@ impl App {
                 .map(|s| match s.kind {
                     SourceKind::HfCache => "Hugging-Face-Cache".to_string(),
                     _ => s.path.clone().unwrap_or_default(),
+                })
+                .or_else(|| {
+                    let own = ctx.adapter_sources.iter().find(|(i, _, _)| i == id);
+                    own.map(|(_, _, path)| path.display().to_string())
                 })
                 .unwrap_or_else(|| "Quelle einer Engine".to_string()),
         };
@@ -982,10 +984,14 @@ impl App {
                 source: s.clone(),
             })
             .collect();
-        for (id, engine, path) in self.catalog_ctx().adapter_sources {
+        for (id, engine, path) in ctx.adapter_sources.clone() {
             if !sources.iter().any(|s| s.source.id == id) {
                 sources.push(CatalogSourceView {
-                    title: format!("{} ({engine})", path.display()),
+                    title: if engine == "downloads" {
+                        path.display().to_string()
+                    } else {
+                        format!("{} ({engine})", path.display())
+                    },
                     found: found.iter().find(|(i, _)| *i == id).map_or(0, |(_, n)| *n),
                     source: infvr_core::catalog::CatalogSource {
                         id,
@@ -1020,7 +1026,7 @@ impl App {
             file_error: load_error.or_else(|| catalog.file_error()),
             total_bytes,
             hidden,
-            formats: self.catalog_ctx().formats,
+            formats: ctx.formats,
         }
     }
 
@@ -2097,7 +2103,7 @@ impl App {
         &self.inner.supervisor
     }
 
-    /// Ablageort der Downloads (DL-007/AK1): Einstellung oder `<Datenverzeichnis>/modelle`.
+    /// Modellordner (MDL-018, DL-007/AK1): Einstellung oder `<Datenverzeichnis>/modelle`.
     pub(crate) fn download_dir(&self) -> PathBuf {
         let s = self.settings();
         if s.download_dir.is_empty() {
@@ -2136,7 +2142,13 @@ impl App {
     }
 
     fn presets(&self) -> PresetStore {
-        PresetStore::new(self.inner.dirs.presets())
+        let s = self.settings();
+        let dir = self.template_dir(&s);
+        if s.template_dir.is_empty() {
+            PresetStore::new(dir)
+        } else {
+            PresetStore::chosen(dir)
+        }
     }
 
     fn cache(&self) -> SchemaCache {
@@ -3062,6 +3074,22 @@ impl App {
                 let app = self.clone();
                 blocking(move || to_value(app.catalog_estimate(id, engine_id))).await
             }
+            "folders.get" => {
+                let app = self.clone();
+                blocking(move || to_value(app.folders())).await
+            }
+            "folders.check" => {
+                // MDL-018/AK1: `create` legt den Ordner auf ausdrücklichen Klick an
+                #[derive(Deserialize)]
+                struct P {
+                    path: String,
+                    #[serde(default)]
+                    create: bool,
+                }
+                let P { path, create } = params(p)?;
+                let app = self.clone();
+                blocking(move || app.check_folder(&path, create).and_then(to_value)).await
+            }
             "fs.browse" => {
                 #[derive(Deserialize)]
                 struct P {
@@ -3363,6 +3391,16 @@ impl App {
                         ));
                     }
                 }
+                // CMD-005/AK5: Die Presets ziehen mit um. Gelöscht wird am alten Ort erst, wenn
+                // die Einstellung gespeichert ist.
+                let obsolete = if setting == Setting::TemplateDir {
+                    let mut candidate = self.settings();
+                    apply(&mut candidate)?;
+                    let app = self.clone();
+                    blocking(move || app.copy_templates(&candidate)).await?
+                } else {
+                    Vec::new()
+                };
                 let updated = {
                     let mut guard = self.inner.settings.lock().map_err(io)?;
                     let mut next = guard.clone();
@@ -3378,6 +3416,12 @@ impl App {
                     text.as_bytes(),
                 )
                 .map_err(io)?;
+                for file in obsolete {
+                    let _ = std::fs::remove_file(file);
+                }
+                if setting == Setting::TemplateDir {
+                    self.gw_invalidate();
+                }
                 if key.starts_with("gateway_") {
                     // GW-010/AK3: Start mit der Anmeldung nur im Desktop-Paket
                     if setting == Setting::GatewayAutostart && self.mode() == RunMode::Desktop {

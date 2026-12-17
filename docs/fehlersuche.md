@@ -52,7 +52,9 @@ Sie zeigt je Punkt ein Ergebnis – GPU, Engines, Voraussetzungen, Verzeichnisse
 
 **Die Installation einer Engine scheitert.** Ihre Ausgabe steht wie im Terminal in der Oberfläche; die Voraussetzungen (etwa `uv` oder Python) nennt die Ansicht „Engines“ vor dem Start samt Installationshinweis. Scheitert eine Aktualisierung, bleibt die bisherige Installation nutzbar.
 
-**Ein Modell fehlt im Katalog.** Der Katalog zeigt nur, was unter den hinterlegten Quellen liegt. Im Container müssen die Ordner eingehängt sein (`INFVR_MODELLE`, `INFVR_HF_CACHE`); in der Oberfläche unter „Modelle“ die Quelle `/modelle` hinterlegen und neu einlesen.
+**Ein Modell fehlt im Katalog.** Der Katalog zeigt nur, was im Modellordner (**Einstellungen → Ordner**) und in den weiteren durchsuchten Ordnern liegt, höchstens vier Ebenen tief. Im Container müssen die Ordner eingehängt sein (`INFVR_MODELLE`, `INFVR_HF_CACHE`); unter „Modelle“ dann mit **Weiteren Ordner durchsuchen** `/modelle` angeben.
+
+**Der Ordner der Templates ist nicht erreichbar.** Er liegt auf einem Datenträger, der nicht eingehängt ist, oder wurde verschoben. InfVR legt ihn nicht neu an, damit keine leere Liste entsteht. Den Datenträger einhängen oder unter **Einstellungen → Ordner** einen anderen Ordner wählen.
 
 **Der Server startet nicht.** Die Terminalausgabe der Engine steht auf der Startseite unter „Terminal“; der Absturzbericht und die Sitzungsprotokolle liegen im Verzeichnis für den Zustand, siehe [Orte der Daten](installation.md#orte-der-daten).
 

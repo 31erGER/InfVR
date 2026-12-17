@@ -50,6 +50,8 @@ Der Endpunkt lauscht nur an `127.0.0.1` und leitet Anfragen und Antworten unver�
 
 Das eigenständige Programm legt alles in Ordnern neben sich ab, wo immer es entpackt wurde: `konfiguration/`, `daten/` (Engines, Modelle), `zwischenspeicher/` und `protokolle/` (DIST-019/AK8). Diese Regel gilt, solange `daten/` neben dem Programm liegt; das Archiv bringt die Ordner mit. `.deb` und AppImage verwenden die Verzeichnisse des Benutzers aus der Tabelle. Das eigenständige Programm sperrt sein Datenverzeichnis mit der Datei `infvr-server.lock`, die auch seine Adresse nennt; ein zweiter Start mit demselben Datenverzeichnis nennt diese Adresse und endet. Keiner der Wege löscht sie beim Aktualisieren oder Entfernen.
 
+Zwei Ordner lassen sich unter **Einstellungen → Ordner** und im Assistenten frei wählen: der Modellordner für alle Engines und der Ordner für Templates. Beim Wechsel des zweiten ziehen vorhandene Templates mit um; Modelle verschiebt InfVR nie.
+
 | Inhalt | Ort | im Container |
 |---|---|---|
 | Konfiguration: Templates, Engine-Register, Katalog, Einstellungen | `~/.config/infvr` | `/daten/config` |

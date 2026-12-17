@@ -235,7 +235,7 @@ Das Image enthält den Dienst im Server-Modus und die Oberfläche, aber keine En
 
    Die Systemprüfung zeigt im Container zusätzlich, ob die GPU-Geräte angekommen und für den Dienst zugänglich sind.
 
-**Modelle in der Oberfläche:** unter „Modelle“ den Ordner `/modelle` als Quelle hinterlegen; der Hugging-Face-Cache ist schon eingebaut. Weitere Ordner des Rechners lassen sich über eine Datei `compose.override.yaml` neben der Compose-Datei einhängen, am besten mit `:ro` (nur lesend).
+**Modelle in der Oberfläche:** unter „Modelle“ mit **Weiteren Ordner durchsuchen** den Ordner `/modelle` angeben; der Hugging-Face-Cache ist schon eingebaut. Weitere Ordner des Rechners lassen sich über eine Datei `compose.override.yaml` neben der Compose-Datei einhängen, am besten mit `:ro` (nur lesend).
 
 **Geheimnisse:** Im Container gibt es keinen Schlüsselbund. Geheime Werte kommen von außen – als Umgebungsvariable wie `HF_TOKEN` oder als eingehängte Datei unter `/run/secrets/<name>`. In der Oberfläche eingegebene Werte gelten nur bis zum Neustart des Containers; die Oberfläche sagt das bei der Eingabe.
 
@@ -291,7 +291,7 @@ Für jedes weitere Modell denselben Weg noch einmal; danach wechselt der Modelln
 ## Funktionen
 
 - **Alle Parameter der Engine** – zur Laufzeit ermittelt, nie fest einprogrammiert. Nach einem Engine-Update erkennt die App neue, geänderte und entfallene Parameter und zeigt die Unterschiede.
-- **Modellkatalog** – Modelle auf dem Datenträger einzeln aufnehmen oder ganze Modellordner als Quelle hinterlegen; der Hugging-Face-Cache ist eingebaut. Angezeigt wird, was die Dateien hergeben (Format, Größe, Architektur, Kontextlänge, Datentyp, Quantisierung), dazu die Verwendbarkeit je Engine und eine Speicherschätzung. Templates hängen am Katalogeintrag; zieht ein Modell um, genügt es, den Pfad einmal neu zuzuweisen. Der Katalog verweist nur – er kopiert, ändert oder lädt keine Modelldateien.
+- **Modellkatalog** – ein Modellordner für alle Engines, in dem InfVR sucht und Downloads ablegt, auf Wunsch je Engine ein anderer; weitere Ordner und einzelne Modelle lassen sich hinzufügen, der Hugging-Face-Cache ist eingebaut. Angezeigt wird, was die Dateien hergeben (Format, Größe, Architektur, Kontextlänge, Datentyp, Quantisierung), dazu die Verwendbarkeit je Engine und eine Speicherschätzung. Templates hängen am Katalogeintrag; zieht ein Modell um, genügt es, den Pfad einmal neu zuzuweisen. Der Katalog verweist nur – er kopiert, ändert oder lädt keine Modelldateien.
 - **Templates je Modell** mit Prüfung gegen das aktuelle Schema, Befehlsvorschau in Echtzeit und Rückweg vom Befehl – bei Radiance vom Text der Konfigurationsdatei – in die Bedienelemente.
 - **Server überlebt die Oberfläche** – ein Hintergrunddienst besitzt den Engine-Prozess. Fenster schließen, später wieder öffnen: dieselbe Instanz mit ihrer Ausgabe. Beim Schließen fragt die App nach, ob der Server weiterlaufen soll.
 - **Terminal wie im Terminal** – Farben, Fortschrittsbalken, Suche; der Verlauf ist begrenzt, damit lange Sitzungen den Arbeitsspeicher nicht füllen.

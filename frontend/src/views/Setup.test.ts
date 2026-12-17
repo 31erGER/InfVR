@@ -3,7 +3,7 @@
 // gegen einen simulierten Dienst, der sich Engines, Katalog und Templates merkt.
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CatalogItem, CatalogList, EngineInstallation, EngineOption, EngineOptions, GatewayStatus, ServerPreset, SetupGuide, SystemInfo } from '../lib/types';
+import type { CatalogItem, CatalogList, EngineInstallation, EngineOption, EngineOptions, FolderCheck, Folders, GatewayStatus, ServerPreset, SetupGuide, SystemInfo } from '../lib/types';
 import { RpcFailure, idleSnapshot, installBackend } from '../test/backend';
 
 // jsdom kennt keine Größenbeobachtung (Terminalansicht).
@@ -47,6 +47,27 @@ const option = (over: Partial<EngineOption>): EngineOption => ({
   runtime: 'container', fits: true, recommended: false, reason: '', needs: [], blocked: false, ...over,
 });
 let options: EngineOptions = { gpus: [], options: [] };
+let modelDir = '';
+let templateDir = '';
+/** Ordner, die es nicht gibt */
+let missing: string[] = [];
+
+const folders = (): Folders => ({
+  models: modelDir || '/daten/modelle', models_chosen: !!modelDir, engines: [],
+  templates: templateDir || '/konfig/presets', templates_chosen: !!templateDir,
+  templates_suggested: modelDir && !templateDir ? modelDir.replace(/\/[^/]+$/, '/templates') : null,
+  template_count: presets.length,
+});
+/** `…/pruefmodell` ist ein Modell, alles andere ein Ordner mit zwei Modellen */
+const folderCheck = (path: string): FolderCheck => {
+  const state = missing.includes(path) ? 'missing' : path.endsWith('pruefmodell') ? 'model' : 'ok';
+  const found = state === 'ok' ? 20 : 0;
+  return {
+    path, state, writable: true, found, incomplete: false,
+    formats: found ? [{ title: 'GGUF', count: 19 }, { title: 'Hugging-Face-Ordner', count: 1 }] : [],
+    engines: found ? [{ engine_id: 'e1', name: 'Simulierte Engine', kind: 'mock', usable: 1, reads: ['Hugging-Face-Ordner'] }] : [],
+  };
+};
 
 const gateway = (): GatewayStatus => ({
   enabled: gatewayOn, address: gatewayOn ? 'http://127.0.0.1:8788/v1' : null, error: null, state: gatewayOn ? { kind: 'idle' } : { kind: 'off' },
@@ -100,6 +121,8 @@ interface Params {
   path?: string;
   preset?: ServerPreset;
   confirm?: boolean;
+  create?: boolean;
+  id?: string;
   name?: string;
   model?: string;
   model_path?: string;
@@ -114,7 +137,19 @@ const backend = installBackend((method, params: Params) => {
     case 'settings.set':
       if (params.key === 'setup_guide') guide = params.value as SetupGuide;
       if (params.key === 'gateway_enabled') gatewayOn = !!params.value;
+      if (params.key === 'download_dir') {
+        modelDir = params.value as string;
+        items = [model];
+      }
+      if (params.key === 'template_dir') templateDir = params.value as string;
       return settings();
+    case 'folders.get': return folders();
+    case 'folders.check':
+      if (params.create) missing = missing.filter((m) => m !== params.path);
+      return folderCheck(params.path!);
+    case 'presets.delete':
+      presets = presets.filter((p) => p.id !== params.id);
+      return null;
     case 'system.info': return info;
     case 'status': return idleSnapshot;
     case 'telemetry.read': return { gpus: [], samples: 0, notes: [] };
@@ -161,7 +196,7 @@ const backend = installBackend((method, params: Params) => {
 
 const { store } = await import('../lib/store.svelte');
 const { default: App } = await import('../App.svelte');
-const { startChoice } = await import('../lib/setup');
+const { emptyDraft, startChoice } = await import('../lib/setup');
 
 const called = (m: string) => backend.calls.filter((c) => c.method === m);
 // Reiter der Kopfzeile (auch Ansichten haben Schaltflächen dieses Namens)
@@ -187,9 +222,11 @@ beforeEach(() => {
   info = desktop;
   gatewayOn = false;
   answer = null;
+  modelDir = templateDir = '';
+  missing = [];
   options = { gpus: [], options: [] };
   Object.assign(store, {
-    setupOpen: false, setup: startChoice([]), gateway: null, downloads: [], job: null, notices: [],
+    setupOpen: false, setup: startChoice([]), setupDraft: emptyDraft(), gateway: null, downloads: [], job: null, notices: [],
     loaded: false, engines: [], presets: [], catalog: null, setupGuide: 'guide', info: null,
     selectedPresetId: null, navigate: null, presetSeed: null, state: { state: 'idle' }, run: null, error: null, connected: false,
   });
@@ -268,9 +305,126 @@ describe('Einrichtungsassistent', () => {
     await waitFor(() => expect(screen.getByTestId('setup-error').textContent).toContain('simulierter Absturz beim Laden'));
     expect(within(step('connect')).queryByTestId('client-text')).toBeNull();
     expect(called('presets.save')).toEqual([]);
-    // „Ändern“ öffnet einen früheren Schritt
+  });
+
+  it('START-003/AK9, MDL-018/AK1, AK2: zuerst der Modellordner, sofort geprüft; die Templates daneben', async () => {
+    engines = [engine];
+    await open();
+    store.openSetup();
+    const field = await waitFor(() => screen.getByTestId('folder-models'));
+    const path = within(field).getByLabelText('Modellordner') as HTMLInputElement;
+    expect(path.value).toBe('');
+
+    // Ein Tippfehler wird genannt und nicht übernommen.
+    missing = ['/home/a/ai/modells'];
+    await fireEvent.input(path, { target: { value: '/home/a/ai/modells' } });
+    await click(field, 'Modellordner übernehmen');
+    await waitFor(() => expect(within(field).getByTestId('folder-problem').textContent).toContain('gibt es nicht'));
+    expect(within(field).getByRole('button', { name: 'Ordner anlegen und übernehmen' })).toBeTruthy();
+    expect(called('settings.set')).toEqual([]);
+
+    await fireEvent.input(path, { target: { value: '/home/a/ai/models' } });
+    await click(field, 'Modellordner übernehmen');
+    await waitFor(() => expect(within(field).getByTestId('folder-result').textContent).toContain('20 Modelle gefunden: 19 × GGUF'));
+    expect(field.textContent).toContain('Simulierte Engine kann davon 1 lesen');
+    expect(called('settings.set')[0].params).toEqual({ key: 'download_dir', value: '/home/a/ai/models' });
+    await fireEvent.click(await waitFor(() => within(step('model')).getByRole('button', { name: 'pruefmodell verwenden' })));
+
+    // Der Ordner der Templates liegt daneben und gilt erst mit dem Speichern.
+    const dir = (await waitFor(() => within(step('template')).getByLabelText('Ordner für Templates'))) as HTMLInputElement;
+    expect(dir.value).toBe('/home/a/ai/templates');
+    expect(called('settings.set')).toHaveLength(1);
+    await click(step('template'), 'Template speichern');
+    await waitFor(() => expect(isOpen('connect')).toBe(true));
+    expect(called('settings.set')[1].params).toEqual({ key: 'template_dir', value: '/home/a/ai/templates' });
+  });
+
+  it('START-003/AK9, MDL-018/AK6: ein Ordner mit Modellen wird nicht als Modell übernommen', async () => {
+    engines = [engine];
+    await open();
+    store.openSetup();
+    const single = await waitFor(() => within(step('model')).getByLabelText('Pfad oder Kennung des Modells'));
+    await fireEvent.input(single, { target: { value: '/home/a/ai/models' } });
+    await click(step('model'), 'Verwenden');
+    await waitFor(() => expect(screen.getByTestId('setup-note').textContent).toContain('kein einzelnes Modell'));
+    expect(isOpen('model')).toBe(true);
+    await click(step('model'), 'Als Modellordner übernehmen');
+    await waitFor(() => expect(modelDir).toBe('/home/a/ai/models'));
+
+    await fireEvent.input(single, { target: { value: 'quatsch' } });
+    await click(step('model'), 'Verwenden');
+    expect(screen.getByTestId('setup-note').textContent).toContain('Anbieter/Modell');
+    await fireEvent.input(single, { target: { value: 'Qwen/Qwen3-8B' } });
+    await click(step('model'), 'Verwenden');
+    await waitFor(() => expect(isOpen('template')).toBe(true));
+    await waitFor(() => expect((within(step('template')).getByLabelText('Name des Templates') as HTMLInputElement).value).toBe('Qwen3-8B'));
+  });
+
+  it('START-003/AK10: Auswahl und Eingaben überstehen den Wechsel zwischen Schritten und Reitern', async () => {
+    engines = [engine];
+    items = [model];
+    await open();
+    store.openSetup();
+    await fireEvent.input(await waitFor(() => within(step('model')).getByLabelText('Modellordner')), { target: { value: '/angefangen' } });
+    await click(step('model'), 'pruefmodell verwenden');
+    const field = (label: string) => within(step('template')).getByLabelText(label) as HTMLInputElement;
+    await waitFor(() => field('Name des Templates'));
+    await fireEvent.input(field('Name des Templates'), { target: { value: 'Mein Coder' } });
+    await fireEvent.input(field('Modellname in Anfragen'), { target: { value: 'coder' } });
+
+    // zurück zum Modell: Auswahl und angefangene Eingabe stehen noch da
     await click(step('model'), 'Modell ändern');
+    expect(isOpen('model')).toBe(true);
+    expect(((await waitFor(() => within(step('model')).getByLabelText('Modellordner'))) as HTMLInputElement).value).toBe('/angefangen');
+    expect(within(step('model')).getByTestId('setup-model-pruefmodell').textContent).toContain('gewählt');
+    await click(step('model'), 'Beibehalten');
+    await waitFor(() => expect(field('Name des Templates').value).toBe('Mein Coder'));
+    expect(field('Modellname in Anfragen').value).toBe('coder');
+
+    // anderer Reiter und geschlossener Assistent
+    await tab('Modelle');
+    await tab('Start');
+    await waitFor(() => expect(field('Name des Templates').value).toBe('Mein Coder'));
+    await click(screen.getByTestId('setup'), 'Schließen');
+    store.openSetup();
+    await waitFor(() => expect(field('Modellname in Anfragen').value).toBe('coder'));
+    await click(step('template'), 'Template speichern');
+    await waitFor(() => expect(isOpen('connect')).toBe(true));
+
+    // Nach dem Speichern ändert der Schritt dasselbe Template.
+    await click(step('template'), 'Template ändern');
+    await waitFor(() => expect(field('Name des Templates').value).toBe('Mein Coder'));
+    expect(field('Modellname in Anfragen').value).toBe('coder');
+    await fireEvent.input(field('Modellname in Anfragen'), { target: { value: 'coder2' } });
+    await click(step('template'), 'Änderungen speichern');
+    await waitFor(() => expect(isOpen('connect')).toBe(true));
+    expect(presets).toHaveLength(1);
+    expect(presets[0]).toMatchObject({ name: 'Mein Coder', aliases: ['coder2'] });
+
+    // Ein weiteres Modell beginnt leer.
+    store.openSetup();
     await waitFor(() => expect(isOpen('model')).toBe(true));
+    expect(((await waitFor(() => within(step('model')).getByLabelText('Modellordner'))) as HTMLInputElement).value).toBe('');
+  });
+
+  it('START-003/AK10: andere Startwerte oder ein anderes Modell ändern das eben angelegte Template, ohne ein zweites', async () => {
+    engines = [engine];
+    items = [model, loaded()];
+    await open();
+    store.openSetup();
+    await fireEvent.click(await waitFor(() => within(step('model')).getByRole('button', { name: 'pruefmodell verwenden' })));
+    await fireEvent.click(await waitFor(() => within(step('template')).getByRole('button', { name: 'Template speichern' })));
+    await waitFor(() => expect(isOpen('connect')).toBe(true));
+    const { id } = presets[0];
+    await click(step('model'), 'Modell ändern');
+    await click(step('model'), 'Prüfmodell verwenden');
+    await waitFor(() => expect(isOpen('template')).toBe(true));
+    // der unveränderte Vorschlag folgt dem Modell
+    await waitFor(() => expect((within(step('template')).getByLabelText('Name des Templates') as HTMLInputElement).value).toBe('Prüfmodell, abgestimmt'));
+    await click(step('template'), 'Änderungen speichern');
+    await waitFor(() => expect(isOpen('connect')).toBe(true));
+    expect(presets).toHaveLength(1);
+    expect(presets[0]).toMatchObject({ id, name: 'Prüfmodell, abgestimmt', aliases: ['pruef'], settings: { model_ref: '/modelle/pruef.rad' } });
   });
 
   it('START-003/AK6: zuerst die Empfehlung mit Begründung, das Übrige auf Wunsch; ohne GPU alles', async () => {
@@ -428,7 +582,7 @@ describe('Leere Ansichten', () => {
     await tab('Modelle');
     const models = await waitFor(() => screen.getByTestId('empty-models'));
     sentenceAndAction(models);
-    expect(within(models).getByRole('button', { name: 'Modellordner als Quelle hinterlegen' })).toBeTruthy();
+    expect(within(models).getByRole('button', { name: 'Modellordner wählen' })).toBeTruthy();
     expect(within(models).getByRole('button', { name: 'Einzelnes Modell hinzufügen' })).toBeTruthy();
 
     await tab('Engines');
@@ -451,7 +605,7 @@ describe('Leere Ansichten', () => {
     store.setupOpen = false;
     // Modelle → Auswahl eines Ordners
     await tab('Modelle');
-    await fireEvent.click(within(await waitFor(() => screen.getByTestId('empty-models'))).getByRole('button', { name: 'Modellordner als Quelle hinterlegen' }));
+    await fireEvent.click(within(await waitFor(() => screen.getByTestId('empty-models'))).getByRole('button', { name: 'Modellordner wählen' }));
     await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy());
   });
 

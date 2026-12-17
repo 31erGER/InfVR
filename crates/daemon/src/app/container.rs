@@ -581,6 +581,7 @@ impl App {
             args,
             env: BTreeMap::new(),
             secrets: Vec::new(),
+            dir: None,
             target: None,
             space_dir: root.map(PathBuf::from),
             disk_bytes: size,

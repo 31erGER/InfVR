@@ -11,8 +11,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::SystemTime;
 
 use infvr_core::catalog::{
-    DirListing, EntryState, FormatMatcher, ModelFacts, ModelFormat, ModelLocation,
-    READ_LIMIT_BYTES, detect_formats, facts_from_config,
+    DirListing, EntryState, FormatMatcher, KnownFile, KnownFiles, ModelFacts, ModelFormat,
+    ModelLocation, READ_LIMIT_BYTES, detect_formats, facts_from_config,
 };
 use serde::{Deserialize, Serialize};
 
@@ -319,6 +319,16 @@ fn matches_file_format(name: &str, formats: &[ModelFormat]) -> bool {
     })
 }
 
+/// Verbreitete Modelldateien ohne Rücksicht auf die Engines (MDL-018/AK5).
+pub fn known_files() -> &'static [KnownFile] {
+    static FILES: std::sync::OnceLock<Vec<KnownFile>> = std::sync::OnceLock::new();
+    FILES.get_or_init(|| {
+        toml::from_str::<KnownFiles>(include_str!("../assets/modelldateien.toml"))
+            .map(|k| k.files)
+            .unwrap_or_default()
+    })
+}
+
 /// Durchsucht einen Modellordner in der Breite bis `max_depth` (MDL-004). Ein als Modell
 /// erkannter Ordner wird nicht weiter durchsucht; Kreise und nicht lesbare Ordner werden
 /// übersprungen und genannt; `cancel` bricht ab. `progress` erhält besuchte Ordner,
@@ -386,7 +396,9 @@ pub fn scan_folder(
         for (name, _, _, is_dir) in &list {
             let path = dir.join(name);
             if !is_dir {
-                if matches_file_format(name, formats) {
+                if matches_file_format(name, formats)
+                    && !known_files().iter().any(|k| k.is_companion(name))
+                {
                     result.found.push(path);
                 }
                 continue;

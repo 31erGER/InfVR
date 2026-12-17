@@ -41,6 +41,8 @@ Erzeugt von `_tools/build-index.ps1` — nicht von Hand bearbeiten. Regeln und V
 | [E-035](035-begriffe-und-reiter.md) | „Template" statt „Preset", fünf Reiter | 17.12.2026 | vorgeschlagen | Claude (Vorschlag) | ja |
 | [E-036](036-radiance-im-container.md) | Radiance läuft in der Vorgabe im Container | 17.12.2026 | angenommen | Auftraggeber | ja |
 | [E-037](037-werte-der-radiance-templates.md) | Werte der Radiance-Templates nach Modellkarte und Anleitung | 17.12.2026 | vorgeschlagen | Claude, Bestätigung durch den Auftraggeber offen | ja |
+| [E-038](038-ein-modellordner-templates-daneben.md) | Ein Modellordner für alle Engines, Templates daneben | 17.12.2026 | angenommen | Auftraggeber (Grundsatz und Vorgabewerte); Einzelheiten von Claude | – |
+| [E-039](039-eingaben-im-assistenten-bleiben.md) | Eingaben im Assistenten bleiben erhalten | 17.12.2026 | angenommen | Auftraggeber (Grundsatz); Einzelheiten von Claude | – |
 
 ## Bestätigung des Auftraggebers offen
 
