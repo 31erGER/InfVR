@@ -130,6 +130,7 @@ async fn dev_003_ak3_uebergabe_per_kommandozeile() {
     let layout = CliLayout {
         launcher: vec![mock_engine().display().to_string(), "serve".into()],
         model: ModelArg::Positional,
+        separate_values: false,
     };
     let cmd = build_cli(&settings, &schema, &layout).unwrap();
     let proc = spawn_in_pty(&cmd).unwrap();

@@ -146,6 +146,8 @@ pub struct ContainerFacts {
     pub service: String,
     /// Render-Gerät der gewählten GPU, etwa `/dev/dri/renderD128`
     pub render: Option<String>,
+    /// Card-Gerät derselben GPU, etwa `/dev/dri/card1`
+    pub card: Option<String>,
     /// Gruppennummer je Gerätedatei
     pub gids: BTreeMap<String, u32>,
     /// Benutzerverzeichnis
@@ -156,6 +158,8 @@ pub struct ContainerFacts {
     pub version: String,
     /// Pfade des Presets, die auf dem Rechner existieren (ENG-026/AK2)
     pub existing: BTreeSet<String>,
+    /// vorhandene Teile der geteilten Modelle des Presets (ENG-031/AK5)
+    pub parts: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -284,7 +288,7 @@ pub fn label(service: &str) -> String {
     format!("{LABEL}={service}")
 }
 
-/// Setzt die Platzhalter eines Worts ein: `{render}`, `{home}`, `{version}`, Eingaben und
+/// Setzt die Platzhalter eines Worts ein: `{render}`, `{card}`, `{home}`, `{version}`, Eingaben und
 /// `{gid:<Pfad>}` (Spec v1.10 §2.4). Eingesetzte Werte prüft [`crate::recipe::safe_value`].
 pub fn expand(word: &str, facts: &ContainerFacts) -> Result<String, ContainerError> {
     let simple = |name: &str| -> Option<Result<String, String>> {
@@ -293,6 +297,10 @@ pub fn expand(word: &str, facts: &ContainerFacts) -> Result<String, ContainerErr
                 .render
                 .clone()
                 .ok_or("kein Render-Gerät der gewählten GPU gefunden".to_string()),
+            "card" => facts
+                .card
+                .clone()
+                .ok_or("kein Card-Gerät zur gewählten GPU gefunden".to_string()),
             "home" => Ok(facts.home.clone()),
             "version" => Ok(facts.version.clone()),
             other => Ok(facts.inputs.get(other).cloned()?),
@@ -605,6 +613,7 @@ pub fn plan_container_launch(
         .intersection(&facts.existing)
         .cloned()
         .collect();
+    readonly.extend(facts.parts.iter().cloned());
     if let Some(c) = config_path {
         readonly.insert(c.to_string());
     }

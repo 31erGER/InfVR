@@ -88,11 +88,21 @@ describe('Einrichtungsassistent', () => {
     expect(pick('/m/anderes.rad')).toEqual([]);
   });
 
+  it('CMD-009/AK11: allgemeine Templates nur ohne abgestimmtes und nur mit eigenen Werten', () => {
+    const t = (id: string, values: object, entry?: string) => ({ template: { id, entry, engine: 'radiance', values, variants: [] } }) as unknown as TemplateInfo;
+    const templates = [t('iq4', { tp: 1 }, 'iq4'), t('allgemein', { model: '{model_path}', tp: 1 }), t('leer', { model: '{model_path}' })];
+    const pick = (ref: string) => templatesFor(templates, [{ id: 'iq4', file: 'iq4.rad' }], 'radiance', { ...model, ref }, null).map((x) => x.template.id);
+    expect(pick('/m/iq4.rad')).toEqual(['iq4']);
+    expect(pick('/m/anderes.rad')).toEqual(['allgemein']);
+  });
+
   it('GW-003/AK6: Vorschlag für den Modellnamen in der Form des Dienstes', () => {
     expect(suggestName('/m/Qwen4-35B-A3B-iq4r.rad', [])).toBe('qwen4-35b-a3b-iq4r');
     expect(suggestName('Qwen/Qwen3.8 Coder_7B', [])).toBe('qwen3.8-coder-7b');
     expect(suggestName('/m/qwen4.rad', ['qwen4', 'qwen4-2'])).toBe('qwen4-3');
     expect(suggestName('///', [])).toBe('modell');
+    // ENG-031/AK7: weder Endung noch Nummer der Teildatei
+    expect(suggestName('/m/Gross-70B-Q4_K_M-00001-of-00003.gguf', [])).toBe('gross-70b-q4-k-m');
   });
 
   it('START-003/AK5: im Container die eingehängten Ordner und wie weitere eingehängt werden', () => {

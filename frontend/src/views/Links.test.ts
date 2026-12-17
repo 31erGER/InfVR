@@ -62,7 +62,7 @@ describe(`Links in einen neuen Tab (${mode})`, () => {
     render(App);
     await waitFor(() => expect(store.loaded).toBe(true));
     await fireEvent.click(within(document.querySelector('nav')!).getByRole('button', { name: 'Modelle' }));
-    await fireEvent.click(await waitFor(() => screen.getByRole('button', { name: 'Modelle laden' })));
+    await fireEvent.click(await waitFor(() => screen.getByRole('button', { name: 'Marketplace' })));
     const link = await waitFor(() => within(screen.getByTestId('entry-qwen')).getByRole('link', { name: 'Quelle öffnen' }));
     const click = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
     link.dispatchEvent(click);

@@ -2,8 +2,9 @@
 # Bildschirmfotos jeder Ansicht und jedes im Browser erreichbaren Dialogs in beiden
 # Farbschemata (UI-003 AK5, Spec v1.7 §8) zur Abnahme durch den Auftraggeber.
 #
-# Aufruf:  tools/bildschirmfotos.sh [<Zielordner im Projekt>] [--nur-belege]
-#          (Vorgabe dist/bildschirmfotos; --nur-belege: Messungen ohne Fotos)
+# Aufruf:  tools/bildschirmfotos.sh [<Zielordner im Projekt>] [--bisherig] [--nur-belege]
+#          (Vorgabe dist/bildschirmfotos und die neue Oberfläche; --bisherig: die bisherige;
+#          --nur-belege: Messungen ohne Fotos)
 #          Unter Windows: pwsh tools/bildschirmfotos.ps1
 #
 # Ablauf: Dienst und Oberfläche des Entwicklungsmodus starten in einem eigenen Projekt mit

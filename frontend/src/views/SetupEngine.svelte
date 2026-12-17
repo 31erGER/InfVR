@@ -216,9 +216,17 @@
   }
   .own {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 6px;
     padding-top: 12px;
     border-top: 1px solid var(--line);
+  }
+  .own .row {
+    flex-wrap: wrap;
+  }
+  .own input {
+    flex: 1 1 160px;
+    min-width: 0;
   }
   .out {
     height: 260px;

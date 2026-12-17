@@ -8,7 +8,8 @@
 )]
 
 use infvr_core::app_settings::{
-    AppSettings, Appearance, ReleaseTimeout, Setting, SettingError, SetupGuide, UpdateSearch,
+    AppSettings, Appearance, Interface, ReleaseTimeout, Setting, SettingError, SetupGuide,
+    UpdateSearch,
 };
 
 /// RES-001/AK1: Standard 5 000 Zeilen. RES-006/AK1: alle geforderten Einstellungen.
@@ -45,6 +46,8 @@ fn res_006_ak1_res_001_ak1_einstellungen_und_standard() {
             "gateway_allowed_origins",
             // Erscheinungsbild (UI-001/AK1)
             "appearance",
+            // neue oder bisherige Oberfläche (UI-011)
+            "interface",
             // fester Modellname (GW-016, GW-017)
             "gateway_fixed_name",
             "gateway_fixed_target",
@@ -353,6 +356,37 @@ fn ui_001_ak1_ak4_erscheinungsbild_ist_eine_einstellung() {
     assert_eq!(old.appearance, Appearance::System);
     assert_eq!(Setting::from_key("appearance"), Some(Setting::Appearance));
     assert_eq!(Setting::Appearance.range(), None);
+}
+
+/// UI-011/AK1: „Oberfläche" mit Neu und Bisherig; Vorgabe Neu.
+/// UI-011/AK3: Die Wahl liegt beim Dienst und überdauert das Speichern; eine Datei ohne diesen
+/// Wert ergibt die Vorgabe, unbekannte Werte ändern nichts.
+#[test]
+fn ui_011_ak1_ak3_oberflaeche_ist_eine_einstellung() {
+    let mut s = AppSettings::default();
+    assert_eq!(s.interface, Interface::New);
+    for (value, expected) in [
+        ("classic", Interface::Classic),
+        ("new", Interface::New),
+        ("classic", Interface::Classic),
+    ] {
+        s.set(Setting::Interface, &serde_json::json!(value))
+            .unwrap();
+        assert_eq!(s.interface, expected);
+    }
+    let again = AppSettings::from_toml(&s.to_toml().unwrap()).unwrap();
+    assert_eq!(again.interface, Interface::Classic);
+    for bad in [serde_json::json!("alt"), serde_json::json!(1)] {
+        let err = s.set(Setting::Interface, &bad).unwrap_err();
+        assert!(err.to_string().contains("new oder classic"), "{err}");
+    }
+    assert_eq!(s.interface, Interface::Classic, "unverändert");
+    s.reset(Setting::Interface);
+    assert_eq!(s.interface, Interface::New);
+    let old = AppSettings::from_toml("ring_lines = 5000\n").unwrap();
+    assert_eq!(old.interface, Interface::New);
+    assert_eq!(Setting::from_key("interface"), Some(Setting::Interface));
+    assert_eq!(Setting::Interface.range(), None);
 }
 
 /// MDL-018/AK3, CMD-005/AK5: Ordner sind absolut oder leer; ein leerer Pfad nimmt die

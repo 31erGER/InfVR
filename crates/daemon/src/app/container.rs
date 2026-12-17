@@ -209,17 +209,24 @@ impl App {
         settings: &LaunchSettings,
     ) -> ContainerFacts {
         let env = self.system_env();
+        let existing: BTreeSet<String> = path_candidates(settings)
+            .into_iter()
+            .filter(|p| Path::new(p).exists())
+            .collect();
         let mut facts = ContainerFacts {
             service: self.service_id(),
             render: render_device(&env.dev_root, settings),
+            card: infvr_adapters::syscheck::card_of_render(&env, gpu_index(settings))
+                .map(|(card, _)| env.dev_root.join("dri").join(card).display().to_string()),
             gids: BTreeMap::new(),
             home: std::env::var("HOME").unwrap_or_default(),
             inputs: c.inputs.clone(),
             version: inst.detected_version.clone(),
-            existing: path_candidates(settings)
-                .into_iter()
-                .filter(|p| Path::new(p).exists())
+            parts: existing
+                .iter()
+                .flat_map(|p| infvr_adapters::catalog::existing_parts(Path::new(p)))
                 .collect(),
+            existing,
         };
         let mut paths: Vec<String> = devices(spec, &facts).unwrap_or_default();
         paths.extend(gid_paths(spec, &facts));

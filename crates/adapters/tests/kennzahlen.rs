@@ -22,6 +22,11 @@ fn ui_008_ak4_zaehler_nur_wo_belegt() {
         metric("mock").unwrap().counter,
         "mock:generation_tokens_total"
     );
+    // am Image ghcr.io/ggml-org/llama.cpp:server-vulkan-v1.2.0 abgefragt (17.12.2026)
+    assert_eq!(
+        metric("llamacpp").unwrap().counter,
+        "llamacpp:tokens_predicted_total"
+    );
     assert_eq!(metric("radiance"), None);
     assert_eq!(metric("paiton"), None);
 }

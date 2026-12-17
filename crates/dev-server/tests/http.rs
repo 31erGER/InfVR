@@ -97,7 +97,14 @@ async fn dev_002_ak1_dieselbe_anwendungslogik() {
         .collect();
     assert_eq!(
         kinds,
-        vec!["vllm", "radiance", "mock", "mock-config", "paiton"]
+        vec![
+            "vllm",
+            "radiance",
+            "mock",
+            "mock-config",
+            "paiton",
+            "llamacpp"
+        ]
     );
 
     let (_, body) = rpc(

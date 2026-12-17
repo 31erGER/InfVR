@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Standard-Template je Modell (CMD-008) und Namen am Modell-Endpunkt (GW-003, GW-013) in
+// Bevorzugtes Template je Modell (CMD-008) und Namen am Modell-Endpunkt (GW-003, GW-013) in
 // Liste der Templates, Editor und Katalog – durch die ganze Oberfläche gegen einen simulierten Dienst.
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -94,7 +94,7 @@ beforeEach(() => {
   store.catalog = catalog();
 });
 
-describe('Standard-Template', () => {
+describe('bevorzugtes Template', () => {
   it('CMD-008/AK2: in der Liste der Templates gekennzeichnet', async () => {
     render(App);
     await waitFor(() => expect(store.loaded).toBe(true));
@@ -102,8 +102,8 @@ describe('Standard-Template', () => {
     const aside = await waitFor(() => screen.getByRole('complementary', { name: 'Templates' }));
     const lang = within(aside).getByRole('button', { name: /Lang/ });
     const schnell = within(aside).getByRole('button', { name: /Schnell/ });
-    expect(lang.textContent).toContain('Standard');
-    expect(schnell.textContent).not.toContain('Standard');
+    expect(lang.textContent).toContain('bevorzugt');
+    expect(schnell.textContent).not.toContain('bevorzugt');
   });
 
   it('CMD-008/AK2: im Katalog gekennzeichnet', async () => {
@@ -111,12 +111,12 @@ describe('Standard-Template', () => {
     await fireEvent.click(await waitFor(() => screen.getByTestId('entry-qwen')));
     const items = document.querySelectorAll('ul.presets li');
     expect(items.length).toBe(2);
-    expect(items[0].textContent).not.toContain('Standard');
+    expect(items[0].textContent).not.toContain('bevorzugt');
     expect(items[1].textContent).toContain('Lang');
-    expect(items[1].textContent).toContain('Standard');
+    expect(items[1].textContent).toContain('bevorzugt');
   });
 
-  it('CMD-008/AK3: „Starten“ im Katalog startet das Standard-Template', async () => {
+  it('CMD-008/AK3: „Starten“ im Katalog startet das bevorzugte Template', async () => {
     render(Models);
     await fireEvent.click(await waitFor(() => screen.getByTestId('entry-qwen')));
     await fireEvent.click(screen.getByRole('button', { name: 'Starten' }));
@@ -124,7 +124,7 @@ describe('Standard-Template', () => {
     expect((called('server.start')[0].params as { preset: ServerPreset }).preset.id).toBe('p2');
   });
 
-  it('CMD-008/AK3: ohne Standard-Template verlangt „Starten“ eines', async () => {
+  it('CMD-008/AK3: ohne bevorzugtes Template verlangt „Starten“ eines', async () => {
     presets = [preset('p1', 'Schnell', false), preset('p2', 'Lang', false)];
     store.presets = [{ model: 'qwen', entry: 'id-qwen', presets }];
     render(Models);
@@ -132,26 +132,26 @@ describe('Standard-Template', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Starten' }));
     const choose = await waitFor(() => screen.getByTestId('choose-standard'));
     expect(called('server.start').length).toBe(0);
-    await fireEvent.click(within(choose).getByRole('button', { name: /„Schnell“ als Standard markieren und starten/ }));
+    await fireEvent.click(within(choose).getByRole('button', { name: /„Schnell“ als bevorzugt markieren und starten/ }));
     await waitFor(() => expect(called('server.start').length).toBe(1));
     expect((called('presets.save')[0].params as { preset: ServerPreset }).preset.default_for_model).toBe(true);
   });
 
-  it('CMD-008/AK4: vor dem Löschen des Standard-Templates ein Hinweis', async () => {
+  it('CMD-008/AK4: vor dem Löschen des bevorzugten Templates ein Hinweis', async () => {
     store.selectedPresetId = 'p2';
     render(Editor);
     await waitFor(() => screen.getByRole('button', { name: 'Löschen' }));
     window.confirm = vi.fn(() => false);
     await fireEvent.click(screen.getByRole('button', { name: 'Löschen' }));
-    expect(String(vi.mocked(window.confirm).mock.calls[0][0])).toContain('Es ist das Standard-Template seines Modells.');
+    expect(String(vi.mocked(window.confirm).mock.calls[0][0])).toContain('Es ist das bevorzugte Template seines Modells.');
     expect(called('presets.delete').length).toBe(0);
   });
 
-  it('CMD-008/AK1, GW-003/AK1: Standard markieren und Modellnamen im Editor setzen', async () => {
+  it('CMD-008/AK1, GW-003/AK1: als bevorzugt markieren und Modellnamen im Editor setzen', async () => {
     store.selectedPresetId = 'p1';
     render(Editor);
     const fields = await waitFor(() => screen.getByTestId('endpoint-fields'));
-    await fireEvent.click(within(fields).getByRole('checkbox', { name: /Standard dieses Modells/ }));
+    await fireEvent.click(within(fields).getByRole('checkbox', { name: /Bevorzugt für dieses Modell/ }));
     const name = within(fields).getByLabelText(/Modellname in der Anfrage/) as HTMLInputElement;
     name.value = 'coder';
     await fireEvent.change(name);

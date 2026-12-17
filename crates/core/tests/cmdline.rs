@@ -55,6 +55,7 @@ fn layout() -> CliLayout {
     CliLayout {
         launcher: vec!["/opt/venv/bin/vllm".into(), "serve".into()],
         model: ModelArg::Positional,
+        separate_values: false,
     }
 }
 
@@ -372,4 +373,64 @@ fn json_typ_nimmt_objekte_und_listen() {
         back.get(&p("--override-generation-config")),
         Some(&json!(["a", "b"]))
     );
+}
+
+/// Aufrufform von `llama-server`: Modell über ein Flag, Werte nie mit `=` angehängt.
+fn separate() -> CliLayout {
+    CliLayout {
+        launcher: vec!["/opt/llama-server".into()],
+        model: ModelArg::Flag("--model".into()),
+        separate_values: true,
+    }
+}
+
+/// ENG-031/AK6: Negative Werte stehen als eigenes Argument, wo die Engine `--flag=wert`
+/// ablehnt; beim Einlesen gelten beide Formen.
+#[test]
+fn eng_031_ak6_negative_werte_getrennt() {
+    let mut s = LaunchSettings {
+        model_ref: Some("/m/a.gguf".into()),
+        ..LaunchSettings::default()
+    };
+    s.set(p("--port"), json!(-1));
+    s.set(p("--host"), json!("-5"));
+    s.set(p("--gpu-memory-utilization"), json!(-0.5));
+    let cmd = build_cli(&s, &schema(), &separate()).unwrap();
+    assert_eq!(
+        cmd.args,
+        [
+            "--model",
+            "/m/a.gguf",
+            "--gpu-memory-utilization",
+            "-0.5",
+            "--host",
+            "-5",
+            "--port",
+            "-1"
+        ]
+    );
+    assert_eq!(
+        parse_cli(&cmd.to_shell_line(), &schema(), &separate()).unwrap(),
+        s
+    );
+    let attached = parse_cli(
+        "/opt/llama-server --model /m/a.gguf --port=-1",
+        &schema(),
+        &separate(),
+    )
+    .unwrap();
+    assert_eq!(attached.get(&p("--port")), Some(&json!(-1)));
+    // ein folgendes Flag ist kein Wert
+    assert!(matches!(
+        parse_cli("/opt/llama-server --host --port 1", &schema(), &separate()),
+        Err(CommandParseError::MissingValue { .. })
+    ));
+    // die übrigen Engines bleiben bei der angehängten Form
+    let vllm = build_cli(
+        &settings_with(&[("--port", json!(-1))]),
+        &schema(),
+        &layout(),
+    )
+    .unwrap();
+    assert!(vllm.args.contains(&"--port=-1".to_string()));
 }

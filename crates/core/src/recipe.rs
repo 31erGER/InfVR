@@ -416,11 +416,13 @@ fn check_container(v: &Variant, at: &str) -> Result<(), String> {
         .chain(inputs.clone())
         .collect();
     check_placeholders(&c.image, &format!("{at}, container.image"), &image_allowed)?;
-    let allowed: Vec<String> = ["{render}", "{listen}", "{port}", "{home}", VERSION]
-        .iter()
-        .map(|s| s.to_string())
-        .chain(inputs)
-        .collect();
+    let allowed: Vec<String> = [
+        "{render}", "{card}", "{listen}", "{port}", "{home}", VERSION,
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .chain(inputs)
+    .collect();
     let words = c
         .devices
         .iter()

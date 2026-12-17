@@ -164,11 +164,17 @@ export function loadableFor(entries: EntryView[], kind: string): EntryView[] {
   );
 }
 
+/** setzt mehr als die Modellangabe */
+const hasOwnValues = ({ template: t }: TemplateInfo) =>
+  (t.variants ?? []).length > 0 || Object.values(t.values ?? {}).some((v) => v !== '{model_path}');
+
 const fileName = (path: string) => path.replace(/\/+$/, '').split('/').pop() ?? path;
 
 /**
  * Mitgelieferte Templates zu diesem Modell: über den Eintrag, aus dem es geladen wurde, sonst
- * über den Dateinamen. Templates für andere Modelle stehen hier nicht zur Wahl.
+ * über den Dateinamen. Templates für andere Modelle stehen hier nicht zur Wahl. Gibt es keines
+ * für das Modell, gelten die allgemeinen der Engine (CMD-009/AK11); eines ohne eigene Werte
+ * fehlt, weil es dasselbe ist wie „Vorgaben der Engine“.
  */
 export function templatesFor(
   templates: TemplateInfo[],
@@ -179,14 +185,17 @@ export function templatesFor(
 ): TemplateInfo[] {
   const name = fileName(model.ref);
   const matching = new Set(entries.filter((e) => e.id === item?.recommendation || [e.file ?? '', ...(e.other_names ?? [])].some((f) => f && fileName(f) === name)).map((e) => e.id));
-  return templates.filter((t) => t.template.engine === kind && !!t.template.entry && matching.has(t.template.entry));
+  const ours = templates.filter((t) => t.template.engine === kind);
+  const tuned = ours.filter((t) => !!t.template.entry && matching.has(t.template.entry));
+  return tuned.length ? tuned : ours.filter((t) => !t.template.entry && hasOwnValues(t));
 }
 
 /** Vorschlag für den Modellnamen, in derselben Form, in der der Dienst ihn vergibt (GW-003/AK6). */
 export function suggestName(model: string, taken: string[]): string {
   const base =
     fileName(model)
-      .replace(/\.rad$/, '')
+      .replace(/\.(rad|gguf)$/i, '')
+      .replace(/-\d{5}-of-\d{5}$/, '')
       .toLowerCase()
       .replace(/ä/g, 'ae')
       .replace(/ö/g, 'oe')

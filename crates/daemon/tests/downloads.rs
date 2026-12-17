@@ -899,7 +899,8 @@ async fn cmd_009_dl_007_ak5_vorlage_nach_dem_bezug() {
         .await
         .unwrap();
     let list = env.call("presets.list", Value::Null).await.unwrap();
-    let text = list.to_string();
+    // nur die eigenen: Standard-Presets behalten ihren Vermerk
+    let text = list["groups"].to_string();
     assert!(
         text.contains("paiton-qwen4-4bit"),
         "Vermerk der Vorlage fehlt: {text}"

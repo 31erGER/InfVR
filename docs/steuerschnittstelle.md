@@ -12,7 +12,7 @@ Die Typen der Antworten stehen unter `frontend/src/lib/generated/`.
 |---|---|---|---|---|---|
 | GET | `/api/status` | – | Zustand des Servers, Ziel des festen Modellnamens, offene Anfragen, laufende Downloads | status, gateway.target, gateway.status, downloads.list | `ControlStatus` |
 | POST | `/api/switch` | `{ "preset": "…" }` | Ziel setzen und dorthin wechseln; `preset` ist Kennung oder genauer Name | gateway.set_target mit start: true | `GatewayTarget` |
-| GET | `/api/profiles` | – | Templates mit Engine, Modell, Modellnamen und Regelsatz; dazu die mitgelieferten | presets.list, templates.list | `ControlProfiles` |
+| GET | `/api/profiles` | – | Templates mit Engine, Modell, Modellnamen und Regelsatz; dazu die Standard-Templates je Modell und ihre Vorlagen | presets.list, templates.list | `ControlProfiles` |
 | GET | `/api/recommendations` | – | Empfehlungsliste mit Zuständen | recommendations.list | `Recommendations` |
 | POST | `/api/downloads` | `{ "entry": "…", "confirm": true }` | ohne `confirm` Rückfrage (Quelle, Größe, Ziel, freier Platz), mit `confirm: true` Auftrag anlegen | downloads.start | `DownloadStart` |
 | DELETE | `/api/downloads/{id}` | – | Auftrag abbrechen | downloads.cancel | `DownloadCancel` |

@@ -6,11 +6,16 @@ import type { TemplateVariant } from "./TemplateVariant";
  */
 export type PresetTemplate = { id: string, title: string, 
 /**
+ * wofür die Werte gedacht sind, in einem Satz (CMD-009/AK12)
+ */
+purpose?: string, 
+/**
  * Art der Engine (Adapter)
  */
 engine: string, 
 /**
- * Eintrag der Empfehlungsliste, dessen Datei das Modell ist
+ * Eintrag der Empfehlungsliste, dessen Datei das Modell ist; ohne ihn gilt die Vorlage
+ * für jedes Modell, das die Engine lesen kann (CMD-009/AK11)
  */
 entry?: string, 
 /**
@@ -19,7 +24,7 @@ entry?: string,
 guard?: string, 
 /**
  * Name des Modells, wo die Engine Werte je Modell in Abschnitten führt (ENG-013);
- * ohne Angabe die Kennung der Vorlage
+ * ohne Angabe der Name aus der Modellangabe, sonst die Kennung der Vorlage
  */
 model_name?: string, 
 /**

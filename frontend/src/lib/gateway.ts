@@ -101,18 +101,19 @@ export type CatalogStart =
   | { kind: 'choose'; presets: ServerPreset[] }
   | { kind: 'create' };
 
-/** „Starten“ im Katalog: das Standard-Template oder das einzige, sonst wird eines verlangt
- *  (CMD-008/AK3). */
-export function catalogStart(presets: ServerPreset[]): CatalogStart {
-  const chosen = presets.find((p) => p.default_for_model) ?? (presets.length === 1 ? presets[0] : null);
+/** „Starten“ im Katalog: das bevorzugte Template oder das einzige, sonst wird eines verlangt
+ *  (CMD-008/AK3). Ohne eigenes gelten die Standard-Templates des Modells (CMD-010/AK4). */
+export function catalogStart(presets: ServerPreset[], standards: ServerPreset[] = []): CatalogStart {
+  const all = presets.length ? presets : standards;
+  const chosen = all.find((p) => p.default_for_model) ?? (all.length === 1 ? all[0] : null);
   if (chosen) return { kind: 'start', preset: chosen };
-  return presets.length ? { kind: 'choose', presets } : { kind: 'create' };
+  return all.length ? { kind: 'choose', presets: all } : { kind: 'create' };
 }
 
 /** Rückfrage vor dem Löschen mit den Folgen (CMD-008/AK4). */
 export function deleteWarning(p: ServerPreset): string {
   const name = modelName(p);
   const gone = name ? ` Anfragen nach „${name}“ erreichen danach kein Modell mehr.` : '';
-  const standard = p.default_for_model ? ' Es ist das Standard-Template seines Modells.' : '';
+  const standard = p.default_for_model ? ' Es ist das bevorzugte Template seines Modells.' : '';
   return `Template „${p.name}“ löschen?${standard}${gone}`;
 }

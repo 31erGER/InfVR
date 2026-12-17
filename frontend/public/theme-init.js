@@ -1,6 +1,7 @@
 // Setzt das Farbschema vor dem ersten Zeichnen (UI-001/AK5, Spec v1.7 §5.2). Eigene Datei
 // statt Skript im Seitenquelltext, damit die Inhaltsrichtlinie der Hülle (script-src 'self')
 // gilt. Dieselbe Regel wie effectiveTheme() in src/lib/theme.ts; ein Test prüft beide.
+// Dazu die gemerkte Wahl der Oberfläche als `data-ui` (UI-011/AK4; src/lib/interface.ts).
 (function () {
   var choice = null;
   var last = null;
@@ -25,4 +26,11 @@
   else if (last === 'light' || last === 'dark') theme = last;
   else theme = report || 'dark';
   document.documentElement.setAttribute('data-theme', theme);
+  var ui = null;
+  try {
+    ui = localStorage.getItem('infvr.interface');
+  } catch (e) {
+    ui = null;
+  }
+  if (ui === 'new' || ui === 'classic') document.documentElement.setAttribute('data-ui', ui);
 })();

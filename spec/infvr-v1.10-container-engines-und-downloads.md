@@ -250,6 +250,9 @@ values = { max-num-seqs = 8 }
 - **Vorläufig.** Werte unter `provisional` trägt das Preset mit dem Vermerk „vorläufig", bis der Benutzer sie bestätigt oder ändert (DEV-007/AK2).
 - **Regelsatz.** Der unter `guard` genannte Regelsatz wird am Preset eingetragen, bleibt aber abgeschaltet; die unveränderte Durchleitung ist die Vorgabe (GW-018/AK1).
 - **Danach** ist das Preset ein gewöhnliches Preset. Änderungen an der Vorlage wirken nicht darauf.
+- **Zweck und weitere Fassungen** (seit 17.12.2026, E-041). `purpose` sagt in einem Satz, wofür die Werte gedacht sind. `[[alternatives]]` mit `id`, `title`, `purpose`, wahlweise `model_name`, und `values` ergibt je eine weitere Vorlage `<id>-<id der Fassung>`: alles wie die Vorlage, nur die genannten Werte gehen vor, auch denen aus `variants`.
+- **Ohne `entry`** gilt eine Vorlage für jedes Modell, das die Engine lesen kann.
+- **Standard-Templates** (CMD-010): Aus Vorlage, Installation und Modell bildet der Dienst bei jeder Abfrage unveränderliche Presets; `presets.list` liefert sie unter `standards`.
 - **Solldateien.** Für jede mitgelieferte Vorlage vergleicht ein Test die erzeugte Konfigurationsdatei oder den erzeugten Befehl mit einer hinterlegten Datei, gegen das hinterlegte Schema der Engine (für Radiance die Hilfeausgabe 2.7.0).
 
 Mitgeliefert in Phase 10, alle `checked = false`: je eine Vorlage für die drei Radiance-Dateien der Empfehlungsliste und zwei für Paiton (`--weights 4bit` mit 262 144 Token Kontext; `--weights 3bit` mit 499 712). Der Wert `fp16` aus dem Brief für `kv-cache-dtype` wird nicht übernommen (v1.8 §6). Auf dem Zielrechner hängen die Bildschirme an der GPU (E-004); dort greift die Fassung `display_on_gpu`.
@@ -397,6 +400,6 @@ Alle ohne Docker, ohne Netz, ohne GPU.
 6. Erkennung der Bildschirme über sysfs auf der R9700 (§5.2).
 7. `cwsr_enable` und der Kernelhinweis für Paiton (§5.1, v1.8 §6). Der Kernelhinweis steht als ungeprüfter Hinweis im Rezept von Paiton; `cwsr_enable` gehört zur zurückgestellten Container-Variante von Radiance.
 
-## 11 — Zurückgestellt: llama.cpp (ENG-031, DL-010)
+## 11 — llama.cpp (ENG-031) und geteilte Downloads (DL-010)
 
-Nach E-012 in Phase 14, Priorität KANN. Umfang, wenn es angegangen wird: ein Adapter für `llama-server` (Schema aus der Hilfeausgabe, Vulkan-Bau als eigene Installation nach ENG-005), Einträge der Gruppe C in der Empfehlungsliste und die Verknüpfung der zweiten Teildatei eines geteilten GGUF-Modells unter dem Namen, den die erste erwartet. Alle Angaben des Briefs dazu sind ungeprüft.
+llama.cpp war nach E-012 zurückgestellt und ist seit dem 17.12.2026 Teil der Phase 13 (E-040); beschrieben in [Spec v1.12](infvr-v1.12-umbau-auf-den-hauptzweck.md) §8. Einträge der Gruppe C in der Empfehlungsliste und die Verknüpfung der zweiten Teildatei (DL-010) bleiben zurückgestellt.

@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Findet feste Farbwerte in der Oberfläche (UI-001/AK6, Spec v1.7 §3). Farbwerte stehen
-# nur in der Farbdefinition frontend/src/app.css; Ansichten verwenden ihre Variablen.
+# Findet feste Farbwerte in der Oberfläche (UI-001/AK6, UI-013/AK1, Spec v1.7 §3, v1.13 §5).
+# Farbwerte stehen nur in den Farbdefinitionen frontend/src/app.css (bisherige Oberfläche) und
+# frontend/src/ui.css (neue Oberfläche); Ansichten verwenden ihre Variablen.
 #
 # Aufruf:  tools/check-farben.sh [<Ordner>]   (Vorgabe frontend/src; Teil von tools/test.sh)
-#   Durchsucht .svelte, .ts, .js, .css und .html außer app.css, den erzeugten
+#   Durchsucht .svelte, .ts, .js, .css und .html außer app.css, ui.css, den erzeugten
 #   Schnittstellentypen und den Tests. Gefunden werden Hex-Farben, rgb(), rgba(), hsl(),
 #   hsla() und benannte Farben in Farbeigenschaften.
 # Erfolg: eine Zeile. Fehler: je Fund eine Zeile, Exit-Code 1. Braucht nur Bash und grep.
@@ -13,7 +14,7 @@ export LC_ALL=C
 ordner=${1:-frontend/src}
 
 dateien=$(find "$ordner" -type f \( -name '*.svelte' -o -name '*.ts' -o -name '*.js' -o -name '*.css' -o -name '*.html' \) \
-    ! -path '*/generated/*' ! -name 'app.css' ! -name '*.test.ts' ! -path '*/test/*' | sort)
+    ! -path '*/generated/*' ! -name 'app.css' ! -name 'ui.css' ! -name '*.test.ts' ! -path '*/test/*' | sort)
 [ -n "$dateien" ] || { echo "FEHLER: keine Dateien unter $ordner"; exit 1; }
 
 # Hex-Farbe mit 3, 4, 6 oder 8 Stellen, nicht Teil eines Worts ({#each}, #id-Anker u. ä.

@@ -9,7 +9,7 @@
     clippy::indexing_slicing
 )]
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use infvr_core::app_settings::{AppSettings, Setting};
 use infvr_core::gateway::{
@@ -41,6 +41,7 @@ fn preset(name: &str, model: &str) -> ServerPreset {
 fn served() -> ModelNames {
     ModelNames::Param {
         param: ParamPath::top("--served-model-name"),
+        comma_separated: false,
     }
 }
 
@@ -1142,5 +1143,63 @@ proptest! {
         prop_assert_eq!(sim.rejected.clone(), Vec::<u64>::new(), "abgebrochen");
         prop_assert_eq!(sim.done.len(), plan.len(), "unbedient: {:?}", sim.s.view());
         prop_assert_eq!(sim.s.view().waiting, 0);
+    }
+}
+
+/// Namensparameter von llama.cpp: `--alias` nimmt die Namen mit Komma.
+fn alias() -> ModelNames {
+    ModelNames::Param {
+        param: ParamPath::top("--alias"),
+        comma_separated: true,
+    }
+}
+
+/// ENG-031/AK7, GW-003/AK3: Die Namen gehen als ein Text mit Komma an die Engine, die
+/// vergebenen zuerst; ein Name mit Komma fehlt darin, weil er dort zwei wäre.
+#[test]
+fn eng_031_ak7_namen_mit_komma() {
+    let mut p = preset("GGUF", "/m/Qwen3-8B-Q4_K_M.gguf");
+    p.aliases = vec!["qwen3-8b".into(), "coder".into()];
+    let key = ParamPath::top("--alias");
+    assert!(alias().takes_list(None));
+    let s = with_model_names(&p, &alias(), true);
+    // ohne den Pfad: llama.cpp sortiert und meldet den ersten Namen in seinen Antworten
+    assert_eq!(s.get(&key), Some(&json!("qwen3-8b,coder")));
+    // kein Name wird ersetzt: die Engine kennt alle
+    assert!(
+        preset_names(&p, &alias(), true)
+            .iter()
+            .all(|n| n.rewrite_to.is_none())
+    );
+    // selbst gesetzte Namen zählen einzeln und bleiben erhalten
+    p.settings.set(key.clone(), json!("eigener, zweiter"));
+    let names: Vec<String> = preset_names(&p, &alias(), true)
+        .into_iter()
+        .map(|n| n.name)
+        .collect();
+    assert_eq!(names, ["eigener", "zweiter", "qwen3-8b", "coder"]);
+    let s = with_model_names(&p, &alias(), true);
+    assert_eq!(s.get(&key), Some(&json!("eigener,zweiter,qwen3-8b,coder")));
+
+    let mut komma = preset("x", "/m/a,b.gguf");
+    komma.aliases = vec!["ab".into()];
+    let s = with_model_names(&komma, &alias(), true);
+    assert_eq!(s.get(&key), Some(&json!("ab")));
+}
+
+/// ENG-031/AK7, GW-003/AK6: Der vorgeschlagene Name enthält weder Endung noch Teilnummer.
+#[test]
+fn eng_031_ak7_vorschlag_ohne_endung_und_teilnummer() {
+    let none = BTreeSet::new();
+    for (model, wanted) in [
+        ("/m/Qwen3-8B-Q4_K_M.gguf", "qwen3-8b-q4-k-m"),
+        ("/m/gpt-oss-120b-Q8-00001-of-00002.gguf", "gpt-oss-120b-q8"),
+        ("/m/GROSS.GGUF", "gross"),
+        ("/m/Qwen4-iq4r.rad", "qwen4-iq4r"),
+        // keine Teilnummer: zu kurz
+        ("/m/teil-1-of-2.gguf", "teil-1-of-2"),
+    ] {
+        let p = preset("Preset", model);
+        assert_eq!(suggest_name(&p, &[model.to_string()], &none), wanted);
     }
 }

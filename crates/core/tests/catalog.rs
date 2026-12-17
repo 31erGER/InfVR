@@ -236,3 +236,37 @@ fn mdl_008_ak1_ak4_verwendbarkeit() {
     assert!(!usable_with(&hf, &["mock-datei".to_string()]));
     assert!(!usable_with(&[], &[HF_FOLDER.to_string()]));
 }
+
+/// ENG-031/AK5: Aus einer Teildatei folgen die Namen aller Teile; was nicht die übliche Form
+/// hat, steht allein.
+#[test]
+fn eng_031_ak5_namen_aller_teile() {
+    let known = infvr_core::catalog::KnownFile {
+        id: "gguf".into(),
+        title: "GGUF".into(),
+        extension: ".gguf".into(),
+        companions: vec!["mmproj".into()],
+        shards: true,
+        source: "Test".into(),
+    };
+    assert_eq!(
+        known.part_names("groß-Q8-00001-of-00003.gguf"),
+        [
+            "groß-Q8-00001-of-00003.gguf",
+            "groß-Q8-00002-of-00003.gguf",
+            "groß-Q8-00003-of-00003.gguf"
+        ]
+    );
+    for alone in [
+        "klein.gguf",
+        "x-1-of-2.gguf",
+        "x-00001-of-00002.rad",
+        "ß",
+        "x-00001-of-99999.gguf",
+    ] {
+        assert!(known.part_names(alone).is_empty(), "{alone}");
+    }
+    assert!(known.is_companion("x-00002-of-00003.gguf"));
+    assert!(!known.is_companion("x-00001-of-00003.gguf"));
+    assert!(known.is_companion("mmproj-x.gguf"));
+}

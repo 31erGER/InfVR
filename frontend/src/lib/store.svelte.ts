@@ -1,7 +1,8 @@
 // Gemeinsamer Zustand der Oberfläche: Verbindung, Serverzustand, Terminal, Presets.
+import { isInterface, rememberedInterface, rememberInterface } from './interface';
 import { emptyDraft, startChoice, type SetupChoice, type SetupDraft } from './setup';
 import { TerminalModel } from './terminal';
-import { browserThemeController, isAppearance, type ThemeController } from './theme';
+import { browserThemeController, isAppearance, type Theme, type ThemeController } from './theme';
 import { inDesktopApp, transport } from './transport';
 import type {
   Appearance,
@@ -13,6 +14,7 @@ import type {
   EngineInstallation,
   GatewayStatus,
   GatewayTarget,
+  Interface,
   JobView,
   PresetGroup,
   PresetList,
@@ -23,6 +25,7 @@ import type {
   SettingsResponse,
   SetupGuide,
   Snapshot,
+  StandardPreset,
   StartResponse,
   SystemInfo,
   UpdateInfo,
@@ -32,8 +35,8 @@ import type {
 /** Ereignisse der Leitplanken und Wächter in der Liste (UI-008/AK2) */
 export const CONTROL_EVENTS = 50;
 
-/** Reiter der Oberfläche (UI-010/AK3) */
-export type Tab = 'start' | 'templates' | 'models' | 'engines' | 'settings';
+/** Ansicht der Oberfläche (UI-010/AK3); „server“ gibt es nur in der neuen (UI-012/AK1) */
+export type Tab = 'start' | 'server' | 'templates' | 'models' | 'engines' | 'settings';
 
 class AppStore {
   connected = $state(false);
@@ -48,6 +51,8 @@ class AppStore {
   dropped = $state(0);
   presets = $state<PresetGroup[]>([]);
   presetErrors = $state<string[]>([]);
+  /** unveränderliche Standard-Templates je Modell und Engine (CMD-010) */
+  standards = $state<StandardPreset[]>([]);
   engines = $state<EngineInstallation[]>([]);
   selectedPresetId = $state<string | null>(null);
   /** Bezug oder Aktualisierung einer Engine mit eigener Ausgabe (ENG-014/AK3) */
@@ -97,14 +102,41 @@ class AppStore {
   appearance = $state<Appearance>('system');
   /** Meldet das System ein Farbschema? Sonst zeigt „System“ dunkel (UI-001 Details). */
   themeReported = $state(true);
+  /** wirksames Farbschema, auch wenn „System“ gewählt ist */
+  theme = $state<Theme>('dark');
   private themeCtl: ThemeController | null = null;
+  /**
+   * Neue oder bisherige Oberfläche (UI-011); `null`, solange es keine gemerkte Wahl gibt und
+   * der Dienst noch nicht geantwortet hat. Dann zeichnet der Rahmen nichts (AK4).
+   */
+  ui = $state<Interface | null>(null);
+
+  private applyInterface(value: Interface) {
+    this.ui = value;
+    rememberInterface(value);
+  }
+
+  /** Oberfläche wählen: wirkt sofort und wird beim Dienst gespeichert (UI-011/AK2, AK3). */
+  async setInterface(value: Interface) {
+    const before = this.ui;
+    this.applyInterface(value);
+    const r = await this.attempt(() =>
+      transport.invoke<SettingsResponse | null>('settings.set', { key: 'interface', value }),
+    );
+    if (r === undefined && before) this.applyInterface(before);
+  }
+
+  private onTheme(c: ThemeController) {
+    this.themeReported = c.reported;
+    this.theme = c.theme;
+  }
 
   /** Farbschema anwenden (UI-001/AK3: setzt nur das Attribut am Wurzelelement). */
   applyAppearance(choice: Appearance) {
     this.appearance = choice;
     if (!this.themeCtl) {
       this.themeCtl = browserThemeController();
-      if (this.themeCtl) this.themeCtl.onApply = (c) => (this.themeReported = c.reported);
+      if (this.themeCtl) this.themeCtl.onApply = (c) => this.onTheme(c);
     }
     this.themeCtl?.setChoice(choice);
   }
@@ -120,13 +152,14 @@ class AppStore {
   }
 
   start() {
+    this.ui ??= rememberedInterface();
     // Bis die Wahl des Dienstes vorliegt, gilt die zuletzt gemerkte (UI-001/AK5).
     if (!this.themeCtl) {
       this.themeCtl = browserThemeController();
       if (this.themeCtl) {
-        this.themeCtl.onApply = (c) => (this.themeReported = c.reported);
+        this.themeCtl.onApply = (c) => this.onTheme(c);
         this.appearance = this.themeCtl.choice;
-        this.themeReported = this.themeCtl.reported;
+        this.onTheme(this.themeCtl);
       }
     }
     transport.subscribe(
@@ -142,6 +175,8 @@ class AppStore {
     void this.refreshControlEvents().catch(() => {});
     void Promise.allSettled([this.refreshPresets(), this.refreshEngines(), this.refreshSetup()]).then(() => {
       this.loaded = true;
+      // ohne gemerkte Wahl und ohne Auskunft des Dienstes gilt die Vorgabe (UI-011/AK1)
+      if (!this.ui) this.applyInterface('new');
       // ENG-019/AK3, AK4: Gesucht wird beim Öffnen nur nach Zustimmung; der Dienst sucht
       // höchstens einmal in 24 Stunden und liefert sonst den bekannten Stand.
       void this.openUpdates().catch(() => {});
@@ -254,6 +289,8 @@ class AppStore {
     // Ein Dienst älteren Stands kennt die Einstellung nicht; dann bleibt die gemerkte Wahl.
     const appearance = settings?.settings?.appearance;
     if (isAppearance(appearance)) this.applyAppearance(appearance);
+    const ui = settings?.settings?.interface;
+    if (isInterface(ui)) this.applyInterface(ui);
     this.info = info ?? null;
   }
 
@@ -331,6 +368,7 @@ class AppStore {
   async refreshPresets() {
     const r = await transport.invoke<PresetList>('presets.list');
     this.presets = r.groups;
+    this.standards = r.standards ?? [];
     this.presetErrors = r.errors;
   }
 
@@ -375,7 +413,7 @@ class AppStore {
   /** Installation, mit der der laufende Server gestartet wurde. */
   runningEngine(): string | null {
     if (!isRunning(this.state) || !this.run) return null;
-    return this.allPresets().find((p) => p.id === this.run?.preset_id)?.engine_id ?? null;
+    return this.findPreset(this.run?.preset_id)?.engine_id ?? null;
   }
 
   /** Katalog laden; `scan` liest neu ein (MDL-014). */
@@ -431,8 +469,14 @@ class AppStore {
     await this.attempt(() => transport.invoke('stop'));
   }
 
+  /** eigene Templates; die Standard-Templates stehen in `standards` (CMD-010) */
   allPresets(): ServerPreset[] {
     return this.presets.flatMap((g) => g.presets);
+  }
+
+  /** eigenes oder Standard-Template */
+  findPreset(id: string | null | undefined): ServerPreset | null {
+    return this.allPresets().find((p) => p.id === id) ?? this.standards.find((s) => s.preset.id === id)?.preset ?? null;
   }
 
   /** Führt eine Aktion aus und zeigt Fehler an, statt sie zu verschlucken (RES-005). */

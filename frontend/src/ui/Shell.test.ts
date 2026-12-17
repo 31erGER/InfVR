@@ -1,0 +1,480 @@
+// @vitest-environment jsdom
+// Neue Oberfläche als Ganzes: Umschalter (UI-011), Aufbau und Wege (UI-012), Verlauf und
+// Schaubilder (UI-013). Geöffnet wird immer `App.svelte`, wie im Betrieb.
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { tick } from 'svelte';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { installBackend } from '../test/backend';
+import { handlerFor, makeWorld } from '../test/world';
+
+let world = makeWorld();
+const backend = installBackend(handlerFor(() => world), undefined, 'new');
+const copied: string[] = [];
+Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t: string) => void copied.push(t) } });
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+
+// jsdom hat hier keinen Speicher der Web-Ansicht
+const kept = new Map<string, string>();
+const localStorage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k), clear: () => kept.clear() } as unknown as Storage;
+Object.defineProperty(window, 'localStorage', { configurable: true, value: localStorage });
+
+const { store } = await import('../lib/store.svelte');
+const { default: App } = await import('../App.svelte');
+const { ui } = await import('./state.svelte');
+const { editor } = await import('./draft.svelte');
+const { metrics } = await import('./metrics.svelte');
+
+const READY = { state: 'ready', pid: 7, started_at_ms: Date.now() - 65_000, endpoint_url: 'http://127.0.0.1:8001' } as any;
+const RUN = { preset_id: 'p1', label: 'Langer Kontext', command_line: 'engine serve', segments: [], settings: {} } as any;
+const nav = () => screen.getByRole('navigation', { name: 'Ansichten' });
+const go = (name: string) => fireEvent.click(within(nav()).getByRole('button', { name }));
+const rpc = (method: string) => backend.calls.filter((c) => c.method === method);
+
+async function open(setup?: () => void) {
+  render(App);
+  await waitFor(() => expect(store.loaded).toBe(true));
+  await waitFor(() => expect(store.allPresets().length).toBe(world.presets.length));
+  setup?.();
+  await tick();
+}
+
+beforeEach(() => {
+  cleanup();
+  world = makeWorld();
+  backend.reset();
+  copied.length = 0;
+  document.documentElement.dataset.ui = 'new';
+  store.ui = 'new';
+  store.loaded = false;
+  store.state = { state: 'idle' };
+  store.run = null;
+  store.error = null;
+  store.notices = [];
+  store.catalog = null;
+  store.selectedPresetId = null;
+  store.setupOpen = false;
+  store.presets = [];
+  editor.draft = null;
+  editor.asking = null;
+  ui.view = 'start';
+  ui.search = false;
+  ui.entry = null;
+  ui.settings = 'look';
+  metrics.rates = [];
+});
+
+describe('Umschalter', () => {
+  it('UI-011/AK1, UI-011/AK2, UI-011/AK3: „Bisherig“ wechselt sofort, merkt sich die Wahl beim Dienst und führt zurück', async () => {
+    await open(() => {
+      store.state = READY;
+      store.run = RUN;
+    });
+    expect(document.documentElement.dataset.ui).toBe('new');
+    await go('Einstellungen');
+    const choice = within(screen.getByTestId('interface'));
+    expect(choice.getByRole('button', { name: 'Neu' }).getAttribute('aria-pressed')).toBe('true');
+    const terminal = store.terminal;
+    await fireEvent.click(choice.getByRole('button', { name: 'Bisherig' }));
+
+    // dieselbe Seite, andere Oberfläche; Server, Terminal und Auswahl stehen im Speicher unverändert
+    await waitFor(() => expect(document.querySelector('nav.tabs')).toBeTruthy());
+    expect(screen.queryByTestId('slot')).toBeNull();
+    expect(document.documentElement.dataset.ui).toBe('classic');
+    expect(rpc('settings.set').at(-1)?.params).toEqual({ key: 'interface', value: 'classic' });
+    expect(localStorage.getItem('infvr.interface')).toBe('classic');
+    expect(store.state).toEqual(READY);
+    expect(store.terminal).toBe(terminal);
+
+    // zurück aus den bisherigen Einstellungen
+    await fireEvent.click(within(document.querySelector('nav.tabs') as HTMLElement).getByRole('button', { name: /Einstellungen/ }));
+    const back = within(await screen.findByTestId('interface'));
+    expect(back.getByRole('button', { name: 'Bisherig' }).getAttribute('aria-pressed')).toBe('true');
+    await fireEvent.click(back.getByRole('button', { name: 'Neu' }));
+    await waitFor(() => expect(screen.getByTestId('slot')).toBeTruthy());
+  });
+
+  it('UI-011/AK2: mit ungespeicherten Änderungen wird vorher gefragt', async () => {
+    await open();
+    await go('Templates');
+    await waitFor(() => expect(editor.draft?.id).toBe('p1'));
+    editor.draft!.name = 'Geändert';
+    await go('Einstellungen');
+    await fireEvent.click(within(screen.getByTestId('interface')).getByRole('button', { name: 'Bisherig' }));
+    const ask = screen.getByRole('alertdialog');
+    expect(ask.textContent).toContain('Geändert');
+    expect(store.ui).toBe('new');
+    await fireEvent.click(within(ask).getByRole('button', { name: 'Abbrechen' }));
+    expect(store.ui).toBe('new');
+    await fireEvent.click(within(screen.getByTestId('interface')).getByRole('button', { name: 'Bisherig' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Speichern und umschalten' }));
+    await waitFor(() => expect(store.ui).toBe('classic'));
+    expect((rpc('presets.save')[0].params as any).preset.name).toBe('Geändert');
+  });
+
+  it('UI-011/AK3: es gilt die Wahl des Dienstes, auch wenn der Browser eine andere gemerkt hat', async () => {
+    world.settings.interface = 'classic';
+    render(App);
+    await waitFor(() => expect(document.querySelector('nav.tabs')).toBeTruthy());
+    expect(document.documentElement.dataset.ui).toBe('classic');
+  });
+
+  it('UI-011/AK4: das Skript im Kopf setzt die gemerkte Wahl, bevor die Anwendung lädt', () => {
+    const script = readFileSync(resolve(__dirname, '../../public/theme-init.js'), 'utf8');
+    const run = (stored: string | null) => {
+      delete document.documentElement.dataset.ui;
+      localStorage.clear();
+      if (stored) localStorage.setItem('infvr.interface', stored);
+      new Function('window', 'document', 'localStorage', script)({}, document, localStorage);
+      return document.documentElement.dataset.ui;
+    };
+    expect(run('classic')).toBe('classic');
+    expect(run('new')).toBe('new');
+    // ohne gültige Wahl zeichnet die Anwendung erst, wenn der Dienst geantwortet hat
+    expect(run(null)).toBeUndefined();
+    expect(run('rosa')).toBeUndefined();
+  });
+
+  it('UI-011/AK4: ohne gemerkte Wahl steht vor der Antwort des Dienstes keine der beiden da', async () => {
+    delete document.documentElement.dataset.ui;
+    store.ui = null;
+    render(App);
+    expect(document.querySelector('nav')).toBeNull();
+    await waitFor(() => expect(screen.getByTestId('slot')).toBeTruthy());
+  });
+});
+
+describe('Rahmen', () => {
+  it('UI-012/AK1: die Leiste führt zu jeder Ansicht und markiert die aktuelle', async () => {
+    await open();
+    expect(within(nav()).getAllByRole('button').map((b) => b.textContent!.trim()).slice(0, 6)).toEqual(['Start', 'Server', 'Templates', 'Modelle', 'Engines', 'Einstellungen']);
+    for (const name of ['Server', 'Templates', 'Modelle', 'Engines', 'Einstellungen', 'Start']) {
+      await go(name);
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(name);
+      const marked = within(nav()).getAllByRole('button').filter((b) => b.getAttribute('aria-current') === 'page');
+      expect(marked.map((b) => b.textContent!.trim())).toEqual([name]);
+      expect(marked[0].querySelector('svg')).toBeTruthy();
+    }
+  });
+
+  it('UI-012/AK2: der Steckplatz nennt in jeder Ansicht Template und Zustand und öffnet „Server“', async () => {
+    await open();
+    for (const [state, text] of [
+      [{ state: 'idle' }, 'leer'],
+      [{ state: 'starting', pid: 7, stage: 'lädt Gewichte', started_at_ms: 0 }, 'lädt'],
+      [READY, 'bereit'],
+      [{ state: 'crashed', exit_code: 1, signal: null, last_error: 'OOM' }, 'abgestürzt'],
+    ] as const) {
+      store.state = state as any;
+      store.run = state.state === 'idle' ? null : RUN;
+      await tick();
+      const label = screen.getByTestId('slot').getAttribute('aria-label')!;
+      expect(label).toContain(text);
+      if (state.state !== 'idle') expect(label).toContain('Langer Kontext');
+    }
+    store.state = READY;
+    for (const name of ['Templates', 'Modelle', 'Engines', 'Einstellungen']) {
+      await go(name);
+      await fireEvent.click(screen.getByTestId('slot'));
+      expect(ui.view).toBe('server');
+    }
+  });
+
+  it('UI-012/AK3: die Adresse steht in jeder Ansicht, ist kopierbar und sagt, ob sie eingeschaltet ist', async () => {
+    await open();
+    for (const name of ['Server', 'Templates', 'Modelle', 'Engines', 'Einstellungen', 'Start']) {
+      await go(name);
+      expect(screen.getByTestId('address').textContent).toBe('http://127.0.0.1:8788/v1');
+    }
+    await fireEvent.click(screen.getByRole('button', { name: 'Adresse kopieren' }));
+    expect(copied).toEqual(['http://127.0.0.1:8788/v1']);
+    store.gateway = { ...store.gateway!, enabled: false, address: null } as any;
+    await tick();
+    expect(screen.getByTestId('address').textContent).toBe('Adresse ist aus');
+    expect(screen.getByTestId('gateway-off').textContent).toContain('Anfragen von Clients erreichen kein Modell');
+  });
+
+  it('UI-012/AK4: Strg+K findet jede Art von Ziel, per Tastatur, und startet Templates', async () => {
+    await open();
+    await waitFor(() => expect(store.catalog).toBeTruthy()).catch(() => store.refreshCatalog(false));
+    const search = async (text: string) => {
+      await fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+      const input = within(screen.getByRole('dialog', { name: 'Suchen' })).getByRole('combobox');
+      expect(document.activeElement).toBe(input);
+      await fireEvent.input(input, { target: { value: text } });
+      return input;
+    };
+    await fireEvent.keyDown(await search('verlauf'), { key: 'Enter' });
+    expect([ui.view, ui.settings]).toEqual(['settings', 'history']);
+    await fireEvent.keyDown(await search('nightly'), { key: 'Enter' });
+    expect(ui.view).toBe('engines');
+    await fireEvent.keyDown(await search('Qwen3-8B'), { key: 'ArrowDown' });
+    const groups = screen.getByRole('dialog', { name: 'Suchen' }).textContent!;
+    expect(groups).toContain('Modelle');
+    expect(groups).toContain('Templates');
+    await fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Suchen' })).toBeNull();
+    await fireEvent.keyDown(await search('viele anfragen'), { key: 'Enter', shiftKey: true });
+    await waitFor(() => expect(rpc('server.start').length).toBe(1));
+    expect((rpc('server.start')[0].params as any).preset.id).toBe('p2');
+  });
+
+  it('UI-012/AK5: Meldungen und Updates stehen mit Zähler an einer Stelle, ein Fehler lässt sich schließen', async () => {
+    await open(() => {
+      store.notices = ['Der Cache wurde geleert'];
+      store.updates = [{ installation_id: 'e1', installed: '1.0.0', available: '1.1.0', update_available: true } as any];
+      store.error = 'Port 8001 ist belegt';
+    });
+    const bell = screen.getByRole('button', { name: '2 Meldungen' });
+    await fireEvent.click(bell);
+    const panel = screen.getByTestId('notices');
+    expect(panel.textContent).toContain('Der Cache wurde geleert');
+    expect(panel.textContent).toContain('1.1.0');
+    await fireEvent.keyDown(panel, { key: 'Escape' });
+    expect(screen.queryByTestId('notices')).toBeNull();
+    expect(screen.getByTestId('error').textContent).toContain('Port 8001 ist belegt');
+    await fireEvent.click(screen.getByRole('button', { name: 'Meldung schließen' }));
+    expect(screen.queryByTestId('error')).toBeNull();
+  });
+
+  it('UI-012/AK6: je Zeile höchstens eine beschriftete Aktion, der Rest im Menü mit Tastatur', async () => {
+    await open();
+    const rows = within(screen.getByTestId('templates')).getAllByRole('listitem');
+    expect(rows.length).toBe(2);
+    const labelled = (row: HTMLElement) => [...row.querySelectorAll('button')].filter((b) => b.textContent!.trim());
+    for (const row of rows) expect(labelled(row).length).toBe(1);
+    await go('Engines');
+    for (const id of ['e1', 'e2']) expect(labelled(await screen.findByTestId(`engine-${id}`)).length).toBeLessThanOrEqual(1);
+    await go('Start');
+
+    const trigger = screen.getByRole('button', { name: 'Weitere Aktionen für „Viele Anfragen“' });
+    await fireEvent.click(trigger);
+    const menu = screen.getByRole('menu');
+    const items = within(menu).getAllByRole('menuitem');
+    await waitFor(() => expect(document.activeElement).toBe(items[0]));
+    await fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(items[1]);
+    await fireEvent.keyDown(menu, { key: 'End' });
+    expect(document.activeElement).toBe(items.at(-1));
+    await fireEvent.keyDown(menu, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('UI-009/AK4: endet für einen Start ein laufendes Modell, fragt die Oberfläche vorher', async () => {
+    await open(() => {
+      store.state = READY;
+      store.run = RUN;
+    });
+    await fireEvent.click(screen.getByRole('button', { name: '„Viele Anfragen“ starten' }));
+    const ask = screen.getByRole('alertdialog');
+    expect(ask.textContent).toContain('Langer Kontext');
+    expect(rpc('server.restart')).toEqual([]);
+    await fireEvent.click(within(ask).getByRole('button', { name: 'Beenden und starten' }));
+    await waitFor(() => expect(rpc('server.restart').length).toBe(1));
+    expect((rpc('server.restart')[0].params as any).preset.id).toBe('p2');
+  });
+});
+
+describe('Templates', () => {
+  const openTemplates = async () => {
+    await open();
+    await go('Templates');
+    await waitFor(() => expect(editor.schema).toBeTruthy());
+  };
+  const name = () => screen.getByRole('textbox', { name: 'Name des Templates' }) as HTMLInputElement;
+
+  it('UI-012/AK7: Änderungen überleben den Wechsel der Ansicht und stehen in der Leiste', async () => {
+    await openTemplates();
+    expect(screen.queryByTestId('savebar')).toBeNull();
+    await fireEvent.input(name(), { target: { value: 'Neuer Name' } });
+    expect(screen.getByTestId('savebar').textContent).toContain('Ungespeicherte Änderungen');
+    await go('Start');
+    await go('Templates');
+    expect(name().value).toBe('Neuer Name');
+    await fireEvent.click(screen.getByRole('button', { name: 'Verwerfen' }));
+    expect(name().value).toBe('Langer Kontext');
+    expect(screen.queryByTestId('savebar')).toBeNull();
+
+    await fireEvent.input(name(), { target: { value: 'Neuer Name' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+    await waitFor(() => expect(screen.queryByTestId('savebar')).toBeNull());
+    expect((rpc('presets.save')[0].params as any).preset).toMatchObject({ id: 'p1', name: 'Neuer Name' });
+  });
+
+  it('UI-012/AK7: ein abgelehntes Speichern lässt die Eingaben stehen', async () => {
+    await openTemplates();
+    world.saveError = 'Den Modellnamen trägt schon ein anderes Template';
+    await fireEvent.input(name(), { target: { value: 'Neuer Name' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+    await waitFor(() => expect(screen.getByTestId('error').textContent).toContain('trägt schon'));
+    expect(name().value).toBe('Neuer Name');
+    expect(screen.getByTestId('savebar')).toBeTruthy();
+  });
+
+  it('UI-012/AK7: wer ein anderes Template wählt, wird vorher gefragt', async () => {
+    await openTemplates();
+    await fireEvent.input(name(), { target: { value: 'Neuer Name' } });
+    const other = () => within(screen.getByRole('complementary', { name: 'Templates' })).getByRole('button', { name: /Viele Anfragen/ });
+    await fireEvent.click(other());
+    let ask = screen.getByRole('alertdialog');
+    await fireEvent.click(within(ask).getByRole('button', { name: 'Abbrechen' }));
+    expect(name().value).toBe('Neuer Name');
+    expect(store.selectedPresetId).toBe('p1');
+    await fireEvent.click(other());
+    ask = screen.getByRole('alertdialog');
+    await fireEvent.click(within(ask).getByRole('button', { name: 'Verwerfen' }));
+    await waitFor(() => expect(name().value).toBe('Viele Anfragen'));
+  });
+
+  it('UI-012/AK8: Parameter nach Gruppen mit Zahl geänderter Werte, Suche und Filter', async () => {
+    await openTemplates();
+    await fireEvent.click(screen.getByRole('tab', { name: /Parameter/ }));
+    const groups = within(screen.getByRole('navigation', { name: 'Gruppen' }));
+    expect(groups.getByRole('button', { name: /Netz/ }).textContent).toContain('1 geändert');
+    expect(groups.getByRole('button', { name: /Speicher/ }).textContent).not.toContain('geändert');
+    const names = () => [...document.querySelectorAll('.param .name')].map((n) => n.textContent);
+    expect(names()).toEqual(['--port', '--host']);
+    await fireEvent.click(groups.getByRole('button', { name: /Speicher/ }));
+    expect(names()).toEqual(['--max-model-len']);
+    // die Suche geht über alle Gruppen
+    await fireEvent.input(screen.getByRole('searchbox', { name: 'Parameter suchen' }), { target: { value: 'adresse' } });
+    expect(names()).toEqual(['--host']);
+    await fireEvent.input(screen.getByRole('searchbox', { name: 'Parameter suchen' }), { target: { value: '' } });
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'nur geänderte' }));
+    expect(names()).toEqual(['--port']);
+  });
+
+  it('CMD-010/AK3: ein Standard-Template lässt sich nur unter neuem Namen speichern', async () => {
+    await openTemplates();
+    store.selectedPresetId = 's1';
+    await waitFor(() => expect(screen.getByTestId('standard-badge')).toBeTruthy());
+    expect(screen.queryByRole('textbox', { name: 'Name des Templates' })).toBeNull();
+    editor.set('--port', 9000);
+    await tick();
+    const bar = within(screen.getByTestId('savebar'));
+    expect(bar.queryByRole('button', { name: 'Speichern' })).toBeNull();
+    await fireEvent.click(bar.getByRole('button', { name: 'Speichern unter …' }));
+    await fireEvent.click(within(screen.getByTestId('save-as')).getByRole('button', { name: 'Speichern' }));
+    await waitFor(() => expect(rpc('presets.save').length).toBe(1));
+    const saved = (rpc('presets.save')[0].params as any).preset;
+    expect(saved.id).not.toBe('s1');
+    expect(saved.settings.values['--port']).toBe(9000);
+    await waitFor(() => expect(editor.draft?.id).toBe(saved.id));
+    expect(editor.dirty).toBe(false);
+  });
+
+  it('CMD-010/AK4: die Startseite nennt bei Standard-Templates das Modell', async () => {
+    world.standards[0].preset.name = 'Vorgaben der Engine';
+    await open();
+    const row = within(screen.getByTestId('standard-names')).getByTestId('template-s1');
+    expect(row.textContent).toContain('Vorgaben der Engine, Qwen3-8B, vLLM stabil');
+    // eigene Templates tragen einen eigenen Namen und bleiben kurz
+    expect(screen.getByTestId('template-p1').textContent).toContain('Langer Kontext, vLLM stabil');
+  });
+
+  it('CMD-010/AK6: ohne eigenes Template öffnet „Templates“ das erste Standard-Template', async () => {
+    world.presets = [];
+    await open();
+    await go('Templates');
+    await waitFor(() => expect(editor.draft?.id).toBe('s1'));
+    expect(screen.getByTestId('standard-badge')).toBeTruthy();
+  });
+
+  it('MDL-011/AK2, UI-012/AK7: aus einem Modell entsteht ein neues Template mit vorbelegtem Modell', async () => {
+    await openTemplates();
+    store.newPresetFor('e2', '/m/Anderes', 'c9');
+    await waitFor(() => expect(editor.draft?.settings.model_ref).toBe('/m/Anderes'));
+    expect(editor.draft?.engine_id).toBe('e2');
+    expect(editor.isNew).toBe(true);
+    expect(screen.getByTestId('savebar').textContent).toContain('Noch nicht gespeichert');
+    // UI-012/AK7: auch das angefangene überlebt den Wechsel der Ansicht
+    await go('Start');
+    await go('Templates');
+    expect(editor.draft?.settings.model_ref).toBe('/m/Anderes');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+});
+
+describe('Einstellungen', () => {
+  it('UI-012/AK9: nach Themen, mit festem Modellnamen, Wächter, GPU-Freigabe und Reserve', async () => {
+    await open();
+    await go('Einstellungen');
+    const topic = (n: string) => fireEvent.click(within(screen.getByRole('navigation', { name: 'Themen der Einstellungen' })).getByRole('button', { name: n }));
+    const there = async (...keys: string[]) => {
+      for (const k of keys) expect(await screen.findByTestId(`setting-${k}`)).toBeTruthy();
+    };
+    await topic('Modell-Endpunkt');
+    await there('gateway_fixed_name', 'gateway_active_name', 'gateway_port', 'gateway_idle_s');
+    await topic('Ordner');
+    await there('download_reserve_gb');
+    await topic('Wächter');
+    await there('stall_after_s', 'stall_gpu_idle_percent', 'stall_restart', 'stall_restart_window_s', 'gpu_release_wait_s', 'gpu_release_tolerance_mib', 'gpu_release_on_timeout');
+
+    const field = within(screen.getByTestId('setting-stall_after_s'));
+    await fireEvent.change(field.getByRole('spinbutton'), { target: { value: '120' } });
+    await waitFor(() => expect(rpc('settings.set').at(-1)?.params).toEqual({ key: 'stall_after_s', value: 120 }));
+    await fireEvent.change(field.getByRole('spinbutton'), { target: { value: '1' } });
+    await waitFor(() => expect(field.getByRole('alert').textContent).toContain('5 bis 3600'));
+    await fireEvent.click(screen.getByRole('button', { name: 'Trotzdem starten' }));
+    await waitFor(() => expect(rpc('settings.set').at(-1)?.params).toEqual({ key: 'gpu_release_on_timeout', value: 'start' }));
+  });
+});
+
+describe('Gestaltung', () => {
+  it('UI-013/AK2: ohne geladenes Modell trägt kein Element den Verlauf', async () => {
+    await open();
+    const live = () => [...document.querySelectorAll('.ready, .live')];
+    for (const name of ['Start', 'Server', 'Modelle', 'Engines']) {
+      await go(name);
+      expect(live(), name).toEqual([]);
+    }
+    store.state = READY;
+    store.run = RUN;
+    await go('Start');
+    expect(screen.getByTestId('loaded').classList.contains('ready')).toBe(true);
+    expect(screen.getByTestId('slot').querySelector('.ready')).toBeTruthy();
+    // in der Liste nur die Zeile des geladenen Templates
+    const marked = [...screen.getByTestId('templates').querySelectorAll('li')].filter((l) => l.querySelector('.mark.ready'));
+    expect(marked.map((l) => l.dataset.testid)).toEqual(['template-p1']);
+  });
+
+  it('UI-013/AK4: Schaubilder nennen gemessene Werte als Text und sagen sonst „nicht verfügbar“', async () => {
+    await open(() => {
+      store.state = READY;
+      store.run = RUN;
+    });
+    await waitFor(() => expect(screen.getByTestId('gpu-memory').textContent).toContain('25'));
+    expect(screen.getByTestId('gpu-memory').textContent).toContain('8.0 GiB');
+    expect(screen.getByTestId('gpu-load').textContent).toContain('63');
+    expect(screen.getByTestId('gpu-load').textContent).toContain('52 °C');
+    await waitFor(() => expect(screen.getByTestId('throughput').textContent).toContain('180'), { timeout: 5000 });
+
+    metrics.telemetry = { samples: 1, notes: [], gpus: [{ ...world.telemetry.gpus[0], vram_used_bytes: null, utilization_pct: null, temperature_c: null, power_w: null }] } as any;
+    metrics.throughput = { available: false, tokens_per_s: null, metric: null, note: 'die Engine nennt keine Kennzahl' } as any;
+    await tick();
+    expect(screen.getByTestId('gpu-memory').textContent).toContain('nicht verfügbar');
+    expect(screen.getByTestId('gpu-load').textContent).toContain('nicht verfügbar');
+    expect(screen.getByTestId('loaded').textContent).toContain('Durchsatz nicht verfügbar: die Engine nennt keine Kennzahl');
+  });
+
+  it('UI-013/AK4: ein neuer Lauf zeigt keine Werte des vorigen', async () => {
+    await open(() => {
+      store.state = READY;
+      store.run = RUN;
+    });
+    await waitFor(() => expect(metrics.rates.length).toBeGreaterThan(1), { timeout: 8000 });
+    expect(screen.getByTestId('loaded').querySelector('.plot')).toBeTruthy();
+    store.state = { ...READY, pid: 8 };
+    await tick();
+    expect(screen.getByTestId('loaded').querySelector('.plot')).toBeNull();
+    expect(screen.getByTestId('throughput').textContent).toContain('wird gemessen');
+  });
+});
+
+vi.setConfig({ testTimeout: 30_000 });

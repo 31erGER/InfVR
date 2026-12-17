@@ -1,5 +1,5 @@
 //! Mitgelieferte Rezepte mit Container-Variante gegen Solldateien (ENG-026/AK5, AK8;
-//! ENG-029/AK1, AK3, AK5; ENG-032/AK1, AK2, AK4, AK5).
+//! ENG-029/AK1, AK3, AK5; ENG-031/AK2, AK5; ENG-032/AK1, AK2, AK4, AK5).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -11,7 +11,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use infvr_adapters::engines::{
-    self, EngineAdapter, PaitonAdapter, RadianceAdapter, parse_radiance_help,
+    self, EngineAdapter, LlamaCppAdapter, PaitonAdapter, RadianceAdapter, parse_llama_help,
+    parse_radiance_help,
 };
 use infvr_core::container::{ContainerFacts, ContainerInstall, Runtime, plan_container_launch};
 use infvr_core::engine::{EngineInstallation, InstallOrigin, LaunchPlan, plan_launch};
@@ -131,6 +132,8 @@ fn facts(c: &ContainerInstall) -> ContainerFacts {
         inputs: c.inputs.clone(),
         version: String::new(),
         existing: BTreeSet::new(),
+        card: None,
+        parts: BTreeSet::new(),
     }
 }
 
@@ -172,7 +175,7 @@ fn eng_026_ak5_ak8_solldateien_der_mitgelieferten_rezepte() {
     let kinds: Vec<&str> = recipes.iter().map(|(k, _)| k.as_str()).collect();
     assert_eq!(
         kinds,
-        ["radiance", "paiton"],
+        ["radiance", "paiton", "llamacpp"],
         "neue Container-Variante braucht eine Solldatei"
     );
     compare("paiton-qwen4-35b.befehl.txt", &paiton_line());
@@ -180,6 +183,12 @@ fn eng_026_ak5_ak8_solldateien_der_mitgelieferten_rezepte() {
         "radiance-docker.befehl.txt",
         &radiance_plans().1.command.to_shell_line(),
     );
+    for variant in ["vulkan", "rocm"] {
+        compare(
+            &format!("llamacpp-{variant}.befehl.txt"),
+            &llama_plan(variant, LLAMA_MODEL).command.to_shell_line(),
+        );
+    }
     for (kind, r) in &recipes {
         assert!(warnings(r).is_empty(), "{kind}: {:?}", warnings(r));
         for v in r.variants.iter().filter(|v| v.is_container()) {
@@ -561,6 +570,8 @@ fn eng_027_ak4_gleicher_befehl_beider_laufzeiten() {
             inputs: BTreeMap::new(),
             version: "1.0".into(),
             existing: BTreeSet::new(),
+            card: None,
+            parts: BTreeSet::new(),
         };
         let inside = plan_container_launch(
             &s,
@@ -581,5 +592,89 @@ fn eng_027_ak4_gleicher_befehl_beider_laufzeiten() {
         assert_eq!(&args[at + 1..], &local.command.args[..], "{kind}");
         assert_eq!(inside.config_file, local.config_file, "{kind}");
         assert_eq!(inside.command.program, "docker");
+    }
+}
+
+const LLAMA_HELP: &str = include_str!("fixtures/llama-server-1.2.0-help.txt");
+const LLAMA_MODEL: &str = "/home/u/modelle/Qwen3-8B-Q4_K_M.gguf";
+
+/// Das mitgelieferte Template in einer Variante des Rezepts, GPU mit renderD128 und card1.
+fn llama_plan(variant: &str, model: &str) -> LaunchPlan {
+    let recipe = Recipe::from_toml(LlamaCppAdapter.default_recipe().unwrap()).unwrap();
+    let v = recipe.variants.iter().find(|v| v.id == variant).unwrap();
+    let spec = v.container.as_ref().unwrap();
+    let schema = parse_llama_help(LLAMA_HELP).unwrap();
+    let mut s = LaunchSettings {
+        model_ref: Some(model.into()),
+        ..LaunchSettings::default()
+    };
+    s.set(ParamPath::top("--n-gpu-layers"), json!("all"));
+    s.set(ParamPath::top("--metrics"), json!(true));
+    s.set(ParamPath::top("--port"), json!(8001));
+    let image = spec.image.replace("{version}", "1.2.0");
+    let c = ContainerInstall {
+        program: "docker".into(),
+        image: image.clone(),
+        digest: "ghcr.io/ggml-org/llama.cpp@sha256:0000000000000000000000000000000000000000000000000000000000000001".into(),
+        options: v.id.clone(),
+        inputs: BTreeMap::new(),
+        previous: None,
+    };
+    let inst = EngineInstallation {
+        id: uuid::Uuid::nil(),
+        name: "llama.cpp".into(),
+        kind: "llamacpp".into(),
+        program: image,
+        detected_version: "1.2.0".into(),
+        fingerprint: String::new(),
+        default_env: BTreeMap::new(),
+        origin: InstallOrigin::External,
+        runtime: Runtime::Container,
+        container: Some(c.clone()),
+    };
+    let facts = ContainerFacts {
+        card: Some("/dev/dri/card1".into()),
+        existing: BTreeSet::from([model.into()]),
+        ..facts(&c)
+    };
+    plan_container_launch(
+        &s,
+        &schema,
+        &inst,
+        &c,
+        &LlamaCppAdapter.profile(),
+        spec,
+        &facts,
+        &engines::image_ref(&c),
+        &BTreeSet::new(),
+        None,
+        None,
+    )
+    .unwrap()
+}
+
+/// ENG-031/AK2: Beide Varianten sind Container mit veröffentlichtem Image; Vulkan ist die
+/// empfohlene, die Empfehlung über alle Engines bleibt Radiance (E-030, E-040). Nur der Port
+/// des Presets ist offen, das Modell nur lesend eingehängt.
+#[test]
+fn eng_031_ak2_vulkan_vor_rocm() {
+    let recipe = Recipe::from_toml(LlamaCppAdapter.default_recipe().unwrap()).unwrap();
+    let mut order: Vec<_> = recipe.variants.iter().map(|v| (v.rank, &v.id)).collect();
+    order.sort();
+    let ids: Vec<&str> = order.iter().map(|(_, id)| id.as_str()).collect();
+    assert_eq!(ids, ["vulkan", "rocm"]);
+    let radiance = Recipe::from_toml(RadianceAdapter.default_recipe().unwrap()).unwrap();
+    let best = radiance.variants.iter().map(|v| v.rank).min().unwrap();
+    for v in &recipe.variants {
+        assert!(v.is_container() && v.latest.is_some(), "{}", v.id);
+        assert!(v.rank > best, "{}", v.id);
+        let plan = llama_plan(&v.id, LLAMA_MODEL);
+        assert_eq!(plan.endpoint_url, "http://127.0.0.1:8001");
+        assert_eq!(plan.health_url, "http://127.0.0.1:8001/health");
+        let line = plan.command.to_shell_line();
+        assert!(line.contains("-p 127.0.0.1:8001:8080"), "{line}");
+        assert!(line.contains(&format!("{LLAMA_MODEL}:{LLAMA_MODEL}:ro")));
+        assert!(line.contains("--host 0.0.0.0"), "{line}");
+        assert!(line.contains("--port 8080"), "{line}");
     }
 }

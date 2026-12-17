@@ -8,7 +8,9 @@
   import Copy from './Copy.svelte';
 
   let t = $derived(store.target);
-  let presets = $derived(store.allPresets());
+  let own = $derived(store.allPresets());
+  // CMD-010/AK4: auch ein Standard-Template kann Ziel sein
+  let presets = $derived([...own, ...store.standards.map((s) => s.preset)]);
   // startbar: die Installation der Engine ist registriert
   let startable = $derived(presets.filter((p) => store.engines.some((e) => e.id === p.engine_id)));
   let target = $derived(t?.target ? (presets.find((p) => p.id === t.target?.id) ?? null) : null);
@@ -21,7 +23,8 @@
     return store.engines.find((e) => e.id === p.engine_id)?.name ?? 'Engine nicht mehr vorhanden';
   }
   function modelOf(p: ServerPreset): string {
-    return store.presets.find((g) => g.presets.some((q) => q.id === p.id))?.model ?? p.settings.model_ref ?? '–';
+    const group = store.presets.find((g) => g.presets.some((q) => q.id === p.id))?.model;
+    return group ?? store.standards.find((s) => s.preset.id === p.id)?.model ?? p.settings.model_ref ?? '–';
   }
 
   // AK2: Endet für den Wechsel ein laufender Server, fragt die Oberfläche vorher.
@@ -74,9 +77,16 @@
     <span class="label">{busy ? 'wechselt …' : 'Ziel wählen und starten'}</span>
     <select bind:this={picker} disabled={busy || !startable.length} onchange={(e) => choose((e.currentTarget as HTMLSelectElement).value)}>
       <option value="">{startable.length ? 'Template wählen …' : 'kein startbares Template'}</option>
-      {#each startable as p (p.id)}
+      {#each startable.filter((p) => own.includes(p)) as p (p.id)}
         <option value={p.id} disabled={p.id === t?.target?.id}>{p.name} · {modelOf(p)}</option>
       {/each}
+      {#if startable.some((p) => !own.includes(p))}
+        <optgroup label="Standard-Templates">
+          {#each startable.filter((p) => !own.includes(p)) as p (p.id)}
+            <option value={p.id} disabled={p.id === t?.target?.id}>{p.name} · {modelOf(p)}</option>
+          {/each}
+        </optgroup>
+      {/if}
     </select>
   </label>
 </section>

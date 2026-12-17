@@ -1,0 +1,14 @@
+# Preset-Vorlage (CMD-009/AK11): gilt ohne `entry` für jedes Modell, das Radiance lesen kann und
+# zu dem es keine eigene Vorlage gibt. Kein Wert außer dem Modell; nichts daran ist zu belegen.
+
+id = "radiance-vorgaben"
+title = "Vorgaben der Engine"
+purpose = "Startet nur mit dem Modell; alles Übrige bestimmt die Engine selbst."
+engine = "radiance"
+# E-030: Radiance ist die Vorgabe, bis Paiton auf dem Zielrechner stabil läuft
+default_target = true
+checked = true
+source = "keine eigenen Werte; es gelten die Vorgaben der installierten Engine"
+
+[values]
+model = "{model_path}"

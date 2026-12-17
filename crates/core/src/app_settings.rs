@@ -1,5 +1,5 @@
 //! Einstellungen für Grenzen von Verlauf und Protokollen (RES-006), Modell-Endpunkt
-//! (GW-012, GW-016, GW-017), Erscheinungsbild (UI-001) und die Wächter der Steuerungsebene
+//! (GW-012, GW-016, GW-017), Erscheinungsbild und Oberfläche (UI-001, UI-011) und die Wächter der Steuerungsebene
 //! (GW-022, PROC-014).
 //!
 //! Grenzen werden in greifbaren Größen geführt (Zeilen, Sitzungen, Sekunden); den daraus
@@ -59,6 +59,8 @@ pub struct AppSettings {
     pub gateway_allowed_origins: Vec<String>,
     /// Erscheinungsbild der Oberfläche (UI-001/AK1, AK4)
     pub appearance: Appearance,
+    /// neue oder bisherige Oberfläche (UI-011/AK1, AK3)
+    pub interface: Interface,
     /// fester Modellname für das Ziel-Preset; leer schaltet ihn ab (GW-016/AK1)
     pub gateway_fixed_name: String,
     /// Ziel-Preset des festen Modellnamens; ohne Angabe kein Ziel (GW-016)
@@ -117,6 +119,17 @@ pub enum Appearance {
     Dark,
 }
 
+/// Welche der beiden Oberflächen gezeigt wird (UI-011/AK1). Die Wahl liegt beim Dienst, damit
+/// Desktop-App und Browser dasselbe zeigen (UI-011/AK3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum Interface {
+    #[default]
+    New,
+    Classic,
+}
+
 /// Entscheidung zur selbsttätigen Suche nach Engine-Updates (ENG-019/AK2, AK6). Ohne
 /// Antwort gilt Nein.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, ts_rs::TS)]
@@ -166,6 +179,7 @@ impl Default for AppSettings {
             gateway_max_body_mib: 256,
             gateway_allowed_origins: Vec::new(),
             appearance: Appearance::default(),
+            interface: Interface::default(),
             gateway_fixed_name: "local-default".into(),
             gateway_fixed_target: None,
             gateway_active_name: "active".into(),
@@ -204,6 +218,7 @@ pub enum Setting {
     GatewayMaxBodyMib,
     GatewayAllowedOrigins,
     Appearance,
+    Interface,
     GatewayFixedName,
     GatewayFixedTarget,
     GatewayActiveName,
@@ -221,7 +236,7 @@ pub enum Setting {
 }
 
 impl Setting {
-    pub const ALL: [Setting; 31] = [
+    pub const ALL: [Setting; 32] = [
         Setting::RingLines,
         Setting::SessionLogs,
         Setting::LogSessionsKept,
@@ -239,6 +254,7 @@ impl Setting {
         Setting::GatewayMaxBodyMib,
         Setting::GatewayAllowedOrigins,
         Setting::Appearance,
+        Setting::Interface,
         Setting::GatewayFixedName,
         Setting::GatewayFixedTarget,
         Setting::GatewayActiveName,
@@ -274,6 +290,7 @@ impl Setting {
             Setting::GatewayMaxBodyMib => "gateway_max_body_mib",
             Setting::GatewayAllowedOrigins => "gateway_allowed_origins",
             Setting::Appearance => "appearance",
+            Setting::Interface => "interface",
             Setting::GatewayFixedName => "gateway_fixed_name",
             Setting::GatewayFixedTarget => "gateway_fixed_target",
             Setting::GatewayActiveName => "gateway_active_name",
@@ -319,6 +336,7 @@ impl Setting {
             | Setting::GatewayAutostart
             | Setting::GatewayAllowedOrigins
             | Setting::Appearance
+            | Setting::Interface
             | Setting::GatewayFixedName
             | Setting::GatewayFixedTarget
             | Setting::GatewayActiveName
@@ -509,6 +527,13 @@ impl AppSettings {
                         expected: "system, light oder dark",
                     })?
             }
+            Setting::Interface => {
+                self.interface =
+                    serde_json::from_value(value.clone()).map_err(|_| SettingError::WrongType {
+                        key: setting.key(),
+                        expected: "new oder classic",
+                    })?
+            }
             Setting::GatewayFixedName | Setting::GatewayActiveName => {
                 let name = value.as_str().ok_or(SettingError::WrongType {
                     key: setting.key(),
@@ -614,6 +639,7 @@ impl AppSettings {
                 self.gateway_allowed_origins = d.gateway_allowed_origins
             }
             Setting::Appearance => self.appearance = d.appearance,
+            Setting::Interface => self.interface = d.interface,
             Setting::GatewayFixedName => self.gateway_fixed_name = d.gateway_fixed_name,
             Setting::GatewayFixedTarget => self.gateway_fixed_target = d.gateway_fixed_target,
             Setting::GatewayActiveName => self.gateway_active_name = d.gateway_active_name,

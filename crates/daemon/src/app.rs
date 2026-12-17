@@ -68,6 +68,7 @@ mod folders;
 mod gateway;
 mod guardrails;
 mod release;
+mod standards;
 mod throughput;
 pub use gateway::{
     SERVER_UNIT, autostart_unit, autostart_unit_path, server_unit, server_unit_path,
@@ -93,6 +94,8 @@ struct AppInner {
     job_cancel: Mutex<Option<watch::Sender<bool>>>,
     /// Modellkatalog (MDL-016/AK6: gehört dem Dienst)
     catalog: Catalog,
+    /// Installationen, deren Schema schon im Hintergrund erfragt wurde (CMD-010/AK5)
+    schema_asked: Mutex<std::collections::BTreeSet<Uuid>>,
     /// letzte Verwendung je Katalogeintrag (Spec v1.2 §8: nicht in der Katalogdatei)
     last_used: Mutex<std::collections::BTreeMap<Uuid, String>>,
     /// Betriebsart des Programms, das die Anwendungslogik beherbergt
@@ -278,6 +281,7 @@ impl App {
                 job_cancel: Mutex::new(None),
                 catalog: Catalog::new(&dirs_config, &dirs_cache, supervisor_for_catalog),
                 last_used: Mutex::new(std::collections::BTreeMap::new()),
+                schema_asked: Mutex::new(std::collections::BTreeSet::new()),
                 mode: Mutex::new(RunMode::Desktop),
                 retire: watch::channel(false).0,
                 system: Mutex::new(SystemEnv::detect()),
@@ -2300,10 +2304,9 @@ impl App {
         // MDL-011/AK1: bei benannten Modellen in deren Eintrag
         infvr_core::gateway::with_model_instance(&mut settings, &profile.model_names);
         // GW-003/AK3: alle Namen des Presets an die Engine, wo ihr Parameter mehrere nimmt
-        if let infvr_core::gateway::ModelNames::Param { param } = &profile.model_names {
-            let list = schema
-                .find(&param.section, &param.name)
-                .is_some_and(|d| d.value_type == infvr_core::schema::ValueType::StringList);
+        if let infvr_core::gateway::ModelNames::Param { param, .. } = &profile.model_names {
+            let def = schema.find(&param.section, &param.name);
+            let list = profile.model_names.takes_list(def);
             let named = ServerPreset {
                 settings: settings.clone(),
                 ..preset.clone()
@@ -2388,7 +2391,9 @@ impl App {
             let (display, _, _) = app.plan(&p, Reveal::Mask)?;
             let (plan, mask, _) = app.plan(&p, Reveal::Real)?;
             let container = app.container_start(&inst, adapter.as_ref(), &p.settings)?;
-            let prereqs = app.start_prerequisites(&inst, adapter.as_ref());
+            let mut prereqs = app.start_prerequisites(&inst, adapter.as_ref());
+            // ENG-031/AK3
+            prereqs.1.extend(adapter.start_hints(&p.settings));
             Ok((plan, check_args, display, mask, (container, prereqs)))
         })
         .await?;
@@ -2755,6 +2760,7 @@ impl App {
                     let groups = app.group_presets(&listing.presets);
                     to_value(PresetList {
                         groups,
+                        standards: app.standards(&listing.presets),
                         errors: listing.errors,
                     })
                 })
@@ -2766,6 +2772,7 @@ impl App {
                 let app = self.clone();
                 let copy = preset.clone();
                 let saved = blocking(move || {
+                    app.refuse_standard(preset.id, "überschreiben")?;
                     let store = app.presets();
                     let listing = store.list();
                     // GW-003/AK6: ohne Modellnamen vergibt der Dienst einen
@@ -2823,8 +2830,11 @@ impl App {
             "presets.delete" => {
                 let IdParam { id } = params(p)?;
                 let app = self.clone();
-                let deleted =
-                    blocking(move || app.presets().delete(id).map_err(io).and_then(to_value)).await;
+                let deleted = blocking(move || {
+                    app.refuse_standard(id, "löschen")?;
+                    app.presets().delete(id).map_err(io).and_then(to_value)
+                })
+                .await;
                 self.gw_invalidate();
                 deleted
             }
@@ -3262,7 +3272,11 @@ impl App {
                     let (inst, adapter) = app.install(engine_id)?;
                     let schema = app.schema_of(&inst, adapter.as_ref())?;
                     let profile = adapter.profile();
-                    let Delivery::Cli { model } = profile.delivery else {
+                    let Delivery::Cli {
+                        model,
+                        separate_values,
+                    } = profile.delivery
+                    else {
                         return Err(bad("diese Engine wird per Konfigurationsdatei gesteuert"));
                     };
                     let layout = CliLayout {
@@ -3270,6 +3284,7 @@ impl App {
                             .chain(profile.launcher_args)
                             .collect(),
                         model,
+                        separate_values,
                     };
                     parse_cli(&line, &schema, &layout)
                         .map_err(bad)

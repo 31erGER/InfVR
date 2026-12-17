@@ -3,7 +3,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { type Rgba, colors, contrast, over, parseCss } from './css';
+import { colorVars, failures, GRAPHIC, type Pair, TEXT, unchecked, weakest } from '../test/contrast';
+import { parseCss } from './css';
 
 const css = readFileSync(resolve(__dirname, '../app.css'), 'utf8');
 const rules = parseCss(css);
@@ -16,11 +17,7 @@ function themeBlock(theme: 'light' | 'dark') {
 
 const themes = { light: themeBlock('light'), dark: themeBlock('dark') };
 
-/** Gruppen aus Spec §3.4. `over` nennt den deckenden Untergrund für halbdurchsichtige Flächen. */
-type Pair = { group: string; fg: string[]; bg: string[]; min: number; over?: string };
-
-const TEXT = 4.5;
-const GRAPHIC = 3;
+/** Gruppen aus Spec §3.4. */
 const PAIRS: Pair[] = [
   { group: '--text auf Grund, Kachel, Ausgabe, Schaltfläche', fg: ['--text'], bg: ['--bg', '--surface', '--surface-2', '--control-bg', '--field-bg'], min: TEXT },
   { group: '--muted auf Grund, Kachel, Ausgabe, Schaltfläche, gewähltem Eintrag', fg: ['--muted'], bg: ['--bg', '--surface', '--surface-2', '--control-bg', '--selected-bg', '--field-bg'], min: TEXT },
@@ -81,39 +78,6 @@ const WITHOUT_PAIR: Record<string, string> = {
   '--scrim': 'abgedunkelter Grund hinter Dialogen',
 };
 
-function value(theme: 'light' | 'dark', name: string): Rgba[] {
-  const v = themes[theme][name];
-  if (v === undefined) throw new Error(`${theme}: ${name} fehlt in der Farbdefinition`);
-  const c = colors(v);
-  if (!c.length) throw new Error(`${theme}: ${name} ist kein Farbwert: ${v}`);
-  return c;
-}
-
-/** schwächstes Paar einer Gruppe */
-function weakest(theme: 'light' | 'dark', pair: Pair): { ratio: number; what: string } {
-  let best = { ratio: Infinity, what: '' };
-  for (const f of pair.fg) {
-    for (const b of pair.bg) {
-      for (const fc of value(theme, f)) {
-        for (const raw of value(theme, b)) {
-          const base = pair.over ? value(theme, pair.over)[0] : null;
-          const bc = base ? over(raw, base) : raw;
-          if (bc.a < 1) throw new Error(`${theme}: ${b} ist durchsichtig; Untergrund fehlt`);
-          const fg = fc.a < 1 ? over(fc, bc) : fc;
-          const r = contrast(fg, bc);
-          if (r < best.ratio) best = { ratio: r, what: `${f} auf ${b}` };
-        }
-      }
-    }
-  }
-  return best;
-}
-
-const colorVars = (theme: 'light' | 'dark') =>
-  Object.entries(themes[theme])
-    .filter(([k, v]) => k.startsWith('--') && colors(v).length > 0)
-    .map(([k]) => k);
-
 describe('Farbdefinition', () => {
   it('UI-001/AK7: je Schema ein Block mit color-scheme, damit Auswahllisten und Bildlaufleisten folgen', () => {
     expect(themes.light['color-scheme']).toBe('light');
@@ -124,23 +88,16 @@ describe('Farbdefinition', () => {
   });
 
   it('UI-004/AK1: beide Schemata definieren dieselben Farben', () => {
-    expect(colorVars('light').sort()).toEqual(colorVars('dark').sort());
+    expect(colorVars(themes.light).sort()).toEqual(colorVars(themes.dark).sort());
   });
 
   for (const theme of ['light', 'dark'] as const) {
     it(`UI-004/AK1, UI-004/AK2: Kontraste im Schema ${theme} (Spec §3.4)`, () => {
-      const failures: string[] = [];
-      for (const pair of PAIRS) {
-        const w = weakest(theme, pair);
-        if (w.ratio < pair.min) failures.push(`${pair.group}: ${w.what} ${w.ratio.toFixed(2)} < ${pair.min}`);
-      }
-      expect(failures).toEqual([]);
+      expect(failures(themes[theme], PAIRS)).toEqual([]);
     });
 
     it(`UI-004/AK1: jeder Farbwert im Schema ${theme} ist geprüft oder begründet ausgenommen`, () => {
-      const checked = new Set(PAIRS.flatMap((p) => [...p.fg, ...p.bg, ...(p.over ? [p.over] : [])]));
-      const unchecked = colorVars(theme).filter((k) => !checked.has(k) && !(k in WITHOUT_PAIR));
-      expect(unchecked).toEqual([]);
+      expect(unchecked(themes[theme], PAIRS, WITHOUT_PAIR)).toEqual([]);
     });
   }
 
@@ -158,8 +115,8 @@ describe('Farbdefinition', () => {
     };
     for (const [group, [light, dark]] of Object.entries(spec)) {
       const pair = PAIRS.find((p) => p.group === group)!;
-      expect(weakest('light', pair).ratio, `${group} hell`).toBeCloseTo(light, 1);
-      expect(weakest('dark', pair).ratio, `${group} dunkel`).toBeCloseTo(dark, 1);
+      expect(weakest(themes.light, pair).ratio, `${group} hell`).toBeCloseTo(light, 1);
+      expect(weakest(themes.dark, pair).ratio, `${group} dunkel`).toBeCloseTo(dark, 1);
     }
   });
 });

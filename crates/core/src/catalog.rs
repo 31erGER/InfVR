@@ -364,16 +364,47 @@ impl KnownFile {
         let Some(stem) = lower.strip_suffix(&self.extension.to_ascii_lowercase()) else {
             return false;
         };
-        let number = |s: &str| s.parse::<u32>().ok();
-        let later_part = || {
-            let (left, total) = stem.rsplit_once("-of-")?;
-            let (_, part) = left.rsplit_once('-')?;
-            number(total)?;
-            Some(number(part)? > 1)
-        };
         self.companions.iter().any(|c| stem.starts_with(c.as_str()))
-            || (self.shards && later_part().unwrap_or(false))
+            || (self.shards && split_part(stem).is_some_and(|(_, part, _)| part > 1))
     }
+
+    /// Namen aller Teile des geteilten Modells, zu dem die Datei gehört; leer, wenn sie
+    /// allein steht (ENG-031/AK5).
+    pub fn part_names(&self, name: &str) -> Vec<String> {
+        let cut = name.len().saturating_sub(self.extension.len());
+        let (Some(stem), Some(ext)) = (name.get(..cut), name.get(cut..)) else {
+            return Vec::new();
+        };
+        if !self.shards || !ext.eq_ignore_ascii_case(&self.extension) {
+            return Vec::new();
+        }
+        match split_part(stem) {
+            Some((base, _, total)) if total <= MAX_PARTS => (1..=total)
+                .map(|n| format!("{base}-{n:05}-of-{total:05}{ext}"))
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+}
+
+/// Mehr Teile nimmt kein Modell; begrenzt, was ein Dateiname auslösen kann
+const MAX_PARTS: u32 = 1000;
+
+/// Zerlegt `<Name>-<Teil>-of-<Anzahl>` (je fünfstellig) in Name, Teil und Anzahl.
+fn split_part(stem: &str) -> Option<(&str, u32, u32)> {
+    let number = |s: &str| {
+        (s.len() == 5 && s.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| s.parse::<u32>().ok())
+            .flatten()
+    };
+    let (left, total) = stem.rsplit_once("-of-")?;
+    let (base, part) = left.rsplit_once('-')?;
+    Some((base, number(part)?, number(total)?))
+}
+
+/// Name eines Modells ohne die Nummer seiner Teildatei.
+pub fn without_part_number(stem: &str) -> &str {
+    split_part(stem).map_or(stem, |(base, _, _)| base)
 }
 
 /// Das Format „Hugging-Face-Ordner“, wie ein Adapter es meldet, der es laden kann.

@@ -53,13 +53,15 @@ Beim ersten Öffnen steht der Assistent da. Fehlt auf dem Rechner etwas, nennt e
 
 1. **Engine:** „Radiance, In Docker“ **Installieren**. InfVR lädt das Image mit `docker pull`.
 2. **Modell:** Zuerst den Ordner angeben, in dem deine Modelle liegen (etwa `/home/<name>/ai/models`), und **Übernehmen**. InfVR sagt sofort, wie viele Modelle darin liegen und wie viele die Engine lesen kann. Dann eines wählen oder „Qwen4-35B-A3B, IQ4R“ **Laden**; es landet in diesem Ordner. Die Rückfrage nennt Quelle, Größe, Ziel und freien Platz.
-   GGUF-Dateien zählt InfVR mit, aber noch keine Engine in InfVR liest sie: Radiance nimmt `.rad` und Hugging-Face-Ordner, vLLM Hugging-Face-Ordner.
+   Welche Engine was liest: Radiance `.rad` und Hugging-Face-Ordner, vLLM Hugging-Face-Ordner, llama.cpp GGUF-Dateien (siehe [Abschnitt 7](#7-gguf-modelle-mit-llamacpp)).
 3. **Template:** Ein Template ist die gespeicherte Startkonfiguration aus Engine, Modell und Einstellungen. Alles ist ausgefüllt; prüfen und **Template speichern**. Der Modellname darin ist der Name, unter dem Clients es anfragen. Die Templates liegen als kleine Textdateien in einem eigenen Ordner, vorgeschlagen wird `templates` neben dem Modellordner.
 4. **Verbinden:** **Adresse einschalten**, dann **Testanfrage senden**. Darunter stehen Adresse, Schlüssel und Modellname für Paperclip und Pi.
 
 Mit **Ändern** lässt sich jeder Schritt wieder öffnen, ohne Eingaben zu verlieren; **Beibehalten** verlässt ihn unverändert. Beide Ordner, auch ein anderer Modellordner für eine einzelne Engine, stehen später unter **Einstellungen → Ordner**.
 
 Die Werte des Templates stammen von der Modellkarte und aus der [Radiance-Anleitung](Radiance-auf-Kubuntu-26-einrichten.md) (E-037) und sind auf diesem Rechner ungeprüft.
+
+Im Reiter „Templates“ stehen darunter die **Standard-Templates** jedes gefundenen Modells, bei Qwen4 etwa zusätzlich für eine einzelne lange Sitzung oder mit dem N-Gramm-Speicher im Arbeitsspeicher. Sie starten ohne weitere Einrichtung und bleiben, wie sie sind; eigene Werte behältst du mit **Speichern unter …**.
 
 ## 5. Zweites Modell und Wechsel
 
@@ -78,6 +80,15 @@ Die Startseite zeigt, welches Template läuft, und unter „Letzte Wechsel“, w
 1. **Start → Modell einrichten**, im ersten Schritt **Engine ändern → Weitere Möglichkeiten anzeigen → Paiton**, **Installieren**. Die Systemprüfung (Einstellungen) zeigt zu Kernel 7.0.x einen Hinweis, sonst sollte dort nichts Rotes stehen.
 2. Modell und Template wie oben. Beim ersten Start lädt das Image die Gewichte selbst in den Zwischenspeicher (rund 45 GB); das dauert.
 3. Bleibt Paiton bei 0 Token je Sekunde hängen, ist das der berichtete Fehler auf Kernel 7.0.x; bitte die letzten Zeilen des Terminals mitschicken.
+
+## 7. GGUF-Modelle mit llama.cpp
+
+1. **Start → Modell einrichten**, im ersten Schritt **Engine ändern → Weitere Möglichkeiten anzeigen → „llama.cpp – In Docker, mit Vulkan“**, **Installieren** (rund 320 MB). Die Variante mit ROCm lädt rund 7,8 GB und ist nur zum Vergleich nötig.
+2. Ein GGUF-Modell aus dem Modellordner wählen. Von einem geteilten Modell (`…-00001-of-00003.gguf`) steht nur ein Eintrag da; die übrigen Teile kommen von selbst dazu.
+3. Das Template „Ganz auf der GPU“ speichern und starten.
+4. Im Terminal auf der Startseite nachsehen, ob die GPU gefunden ist. Steht dort `no usable GPU found`, rechnet llama.cpp auf der CPU: InfVR meldet „bereit“, aber die Antworten kommen sehr langsam.
+
+Bisher ist nur der Betrieb ohne GPU geprüft (llama.cpp 1.2.0). Ob das Image die R9700 findet, alle Schichten auslagert und den GPU-Speicher beim Wechsel freigibt, zeigt erst dieser Test.
 
 ## Was zurückmelden
 

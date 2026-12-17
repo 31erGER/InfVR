@@ -68,7 +68,7 @@ Die Logik steht nur in den Shell-Skripten. Die PowerShell-Dateien sind dünne Au
 | `tools/check-ak.sh <Phase>` | `pwsh tools/check-ak.ps1 -Phase <Phase>` | AK-Abdeckung |
 | `tools/doku.sh` | `pwsh tools/werkzeug.ps1 doku.sh` | Dokumentation prüfen |
 | `tools/leistung.sh` | `pwsh tools/leistung.ps1` | Leistungsziele messen |
-| `tools/bildschirmfotos.sh [--nur-belege]` | `pwsh tools/bildschirmfotos.ps1 [--nur-belege]` | Bildschirmfotos jeder Ansicht und der Dialoge in beiden Farbschemata und drei Breiten nach `dist/bildschirmfotos`, aufgenommen in WebKitGTK; misst Überstand am Rand, Farbschema der Web-Ansicht, Schriften und Kosten der Unschärfe (`bericht.txt`). `--nur-belege`: nur die Messungen |
+| `tools/bildschirmfotos.sh [--bisherig] [--nur-belege]` | `pwsh tools/bildschirmfotos.ps1 [--bisherig] [--nur-belege]` | Bildschirmfotos jeder Ansicht und der Dialoge in beiden Farbschemata und drei Breiten nach `dist/bildschirmfotos`, aufgenommen in WebKitGTK; misst Überstand am Rand, Farbschema der Web-Ansicht, Schriften und Kosten der Unschärfe (`bericht.txt`). `--bisherig`: die bisherige Oberfläche statt der neuen (UI-011). `--nur-belege`: nur die Messungen |
 | `tools/check-farben.sh` | `pwsh tools/werkzeug.ps1 check-farben.sh` | feste Farbwerte in der Oberfläche finden |
 | `tools/icon.sh` | `pwsh tools/werkzeug.ps1 icon.sh` | Symbole der Anwendung (Desktop-Pakete, Favicon, Marke der Oberfläche) aus dem Bild in `icon/` erzeugen |
 | `tools/check-netz.sh [<Ordner>]` | `pwsh tools/werkzeug.ps1 check-netz.sh` | gebaute Oberfläche (`frontend/dist`) auf Abrufe aus dem Netz und Lizenztexte der Schriften prüfen |

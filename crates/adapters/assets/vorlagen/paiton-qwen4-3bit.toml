@@ -5,6 +5,7 @@
 
 id = "paiton-qwen4-3bit"
 title = "Qwen4-35B-A3B, Gewichte 3 Bit"
+purpose = "Kleinere Gewichte, dafür bis 499.712 Token Kontext."
 engine = "paiton"
 entry = "paiton-image-qwen4"
 guard = "qwen4-denken"

@@ -47,6 +47,8 @@
   let presetsOf = $derived(
     selected ? (store.presets.find((g) => g.entry === selected!.entry.id)?.presets ?? []) : [],
   );
+  // CMD-010: unveränderliche Templates dieses Modells
+  let standardsOf = $derived(selected ? store.standards.map((s) => s.preset).filter((p) => p.settings.model_entry === selected!.entry.id) : []);
 
   const ft = (id: string) => formatTitle(id, store.catalog?.formats ?? []);
   const stateText = { present: 'vorhanden', missing: 'nicht gefunden', unreadable: 'nicht lesbar' } as const;
@@ -186,14 +188,14 @@
     store.selectedPresetId = id;
     store.navigate = { tab: 'templates' };
   }
-  // CMD-008/AK3: „Starten“ nimmt das Standard-Preset; ohne eines wird eines verlangt.
+  // CMD-008/AK3: „Starten“ nimmt das bevorzugte Template; ohne eines wird eines verlangt.
   let startChoice = $state<CatalogStart | null>(null);
   $effect(() => {
     void selected;
     untrack(() => (startChoice = null));
   });
   async function startEntry() {
-    const choice = catalogStart(presetsOf);
+    const choice = catalogStart(presetsOf, standardsOf);
     if (choice.kind !== 'start') {
       startChoice = choice;
       return;
@@ -378,18 +380,31 @@
         {/if}
         {#if startChoice?.kind === 'choose'}
           <div class="changed" data-testid="choose-standard">
-            <p class="small">Für dieses Modell ist kein Standard-Template markiert. Welches soll es sein?</p>
-            {#each startChoice.presets as p (p.id)}
-              <button onclick={() => markAndStart(p)}>„{p.name}“ als Standard markieren und starten</button>
-            {/each}
+            {#if presetsOf.length}
+              <p class="small">Für dieses Modell ist kein Template als bevorzugt markiert. Welches soll es sein?</p>
+              {#each startChoice.presets as p (p.id)}
+                <button onclick={() => markAndStart(p)}>„{p.name}“ als bevorzugt markieren und starten</button>
+              {/each}
+            {:else}
+              <p class="small">Für dieses Modell gibt es mehrere Standard-Templates. Welches soll starten?</p>
+              {#each startChoice.presets as p (p.id)}
+                <button onclick={() => startPreset(p)}>„{p.name}“ starten</button>
+              {/each}
+            {/if}
           </div>
         {:else if startChoice?.kind === 'create'}
           <p class="changed small" data-testid="choose-standard">Für dieses Modell gibt es noch kein Template. Erst eines anlegen und starten.</p>
         {/if}
         <p class="small">Templates: {selected.preset_count}</p>
         <ul class="presets">
-          {#each presetsOf as p (p.id)}<li><button onclick={() => openPreset(p.id)}>{p.name}</button>{#if p.default_for_model}<span class="muted small standard">Standard</span>{/if}</li>{/each}
+          {#each presetsOf as p (p.id)}<li><button onclick={() => openPreset(p.id)}>{p.name}</button>{#if p.default_for_model}<span class="muted small standard">bevorzugt</span>{/if}</li>{/each}
         </ul>
+        {#if standardsOf.length}
+          <p class="small">Standard-Templates: {standardsOf.length}</p>
+          <ul class="presets" data-testid="standards-of-model">
+            {#each standardsOf as p (p.id)}<li><button onclick={() => openPreset(p.id)}>{p.name}</button></li>{/each}
+          </ul>
+        {/if}
 
         <div class="row actions">
           {#if selected.entry.origin.kind === 'source'}<button onclick={hide}>Ausblenden</button>{/if}

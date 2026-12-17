@@ -6,7 +6,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 
 use infvr_adapters::syscheck::{
-    SystemEnv, device_facts, dir_fact, model_mounts, mount_points, port_fact,
+    SystemEnv, card_of_render, device_facts, dir_fact, model_mounts, mount_points, port_fact,
 };
 
 fn temp(name: &str) -> PathBuf {
@@ -150,4 +150,40 @@ fn start_003_ak5_eingehaengte_modellordner() {
     assert_eq!(mounts[1].path, format!("{m}/voll"));
     assert!(!mounts[1].empty);
     let _ = std::fs::remove_dir_all(&root);
+}
+
+/// ENG-031/AK2, CMD-009/AK3: Das Card-Gerät zum Render-Gerät über `/dev/dri/by-path`; fehlt
+/// das Verzeichnis, wie in einem Container, über `<sys>/class/drm`.
+#[test]
+fn eng_031_ak2_card_geraet() {
+    let dir = temp("card");
+    let (dev, sys) = (dir.join("dev"), dir.join("sys"));
+    let dri = dev.join("dri");
+    std::fs::create_dir_all(&dri).unwrap();
+    for n in ["renderD128", "renderD129", "card0", "card1"] {
+        std::fs::write(dri.join(n), b"").unwrap();
+    }
+    let env = SystemEnv {
+        dev_root: dev,
+        sys_root: sys.clone(),
+        ..SystemEnv::detect()
+    };
+    assert_eq!(card_of_render(&env, 0), None);
+    let drm = sys.join("class/drm/renderD128/device/drm");
+    for n in ["card1", "renderD128"] {
+        std::fs::create_dir_all(drm.join(n)).unwrap();
+    }
+    let found = |card: &str, render: &str| Some((card.to_string(), render.to_string()));
+    assert_eq!(card_of_render(&env, 0), found("card1", "renderD128"));
+    assert_eq!(card_of_render(&env, 1), None);
+    std::fs::create_dir_all(dri.join("by-path")).unwrap();
+    for (name, to) in [
+        ("pci-0000:7b:00.0-card", "../card0"),
+        ("pci-0000:7b:00.0-render", "../renderD129"),
+    ] {
+        std::os::unix::fs::symlink(to, dri.join("by-path").join(name)).unwrap();
+    }
+    assert_eq!(card_of_render(&env, 1), found("card0", "renderD129"));
+    assert_eq!(card_of_render(&env, 0), found("card1", "renderD128"));
+    std::fs::remove_dir_all(&dir).unwrap();
 }

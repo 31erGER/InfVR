@@ -75,9 +75,9 @@ mod unix {
             "[Schalter] laden EINTRAG [--ja]     Eintrag laden; ohne --ja nur Quelle, Größe und Ziel",
             "[Schalter] laden --stand | --abbrechen AUFTRAG",
             "                                    Aufträge mit Fortschritt zeigen oder einen abbrechen",
-            "[Schalter] vorlagen                 mitgelieferte Templates mit Quelle und Prüfstand",
+            "[Schalter] vorlagen                 Vorlagen der Standard-Templates mit Quelle und Prüfstand",
             "[Schalter] vorlage VORLAGE --installation ID [--eintrag E] [--karte cardN] [--name NAME]",
-            "                                    Template aus einem mitgelieferten anlegen",
+            "                                    eigenes Template aus einer Vorlage anlegen",
         ],
         opts: &[Opt {
             flag: "",
@@ -302,11 +302,22 @@ mod unix {
             .iter()
             .flat_map(|g| all(g, "presets"))
             .collect();
-        let found: Vec<&str> = presets
+        let named = |p: &&serde_json::Value| p["name"] == word;
+        let mut found: Vec<&str> = presets
             .iter()
-            .filter(|p| p["name"] == word)
+            .filter(named)
             .filter_map(|p| p["id"].as_str())
             .collect();
+        // CMD-010: ein Standard-Template, wenn kein eigenes so heißt
+        let standards = all(&listing, "standards");
+        if found.is_empty() {
+            found = standards
+                .iter()
+                .map(|s| &s["preset"])
+                .filter(named)
+                .filter_map(|p| p["id"].as_str())
+                .collect();
+        }
         match found.as_slice() {
             [id] => Ok((*id).to_string()),
             [] => Err(ClientError::Protocol(format!(

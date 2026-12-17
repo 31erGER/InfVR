@@ -33,6 +33,8 @@ pub struct CliLayout {
     /// Programm und feste Argumente, z. B. `["/opt/venv/bin/vllm", "serve"]`.
     pub launcher: Vec<String>,
     pub model: ModelArg,
+    /// Werte stehen immer als eigenes Argument, auch negative (ENG-031/AK6)
+    pub separate_values: bool,
 }
 
 /// Einteilung der Vorschau, nach der die Oberfläche färbt (FLAG-008/AK2).
@@ -231,16 +233,22 @@ fn scalar_text(value: &Value) -> String {
 }
 
 /// Flag und Wert; Werte, die mit `-` beginnen, werden angehängt (`--flag=-1`), damit die
-/// Engine sie nicht für ein Flag hält.
-fn flag_with_value(name: &str, text: String) -> Vec<Segment> {
-    if text.starts_with('-') {
+/// Engine sie nicht für ein Flag hält – außer sie kennt nur getrennte Argumente
+/// (`separate`, ENG-031/AK6).
+fn flag_with_value(name: &str, text: String, separate: bool) -> Vec<Segment> {
+    if text.starts_with('-') && !separate {
         vec![seg(SegmentKind::Flag, format!("{name}={text}"))]
     } else {
         vec![seg(SegmentKind::Flag, name), seg(SegmentKind::Value, text)]
     }
 }
 
-fn render(path: &ParamPath, def: &ParamDef, value: &Value) -> Result<Vec<Segment>, BuildError> {
+fn render(
+    path: &ParamPath,
+    def: &ParamDef,
+    value: &Value,
+    separate: bool,
+) -> Result<Vec<Segment>, BuildError> {
     check_value(path, def, value)?;
     match &def.value_type {
         ValueType::Bool { negation } => match (value.as_bool(), negation) {
@@ -260,11 +268,11 @@ fn render(path: &ParamPath, def: &ParamDef, value: &Value) -> Result<Vec<Segment
             out.extend(items.into_iter().map(|i| seg(SegmentKind::Value, i)));
             Ok(out)
         }
-        ValueType::JsonObject => Ok(flag_with_value(&def.name, value.to_string())),
+        ValueType::JsonObject => Ok(flag_with_value(&def.name, value.to_string(), separate)),
         ValueType::Any if value.is_object() || value.is_array() => {
-            Ok(flag_with_value(&def.name, value.to_string()))
+            Ok(flag_with_value(&def.name, value.to_string(), separate))
         }
-        _ => Ok(flag_with_value(&def.name, scalar_text(value))),
+        _ => Ok(flag_with_value(&def.name, scalar_text(value), separate)),
     }
 }
 
@@ -300,7 +308,7 @@ pub fn build_cli(
         let def = schema
             .find("", &path.name)
             .ok_or_else(|| BuildError::UnknownParam(path.clone()))?;
-        segments.extend(render(path, def, value)?);
+        segments.extend(render(path, def, value, layout.separate_values)?);
     }
 
     segments.extend(settings.raw_extra.iter().map(|r| seg(SegmentKind::Raw, r)));
@@ -360,7 +368,9 @@ pub fn parse_cli(
         };
 
         if let ModelArg::Flag(flag) = &layout.model {
-            if spelling == flag {
+            // auch die übrigen Schreibweisen, etwa `-m`
+            let known = schema.find_spelling("", spelling);
+            if spelling == flag || known.is_some_and(|d| &d.name == flag) {
                 let value = take_value(spelling, inline, token, &tokens, &mut idx, false)?;
                 settings.model_ref = Some(value);
                 continue;
@@ -369,7 +379,8 @@ pub fn parse_cli(
 
         match schema.find_spelling("", spelling) {
             Some(def) => {
-                let value = parse_value(def, spelling, inline, token, &tokens, &mut idx)?;
+                let separate = layout.separate_values;
+                let value = parse_value(def, spelling, inline, token, &tokens, &mut idx, separate)?;
                 settings.set(ParamPath::top(def.name.clone()), value);
             }
             None => {
@@ -419,6 +430,7 @@ fn parse_value(
     token: &Token,
     tokens: &[Token],
     idx: &mut usize,
+    separate: bool,
 ) -> Result<Value, CommandParseError> {
     let invalid = |value: &str, reason: &str| CommandParseError::InvalidValue {
         flag: spelling.to_string(),
@@ -470,10 +482,10 @@ fn parse_value(
                 .ok_or_else(|| invalid(&text, "Zahl erwartet"))
         }
         ValueType::String => Ok(Value::String(take_value(
-            spelling, inline, token, tokens, idx, false,
+            spelling, inline, token, tokens, idx, separate,
         )?)),
         ValueType::Enum { choices } => {
-            let text = take_value(spelling, inline, token, tokens, idx, false)?;
+            let text = take_value(spelling, inline, token, tokens, idx, separate)?;
             if choices.iter().any(|c| c == &text) {
                 Ok(Value::String(text))
             } else {
@@ -481,14 +493,14 @@ fn parse_value(
             }
         }
         ValueType::JsonObject => {
-            let text = take_value(spelling, inline, token, tokens, idx, false)?;
+            let text = take_value(spelling, inline, token, tokens, idx, separate)?;
             match serde_json::from_str::<Value>(&text) {
                 Ok(v @ (Value::Object(_) | Value::Array(_))) => Ok(v),
                 _ => Err(invalid(&text, "JSON-Objekt oder -Liste erwartet")),
             }
         }
         ValueType::Any => {
-            let text = take_value(spelling, inline, token, tokens, idx, false)?;
+            let text = take_value(spelling, inline, token, tokens, idx, separate)?;
             Ok(match serde_json::from_str::<Value>(&text) {
                 Ok(v @ (Value::Object(_) | Value::Array(_))) => v,
                 _ => Value::String(text),

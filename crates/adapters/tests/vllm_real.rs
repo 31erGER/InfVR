@@ -176,6 +176,7 @@ fn cmd_007_ak1_konfigurationsdatei_gleichwertig() {
         &CliLayout {
             launcher: vec!["vllm".into(), "serve".into()],
             model: ModelArg::Positional,
+            separate_values: false,
         },
     )
     .unwrap();

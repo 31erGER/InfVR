@@ -40,7 +40,6 @@ use infvr_core::gateway::{
 };
 use infvr_core::guardrail::{Effect, EffectKind, OnTrigger};
 use infvr_core::preset::ServerPreset;
-use infvr_core::schema::ValueType;
 use infvr_core::stall::{Need, StallConfig, StallReport, StallWatch, busiest};
 use infvr_core::state::ServerState;
 use infvr_core::stream_watch::{StreamWatch, Trigger};
@@ -122,6 +121,8 @@ pub(super) struct Table {
     /// erste ist der der Engine
     names: BTreeMap<Uuid, Vec<String>>,
     titles: BTreeMap<Uuid, String>,
+    /// Stand des Katalogs, aus dem die Namen der Standard-Presets stammen (CMD-010/AK5)
+    revision: u64,
 }
 
 impl Table {
@@ -760,6 +761,14 @@ impl App {
                         let run = self.supervisor().snapshot().run;
                         self.gw_observe(&state, run.as_ref());
                     }
+                    // CMD-010/AK5: Mit den Modellen ändern sich die Standard-Presets.
+                    Ok(Event::CatalogChanged) => {
+                        let app = self.clone();
+                        tokio::spawn(async move {
+                            app.gw_table().await;
+                            app.gw_publish();
+                        });
+                    }
                     Ok(_) => {}
                     Err(broadcast::error::RecvError::Lagged(_)) => {
                         let snap = self.supervisor().snapshot();
@@ -893,17 +902,12 @@ impl App {
     async fn gw_start(&self, id: Uuid) -> Result<(), RemoteError> {
         let app = self.clone();
         let preset = super::blocking(move || {
-            app.presets()
-                .list()
-                .presets
-                .into_iter()
-                .find(|p| p.id == id)
-                .ok_or_else(|| {
-                    err(
-                        ErrorKind::BadRequest,
-                        format!("Template {id} gibt es nicht mehr"),
-                    )
-                })
+            app.find_preset(id).ok_or_else(|| {
+                err(
+                    ErrorKind::BadRequest,
+                    format!("Template {id} gibt es nicht mehr"),
+                )
+            })
         })
         .await?;
         let trigger = lock(&self.gw().asked).get(&id).cloned().unwrap_or_default();
@@ -995,14 +999,13 @@ impl App {
         let (inst, adapter) = self.install(preset.engine_id).ok()?;
         let profile = adapter.profile();
         let list_param = match &profile.model_names {
-            ModelNames::Param { param } => self
+            ModelNames::Param { param, .. } => self
                 .schema_of(&inst, adapter.as_ref())
                 .ok()
-                .and_then(|s| {
-                    s.find(&param.section, &param.name)
-                        .map(|d| d.value_type == ValueType::StringList)
-                })
-                .unwrap_or(false),
+                .is_some_and(|s| {
+                    let def = s.find(&param.section, &param.name);
+                    profile.model_names.takes_list(def)
+                }),
             _ => false,
         };
         let resolved = self.with_model_location(preset, adapter.as_ref());
@@ -1059,6 +1062,7 @@ impl App {
     }
 
     fn build_table(&self) -> Table {
+        let revision = self.inner.catalog.revision();
         let mut listing = self.presets().list();
         let given = self.name_presets(&mut listing.presets);
         let entries: Vec<(&ServerPreset, Vec<ModelName>)> = listing
@@ -1076,8 +1080,20 @@ impl App {
                 (p, names)
             })
             .collect();
-        let table = routes(&entries);
-        let model_names: BTreeMap<Uuid, String> = entries
+        // CMD-010/AK4: Standard-Presets nur unter ihrem eingetragenen Namen; Namen der Engine
+        // gehören den eigenen Presets. `give_names` hat Doppelte schon ausgeschlossen.
+        let standards = self.standards(&listing.presets);
+        let fixed: Vec<(&ServerPreset, Vec<ModelName>)> = standards
+            .iter()
+            .filter_map(|s| self.preset_model_names(&s.preset).map(|n| (&s.preset, n)))
+            .collect();
+        let mut routed = entries.clone();
+        routed.extend(fixed.iter().map(|(p, names)| {
+            let own = names.iter().filter(|n| p.aliases.contains(&n.name));
+            (*p, own.cloned().collect())
+        }));
+        let table = routes(&routed);
+        let model_names: BTreeMap<Uuid, String> = routed
             .iter()
             .filter_map(|(p, _)| Some((p.id, p.aliases.first()?.clone())))
             .collect();
@@ -1094,18 +1110,35 @@ impl App {
             model_names,
             names: entries
                 .iter()
+                .chain(&fixed)
                 .map(|(p, n)| (p.id, n.iter().map(|m| m.name.clone()).collect()))
                 .collect(),
             titles: listing
                 .presets
                 .iter()
+                .chain(standards.iter().map(|s| &s.preset))
                 .map(|p| (p.id, p.name.clone()))
                 .collect(),
+            revision,
+        }
+    }
+
+    /// Liest den Katalog im Hintergrund neu ein, wenn sein Stand veraltet ist.
+    fn gw_look_again(&self) {
+        if self.inner.catalog.stale() {
+            let app = self.clone();
+            tokio::task::spawn_blocking(move || {
+                app.inner.catalog.start_scan(app.catalog_ctx(), false);
+            });
         }
     }
 
     async fn gw_table(&self) -> Arc<Table> {
-        if let Some(t) = lock(&self.gw().table).clone() {
+        let revision = self.inner.catalog.revision();
+        if let Some(t) = lock(&self.gw().table)
+            .clone()
+            .filter(|t| t.revision == revision)
+        {
             return t;
         }
         let app = self.clone();
@@ -1514,6 +1547,8 @@ impl App {
                     (None, None)
                 }
                 Resolution::Unknown => {
+                    // CMD-010/AK5: vielleicht eine neue Datei im Modellordner
+                    self.gw_look_again();
                     // GW-008/AK1: nichts starten, nichts beenden
                     let known: Vec<&str> = table.listed().collect();
                     let why = match table.ambiguous.get(&name) {
@@ -1723,27 +1758,23 @@ impl App {
     /// Fester Name, Ziel und bereites Preset (GW-016/AK1, Spec v1.9 §2.5).
     pub(super) async fn gw_target(&self) -> GatewayTarget {
         let settings = self.settings();
-        let app = self.clone();
-        let presets = super::blocking(move || Ok(app.presets().list().presets))
-            .await
-            .unwrap_or_default();
-        let find = |id: Uuid| {
-            presets.iter().find(|p| p.id == id).map(|p| PresetRef {
-                id,
-                name: p.name.clone(),
-            })
-        };
-        let target = settings.gateway_fixed_target.and_then(&find);
         let snap = self.supervisor().snapshot();
-        let running = match snap.state {
+        let running_id = match snap.state {
             ServerState::Ready { .. } => snap
                 .run
                 .as_ref()
                 .and_then(|r| r.preset_id.as_deref())
-                .and_then(|p| p.parse::<Uuid>().ok())
-                .and_then(find),
+                .and_then(|p| p.parse::<Uuid>().ok()),
             _ => None,
         };
+        let app = self.clone();
+        let wanted = settings.gateway_fixed_target;
+        let (target, running) = super::blocking(move || {
+            let find = |id: Uuid| app.find_preset(id).map(|p| PresetRef { id, name: p.name });
+            Ok((wanted.and_then(find), running_id.and_then(find)))
+        })
+        .await
+        .unwrap_or_default();
         GatewayTarget {
             fixed_name: settings.gateway_fixed_name.clone(),
             active_name: settings.gateway_active_name.clone(),
@@ -1766,18 +1797,12 @@ impl App {
                 let app = self.clone();
                 Some(
                     super::blocking(move || {
-                        let p = app
-                            .presets()
-                            .list()
-                            .presets
-                            .into_iter()
-                            .find(|p| p.id == id)
-                            .ok_or_else(|| {
-                                err(
-                                    ErrorKind::BadRequest,
-                                    format!("Template {id} gibt es nicht"),
-                                )
-                            })?;
+                        let p = app.find_preset(id).ok_or_else(|| {
+                            err(
+                                ErrorKind::BadRequest,
+                                format!("Template {id} gibt es nicht"),
+                            )
+                        })?;
                         // GW-016/AK8: jedes startbare Preset, auch ohne Standard-Markierung
                         app.install(p.engine_id)?;
                         Ok(p)

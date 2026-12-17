@@ -7,7 +7,7 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -68,6 +68,8 @@ struct Inner {
     supervisor: Supervisor,
     state: Mutex<State>,
     cancel: AtomicBool,
+    /// zählt die Änderungen der Liste; abgeleitete Namen gelten je Stand (CMD-010/AK5)
+    revision: AtomicU64,
 }
 
 /// Zwischengespeicherte Angaben je Ortsschlüssel.
@@ -91,6 +93,7 @@ impl Catalog {
                 supervisor,
                 state: Mutex::new(State::default()),
                 cancel: AtomicBool::new(false),
+                revision: AtomicU64::new(0),
             }),
         }
     }
@@ -140,6 +143,22 @@ impl Catalog {
 
     pub fn items(&self) -> Vec<Item> {
         self.lock().items.clone()
+    }
+
+    /// Stand der Liste; ändert sich mit jeder Meldung
+    pub fn revision(&self) -> u64 {
+        self.inner.revision.load(Ordering::Relaxed)
+    }
+
+    /// Meldet eine Änderung: an die Oberfläche und an alles, was aus der Liste abgeleitet ist.
+    pub fn changed(&self) {
+        self.inner.revision.fetch_add(1, Ordering::Relaxed);
+        self.inner.supervisor.emit(Event::CatalogChanged);
+    }
+
+    /// Wurde schon eingelesen?
+    pub fn scanned(&self) -> bool {
+        self.lock().last_scan.is_some()
     }
 
     pub fn scan_status(&self) -> ScanStatus {
@@ -375,7 +394,7 @@ impl Catalog {
             s.scan.skipped = skipped;
             s.scan.current = None;
         }
-        self.inner.supervisor.emit(Event::CatalogChanged);
+        self.changed();
 
         // MDL-007/AK5: Größen im Hintergrund nachtragen; die Liste ist schon sichtbar.
         if let Some(d) = delay {
@@ -413,7 +432,7 @@ impl Catalog {
             s.scan.clone()
         };
         self.inner.supervisor.emit(Event::CatalogProgress { scan });
-        self.inner.supervisor.emit(Event::CatalogChanged);
+        self.changed();
     }
 
     /// Nimmt einen Eintrag nach einer Änderung sofort in die Liste auf bzw. ersetzt ihn,
@@ -438,14 +457,14 @@ impl Catalog {
             s.items.push(item.clone());
             s.items.sort_by(|a, b| a.key.cmp(&b.key));
         }
-        self.inner.supervisor.emit(Event::CatalogChanged);
+        self.changed();
         item
     }
 
     /// Entfernt Einträge aus der Liste (nach dem Ausblenden oder Entfernen).
     pub fn drop_items(&self, keep: impl Fn(&Item) -> bool) {
         self.lock().items.retain(|i| keep(i));
-        self.inner.supervisor.emit(Event::CatalogChanged);
+        self.changed();
     }
 
     /// Markiert den Stand als veraltet, damit das nächste Öffnen neu einliest.

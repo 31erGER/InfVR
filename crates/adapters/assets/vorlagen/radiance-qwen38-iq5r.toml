@@ -4,6 +4,7 @@
 
 id = "radiance-qwen38-iq5r"
 title = "Qwen3.8-27B IQ5R"
+purpose = "Für mehrere Agenten gleichzeitig."
 engine = "radiance"
 entry = "radiance-qwen38-iq5r-v4"
 model_name = "qwen3.8-27b"
@@ -21,3 +22,11 @@ kv-cache-dtype = "fp8"
 tp = 1
 temp = 1.0
 top-p = 0.95
+
+# Anleitung des Auftraggebers, §9.3: „1 für eine einzelne sehr lange Sitzung“
+[[alternatives]]
+id = "eine-sitzung"
+title = "Qwen3.8-27B IQ5R, eine lange Sitzung"
+purpose = "Nur eine Anfrage zur Zeit: Der ganze Platz für den Kontext steht einer langen Unterhaltung zu."
+model_name = "qwen3.8-27b-lang"
+values = { max-num-seqs = 1 }

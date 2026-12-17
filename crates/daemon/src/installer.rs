@@ -18,7 +18,7 @@ use crate::protocol::{JobState, JobView};
 use crate::supervisor::Supervisor;
 
 /// Wie lange nach dem Ende eines Schritts auf seine letzte Ausgabe gewartet wird.
-const DRAIN: Duration = Duration::from_secs(1);
+pub(crate) const DRAIN: Duration = Duration::from_secs(1);
 /// Wie lange ein Schritt nach SIGTERM Zeit hat, bevor SIGKILL folgt.
 const CANCEL_GRACE: Duration = Duration::from_secs(5);
 

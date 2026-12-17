@@ -49,3 +49,8 @@ indexing_slicing = "deny"
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
+
+# Der Test der Sprache (UI-010) sucht in allen Quelltexten; unoptimiert kostet allein das gut
+# drei der zehn Sekunden, die DEV-003/AK4 den Kern- und Adaptertests lässt.
+[profile.dev.package.regex-lite]
+opt-level = 3

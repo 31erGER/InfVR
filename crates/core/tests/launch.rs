@@ -27,6 +27,7 @@ fn cli_profile() -> AdapterProfile {
         launcher_args: vec!["serve".into()],
         delivery: Delivery::Cli {
             model: ModelArg::Positional,
+            separate_values: false,
         },
         health_path: "/health".into(),
         default_stop_grace_ms: 12_000,

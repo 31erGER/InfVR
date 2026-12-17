@@ -1,0 +1,3 @@
+models:
+  beispiel-7b:
+    model: "/daten/modelle/Beispiel-7B"

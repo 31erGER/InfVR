@@ -98,7 +98,26 @@ fn steady(mut v: Value) -> Value {
     if let Some(t) = v.pointer_mut("/telemetry/samples") {
         *t = json!(0);
     }
+    same_space(&mut v);
     v
+}
+
+/// Freier Platz auf dem Datenträger: Andere Tests schreiben währenddessen. Dass er ermittelt
+/// wurde, bleibt im Vergleich.
+fn same_space(v: &mut Value) {
+    match v {
+        Value::Object(fields) => {
+            for (key, value) in fields {
+                if key == "free_bytes" && value.is_number() {
+                    *value = json!(1);
+                } else {
+                    same_space(value);
+                }
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(same_space),
+        _ => {}
+    }
 }
 
 /// CTL-001/AK1, AK2: Die lesenden Adressen liefern, was die Befehle des Dienstes liefern.
@@ -134,8 +153,8 @@ async fn ctl_001_ak1_ak2_lesende_adressen_wie_die_befehle() {
     let (s, reco) = get(&router, "/api/recommendations").await;
     assert_eq!(s, StatusCode::OK);
     assert_eq!(
-        reco,
-        dispatch(&app, "recommendations.list", Value::Null).await
+        steady(reco),
+        steady(dispatch(&app, "recommendations.list", Value::Null).await)
     );
 
     let (s, metrics) = get(&router, "/api/metrics").await;
@@ -170,8 +189,8 @@ async fn ctl_001_ak2_ak4_aendernde_adressen_und_fehler() {
     let (s, ask) = post(&router, "/api/downloads", json!({ "entry": entry })).await;
     assert_eq!(s, StatusCode::OK, "{ask}");
     assert_eq!(
-        ask,
-        dispatch(&app, "downloads.start", json!({ "entry": entry })).await
+        steady(ask),
+        steady(dispatch(&app, "downloads.start", json!({ "entry": entry })).await)
     );
     assert!(dispatch(&app, "downloads.list", Value::Null).await == json!([]));
 

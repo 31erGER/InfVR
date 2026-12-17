@@ -108,6 +108,24 @@ pub struct Entry {
     pub checked: Vec<String>,
 }
 
+impl Entry {
+    /// Heißt die Datei unter `path` wie die dieses Eintrags oder wie eine ältere Fassung
+    /// (CMD-010/AK1)?
+    pub fn names_file(&self, path: &str) -> bool {
+        let last = |p: &str| {
+            p.trim_end_matches('/')
+                .rsplit('/')
+                .next()
+                .map(str::to_string)
+        };
+        let name = last(path);
+        self.file
+            .iter()
+            .chain(&self.other_names)
+            .any(|f| !f.is_empty() && last(f) == name)
+    }
+}
+
 /// Felder eines Eintrags, die `checked` nennen darf.
 const ENTRY_FIELDS: [&str; 14] = [
     "id",

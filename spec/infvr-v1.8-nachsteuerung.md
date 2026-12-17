@@ -23,7 +23,7 @@ Der Brief beschreibt eine Steuerungsebene für lokale KI auf einem Rechner mit e
 | Stillstand der GPU erkennen | Telemetrie nur für die Anzeige (RES-003) | Stillstandswächter (GW-022) |
 | HTTP-Adressen und Oberfläche im Stil von LM Studio | Befehlsschnittstelle, Oberfläche im Stil E1 | benannte Adressen und drei Ansichten (CTL-001 bis CTL-003, UI-006 bis UI-008) |
 | llama-swap prüfen | – | geprüft, nicht eingebunden (E-006) |
-| llama.cpp mit Vulkan, wahlweise | ausgeschlossen im MVP | zurückgestellt (ENG-031, DL-010; E-012) |
+| llama.cpp mit Vulkan, wahlweise | ausgeschlossen im MVP | zurückgestellt (E-012), seit 17.12.2026 in Phase 13 (ENG-031; E-040) |
 
 ## 2 — Was sich an den Grundsätzen ändert
 
@@ -35,7 +35,7 @@ Der Brief beschreibt eine Steuerungsebene für lokale KI auf einem Rechner mit e
 | Verbindungen ins Netz nur für den Engine-Bezug und die Suche nach Updates | zusätzlich für einen vom Benutzer ausgelösten Bezug aus der Empfehlungsliste | E-010 |
 | Engines sind lokal installierte Programme | zusätzlich Engines im Container, gesteuert vom Dienst auf dem Rechner | E-009 |
 | Keine Engine-Kenntnis im Programm | unverändert; neues Wissen steht in Rezepten, Vorlagen, Regelsätzen und der Empfehlungsliste | E-008 |
-| Kein Vulkan im MVP | unverändert; llama.cpp mit Vulkan als KANN nach den übrigen Arbeiten | E-012 |
+| Kein Vulkan im MVP | seit 17.12.2026 mit llama.cpp aufgehoben | E-012, abgelöst durch E-040 |
 
 Unverändert bleiben: lose Kopplung, Parameter aus der installierten Engine, höchstens ein Server, Dienst überlebt die Oberfläche, keine Telemetrie, Geheimnisse im Schlüsselbund, Rust für die Logik, Tests ohne GPU, spec- und testgetriebenes Vorgehen.
 
@@ -123,7 +123,8 @@ Stand 13.12.2026. „Geprüft" heißt: an der genannten Quelle gelesen. Alles, w
 | Radiance: `cwsr_enable` muss eingeschaltet sein | **nicht belegt.** Die Anleitung nennt einen `amdgpu`-Treiber, der ROCm 10.1 unterstützt, und die Firmware-Einstellungen „Above 4G Decoding" und „Resizable BAR"; `cwsr` kommt nicht vor | Anleitung |
 | Radiance: Start des Containers | Die Anleitung zeigt `docker pull stilldeadcode/radiance` und Compose-Dateien (`tp1.yaml`, `tp2.yaml`, `tp4.yaml`) mit einer `.env` (`RADIANCE_MODELS`, `RADIANCE_API_KEY`, Gruppennummern der Geräte). Die Dateien selbst und `docs/DOCKER.md` waren nicht lesbar | Anleitung |
 | Radiance: Modell-Repository `StillDeadcode/qwen4-35b-a3b-iqr-v4` mit drei Dateien, Größen und Speicherbedarf | **nicht belegt.** Die Anleitung nennt für Qwen4 andere Repositories (`StillDeadcode/qwen4-35b-a3b-iq8r-rtn`, zwei von `gostar77`); das genannte Repository wurde nicht aufgerufen | Anleitung |
-| llama.cpp, GGUF-Dateien, Größen | ungeprüft (zurückgestellt, E-012) | – |
+| llama.cpp: nur Vulkan mit RADV auf der R9700, kein ROCm | **widerlegt:** Das veröffentlichte Image für ROCm ist auch für `gfx1201` gebaut; das für Vulkan bringt Mesa mit. Beides ohne echte GPU geprüft (17.12.2026) | `.devops/rocm.Dockerfile`, `.devops/vulkan.Dockerfile`, `docs/docker.md` |
+| GGUF-Dateien des Briefs, Namen und Größen | ungeprüft, nicht verwendet | – |
 | Pi (pi.dev) als Client | **bestätigt** für Einrichtung und Aufruf: Paket `@earendil-works/pi-coding-agent` (Node ab 22.19), eigener Anbieter in `~/.pi/agent/models.json` mit `api: "openai-completions"`, `baseUrl`, `apiKey` und Modellen (`cost.*` Pflicht), Aufruf `pi -p` mit `--provider`, `--model`, `--tools`, `--no-session`, `--offline`; Werkzeug `write` mit `path` und `content`, relativ zum Arbeitsverzeichnis. **Festgestellt** mit Pi 1.10.0 über den Modell-Endpunkt (`tools/pi-schleife.sh`, 13.12.2026): Anfragen mit `stream: true`, `stream_options`, `store`, `max_completion_tokens`, `tools`; gestreamte Werkzeugaufrufe (`delta.tool_calls`, `finish_reason: "tool_calls"`) führt Pi aus und schickt das Ergebnis mit der Kennung des Aufrufs zurück; beide Anfragen kommen bis auf `model` unverändert bei der Engine an | Repository `earendil-works/pi`: `packages/coding-agent/README.md`, `docs/cli.md`, `docs/configuration.md`, `docs/models.md`, `docs/models-configuration.md`, `docs/environment-variables.md`, `src/core/tools/write.ts`; pi.dev |
 | Paperclip als Client | ungeprüft | – |
 | Kubuntu 26.04 mit Kernel 7.0.x, 26.10 mit 7.3.x | ungeprüft; am Rechner zu erheben (E-004) | – |

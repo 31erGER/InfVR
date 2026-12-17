@@ -1,0 +1,125 @@
+# Zuordnungsdatei für llama.cpp (FLAG-012): Kategorie, Reihenfolge, Basis-Parameter.
+# Mitgelieferte Vorlage; eine Kopie unter ~/.config/infvr/overlays/llamacpp.toml geht vor.
+# Alle Namen geprüft an llama-server 1.2.0. Nicht genannte Flags erscheinen unter
+# „Nicht zugeordnet" und sind als neu markiert; die Datei kann nichts verbergen.
+format = 1
+
+[[categories]]
+id = "essential"
+title = "Wesentliches"
+
+[[categories]]
+id = "memory"
+title = "Speicher und KV-Cache"
+
+[[categories]]
+id = "gpu"
+title = "GPU und Auslagerung"
+
+[[categories]]
+id = "performance"
+title = "Leistung und Batching"
+
+[[categories]]
+id = "sampling"
+title = "Sampling"
+
+[[categories]]
+id = "speculative"
+title = "Spekulatives Decoding"
+
+[[categories]]
+id = "multimodal"
+title = "Bilder und Ton"
+
+[[categories]]
+id = "api"
+title = "API und Fähigkeiten"
+
+[[categories]]
+id = "logging"
+title = "Protokollierung und Fehlersuche"
+
+[params]
+"--host" = { category = "essential", priority = 10, basic = true }
+"--port" = { category = "essential", priority = 20, basic = true }
+"--alias" = { category = "essential", priority = 30, basic = true }
+"--api-key" = { category = "essential", priority = 40 }
+"--api-key-file" = { category = "essential", priority = 50 }
+"--model" = { category = "essential", priority = 60 }
+"--shard" = { category = "essential", priority = 70 }
+"--lora" = { category = "essential", priority = 80 }
+
+"--ctx-size" = { category = "memory", priority = 10, basic = true }
+"--cache-type-k" = { category = "memory", priority = 20, basic = true }
+"--cache-type-v" = { category = "memory", priority = 30, basic = true }
+"--flash-attn" = { category = "memory", priority = 40, basic = true }
+"--fit" = { category = "memory", priority = 50 }
+"--fit-ctx" = { category = "memory", priority = 60 }
+"--fit-target" = { category = "memory", priority = 70 }
+"--kv-unified" = { category = "memory", priority = 80 }
+"--cache-ram" = { category = "memory", priority = 90 }
+"--load-mode" = { category = "memory", priority = 100 }
+"--swa-full" = { category = "memory", priority = 110 }
+
+"--n-gpu-layers" = { category = "gpu", priority = 10, basic = true }
+"--device" = { category = "gpu", priority = 20 }
+"--split-mode" = { category = "gpu", priority = 30 }
+"--tensor-split" = { category = "gpu", priority = 40 }
+"--main-gpu" = { category = "gpu", priority = 50 }
+"--kv-offload" = { category = "gpu", priority = 60 }
+"--op-offload" = { category = "gpu", priority = 70 }
+"--cpu-moe" = { category = "gpu", priority = 80 }
+"--n-cpu-moe" = { category = "gpu", priority = 90 }
+"--n-cpu-ffn" = { category = "gpu", priority = 100 }
+"--override-tensor" = { category = "gpu", priority = 110 }
+
+"--parallel" = { category = "performance", priority = 10, basic = true }
+"--batch-size" = { category = "performance", priority = 20 }
+"--ubatch-size" = { category = "performance", priority = 30 }
+"--cont-batching" = { category = "performance", priority = 40 }
+"--cache-prompt" = { category = "performance", priority = 50 }
+"--cache-reuse" = { category = "performance", priority = 60 }
+"--threads" = { category = "performance", priority = 70 }
+"--threads-batch" = { category = "performance", priority = 80 }
+"--context-shift" = { category = "performance", priority = 90 }
+
+"--temperature" = { category = "sampling", priority = 10, basic = true }
+"--top-k" = { category = "sampling", priority = 20 }
+"--top-p" = { category = "sampling", priority = 30, basic = true }
+"--min-p" = { category = "sampling", priority = 40 }
+"--repeat-penalty" = { category = "sampling", priority = 50 }
+"--presence-penalty" = { category = "sampling", priority = 60 }
+"--frequency-penalty" = { category = "sampling", priority = 70 }
+"--seed" = { category = "sampling", priority = 80 }
+"--n-predict" = { category = "sampling", priority = 90 }
+
+"--spec-type" = { category = "speculative", priority = 10 }
+"--model-draft" = { category = "speculative", priority = 20 }
+"--spec-draft-n-max" = { category = "speculative", priority = 30 }
+"--spec-draft-n-min" = { category = "speculative", priority = 40 }
+"--n-gpu-layers-draft" = { category = "speculative", priority = 50 }
+
+"--mmproj" = { category = "multimodal", priority = 10 }
+"--mmproj-offload" = { category = "multimodal", priority = 20 }
+"--image-min-tokens" = { category = "multimodal", priority = 30 }
+"--image-max-tokens" = { category = "multimodal", priority = 40 }
+
+"--jinja" = { category = "api", priority = 10 }
+"--chat-template" = { category = "api", priority = 20 }
+"--chat-template-file" = { category = "api", priority = 30 }
+"--chat-template-kwargs" = { category = "api", priority = 40 }
+"--reasoning" = { category = "api", priority = 50 }
+"--reasoning-format" = { category = "api", priority = 60 }
+"--reasoning-effort" = { category = "api", priority = 70 }
+"--reasoning-budget" = { category = "api", priority = 80 }
+"--embeddings" = { category = "api", priority = 90 }
+"--reranking" = { category = "api", priority = 100 }
+"--webui" = { category = "api", priority = 110 }
+
+"--metrics" = { category = "logging", priority = 10, basic = true }
+"--slots" = { category = "logging", priority = 20 }
+"--props" = { category = "logging", priority = 30 }
+"--log-verbosity" = { category = "logging", priority = 40 }
+"--log-file" = { category = "logging", priority = 50 }
+"--log-timestamps" = { category = "logging", priority = 60 }

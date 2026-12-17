@@ -84,7 +84,7 @@ pub const ROUTES: &[Route] = &[
     Route {
         method: "GET",
         path: "/api/profiles",
-        effect: "Templates mit Engine, Modell, Modellnamen und Regelsatz; dazu die mitgelieferten",
+        effect: "Templates mit Engine, Modell, Modellnamen und Regelsatz; dazu die Standard-Templates je Modell und ihre Vorlagen",
         command: "presets.list, templates.list",
         answer: "ControlProfiles",
         body: "",
@@ -356,13 +356,22 @@ async fn preset_id(c: &Ctl, word: &str) -> Result<String, Response> {
         return Ok(word.to_string());
     }
     let list: PresetList = c.call("presets.list", Value::Null).await?;
-    let found: Vec<String> = list
+    let mut found: Vec<String> = list
         .groups
         .iter()
         .flat_map(|g| g.presets.iter())
         .filter(|p| p.name == word)
         .map(|p| p.id.to_string())
         .collect();
+    // CMD-010: ein Standard-Template, wenn kein eigenes so heißt
+    if found.is_empty() {
+        found = list
+            .standards
+            .iter()
+            .filter(|s| s.preset.name == word)
+            .map(|s| s.preset.id.to_string())
+            .collect();
+    }
     match found.as_slice() {
         [id] => Ok(id.clone()),
         [] => Err(error(

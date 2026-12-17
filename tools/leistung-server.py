@@ -188,7 +188,8 @@ def ablauf(arbeit, umgebung):
             yield ('warte', 10)
         yield ('lade', BASIS + '/')
         while True:
-            wert = yield ('js', "!!document.querySelector('.conn .sr-only')")
+            # Rahmen steht und der Hinweis „verbindet …“ ist weg
+            wert = yield ('js', "!!document.querySelector('nav.rail') && !document.querySelector('p.banner[role=status]')")
             if wert == 'true':
                 break
             if time.monotonic() - beginn > 30:

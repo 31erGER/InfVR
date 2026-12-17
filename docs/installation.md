@@ -11,7 +11,7 @@ git clone https://github.com/31erGER/InfVR.git
 cd InfVR
 ```
 
-- **Eigenständiges Programm `infvr-server`:** `bash tools/server-archiv.sh bauen` legt `dist/infvr-server-<Version>-x86_64-linux.tar.gz` an und zeigt dabei jeden Schritt samt Ausgabe des Baus. Danach wie in der [README](../README.md#installation-als-eigenständiges-programm) ab „Installieren“, etwa `tar -xzf dist/infvr-server-*-x86_64-linux.tar.gz -C ~/Programme`. Dieser Weg ist nötig, um Engines in einem eigenen Container zu betreiben (Paiton, Radiance als Image): Im Container-Weg fehlt InfVR die Container-Laufzeit des Rechners.
+- **Eigenständiges Programm `infvr-server`:** `bash tools/server-archiv.sh bauen` legt `dist/infvr-server-<Version>-x86_64-linux.tar.gz` an und zeigt dabei jeden Schritt samt Ausgabe des Baus. Danach wie in der [README](../README.md#installation-als-eigenständiges-programm) ab „Installieren“, etwa `tar -xzf dist/infvr-server-*-x86_64-linux.tar.gz -C ~/Programme`. Dieser Weg ist nötig, um Engines in einem eigenen Container zu betreiben (Paiton, Radiance oder llama.cpp als Image): Im Container-Weg fehlt InfVR die Container-Laufzeit des Rechners.
 - **Container-Image:** `docker build -t infvr:lokal -f container/Dockerfile .` und danach `INFVR_IMAGE=infvr:lokal docker compose --profile cpu up -d` (oder `amd`, `nvidia`).
 - **`.deb` und AppImage:** `bash tools/pakete.sh`. Das Skript baut beide Pakete, prüft die gebaute App Ende zu Ende und startet beide Wege auf frischem Debian 13 und Ubuntu 24.04; es braucht dafür nur Docker und dauert entsprechend. Die Dateien liegen danach unter `dist/release/` mit den Namen einer Veröffentlichung (`infvr_amd64.deb`, `InfVR-x86_64.AppImage`, `compose.yaml`, `SHA256SUMS`), die Messwerte in `dist/leistung.txt`.
 
@@ -40,7 +40,7 @@ Außerdem reicht die Compose-Datei `HF_TOKEN` und den Zugangsschlüssel aus der 
 
 Der Modell-Endpunkt ist eine feste Adresse für OpenAI-kompatible Clients, über die jedes Template unter seinem Modellnamen erreichbar ist, auch mehrere je Modell. Er ist in der Vorgabe aus; eingeschaltet wird er im Assistenten oder auf der Startseite.
 
-1. Jedes Template hat einen **Modellnamen in der Anfrage**, den InfVR beim Speichern vorschlägt, und beliebig viele weitere. Er muss eindeutig sein. Die Namen der Engine selbst (bei vLLM `--served-model-name`, bei Radiance die Schlüssel unter `models`) gelten zusätzlich und führen zum Standard-Template des Modells.
+1. Jedes Template hat einen **Modellnamen in der Anfrage**, den InfVR beim Speichern vorschlägt, und beliebig viele weitere. Er muss eindeutig sein. Die Namen der Engine selbst (bei vLLM `--served-model-name`, bei Radiance die Schlüssel unter `models`, bei llama.cpp `--alias`) gelten zusätzlich und führen zum bevorzugten Template des Modells. Auch die mitgelieferten Standard-Templates sind unter ihrem Modellnamen erreichbar; trägt ein eigenes denselben Namen, geht das eigene vor.
 2. Adresse einschalten und in den Client übernehmen, z. B. `http://127.0.0.1:8788/v1`; als Schlüssel genügt ein beliebiger Text. `GET /v1/models` nennt alle erreichbaren Namen.
 3. Eine Anfrage mit einem anderen Modellnamen lässt laufende Anfragen innerhalb der Abarbeitungsfrist zu Ende laufen, beendet den Server und startet das angefragte Template; Anfragen warten so lange, höchstens bis zur Ladefrist. Der Client braucht eine Wartezeit, die das Laden des Modells abdeckt.
 

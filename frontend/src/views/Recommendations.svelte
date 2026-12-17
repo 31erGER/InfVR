@@ -191,7 +191,7 @@
 
 <section class="recommendations" data-testid="recommendations">
   <div class="row head">
-    <h2>Modelle laden</h2>
+    <h2>Marketplace</h2>
     <span class="grow"></span>
     {#if list}
       <span class="muted small">{list.origin === 'own' ? 'eigene Fassung' : 'mitgelieferte Liste'} · Stand {list.version}</span>

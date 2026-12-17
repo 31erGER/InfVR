@@ -1,0 +1,19 @@
+# Preset-Vorlage (CMD-009; ENG-031/AK3, E-040) für jedes GGUF-Modell: ohne `entry`, weil sie zu
+# keinem Eintrag der Empfehlungsliste gehört.
+#
+# - n-gpu-layers: „either an exact number, 'auto', or 'all' (default: auto)“; nur „all“ lagert
+#   das ganze Modell auf die GPU aus.
+# - metrics: ohne sie zeigt InfVR keinen Durchsatz (UI-008/AK4).
+# - Die Kontextlänge bleibt ungesetzt: `--fit` (Vorgabe an) passt ungesetzte Werte an den
+#   freien GPU-Speicher an.
+
+id = "llamacpp-gguf"
+title = "Ganz auf der GPU"
+purpose = "Lagert alle Schichten auf die GPU aus; die Kontextlänge passt llama.cpp an den freien Speicher an."
+engine = "llamacpp"
+checked = false
+source = "llama.cpp, tools/server/README.md und Hilfeausgabe 1.2.0, gelesen 17.12.2026"
+
+[values]
+n-gpu-layers = "all"
+metrics = true

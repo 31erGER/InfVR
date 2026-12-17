@@ -1,7 +1,7 @@
 # E-012 — llama.cpp mit Vulkan wird als dritte Engine zurückgestellt
 
 - **Datum:** 13.12.2026
-- **Status:** angenommen
+- **Status:** ersetzt durch E-040
 - **Entschieden von:** Auftraggeber (Vorschlag von Claude, bestätigt am 13.12.2026)
 - **Betrifft:** ENG-031, DL-010; CLAUDE.md („Kein Vulkan im MVP"); Spec v1.10 §11
 

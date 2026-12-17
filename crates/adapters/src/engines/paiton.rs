@@ -36,6 +36,7 @@ impl EngineAdapter for PaitonAdapter {
             launcher_args: vec![],
             delivery: Delivery::Cli {
                 model: ModelArg::None,
+                separate_values: false,
             },
             health_path: "/health".into(),
             default_stop_grace_ms: 30_000,

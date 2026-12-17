@@ -98,6 +98,7 @@ fn res_005_ak2_kaputte_befehlszeile() {
     let layout = CliLayout {
         launcher: vec!["vllm".into(), "serve".into()],
         model: ModelArg::Positional,
+        separate_values: false,
     };
     for line in [
         "vllm serve \"x",
@@ -217,6 +218,7 @@ fn res_005_ak1_quellen_aeusserer_eingaben() {
     let layout = CliLayout {
         launcher: vec!["a".into()],
         model: ModelArg::Positional,
+        separate_values: false,
     };
     let schema = ParamSchema::from_json(SCHEMA, SchemaSource::Introspection).unwrap();
     let cmd_err = InfvrError::from(parse_cli("b", &schema, &layout).unwrap_err());

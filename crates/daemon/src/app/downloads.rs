@@ -18,13 +18,12 @@ use infvr_adapters::syscheck::{displays, free_bytes};
 use infvr_core::cmdline::CommandSpec;
 use infvr_core::container::{ContainerRuntime, DEFAULT_PROGRAM};
 use infvr_core::output::strip_ansi;
-use infvr_core::preset::ServerPreset;
 use infvr_core::recommend::{
     ActionKind, DownloadJob, DownloadState as JobState, Entry, EntryView, LayerProgress,
     RateWindow, RecommendationList, Recommendations, Recorded, SpaceVerdict, command, entry_state,
     gb, local_path, space_check, target,
 };
-use infvr_core::template::{PresetTemplate, TemplateFacts, instantiate};
+use infvr_core::template::{PresetTemplate, TemplateFacts};
 use nix::sys::signal::Signal;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -32,6 +31,7 @@ use tokio::sync::watch;
 use uuid::Uuid;
 
 use super::container::ImageParams;
+use super::standards::from_template;
 use super::{App, RemoteError, bad, blocking, err, io, params, to_value};
 use crate::protocol::{
     DownloadConfirm, ErrorKind, Event, TemplateInfo, TemplateList, TemplatePresetResult,
@@ -536,7 +536,11 @@ impl App {
                     None => break Outcome::Exit((&mut process.exit).await.ok()),
                 },
                 exit = &mut process.exit => {
-                    while let Ok(bytes) = process.output.try_recv() {
+                    // Wie beim Installieren: Das Ende kann vor den letzten Zeilen eintreffen.
+                    let until = tokio::time::Instant::now() + crate::installer::DRAIN;
+                    while let Ok(Some(bytes)) =
+                        tokio::time::timeout_at(until, process.output.recv()).await
+                    {
                         self.take_output(&mut task, &bytes, &mut tail, &mut layers);
                     }
                     break Outcome::Exit(exit.ok());
@@ -611,7 +615,7 @@ impl App {
                 // DL-007/AK5: die Vorlagen zum Eintrag anbieten
                 task.job.templates = self.templates_for_entry(&entry);
                 if task.kind == ActionKind::HfDownload {
-                    self.inner.supervisor.emit(Event::CatalogChanged);
+                    self.inner.catalog.changed();
                 }
             }
         }
@@ -909,7 +913,7 @@ impl App {
         };
         removed.map_err(io)?;
         self.record(entry_id, |r| *r = Recorded::default());
-        self.inner.supervisor.emit(Event::CatalogChanged);
+        self.inner.catalog.changed();
         Ok(json!({ "freed_bytes": size, "freed": gb(size), "path": path }))
     }
 
@@ -947,17 +951,15 @@ impl App {
         let mut by_id: BTreeMap<String, TemplateInfo> = BTreeMap::new();
         let mut errors = Vec::new();
         for (file, text) in TEMPLATES {
-            match PresetTemplate::from_toml(text, file) {
-                Ok(t) => {
-                    by_id.insert(
-                        t.id.clone(),
-                        TemplateInfo {
-                            template: t,
-                            origin: "shipped".into(),
-                            file: file.into(),
-                        },
-                    );
-                }
+            match PresetTemplate::all_from_toml(text, file) {
+                Ok(all) => by_id.extend(all.into_iter().map(|t| {
+                    let info = TemplateInfo {
+                        template: t,
+                        origin: "shipped".into(),
+                        file: (*file).into(),
+                    };
+                    (info.template.id.clone(), info)
+                })),
                 Err(e) => errors.push(e),
             }
         }
@@ -973,18 +975,16 @@ impl App {
             let file = path.display().to_string();
             match std::fs::read_to_string(&path)
                 .map_err(|e| format!("{file}: {e}"))
-                .and_then(|t| PresetTemplate::from_toml(&t, &file))
+                .and_then(|t| PresetTemplate::all_from_toml(&t, &file))
             {
-                Ok(t) => {
-                    by_id.insert(
-                        t.id.clone(),
-                        TemplateInfo {
-                            template: t,
-                            origin: "own".into(),
-                            file,
-                        },
-                    );
-                }
+                Ok(all) => by_id.extend(all.into_iter().map(|t| {
+                    let info = TemplateInfo {
+                        template: t,
+                        origin: "own".into(),
+                        file: file.clone(),
+                    };
+                    (info.template.id.clone(), info)
+                })),
                 Err(e) => errors.push(e),
             }
         }
@@ -1005,7 +1005,7 @@ impl App {
 
     /// Bildschirm an der gewählten GPU (CMD-009/AK3): die genannte Karte, sonst die einzige
     /// mit Anschlüssen; sonst nicht ermittelbar.
-    fn display_fact(&self, card: Option<&str>) -> (Option<bool>, String) {
+    pub(super) fn display_fact(&self, card: Option<&str>) -> (Option<bool>, String) {
         let env = self.system_env();
         let all = displays(&env);
         let mut cards: Vec<&str> = all.iter().map(|d| d.card.as_str()).collect();
@@ -1064,7 +1064,7 @@ impl App {
             .find(|t| t.template.id == p.template)
             .ok_or_else(|| {
                 bad(format!(
-                    "das mitgelieferte Template „{}“ gibt es nicht",
+                    "das Standard-Template „{}“ gibt es nicht",
                     p.template
                 ))
             })?;
@@ -1096,28 +1096,19 @@ impl App {
         let facts = TemplateFacts {
             display_on_gpu,
             display_detail,
-            model_path: model_path.clone(),
+            model_path,
         };
-        let r = instantiate(&t, &facts, &schema);
-        let mut preset = ServerPreset::new(
+        let (mut preset, r) = from_template(
+            &t,
+            &facts,
+            &inst,
+            &adapter.profile(),
+            &schema,
             Uuid::new_v4(),
             p.name.clone().unwrap_or_else(|| t.title.clone()),
-            inst.id,
         );
-        preset.settings = r.settings;
-        // MDL-012: dem Katalogeintrag zuordnen, wo die Engine das Modell als Eintrag führt; die
-        // Modellauswahl zeigt es dann
-        if matches!(
-            adapter.profile().model_names,
-            infvr_core::gateway::ModelNames::Instances { model: Some(_), .. }
-        ) {
-            preset.settings.model_ref = model_path;
-            self.associate(&mut preset.settings);
-        }
-        preset.schema_version_snapshot = inst.detected_version.clone();
-        preset.provisional = r.provisional;
-        preset.template = Some(t.id.clone());
-        preset.guard = r.guard;
+        // MDL-012: dem Katalogeintrag zuordnen; die Modellauswahl zeigt es dann
+        self.associate(&mut preset.settings);
         // CMD-009/AK10: der Modellname der Vorlage, sofern frei, sonst nach GW-003/AK6
         let others = self.presets().list().presets;
         if let Some(name) = &t.model_name {

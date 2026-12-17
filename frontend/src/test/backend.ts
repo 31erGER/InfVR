@@ -7,7 +7,7 @@
 import { emit } from '@tauri-apps/api/event';
 import { mockIPC } from '@tauri-apps/api/mocks';
 import { vi } from 'vitest';
-import type { RemoteError, ServerEvent, Snapshot } from '../lib/types';
+import type { Interface, RemoteError, ServerEvent, Snapshot } from '../lib/types';
 
 export type Mode = 'entwicklung' | 'desktop';
 export const mode: Mode = process.env.INFVR_MODE === 'desktop' ? 'desktop' : 'entwicklung';
@@ -57,8 +57,13 @@ function settle<T>(fn: () => T): Promise<{ ok: true; value: T } | { ok: false; e
     );
 }
 
-/** Hängt den simulierten Dienst ein; vor dem ersten Import der Transportschicht aufrufen. */
-export function installBackend(handler: Handler, snapshot: Snapshot = idleSnapshot): Backend {
+/**
+ * Hängt den simulierten Dienst ein; vor dem ersten Import der Transportschicht aufrufen. Ohne
+ * Angabe zeigt `App.svelte` die bisherige Oberfläche, wie mit gemerkter Wahl (UI-011); Tests
+ * unter `src/ui` verlangen die neue.
+ */
+export function installBackend(handler: Handler, snapshot: Snapshot = idleSnapshot, ui: Interface = 'classic'): Backend {
+  if (typeof document !== 'undefined') document.documentElement.dataset.ui = ui;
   const calls: Backend['calls'] = [];
   const opened: string[] = [];
   let exited = false;

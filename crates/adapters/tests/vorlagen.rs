@@ -11,11 +11,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use infvr_adapters::assets::{RECOMMENDATIONS, TEMPLATES};
-use infvr_adapters::engines::{self, EngineAdapter, PaitonAdapter, parse_radiance_help};
+use infvr_adapters::engines::{
+    self, EngineAdapter, LlamaCppAdapter, PaitonAdapter, parse_llama_help, parse_radiance_help,
+};
 use infvr_adapters::guardrail_store::BUNDLED;
 use infvr_core::config_file::build_config_yaml;
 use infvr_core::container::{ContainerFacts, ContainerInstall, Runtime, plan_container_launch};
-use infvr_core::engine::{EngineInstallation, InstallOrigin};
+use infvr_core::engine::{EngineInstallation, InstallOrigin, plan_launch};
 use infvr_core::migration::DeviationKind;
 use infvr_core::prereq::Recipe;
 use infvr_core::recipe::recipe_schema;
@@ -26,6 +28,7 @@ use infvr_core::template::{PresetTemplate, TemplateFacts, instantiate};
 use serde_json::json;
 
 const HELP: &str = include_str!("fixtures/radiance-2.7.0-help.txt");
+const LLAMA_HELP: &str = include_str!("fixtures/llama-server-1.2.0-help.txt");
 
 fn soll(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -53,7 +56,7 @@ fn compare(name: &str, actual: &str) {
 fn templates() -> Vec<PresetTemplate> {
     TEMPLATES
         .iter()
-        .map(|(file, text)| PresetTemplate::from_toml(text, file).unwrap())
+        .flat_map(|(file, text)| PresetTemplate::all_from_toml(text, file).unwrap())
         .collect()
 }
 
@@ -122,6 +125,8 @@ fn paiton_line(settings: &LaunchSettings) -> String {
         inputs,
         version: String::new(),
         existing: BTreeSet::new(),
+        card: None,
+        parts: BTreeSet::new(),
     };
     plan_container_launch(
         settings,
@@ -141,23 +146,63 @@ fn paiton_line(settings: &LaunchSettings) -> String {
     .to_shell_line()
 }
 
-/// CMD-009/AK1, AK8: Jede Vorlage nennt Engine, Eintrag der Liste, Regelsatz, Quelle und
-/// Prüfstand; Eintrag und Regelsatz gibt es.
+/// Befehl eines lokal installierten `llama-server`.
+fn llama_line(settings: &LaunchSettings, schema: &ParamSchema) -> String {
+    let inst = EngineInstallation {
+        id: uuid::Uuid::nil(),
+        name: "llama.cpp".into(),
+        kind: "llamacpp".into(),
+        program: "/opt/llama-server".into(),
+        detected_version: "1.2.0".into(),
+        fingerprint: String::new(),
+        default_env: BTreeMap::new(),
+        origin: InstallOrigin::External,
+        runtime: Runtime::Local,
+        container: None,
+    };
+    plan_launch(
+        settings,
+        schema,
+        &inst,
+        &LlamaCppAdapter.profile(),
+        None,
+        None,
+    )
+    .unwrap()
+    .command
+    .to_shell_line()
+}
+
+/// CMD-009/AK1, AK8, AK11, AK12: Jede Vorlage nennt Engine, Zweck, Quelle und Prüfstand;
+/// Eintrag und Regelsatz, wo genannt, gibt es. Eine ohne Eintrag setzt höchstens das Modell.
 #[test]
 fn cmd_009_ak1_ak8_mitgelieferte_vorlagen() {
     let list = list();
     let guards: Vec<&str> = BUNDLED.iter().map(|(id, _)| *id).collect();
     let ts = templates();
-    assert_eq!(ts.len(), 6);
+    let ids: BTreeSet<&str> = ts.iter().map(|t| t.id.as_str()).collect();
+    assert_eq!(ids.len(), ts.len(), "Kennung doppelt");
     for t in &ts {
-        assert!(!t.checked, "{}: auf dem Zielrechner noch ungeprüft", t.id);
-        assert!(!t.source.is_empty());
-        let entry = t.entry.as_deref().unwrap();
-        assert!(
-            list.entry(entry).is_some(),
-            "{}: Eintrag {entry} fehlt",
+        // ungeprüft ist alles, was eigene Werte setzt
+        let sets = t.values.keys().any(|k| k != "model");
+        assert_eq!(
+            t.checked, !sets,
+            "{}: auf dem Zielrechner noch ungeprüft",
             t.id
         );
+        assert!(!t.source.is_empty());
+        assert!(
+            t.purpose.as_ref().is_some_and(|p| p.ends_with('.')),
+            "{}: Zweck fehlt",
+            t.id
+        );
+        if let Some(entry) = t.entry.as_deref() {
+            assert!(
+                list.entry(entry).is_some(),
+                "{}: Eintrag {entry} fehlt",
+                t.id
+            );
+        }
         // Regelsatz nur, wo es einen für das Modell gibt
         assert_eq!(t.guard.is_some(), t.id.contains("qwen4"), "{}", t.id);
         if let Some(guard) = t.guard.as_deref() {
@@ -194,11 +239,14 @@ fn cmd_009_ak7_solldateien() {
     let list = list();
     let radiance = parse_radiance_help(HELP).unwrap();
     for t in templates() {
-        let entry = list.entry(t.entry.as_deref().unwrap()).unwrap();
+        let entry = t.entry.as_deref().map(|e| list.entry(e).unwrap());
         let facts = TemplateFacts {
             display_on_gpu: Some(true),
             display_detail: "Bildschirm an card1 (DP-1)".into(),
-            model_path: local_path(entry, "/daten/modelle"),
+            model_path: match entry {
+                Some(e) => local_path(e, "/daten/modelle"),
+                None => Some("/daten/modelle/Beispiel-7B".into()),
+            },
         };
         let text = match t.engine.as_str() {
             "radiance" => {
@@ -214,6 +262,23 @@ fn cmd_009_ak7_solldateien() {
                 let r = instantiate(&t, &facts, &schema);
                 assert!(r.deviations.is_empty(), "{}: {:?}", t.id, r.deviations);
                 paiton_line(&r.settings)
+            }
+            // das Modell steht im Aufruf; die Vorlage setzt nichts
+            "vllm" => {
+                assert!(t.values.is_empty() && t.variants.is_empty(), "{}", t.id);
+                "keine Werte".into()
+            }
+            // ENG-031/AK3: alles auf der GPU, deshalb ohne Hinweis
+            "llamacpp" => {
+                let schema = parse_llama_help(LLAMA_HELP).unwrap();
+                let mut r = instantiate(&t, &facts, &schema);
+                assert!(r.deviations.is_empty(), "{}: {:?}", t.id, r.deviations);
+                assert_eq!(
+                    LlamaCppAdapter.start_hints(&r.settings),
+                    Vec::<String>::new()
+                );
+                r.settings.model_ref = facts.model_path.clone();
+                llama_line(&r.settings, &schema)
             }
             other => panic!("keine Solldatei-Form für {other}"),
         };
@@ -274,7 +339,10 @@ fn cmd_009_ak3_ak4_ak5_fassung_vorlaeufig_regelsatz() {
 #[test]
 fn cmd_009_ak2_unbekanntes_wird_gekennzeichnet() {
     let (_, schema) = paiton_schema();
-    let text = TEMPLATES[4].1.replace(
+    let shipped = TEMPLATES
+        .iter()
+        .find(|(f, _)| *f == "paiton-qwen4-4bit.toml");
+    let text = shipped.unwrap().1.replace(
         "weights = \"4bit\"",
         "weights = \"2bit\"\ngibt-es-nicht = 1",
     );

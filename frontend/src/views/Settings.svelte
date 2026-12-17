@@ -154,6 +154,17 @@
         </div>
       </div>
     </div>
+    <!-- UI-011/AK1: zurück zur neuen Oberfläche; wirkt sofort (AK2), gespeichert beim Dienst (AK3) -->
+    <div class="card" data-testid="interface">
+      <h2>Oberfläche</h2>
+      <div class="setting">
+        <span class="muted wide">Beide zeigen denselben Dienst; ein laufender Server läuft beim Umschalten weiter.</span>
+        <div class="segmented" role="group" aria-label="Oberfläche">
+          <button class="choice" aria-pressed={store.ui === 'new'} onclick={() => store.setInterface('new')}>Neu</button>
+          <button class="choice" aria-pressed={store.ui !== 'new'} onclick={() => store.setInterface('classic')}>Bisherig</button>
+        </div>
+      </div>
+    </div>
     <SettingsFolders />
     <div class="card" data-testid="system-check">
       <div class="row">

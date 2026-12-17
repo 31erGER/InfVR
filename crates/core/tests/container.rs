@@ -28,6 +28,7 @@ fn profile() -> AdapterProfile {
         launcher_args: vec!["serve".into()],
         delivery: Delivery::Cli {
             model: ModelArg::Positional,
+            separate_values: false,
         },
         health_path: "/health".into(),
         default_stop_grace_ms: 12_000,
@@ -108,6 +109,8 @@ fn facts() -> ContainerFacts {
         inputs: container().inputs,
         version: "1.2".into(),
         existing: BTreeSet::from(["/srv/modelle/m".into(), "/srv/tok".into()]),
+        card: None,
+        parts: BTreeSet::new(),
     }
 }
 
@@ -409,4 +412,47 @@ fn eng_026_ak9_geraeteauswahl_im_container_ab_null() {
     ohne.group_add = vec!["{gid:/dev/kfd}".into()];
     let line = plan(&s, &ohne, &f, &[]).unwrap().command.to_shell_line();
     assert!(line.contains(" -e HIP_VISIBLE_DEVICES=1 "), "{line}");
+}
+
+/// ENG-031/AK2, ENG-026/AK1: `{card}` ist das Card-Gerät der gewählten GPU; ohne Zuordnung
+/// nennt der Fehler den Platzhalter.
+#[test]
+fn eng_031_ak2_platzhalter_card() {
+    let s = LaunchSettings::default();
+    let spec = ContainerSpec {
+        devices: vec!["{render}".into(), "{card}".into()],
+        group_add: vec![],
+        ..spec()
+    };
+    let mut f = facts();
+    f.card = Some("/dev/dri/card1".into());
+    let line = plan(&s, &spec, &f, &[]).unwrap().command.to_shell_line();
+    assert!(
+        line.contains("--device /dev/dri/renderD128 --device /dev/dri/card1"),
+        "{line}"
+    );
+    f.card = None;
+    let e = plan(&s, &spec, &f, &[]).unwrap_err().to_string();
+    assert!(e.contains("{card}"), "{e}");
+}
+
+/// ENG-031/AK5: Die weiteren Teile eines geteilten Modells sind nur lesend eingehängt.
+#[test]
+fn eng_031_ak5_alle_teile_eingehaengt() {
+    let mut s = LaunchSettings::default();
+    s.set(
+        ParamPath::top("--weights"),
+        json!("/srv/g-00001-of-00002.gguf"),
+    );
+    let mut f = facts();
+    f.existing = BTreeSet::from(["/srv/g-00001-of-00002.gguf".into()]);
+    f.parts = BTreeSet::from([
+        "/srv/g-00001-of-00002.gguf".into(),
+        "/srv/g-00002-of-00002.gguf".into(),
+    ]);
+    let args = plan(&s, &spec(), &f, &[]).unwrap().command.args;
+    for n in ["1", "2"] {
+        let mount = format!("/srv/g-0000{n}-of-00002.gguf:/srv/g-0000{n}-of-00002.gguf:ro");
+        assert_eq!(args.iter().filter(|a| **a == mount).count(), 1, "{args:?}");
+    }
 }

@@ -155,7 +155,7 @@ def richte_ein(programm, ordner, modell, erstes):
         yield from klick('Adresse einschalten')
     yield from klick('Testanfrage senden')
     yield from bis("document.querySelector('[data-testid=setup-answer]') || document.querySelector('[data-testid=setup-error]')", 60000)
-    antwort = json.loads((yield js("return document.querySelector('[data-testid=setup-connect]').innerText;")))
+    antwort = json.loads((yield js("return document.querySelector('[data-testid=setup-body]').innerText;")))
     if 'Hallo aus der Mock-Engine' not in antwort or ENDPUNKT not in antwort:
         raise RuntimeError(f'keine Antwort über den Modell-Endpunkt: {antwort}')
     yield from foto('antwort')
@@ -198,7 +198,7 @@ def ablauf(zweite, ordner, ergebnis):
     ergebnis['dauer'] = (time.monotonic() - beginn) / WECHSEL
     ergebnis['namen'] = (a, b)
     # Die Oberfläche zeigt den Wechsel ohne Zutun.
-    yield from bis(f"[...document.querySelectorAll('[data-testid=templates] tr')].some((z) => z.innerText.includes({json.dumps(b)}) && z.innerText.includes('läuft'))")
+    yield from bis(f"[...document.querySelectorAll('[data-testid=templates] li')].some((z) => z.innerText.includes({json.dumps(b)}) && z.innerText.includes('läuft'))")
     yield from foto('nach-dem-wechsel')
 
 

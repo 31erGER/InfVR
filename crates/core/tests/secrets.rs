@@ -50,6 +50,7 @@ fn layout() -> CliLayout {
     CliLayout {
         launcher: vec!["vllm".into(), "serve".into()],
         model: ModelArg::Positional,
+        separate_values: false,
     }
 }
 

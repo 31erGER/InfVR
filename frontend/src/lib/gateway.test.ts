@@ -68,7 +68,7 @@ describe('Modell-Endpunkt', () => {
     expect(aliasesText(undefined)).toBe('');
   });
 
-  it('CMD-008/AK3: „Starten“ im Katalog nimmt das Standard-Template oder verlangt eines', () => {
+  it('CMD-008/AK3: „Starten“ im Katalog nimmt das bevorzugte Template oder verlangt eines', () => {
     const a = preset('A');
     const b = preset('B', true);
     expect(catalogStart([a, b])).toEqual({ kind: 'start', preset: b });
@@ -79,9 +79,9 @@ describe('Modell-Endpunkt', () => {
     expect(catalogStart([])).toEqual({ kind: 'create' });
   });
 
-  it('CMD-008/AK4: vor dem Löschen des Standard-Templates ein Hinweis', () => {
+  it('CMD-008/AK4: vor dem Löschen des bevorzugten Templates ein Hinweis', () => {
     expect(deleteWarning(preset('A'))).toBe('Template „A“ löschen?');
-    expect(deleteWarning(preset('B', true))).toContain('Standard-Template');
+    expect(deleteWarning(preset('B', true))).toContain('bevorzugte Template');
     expect(deleteWarning({ ...preset('B', true), aliases: ['qwen'] })).toContain('Anfragen nach „qwen“ erreichen danach kein Modell mehr.');
   });
 });

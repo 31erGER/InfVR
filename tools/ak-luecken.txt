@@ -28,4 +28,8 @@ DIST-018/AK1  Vorgehensregel: Die Abnahme der Phasen 9 bis 11 erfolgt am Server-
 ENG-029/AK2   Hilfeausgabe des Paiton-Startprogramms: ungeprüft, ob es `--help` kennt und in welcher Form (Spec v1.10 §10, E-004). Bis das am Image belegt ist, gilt die Parameterliste des Rezepts mit Kennzeichnung (ENG-029/AK3, getestet in rezepte_container.rs); ein Leser für die Hilfe entsteht erst mit einer belegten Ausgabe.
 
 # Phase 11
-UI-007/AK6    Gestaltung nach UI-001 bis UI-005: Messbares prüfen tools/check-farben.sh (keine festen Farbwerte, UI-001/AK6), die Netzprüfung der gebauten Oberfläche (UI-005/AK1) und tools/bildschirmfotos.sh (Überstand am Rand, beide Schemata, Ansicht „Modelle laden“ und Dialog „Laden“); das Urteil über die Gestaltung trifft der Auftraggeber an den Bildschirmfotos (E-026, abgenommen am 14.12.2026).
+UI-007/AK6    Gestaltung nach UI-001 bis UI-005: Messbares prüfen tools/check-farben.sh (keine festen Farbwerte, UI-001/AK6), die Netzprüfung der gebauten Oberfläche (UI-005/AK1) und tools/bildschirmfotos.sh (Überstand am Rand, beide Schemata, Ansicht „Marketplace“ und Dialog „Laden“); das Urteil über die Gestaltung trifft der Auftraggeber an den Bildschirmfotos (E-026, abgenommen am 14.12.2026).
+
+# Phase 13: neue Oberfläche
+UI-013/AK3    Braucht eine Web-Ansicht mit Layout: tools/bildschirmfotos.sh misst in WebKitGTK je Ansicht und Dialog bei drei Breiten (schmal 360 px), ob etwas übersteht oder waagerecht rollt, und meldet Befunde als FEHLER (bericht.txt). jsdom kennt kein Layout.
+UI-013/AK6    Abnahme der Bildschirmfotos jeder Ansicht in beiden Farbschemata durch den Auftraggeber (tools/bildschirmfotos.sh, Ausgabe dist/bildschirmfotos); Überstand am Rand bei drei Breiten misst dasselbe Skript (UI-013/AK3).

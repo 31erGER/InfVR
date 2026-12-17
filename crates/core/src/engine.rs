@@ -86,8 +86,17 @@ pub struct EngineInstallation {
 #[derive(ts_rs::TS)]
 #[ts(export)]
 pub enum Delivery {
-    Cli { model: ModelArg },
-    ConfigFile { flag: String },
+    Cli {
+        model: ModelArg,
+        /// Die Engine lehnt `--flag=wert` ab; auch negative Werte sind ein eigenes Argument
+        /// (ENG-031/AK6)
+        #[serde(default)]
+        #[ts(as = "Option<bool>", optional)]
+        separate_values: bool,
+    },
+    ConfigFile {
+        flag: String,
+    },
 }
 
 /// Engine-spezifisches Wissen eines Adapters als Daten.
@@ -177,10 +186,14 @@ pub fn plan_launch(
         .collect();
 
     let (command, config_file) = match &profile.delivery {
-        Delivery::Cli { model } => {
+        Delivery::Cli {
+            model,
+            separate_values,
+        } => {
             let layout = CliLayout {
                 launcher,
                 model: model.clone(),
+                separate_values: *separate_values,
             };
             (build_cli(&merged, schema, &layout)?, None)
         }

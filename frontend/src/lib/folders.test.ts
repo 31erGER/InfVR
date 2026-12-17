@@ -42,6 +42,7 @@ describe('Ordner', () => {
     expect(displayName('/home/a/ai/models/')).toBe('models');
     expect(displayName('/m/Qwen4-35B-iq4r.rad')).toBe('Qwen4-35B-iq4r');
     expect(displayName('Qwen/Qwen3-8B')).toBe('Qwen3-8B');
+    expect(displayName('/m/Gross-70B-Q4_K_M-00001-of-00003.gguf')).toBe('Gross-70B-Q4_K_M');
     expect(isHubId('Qwen/Qwen3-8B')).toBe(true);
     for (const no of ['Qwen3', '/m/x', './a/b', 'a/b/c', '../x']) expect(isHubId(no)).toBe(false);
   });

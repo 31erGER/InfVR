@@ -1,7 +1,7 @@
 <script lang="ts">
   // Parameter-Editor (D2): alle Flags der Engine gruppiert, durchsuchbar, typgerecht
   // einstellbar; Live-Vorschau des Befehls und Bearbeitung in beide Richtungen.
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import {
     filterGroups,
     instanceBlocks,
@@ -11,6 +11,7 @@
     type InstanceRef,
   } from '../lib/params';
   import { aliasesFromText, aliasesText, deleteWarning, modelName } from '../lib/gateway';
+  import { savedAs, suggestSaveAs, type SaveAs } from '../lib/standards';
   import { isRunning, store } from '../lib/store.svelte';
   import { transport } from '../lib/transport';
   import type {
@@ -21,6 +22,7 @@
     SchemaResponse,
     ServerPreset,
   } from '../lib/types';
+  import Lock from './Lock.svelte';
   import ParamRow from './ParamRow.svelte';
   import VramPanel from './VramPanel.svelte';
   import ModelPicker from './ModelPicker.svelte';
@@ -67,13 +69,21 @@
   // Presetliste ab, nicht vom Entwurf selbst.
   $effect(() => {
     const id = store.selectedPresetId;
-    const found = store.allPresets().find((p) => p.id === id);
+    const found = store.findPreset(id);
     const copy = found ? (structuredClone($state.snapshot(found)) as ServerPreset) : null;
     untrack(() => {
       draft = copy ?? blank();
       saved = copy ? JSON.stringify(copy) : '';
+      if (saveAs && saveAsFor !== draft.id) saveAs = null;
     });
   });
+
+  /** gewähltes Standard-Template: unveränderlich, nur über „Speichern unter …“ abzuwandeln (CMD-010/AK3) */
+  let standard = $derived(store.standards.find((s) => s.preset.id === draft?.id) ?? null);
+  /** offene Eingabe zu „Speichern unter …“ */
+  let saveAs = $state<SaveAs | null>(null);
+  let saveAsName: HTMLInputElement | undefined = $state();
+  let saveAsError = $state<string | null>(null);
 
   function blank(): ServerPreset {
     // MDL-011/AK2: „Preset anlegen“ im Katalog belegt Modell und Engine vor.
@@ -229,17 +239,33 @@
     await store.refreshPresets();
   }
 
-  function duplicate() {
+  // CMD-004/AK2: ein neues Template aus dem angezeigten Stand, mit Name und Modellnamen.
+  let saveAsFor = '';
+  function openSaveAs() {
     if (!draft) return;
-    draft = { ...structuredClone($state.snapshot(draft)), id: crypto.randomUUID(), name: `${draft.name} (Kopie)` };
-    // Modellnamen sind eindeutig: Die Kopie bekommt beim Speichern einen eigenen (GW-003/AK6).
-    draft.aliases = [];
-    draft.default_for_model = false;
-    saved = '';
+    saveAsFor = draft.id;
+    saveAsError = null;
+    saveAs = suggestSaveAs(draft, standard, store.allPresets());
+    void tick().then(() => saveAsName?.select());
+  }
+
+  async function saveUnder(e: SubmitEvent) {
+    e.preventDefault();
+    if (!draft || !saveAs?.name.trim()) return;
+    const preset = savedAs($state.snapshot(draft) as ServerPreset, saveAs, crypto.randomUUID());
+    const r = await store.attempt(() => transport.invoke('presets.save', { preset }));
+    if (r === undefined) {
+      // etwa ein vergebener Modellname: Die Eingaben bleiben stehen.
+      saveAsError = store.error;
+      return;
+    }
+    saveAs = null;
+    await store.refreshPresets();
+    store.selectedPresetId = preset.id;
   }
 
   async function remove() {
-    // CMD-008/AK4: beim Standard-Preset mit Hinweis auf die Folgen
+    // CMD-008/AK4: beim bevorzugten Template mit Hinweis auf die Folgen
     if (!draft || !confirm(deleteWarning(draft))) return;
     await store.attempt(() => transport.invoke('presets.delete', { id: draft!.id }));
     store.selectedPresetId = null;
@@ -337,13 +363,22 @@
   <section class="editor">
     <div class="card top">
       <div class="row">
-        <input class="title" bind:value={draft.name} aria-label="Name des Templates" />
-        {#if unsaved}<span class="changed">ungespeichert</span>{/if}
-        <span class="grow"></span>
-        <button onclick={save} disabled={!unsaved}>Speichern</button>
-        <button onclick={() => (store.selectedPresetId === draft?.id ? (draft = JSON.parse(saved)) : null)} disabled={!unsaved}>Verwerfen</button>
+        {#if standard}
+          <h2 class="title fixed">{draft.name}</h2>
+          <span class="badge" data-testid="standard-badge"><Lock /> Standard-Template</span>
+          {#if unsaved}<span class="changed">geändert</span>{/if}
+          <span class="grow"></span>
+        {:else}
+          <input class="title" bind:value={draft.name} aria-label="Name des Templates" />
+          {#if unsaved}<span class="changed">ungespeichert</span>{/if}
+          <span class="grow"></span>
+          <button onclick={save} disabled={!unsaved}>Speichern</button>
+        {/if}
         {#if store.selectedPresetId === draft.id}
-          <button onclick={duplicate}>Duplizieren</button>
+          <button onclick={openSaveAs} aria-expanded={saveAs !== null}>Speichern unter …</button>
+        {/if}
+        <button onclick={() => (store.selectedPresetId === draft?.id ? (draft = JSON.parse(saved)) : null)} disabled={!unsaved}>Verwerfen</button>
+        {#if store.selectedPresetId === draft.id && !standard}
           <button class="danger" onclick={remove}>Löschen</button>
         {/if}
         <select
@@ -364,9 +399,46 @@
           {isRunning(store.state) ? 'Neu starten' : 'Starten'}
         </button>
       </div>
+      {#if saveAs}
+        <form class="save-as" onsubmit={saveUnder} aria-label="Speichern unter" data-testid="save-as">
+          <label>Name des neuen Templates
+            <input bind:this={saveAsName} bind:value={saveAs.name} />
+          </label>
+          <label>Modellname in der Anfrage
+            <input class="mono" bind:value={saveAs.modelName} placeholder="wird beim Speichern vergeben" />
+          </label>
+          <div class="row">
+            <button type="submit" class="primary" disabled={!saveAs.name.trim()}>Als eigenes Template speichern</button>
+            <button type="button" onclick={() => (saveAs = null)}>Abbrechen</button>
+          </div>
+          {#if standard && saveAs.modelName.trim() === standard.model_name && !standard.taken_by}
+            <p class="muted small">Clients fragen „{standard.model_name}“ weiter an und bekommen dann dein Template statt des Standard-Templates.</p>
+          {/if}
+          {#if saveAsError}<p class="error-text small" data-testid="save-as-error">{saveAsError}</p>{/if}
+        </form>
+      {/if}
+      {#if standard}
+        <!-- CMD-010/AK6: Zweck und Prüfstand sichtbar, die Herkunft eingeklappt -->
+        <div class="about" data-testid="standard-about">
+          {#if standard.purpose}<p>{standard.purpose}</p>{/if}
+          <p class="muted small">
+            Dieses Template bleibt unverändert. Du kannst Werte ändern und damit starten; behalten kannst du sie mit „Speichern unter …“.
+            {#if !standard.checked}Die Werte sind auf diesem Rechner noch nicht geprüft.{/if}
+          </p>
+          <p class="small">
+            {#if modelName(draft)}Modellname in der Anfrage: <span class="mono">{modelName(draft)}</span>
+            {:else if standard.taken_by}Nicht per Anfrage erreichbar: Den Modellnamen „{standard.model_name}“ trägt schon „{standard.taken_by}“.{/if}
+          </p>
+          <details>
+            <summary class="small">Herkunft der Werte</summary>
+            <p class="muted small">{standard.source}</p>
+            {#each standard.notes as n}<p class="muted small">{n}</p>{/each}
+          </details>
+        </div>
+      {/if}
       <div class="row fields">
         <label>Engine
-          <select bind:value={draft.engine_id}>
+          <select bind:value={draft.engine_id} disabled={standard !== null}>
             {#each store.engines as e}<option value={e.id}>{e.name} · {e.kind} {e.detected_version}</option>{/each}
           </select>
         </label>
@@ -379,6 +451,7 @@
         </button>
       </div>
       <!-- CMD-008, GW-003, GW-013/AK2: Erreichbarkeit über den Modell-Endpunkt -->
+      {#if !standard}
       <div class="row fields" data-testid="endpoint-fields">
         <label class="grow">Modellname in der Anfrage
           <input
@@ -398,7 +471,7 @@
         </label>
         <label class="row check" title="Startet, wenn für dieses Modell kein Template gewählt ist">
           <input type="checkbox" checked={draft.default_for_model ?? false} onchange={(e) => draft && (draft.default_for_model = (e.currentTarget as HTMLInputElement).checked)} />
-          Standard dieses Modells
+          Bevorzugt für dieses Modell
         </label>
         {#if schema?.own_model_switching}
           <label class="row check" title="Die Engine hält nie zwei Modelle dieses Templates gleichzeitig und entlädt verdrängte Modelle">
@@ -407,6 +480,7 @@
           </label>
         {/if}
       </div>
+      {/if}
       <!-- UI-008/AK1: Regelsatz der Leitplanken am Preset -->
       <GuardPicker guard={draft.guard} onchange={(g) => draft && (draft.guard = g)} />
       {#if modelMissing}
@@ -597,6 +671,55 @@
     font: 600 17px var(--font-head);
     flex: 0 1 280px;
     min-width: 0;
+  }
+  .fixed {
+    flex: 0 1 auto;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .about,
+  .save-as {
+    display: grid;
+    gap: 8px;
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+  .about p,
+  .save-as p {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .about details,
+  .about summary {
+    padding: 0;
+    margin: 0;
+    border: 0;
+  }
+  .about summary {
+    display: list-item;
+    cursor: pointer;
+  }
+  .about details[open] summary {
+    margin-bottom: 6px;
+  }
+  .save-as {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+    align-items: end;
+  }
+  .save-as label {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+  }
+  .save-as .row {
+    flex-wrap: wrap;
+  }
+  .save-as > p {
+    grid-column: 1 / -1;
+  }
+  .small {
+    font-size: 12px;
   }
   .export {
     width: 172px;

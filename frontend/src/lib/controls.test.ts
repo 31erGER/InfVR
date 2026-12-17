@@ -141,7 +141,7 @@ describe('Gemeinsame Stile der Bedienelemente', () => {
       expect(r?.declarations.background, s).toBe('var(--surface)');
     }
     // Die Leiste der Reiter ist die einzige schwebende Fläche, die ein Dialog- oder Menüattribut nicht trägt.
-    expect(readFileSync(resolve(src, 'App.svelte'), 'utf8')).toMatch(/<nav class="tabs float"/);
+    expect(readFileSync(resolve(src, 'views', 'ClassicApp.svelte'), 'utf8')).toMatch(/<nav class="tabs float"/);
   });
 
   it('UI-002/AK3: keine Ansicht definiert Tiefe selbst', () => {

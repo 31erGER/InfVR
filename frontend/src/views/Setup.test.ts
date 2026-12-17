@@ -81,6 +81,8 @@ const shipped = {
   },
   origin: 'shipped', file: '',
 };
+/** mitgelieferte Templates ohne Eintrag: für jedes Modell der Engine */
+let general: unknown[] = [];
 const recommendations = {
   version: 1, origin: 'shipped', notes: [],
   entries: [
@@ -158,7 +160,7 @@ const backend = installBackend((method, params: Params) => {
     case 'engines.install': return installJob;
     case 'system.fix': return { terminal: 'konsole', command: 'sudo apt install docker.io' };
     case 'gateway.status': return gateway();
-    case 'templates.list': return { templates: [shipped], errors: [] };
+    case 'templates.list': return { templates: [...general, shipped], errors: [] };
     case 'recommendations.list': return recommendations;
     case 'downloads.list': return [];
     case 'downloads.start':
@@ -218,6 +220,7 @@ beforeEach(() => {
   engines = [];
   items = [];
   presets = [];
+  general = [];
   guide = 'guide';
   info = desktop;
   gatewayOn = false;
@@ -425,6 +428,24 @@ describe('Einrichtungsassistent', () => {
     await waitFor(() => expect(isOpen('connect')).toBe(true));
     expect(presets).toHaveLength(1);
     expect(presets[0]).toMatchObject({ id, name: 'Prüfmodell, abgestimmt', aliases: ['pruef'], settings: { model_ref: '/modelle/pruef.rad' } });
+  });
+
+  it('ENG-031/AK3, AK4, AK7: ein geteiltes GGUF-Modell mit dem allgemeinen Template der Engine, benannt nach dem Modell', async () => {
+    engines = [engine];
+    const ref = '/modelle/Gross-70B-Q4_K_M-00001-of-00003.gguf';
+    items = [{ ...model, name: 'Gross-70B-Q4_K_M-00001-of-00003.gguf', entry: { ...model.entry, location: { kind: 'path', path: ref } } } as unknown as CatalogItem];
+    general = [{ template: { ...shipped.template, id: 'llamacpp-gguf', title: 'Ganz auf der GPU', entry: undefined, model_name: undefined, values: { 'n-gpu-layers': 'all' } }, origin: 'shipped', file: '' }];
+    await open();
+    store.openSetup();
+    await fireEvent.click(await waitFor(() => within(step('model')).getByRole('button', { name: /^Gross-70B.* verwenden$/ })));
+    const radio = (await waitFor(() => within(step('template')).getByRole('radio', { name: /Ganz auf der GPU/ }))) as HTMLInputElement;
+    expect(radio.checked).toBe(true);
+    const value = (label: string) => (within(step('template')).getByLabelText(label) as HTMLInputElement).value;
+    expect(value('Name des Templates')).toBe('Gross-70B-Q4_K_M');
+    expect(value('Modellname in Anfragen')).toBe('gross-70b-q4-k-m');
+    await click(step('template'), 'Template speichern');
+    await waitFor(() => expect(isOpen('connect')).toBe(true));
+    expect(called('templates.preset')[0].params).toMatchObject({ template: 'llamacpp-gguf', installation: 'e1', model_path: ref });
   });
 
   it('START-003/AK6: zuerst die Empfehlung mit Begründung, das Übrige auf Wunsch; ohne GPU alles', async () => {

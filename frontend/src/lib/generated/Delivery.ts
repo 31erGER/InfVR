@@ -4,4 +4,9 @@ import type { ModelArg } from "./ModelArg";
 /**
  * Form der Parameterübergabe (ENG-004/AK2).
  */
-export type Delivery = { "kind": "cli", model: ModelArg, } | { "kind": "config_file", flag: string, };
+export type Delivery = { "kind": "cli", model: ModelArg, 
+/**
+ * Die Engine lehnt `--flag=wert` ab; auch negative Werte sind ein eigenes Argument
+ * (ENG-031/AK6)
+ */
+separate_values?: boolean, } | { "kind": "config_file", flag: string, };

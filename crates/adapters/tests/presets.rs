@@ -85,6 +85,7 @@ fn cmd_001_ak2_gleicher_befehl_nach_laden() {
     let layout = CliLayout {
         launcher: vec!["engine".into(), "serve".into()],
         model: ModelArg::Positional,
+        separate_values: false,
     };
     let before = build_cli(&p.settings, &schema(), &layout)
         .unwrap()

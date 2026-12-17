@@ -38,7 +38,7 @@ export default defineConfig({
       },
       {
         extends: true,
-        test: { name: 'desktop', env: { INFVR_MODE: 'desktop' }, include: ['src/views/**/*.test.ts', 'src/lib/transport.test.ts'] },
+        test: { name: 'desktop', env: { INFVR_MODE: 'desktop' }, include: ['src/views/**/*.test.ts', 'src/ui/Shell.test.ts', 'src/lib/transport.test.ts'] },
       },
     ],
   },

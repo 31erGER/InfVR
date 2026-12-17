@@ -329,6 +329,21 @@ pub fn known_files() -> &'static [KnownFile] {
     })
 }
 
+/// Vorhandene Teile des geteilten Modells, zu dem die Datei gehört, sie selbst
+/// eingeschlossen; leer, wenn sie allein steht (ENG-031/AK5).
+pub fn existing_parts(file: &Path) -> Vec<String> {
+    let (Some(dir), Some(name)) = (file.parent(), file.file_name().and_then(|n| n.to_str())) else {
+        return Vec::new();
+    };
+    known_files()
+        .iter()
+        .flat_map(|k| k.part_names(name))
+        .map(|n| dir.join(n))
+        .filter(|p| p.is_file())
+        .map(|p| p.display().to_string())
+        .collect()
+}
+
 /// Durchsucht einen Modellordner in der Breite bis `max_depth` (MDL-004). Ein als Modell
 /// erkannter Ordner wird nicht weiter durchsucht; Kreise und nicht lesbare Ordner werden
 /// übersprungen und genannt; `cancel` bricht ab. `progress` erhält besuchte Ordner,

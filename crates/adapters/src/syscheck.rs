@@ -239,8 +239,9 @@ pub fn displays(env: &SystemEnv) -> Vec<infvr_core::syscheck::DisplayFact> {
 }
 
 /// Karte (`cardN`) der GPU mit dem n-ten Render-Gerät (`renderD*`, nach Namen sortiert wie
-/// beim Platzhalter `{render}`), über dieselbe PCI-Adresse in `/dev/dri/by-path`
-/// (CMD-009/AK3). Liefert Karte und Render-Gerät; `None`, wo das nicht ermittelbar ist.
+/// beim Platzhalter `{render}`), über dieselbe PCI-Adresse in `/dev/dri/by-path`, sonst über
+/// `<sys>/class/drm` (CMD-009/AK3, ENG-031/AK2); in einem Container fehlt `by-path` oft.
+/// Liefert Karte und Render-Gerät; `None`, wo das nicht ermittelbar ist.
 pub fn card_of_render(env: &SystemEnv, index: usize) -> Option<(String, String)> {
     let dri = env.dev_root.join("dri");
     let mut renders: Vec<String> = std::fs::read_dir(&dri)
@@ -251,6 +252,11 @@ pub fn card_of_render(env: &SystemEnv, index: usize) -> Option<(String, String)>
         .collect();
     renders.sort();
     let render = renders.get(index)?.clone();
+    let card = card_by_path(&dri, &render).or_else(|| card_by_sysfs(&env.sys_root, &render))?;
+    Some((card, render))
+}
+
+fn card_by_path(dri: &Path, render: &str) -> Option<String> {
     let links: Vec<(String, String)> = std::fs::read_dir(dri.join("by-path"))
         .ok()?
         .flatten()
@@ -261,16 +267,24 @@ pub fn card_of_render(env: &SystemEnv, index: usize) -> Option<(String, String)>
         })
         .collect();
     let pci = links.iter().find_map(|(n, t)| {
-        if *t == render {
+        if t == render {
             n.strip_suffix("-render")
         } else {
             None
         }
     })?;
-    let card = links
+    links
         .iter()
-        .find_map(|(n, t)| (n.strip_suffix("-card") == Some(pci)).then(|| t.clone()))?;
-    Some((card, render))
+        .find_map(|(n, t)| (n.strip_suffix("-card") == Some(pci)).then(|| t.clone()))
+}
+
+fn card_by_sysfs(sys_root: &Path, render: &str) -> Option<String> {
+    let dir = sys_root.join("class/drm").join(render).join("device/drm");
+    std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .find(|n| n.starts_with("card"))
 }
 
 /// Einhängepunkte aus dem Text von `/proc/self/mountinfo` (fünftes Feld; Sonderzeichen

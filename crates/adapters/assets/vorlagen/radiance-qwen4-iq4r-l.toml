@@ -7,6 +7,7 @@
 
 id = "radiance-qwen4-iq4r-l"
 title = "Qwen4-35B-A3B IQ4R-L"
+purpose = "Für mehrere Agenten gleichzeitig; die N-Gramm-Tabelle bleibt auf dem Datenträger."
 engine = "radiance"
 entry = "radiance-qwen4-iq4r-l-v4"
 guard = "qwen4-denken"
@@ -33,3 +34,19 @@ values = { max-num-seqs = 4 }
 [[variants]]
 when = "gpu_headless"
 values = { max-num-seqs = 8 }
+
+# Anleitung des Auftraggebers, §5: `ram` statt `disk`; die Tabelle ist 19 GiB groß
+[[alternatives]]
+id = "ram"
+title = "Qwen4-35B-A3B IQ4R-L, schneller"
+purpose = "N-Gramm-Tabelle im Arbeitsspeicher: etwas schneller, belegt dort aber 19 GiB gesperrten Speicher."
+model_name = "qwen4-35b-a3b-ram"
+values = { ngram-placement = "ram" }
+
+# Anleitung des Auftraggebers, §9.3: „1 für eine einzelne sehr lange Sitzung“
+[[alternatives]]
+id = "eine-sitzung"
+title = "Qwen4-35B-A3B IQ4R-L, eine lange Sitzung"
+purpose = "Nur eine Anfrage zur Zeit: Der ganze Platz für den Kontext steht einer langen Unterhaltung zu."
+model_name = "qwen4-35b-a3b-lang"
+values = { max-num-seqs = 1 }

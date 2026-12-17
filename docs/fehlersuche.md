@@ -52,6 +52,8 @@ Sie zeigt je Punkt ein Ergebnis – GPU, Engines, Voraussetzungen, Verzeichnisse
 
 **Die Installation einer Engine scheitert.** Ihre Ausgabe steht wie im Terminal in der Oberfläche; die Voraussetzungen (etwa `uv` oder Python) nennt die Ansicht „Engines“ vor dem Start samt Installationshinweis. Scheitert eine Aktualisierung, bleibt die bisherige Installation nutzbar.
 
+**llama.cpp antwortet sehr langsam.** Findet `llama-server` keine GPU, startet es trotzdem und rechnet auf der CPU; die Terminalausgabe enthält dann `no usable GPU found`. Mit Vulkan braucht der Container das Render- und das Card-Gerät der GPU (`/dev/dri/renderD…`, `/dev/dri/card…`), mit ROCm `/dev/kfd` und das Render-Gerät; InfVR reicht sie nach dem Rezept durch, zu sehen in der Befehlsvorschau. Ist die GPU gefunden, aber das Modell größer als ihr Speicher, rechnet je nach Einstellung ein Teil auf der CPU: Der Hinweis vor dem Start nennt die Einstellung.
+
 **Ein Modell fehlt im Katalog.** Der Katalog zeigt nur, was im Modellordner (**Einstellungen → Ordner**) und in den weiteren durchsuchten Ordnern liegt, höchstens vier Ebenen tief. Im Container müssen die Ordner eingehängt sein (`INFVR_MODELLE`, `INFVR_HF_CACHE`); unter „Modelle“ dann mit **Weiteren Ordner durchsuchen** `/modelle` angeben.
 
 **Der Ordner der Templates ist nicht erreichbar.** Er liegt auf einem Datenträger, der nicht eingehängt ist, oder wurde verschoben. InfVR legt ihn nicht neu an, damit keine leere Liste entsteht. Den Datenträger einhängen oder unter **Einstellungen → Ordner** einen anderen Ordner wählen.

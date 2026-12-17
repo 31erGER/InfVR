@@ -173,7 +173,7 @@ fn gw_003_namensparameter_von_vllm() {
     use infvr_core::gateway::ModelNames;
     use infvr_core::settings::ParamPath;
     let profile = VllmAdapter.profile();
-    let ModelNames::Param { param } = &profile.model_names else {
+    let ModelNames::Param { param, .. } = &profile.model_names else {
         panic!("{:?}", profile.model_names)
     };
     assert_eq!(param, &ParamPath::top("--served-model-name"));

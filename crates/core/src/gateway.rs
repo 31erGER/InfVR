@@ -14,6 +14,7 @@ use uuid::Uuid;
 
 use crate::app_settings::AppSettings;
 use crate::preset::ServerPreset;
+use crate::schema::{ParamDef, ValueType};
 use crate::settings::{LaunchSettings, ParamPath};
 
 // --- Standard-Preset (CMD-008) ------------------------------------------------------------
@@ -58,6 +59,10 @@ pub enum ModelNames {
     Param {
         #[ts(as = "String")]
         param: ParamPath,
+        /// Die Liste ist ein Text mit Komma (ENG-031/AK7)
+        #[ts(as = "Option<bool>", optional)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        comma_separated: bool,
     },
     /// Jedes Exemplar eines wiederholbaren Abschnitts ist ein Modell mit seinem Schlüssel als
     /// Namen; `aliases` nennt den Parameter mit weiteren Namen (GW-013).
@@ -72,6 +77,18 @@ pub enum ModelNames {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         model: Option<String>,
     },
+}
+
+impl ModelNames {
+    /// Nimmt der Namensparameter mehrere Namen? `def` ist der Parameter laut Schema.
+    pub fn takes_list(&self, def: Option<&ParamDef>) -> bool {
+        match self {
+            ModelNames::Param {
+                comma_separated, ..
+            } => *comma_separated || def.is_some_and(|d| d.value_type == ValueType::StringList),
+            _ => false,
+        }
+    }
 }
 
 /// Ein Name am Modell-Endpunkt und, wo die Engine ihn nicht kennt, der Name, durch den das
@@ -124,14 +141,23 @@ pub fn with_model_instance(settings: &mut LaunchSettings, names: &ModelNames) {
     );
 }
 
-/// Name aus Pfad oder Kennung eines Modells: der letzte Teil, ohne `.rad`.
-fn model_slug(model: &str) -> String {
+/// Endungen einzelner Modelldateien, die kein Teil des Namens sind
+const FILE_SUFFIXES: [&str; 2] = [".rad", ".gguf"];
+
+/// Name aus Pfad oder Kennung eines Modells: der letzte Teil, ohne Dateiendung und ohne
+/// Nummer der Teildatei (ENG-031/AK7).
+pub fn model_slug(model: &str) -> String {
     let last = model
         .trim_end_matches('/')
         .rsplit('/')
         .next()
-        .unwrap_or(model);
-    slug(last.strip_suffix(".rad").unwrap_or(last))
+        .unwrap_or(model)
+        .to_lowercase();
+    let stem = FILE_SUFFIXES
+        .iter()
+        .find_map(|s| last.strip_suffix(s))
+        .unwrap_or(&last);
+    slug(crate::catalog::without_part_number(stem))
 }
 
 fn text_list(value: Option<&Value>) -> Vec<String> {
@@ -160,8 +186,19 @@ fn engine_names(preset: &ServerPreset, names: &ModelNames) -> Vec<String> {
     };
     match names {
         ModelNames::ModelRef => model_ref(),
-        ModelNames::Param { param } => {
-            let set = text_list(preset.settings.values.get(param));
+        ModelNames::Param {
+            param,
+            comma_separated,
+        } => {
+            let mut set = text_list(preset.settings.values.get(param));
+            if *comma_separated {
+                set = set
+                    .iter()
+                    .flat_map(|s| s.split(','))
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .collect();
+            }
             if set.is_empty() { model_ref() } else { set }
         }
         ModelNames::Instances {
@@ -231,17 +268,32 @@ pub fn with_model_names(
     list_param: bool,
 ) -> LaunchSettings {
     let mut settings = preset.settings.clone();
-    let ModelNames::Param { param } = names else {
+    let ModelNames::Param {
+        param,
+        comma_separated,
+    } = names
+    else {
         return settings;
     };
     if !list_param || preset.aliases.iter().all(String::is_empty) {
         return settings;
     }
-    let all: Vec<Value> = preset_names(preset, names, true)
+    let mut all: Vec<String> = preset_names(preset, names, true)
         .into_iter()
-        .map(|n| Value::String(n.name))
+        .map(|n| n.name)
         .collect();
-    settings.values.insert(param.clone(), Value::Array(all));
+    let value = if *comma_separated {
+        // Ein Name mit Komma wären dort zwei. Den Pfad lässt InfVR weg: llama.cpp sortiert die
+        // Namen und meldet den ersten in Antworten; ein Pfad stünde vorn.
+        all.retain(|n| !n.contains(',') && Some(n) != preset.settings.model_ref.as_ref());
+        if all.is_empty() {
+            return settings;
+        }
+        Value::String(all.join(","))
+    } else {
+        Value::Array(all.into_iter().map(Value::String).collect())
+    };
+    settings.values.insert(param.clone(), value);
     settings
 }
 

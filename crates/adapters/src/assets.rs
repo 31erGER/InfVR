@@ -5,7 +5,7 @@
 pub const RECOMMENDATIONS: &str = include_str!("../assets/empfehlungen.toml");
 
 /// Mitgelieferte Vorlagen: Dateiname und Inhalt (Spec v1.10 §6)
-pub const TEMPLATES: [(&str, &str); 6] = [
+pub const TEMPLATES: &[(&str, &str)] = &[
     (
         "radiance-qwen4-iq4r.toml",
         include_str!("../assets/vorlagen/radiance-qwen4-iq4r.toml"),
@@ -29,5 +29,17 @@ pub const TEMPLATES: [(&str, &str); 6] = [
     (
         "paiton-qwen4-3bit.toml",
         include_str!("../assets/vorlagen/paiton-qwen4-3bit.toml"),
+    ),
+    (
+        "llamacpp-gguf.toml",
+        include_str!("../assets/vorlagen/llamacpp-gguf.toml"),
+    ),
+    (
+        "radiance-vorgaben.toml",
+        include_str!("../assets/vorlagen/radiance-vorgaben.toml"),
+    ),
+    (
+        "vllm-vorgaben.toml",
+        include_str!("../assets/vorlagen/vllm-vorgaben.toml"),
     ),
 ];

@@ -15,7 +15,7 @@ Erzeugt von `_tools/build-index.ps1` — nicht von Hand bearbeiten. Regeln und V
 | [E-009](009-engines-im-container.md) | Engines im Container: gesteuert über die Kommandozeile der Laufzeit, vom Rechner aus | 13.12.2026 | angenommen | Auftraggeber (Vorschlag von Claude, bestätigt am 13.12.2026); dass Engines im Container laufen, verlangt der Steering-Brief §2 und §3 | ja |
 | [E-010](010-empfohlene-downloads.md) | Empfohlene Downloads heben das Nicht-Ziel „kein Modell-Download" teilweise auf | 13.12.2026 | angenommen | Auftraggeber (Steering-Brief §4) | – |
 | [E-011](011-gpu-freigabe-und-stillstand.md) | GPU-Speicher wird vor dem nächsten Start geprüft; Stillstand wird erkannt | 13.12.2026 | angenommen | Auftraggeber (Steering-Brief §2, §3 A, §5 Nr. 4) | ja |
-| [E-012](012-llama-cpp-zurueckgestellt.md) | llama.cpp mit Vulkan wird als dritte Engine zurückgestellt | 13.12.2026 | angenommen | Auftraggeber (Vorschlag von Claude, bestätigt am 13.12.2026) | – |
+| [E-012](012-llama-cpp-zurueckgestellt.md) | llama.cpp mit Vulkan wird als dritte Engine zurückgestellt | 13.12.2026 | ersetzt durch E-040 | Auftraggeber (Vorschlag von Claude, bestätigt am 13.12.2026) | – |
 | [E-013](013-steuerschnittstelle.md) | Die Steuerschnittstelle über HTTP ist eine dünne Abbildung auf die Befehle des Dienstes | 13.12.2026 | angenommen | Auftraggeber (Vorschlag von Claude, bestätigt am 13.12.2026) | – |
 | [E-014](014-phasenplan-nachsteuerung.md) | Phasenplan der Nachsteuerung: Phasen 9 bis 13 | 13.12.2026 | angenommen | Auftraggeber (Vorschlag von Claude, bestätigt am 13.12.2026) | – |
 | [E-015](015-ungepruefte-angaben-des-briefs.md) | Umgang mit ungeprüften Angaben des Steering-Briefs | 13.12.2026 | angenommen | Auftraggeber (Vorschlag von Claude, bestätigt am 13.12.2026); wendet die Regel aus CLAUDE.md an, Angaben zu Engines zu prüfen und Ungeprüftes zu kennzeichnen | – |
@@ -43,6 +43,10 @@ Erzeugt von `_tools/build-index.ps1` — nicht von Hand bearbeiten. Regeln und V
 | [E-037](037-werte-der-radiance-templates.md) | Werte der Radiance-Templates nach Modellkarte und Anleitung | 17.12.2026 | vorgeschlagen | Claude, Bestätigung durch den Auftraggeber offen | ja |
 | [E-038](038-ein-modellordner-templates-daneben.md) | Ein Modellordner für alle Engines, Templates daneben | 17.12.2026 | angenommen | Auftraggeber (Grundsatz und Vorgabewerte); Einzelheiten von Claude | – |
 | [E-039](039-eingaben-im-assistenten-bleiben.md) | Eingaben im Assistenten bleiben erhalten | 17.12.2026 | angenommen | Auftraggeber (Grundsatz); Einzelheiten von Claude | – |
+| [E-040](040-llama-cpp-aufgenommen.md) | llama.cpp wird als dritte Engine aufgenommen | 17.12.2026 | angenommen | Auftraggeber (Aufnahme, Vulkan als Empfehlung); Einzelheiten von Claude | ja |
+| [E-041](041-standard-templates-je-modell.md) | Standard-Templates je Modell, Marketplace | 17.12.2026 | angenommen | Auftraggeber (Grundsatz und Name „Marketplace“); Einzelheiten von Claude | – |
+| [E-042](042-zwei-oberflaechen-mit-umschalter.md) | Neue Oberfläche neben der bisherigen, mit Umschalter | 17.12.2026 | angenommen | Auftraggeber (neue Oberfläche, Umschalter in den Einstellungen); Einzelheiten von Claude | – |
+| [E-043](043-bedienkonzept-ein-steckplatz.md) | Bedienkonzept: ein Steckplatz, eine Hervorhebung | 17.12.2026 | vorgeschlagen | Claude (freie Hand durch den Auftraggeber) | – |
 
 ## Bestätigung des Auftraggebers offen
 
@@ -57,3 +61,4 @@ Erzeugt von `_tools/build-index.ps1` — nicht von Hand bearbeiten. Regeln und V
 - [E-031](031-protokoll-im-terminal.md) — Protokoll des Server-Modus im Terminal
 - [E-035](035-begriffe-und-reiter.md) — „Template" statt „Preset", fünf Reiter
 - [E-037](037-werte-der-radiance-templates.md) — Werte der Radiance-Templates nach Modellkarte und Anleitung
+- [E-043](043-bedienkonzept-ein-steckplatz.md) — Bedienkonzept: ein Steckplatz, eine Hervorhebung

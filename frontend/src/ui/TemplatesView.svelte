@@ -1,0 +1,544 @@
+<script lang="ts">
+  // Templates (Spec v1.13 §4, CMD-010/AK6): links die Auswahl, rechts das geöffnete Template in
+  // drei Reitern. Was sich ändert, merkt der Entwurf; gespeichert wird über die Leiste unten
+  // (UI-012/AK7).
+  import { tick } from 'svelte';
+  import { displayName } from '../lib/folders';
+  import { deleteWarning, modelName } from '../lib/gateway';
+  import { groupStandards } from '../lib/standards';
+  import { isRunning, store } from '../lib/store.svelte';
+  import { transport } from '../lib/transport';
+  import type { Folders, PresetGroup, ServerPreset } from '../lib/types';
+  import Basics from './Basics.svelte';
+  import Command from './Command.svelte';
+  import Confirm from './Confirm.svelte';
+  import { editor, type EditorPanel } from './draft.svelte';
+  import Icon from './Icon.svelte';
+  import Menu, { type MenuItem } from './Menu.svelte';
+  import Params from './Params.svelte';
+  import { starter } from './start.svelte';
+
+  const PANELS: Array<[EditorPanel, string]> = [
+    ['basics', 'Grundlagen'],
+    ['params', 'Parameter'],
+    ['command', 'Befehl'],
+  ];
+
+  // Beim Öffnen ohne Auswahl das geladene, sonst das erste eigene, sonst das erste
+  // Standard-Template; ein angefangenes bleibt.
+  if (!store.selectedPresetId && !store.presetSeed && !(editor.draft && editor.isNew)) {
+    const all = [...store.allPresets(), ...store.standards.map((s) => s.preset)];
+    store.selectedPresetId = (all.find((p) => store.isActive(p)) ?? all[0])?.id ?? null;
+  }
+  $effect(() => editor.follow());
+  $effect(() => {
+    const engine = editor.draft?.engine_id;
+    if (engine) void editor.loadSchema(engine, false);
+  });
+  $effect(() => editor.watch());
+
+  let d = $derived(editor.draft);
+  let query = $state('');
+  let deleting = $state(false);
+  let missing = $state(false);
+  let nameField: HTMLInputElement | undefined = $state();
+  let folders = $state<Folders | null>(null);
+  void store.attempt(() => transport.invoke<Folders>('folders.get')).then((f) => (folders = f ?? null));
+
+  const fits = (p: ServerPreset, model: string) => {
+    const q = query.trim().toLowerCase();
+    return !q || `${p.name} ${modelName(p)} ${model}`.toLowerCase().includes(q);
+  };
+  const modelTitle = (g: PresetGroup) => (g.entry ? g.model : displayName(g.model));
+  let own = $derived(store.presets.map((g) => ({ title: modelTitle(g), ref: g.presets[0]?.settings.model_ref ?? g.model, presets: g.presets.filter((p) => fits(p, modelTitle(g))) })).filter((g) => g.presets.length));
+  let standards = $derived(
+    groupStandards(store.standards)
+      .map((g) => ({ title: g.model, ref: g.ref, presets: g.standards.map((s) => s.preset).filter((p) => fits(p, g.model)) }))
+      .filter((g) => g.presets.length),
+  );
+  const FEW = 3;
+  const engineName = (id: string) => store.engines.find((e) => e.id === id)?.name ?? '';
+
+  let changed = $derived(Object.keys(d?.settings.values ?? {}).length);
+  let blocked = $derived(editor.deviations.length > 0 || store.state.state === 'stopping' || !d?.engine_id);
+
+  async function start() {
+    if (!d) return;
+    if (editor.modelMissing && !missing) {
+      missing = true;
+      return;
+    }
+    missing = false;
+    // Gespeicherte Templates starten mit dem, was zu sehen ist.
+    if (editor.dirty && !editor.standard && !(await editor.save())) return;
+    starter.start($state.snapshot(d) as ServerPreset);
+  }
+  async function restart() {
+    if (!d || (editor.dirty && !editor.standard && !(await editor.save()))) return;
+    await store.startPreset($state.snapshot(d) as ServerPreset);
+  }
+  function saveAs() {
+    editor.openSaveAs();
+    void tick().then(() => nameField?.select());
+  }
+
+  let more = $derived.by((): MenuItem[] => [
+    ...(editor.isNew ? [] : [{ label: 'Speichern unter …', icon: 'save' as const, hint: 'legt ein eigenes Template aus diesem Stand an', onselect: saveAs }]),
+    { label: 'Als Shell-Skript exportieren', icon: 'download', onselect: () => void editor.exportAs('shell_script') },
+    { label: 'Als systemd-Dienst exportieren', icon: 'download', onselect: () => void editor.exportAs('systemd_unit') },
+    { label: 'Als Konfigurationsdatei exportieren', icon: 'download', onselect: () => void editor.exportAs('engine_config') },
+    ...(editor.isNew || editor.standard ? [] : [{ label: 'Löschen', icon: 'trash' as const, danger: true, onselect: () => (deleting = true) }]),
+  ]);
+</script>
+
+{#snippet item(p: ServerPreset, lock: boolean)}
+  <button class="item" aria-current={store.selectedPresetId === p.id ? 'true' : undefined} onclick={() => (store.selectedPresetId = p.id)}>
+    <span class="title">{p.name}{#if lock}<Icon name="lock" size={14} />{/if}</span>
+    <span class="sub">
+      <span class="mono">{modelName(p) || 'ohne Modellnamen'}</span>
+      {#if lock && store.engines.length > 1}<span>{engineName(p.engine_id)}</span>{/if}
+      {#if store.isActive(p)}<span class="chip ok">läuft</span>{/if}
+      {#if p.default_for_model}<span class="chip" title="Startet, wenn für dieses Modell kein Template genannt ist">bevorzugt</span>{/if}
+    </span>
+  </button>
+{/snippet}
+
+{#if store.loaded && !store.engines.length}
+  <!-- START-004: Ohne Engine gibt es keine Parameter; die Aktion führt zur Engine. -->
+  <section class="card" data-testid="empty-editor">
+    <div class="empty">
+      <h2>Zuerst eine Engine</h2>
+      <p class="muted">Ein Template besteht aus Engine, Modell und Einstellungen. Die Einstellungen liest InfVR aus der Engine.</p>
+      <button class="primary" onclick={() => store.openSetup()}>Engine einrichten</button>
+    </div>
+  </section>
+{:else}
+  <div class="templates">
+    <aside class="card list" aria-label="Templates">
+      <div class="tools">
+        <input type="search" placeholder="Templates suchen" aria-label="Templates suchen" bind:value={query} />
+        <button class="icon" aria-label="Neues Template" title="Neues Template" onclick={() => (store.selectedPresetId = null)}><Icon name="plus" /></button>
+      </div>
+      <div class="scroll">
+        {#if d && editor.isNew}
+          <div class="group"><button class="item" aria-current="true"><span class="title">{d.name || 'Neues Template'}</span><span class="sub">noch nicht gespeichert</span></button></div>
+        {/if}
+        {#each own as g (g.ref)}
+          <div class="group">
+            <p class="model" title={g.ref}>{g.title}</p>
+            {#each g.presets as p (p.id)}{@render item(p, false)}{/each}
+          </div>
+        {/each}
+        {#each store.presetErrors as e}<p class="error-text small">{e}</p>{/each}
+        {#if standards.length}
+          <section class="standards" aria-label="Standard-Templates" data-testid="standards">
+            <h3>Standard-Templates</h3>
+            <p class="muted small">Fertige Einstellungen je Modell. Sie bleiben unverändert; „Speichern unter …“ macht daraus dein eigenes.</p>
+            {#each standards as g (`${g.title} ${g.ref}`)}
+              <details open={!!query || standards.length <= FEW || g.presets.some((p) => p.id === store.selectedPresetId)}>
+                <summary title={g.ref}>{g.title} <span class="muted">{g.presets.length}</span></summary>
+                {#each g.presets as p (p.id)}{@render item(p, true)}{/each}
+              </details>
+            {/each}
+          </section>
+        {/if}
+        {#if query && !own.length && !standards.length}<p class="muted small none">Kein Template passt zu „{query}“.</p>{/if}
+      </div>
+      {#if folders}
+        <p class="muted small where">Gespeichert in <span class="mono">{folders.templates}</span>. <button class="link" onclick={() => (store.navigate = { tab: 'settings' })}>Ordner ändern</button></p>
+      {/if}
+    </aside>
+
+    {#if d}
+      <section class="card detail" aria-label="Template {d.name}" data-testid="editor">
+        <div class="head">
+          {#if editor.standard}
+            <h2 class="name">{d.name}</h2>
+            <span class="chip" data-testid="standard-badge"><Icon name="lock" size={14} />Standard-Template</span>
+          {:else}
+            <input class="name" bind:value={d.name} aria-label="Name des Templates" />
+          {/if}
+          <span class="grow"></span>
+          {#if editor.running}
+            <button onclick={() => store.stopServer()} disabled={store.state.state === 'stopping'}><Icon name="stop" size={18} />Stopp</button>
+          {:else}
+            <button class="primary" onclick={start} disabled={blocked}><Icon name="play" size={18} />Starten</button>
+          {/if}
+          <Menu label="Weitere Aktionen für das Template" items={more} />
+        </div>
+
+        {#if editor.standard}
+          {@const s = editor.standard}
+          <div class="about" data-testid="standard-about">
+            {#if s.purpose}<p>{s.purpose}</p>{/if}
+            <p class="muted">
+              {#if modelName(d)}Clients erreichen es als <span class="mono">{modelName(d)}</span>.
+              {:else if s.taken_by}Nicht per Anfrage erreichbar: Den Modellnamen „{s.model_name}“ trägt schon „{s.taken_by}“.{/if}
+              {#if !s.checked}Die Werte sind auf diesem Rechner noch nicht geprüft.{/if}
+            </p>
+            <details>
+              <summary>Herkunft der Werte</summary>
+              <p class="muted small">{s.source}</p>
+              {#each s.notes as n}<p class="muted small">{n}</p>{/each}
+            </details>
+          </div>
+        {/if}
+
+        {#if editor.schemaError}<p class="banner error"><span>{editor.schemaError} Ein Start ist nur über Freitext-Argumente möglich.</span></p>{/if}
+        {#if editor.schema?.schema.source === 'help_output_fallback'}
+          <p class="banner warn"><span>Die Parameter stammen aus der Hilfeausgabe der Engine, weil das genaue Auslesen gescheitert ist. Typen und Vorgaben können fehlen.</span></p>
+        {/if}
+        {#if editor.schema?.changes}
+          {@const c = editor.schema.changes}
+          <div class="banner">
+            <p><strong>Engine geändert: {c.old_version} auf {c.new_version}.</strong> {c.diff.added.length} Parameter neu, {c.diff.removed.length} entfallen, {c.diff.changed.length} geändert.
+              {#if c.diff.added.length}<span class="mono">Neu: {c.diff.added.join(', ')}</span>{/if}</p>
+          </div>
+        {/if}
+        {#if editor.deviations.length}
+          <div class="banner warn deviations" data-testid="deviations">
+            <p><strong>{editor.deviations.length === 1 ? 'Ein Wert passt' : `${editor.deviations.length} Werte passen`} nicht mehr zur Engine.</strong> Entscheide je Wert, dann lässt sich das Template starten.</p>
+            {#each editor.deviations as v (v.path)}
+              <div class="dev">
+                <span class="mono">{v.path}</span>
+                <span>{v.kind.kind === 'removed' ? 'entfallen' : v.kind.kind === 'renamed' ? `heißt jetzt ${v.kind.to}` : v.kind.reason}</span>
+                <span class="grow"></span>
+                {#if v.kind.kind === 'renamed'}
+                  {@const to = v.kind.to}
+                  <button onclick={() => editor.resolve(v.path, { action: 'rename', to })}>Übernehmen</button>
+                {:else}
+                  <button onclick={() => editor.resolve(v.path, { action: 'remove' })}>Entfernen</button>
+                {/if}
+                <Menu
+                  label="Weitere Wege für {v.path}"
+                  items={[
+                    { label: 'Als Freitext-Argument behalten', onselect: () => void editor.resolve(v.path, { action: 'move_to_raw' }) },
+                    ...(v.kind.kind === 'renamed' ? [{ label: 'Entfernen', danger: true, onselect: () => void editor.resolve(v.path, { action: 'remove' }) }] : []),
+                  ]}
+                />
+              </div>
+            {/each}
+          </div>
+        {/if}
+        {#each editor.exportNotes as n}<p class="warn-text small">{n}</p>{/each}
+
+        <div class="tabline" role="tablist" aria-label="Teile des Templates">
+          {#each PANELS as [id, label]}
+            <button role="tab" aria-selected={editor.panel === id} onclick={() => (editor.panel = id)}>{label}{#if id === 'params' && changed}<span class="muted">&nbsp;{changed}<span class="word">&nbsp;gesetzt</span></span>{/if}</button>
+          {/each}
+        </div>
+        <div class="panel">
+          {#if editor.panel === 'basics'}<Basics />
+          {:else if editor.panel === 'params'}<Params />
+          {:else}<Command />{/if}
+        </div>
+
+        {#if editor.dirty || editor.pendingRestart || editor.isNew}
+          <div class="savebar" role="region" aria-label="Änderungen" data-testid="savebar">
+            <span class="grow">
+              {editor.standard && editor.dirty ? 'Geändert. Das Standard-Template selbst bleibt, wie es ist.' : editor.isNew ? 'Noch nicht gespeichert' : editor.dirty ? 'Ungespeicherte Änderungen' : 'Gespeicherte Änderungen gelten erst nach einem Neustart.'}
+            </span>
+            {#if editor.dirty || editor.isNew}<button class="veil" onclick={() => editor.discard()}>Verwerfen</button>{/if}
+            {#if editor.running && editor.pendingRestart}<button class="veil" onclick={restart}>{editor.dirty && !editor.standard ? 'Speichern und neu starten' : 'Neu starten'}</button>{/if}
+            {#if editor.standard && editor.dirty}<button class="solid" onclick={saveAs}>Speichern unter …</button>
+            {:else if editor.dirty || editor.isNew}<button class="solid" onclick={() => editor.save()} disabled={editor.saving || !d.name.trim()}>Speichern</button>{/if}
+          </div>
+        {/if}
+      </section>
+    {/if}
+  </div>
+{/if}
+
+{#if editor.saveAs}
+  <div class="scrim">
+    <div class="dialog float" role="dialog" aria-modal="true" aria-label="Speichern unter" data-testid="save-as">
+    <form
+      onsubmit={(e) => {
+        e.preventDefault();
+        void editor.saveUnder();
+      }}
+    >
+      <h2>Als eigenes Template speichern</h2>
+      <label class="field"><span>Name</span><input bind:this={nameField} bind:value={editor.saveAs.name} /></label>
+      <label class="field"><span>Modellname in der Anfrage</span><input class="mono" bind:value={editor.saveAs.modelName} placeholder="wird beim Speichern vergeben" /></label>
+      {#if editor.standard && editor.saveAs.modelName.trim() === editor.standard.model_name && !editor.standard.taken_by}
+        <p class="muted small">Clients fragen „{editor.standard.model_name}“ weiter an und bekommen dann dein Template statt des Standard-Templates.</p>
+      {/if}
+      {#if editor.saveAsError}<p class="error-text" data-testid="save-as-error">{editor.saveAsError}</p>{/if}
+      <div class="actions">
+        <button type="button" class="ghost" onclick={() => (editor.saveAs = null)}>Abbrechen</button>
+        <button class="primary" disabled={!editor.saveAs.name.trim()}>Speichern</button>
+      </div>
+    </form>
+    </div>
+  </div>
+{/if}
+{#if editor.asking}
+  <Confirm title="Änderungen verwerfen?" text="„{d?.name}“ hat ungespeicherte Änderungen." confirm="Verwerfen" danger onconfirm={() => editor.leave()} oncancel={() => editor.stay()} />
+{/if}
+{#if deleting && d}
+  <Confirm
+    title="Template löschen?"
+    text={deleteWarning(d)}
+    confirm="Löschen"
+    danger
+    onconfirm={() => {
+      deleting = false;
+      void editor.remove();
+    }}
+    oncancel={() => (deleting = false)}
+  />
+{/if}
+{#if missing && editor.modelItem}
+  <Confirm title="Trotzdem starten?" text="Das Modell „{editor.modelItem.name}“ wurde nicht gefunden. Die Engine meldet dann selbst, was fehlt." confirm="Starten" onconfirm={start} oncancel={() => (missing = false)} />
+{/if}
+
+<style>
+  .templates {
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+    gap: var(--gap);
+    height: 100%;
+    min-height: 480px;
+  }
+  .list {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-height: 0;
+    padding: 18px 12px 14px;
+  }
+  .tools {
+    display: flex;
+    gap: 8px;
+    padding: 0 6px;
+  }
+  .tools input {
+    flex: 1;
+    min-width: 0;
+  }
+  .scroll {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 2px 6px;
+  }
+  .group + .group {
+    margin-top: 14px;
+  }
+  .model {
+    padding: 0 12px 4px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+  .item {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    width: 100%;
+    min-height: 56px;
+    padding: 8px 12px;
+    border-radius: 16px;
+    background: none;
+    text-align: left;
+    white-space: normal;
+  }
+  .item:hover:not(:disabled) {
+    background: var(--surface-2);
+  }
+  .item[aria-current='true'] {
+    background: var(--selected-bg);
+  }
+  .title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    overflow-wrap: anywhere;
+  }
+  .sub {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--muted);
+  }
+  .item[aria-current='true'] .sub {
+    color: var(--text);
+  }
+  .standards {
+    display: grid;
+    gap: 4px;
+    margin-top: 18px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+  }
+  .standards h3,
+  .standards > p,
+  .standards summary {
+    padding: 0 12px;
+  }
+  .small {
+    font-size: 13px;
+  }
+  .none {
+    padding: 12px;
+  }
+  .where {
+    padding: 0 12px;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+  .where .link {
+    font-size: inherit;
+  }
+
+  .detail {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-height: 0;
+    padding-bottom: 0;
+    overflow: hidden;
+  }
+  .detail > :global(*) {
+    flex: 0 0 auto;
+  }
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+  .name {
+    font-size: 21px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    overflow-wrap: anywhere;
+  }
+  .detail .head input.name {
+    flex: 1 1 240px;
+    min-width: 0;
+    font-size: 21px;
+    font-weight: 800;
+    margin-left: -14px;
+    border-color: transparent;
+    background: none;
+  }
+  .templates .detail .head input.name:hover,
+  .templates .detail .head input.name:focus {
+    border-color: var(--field-border);
+    background: var(--field-bg);
+  }
+  .about {
+    display: grid;
+    gap: 4px;
+    max-width: 78ch;
+  }
+  .deviations {
+    display: grid;
+  }
+  .dev {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+  }
+  .detail > .panel {
+    flex: 1 1 0;
+    min-height: 0;
+    margin: 0 calc(var(--pad-tile) * -1);
+    padding: 6px var(--pad-tile) var(--pad-tile);
+    overflow: auto;
+  }
+  .savebar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0 -12px 12px;
+    padding: 8px 8px 8px 20px;
+    border-radius: 24px;
+    background: var(--rail-bg);
+    color: var(--rail-on-text);
+    font-weight: 600;
+  }
+  .savebar .veil {
+    background: none;
+    color: var(--rail-on-text);
+  }
+  .savebar .veil:hover {
+    background: var(--rail-on);
+  }
+  .savebar .solid {
+    background: var(--rail-on-text);
+    color: var(--rail-bg);
+  }
+  .savebar .solid:disabled {
+    opacity: 0.5;
+  }
+  .savebar :focus-visible {
+    outline-color: var(--rail-on-text);
+  }
+  form {
+    display: grid;
+    gap: 14px;
+  }
+  .field {
+    display: grid;
+    gap: 6px;
+    font-weight: 700;
+  }
+  .field input {
+    width: 100%;
+  }
+
+  @media (max-width: 1023.98px) {
+    .templates {
+      grid-template-columns: minmax(0, 1fr);
+      height: auto;
+    }
+    .scroll {
+      max-height: 300px;
+    }
+    .detail {
+      overflow: visible;
+    }
+    .detail > .panel {
+      flex: 0 0 auto;
+      overflow: visible;
+    }
+    .savebar {
+      position: sticky;
+      bottom: 12px;
+    }
+  }
+  @media (max-width: 479.98px) {
+    .word {
+      display: none;
+    }
+    .savebar {
+      justify-content: flex-end;
+      padding: 12px;
+    }
+    .savebar .grow {
+      flex: 1 1 100%;
+      padding: 0 8px;
+    }
+    /* „Speichern und neu starten“ über den beiden kurzen */
+    .savebar .veil + .veil {
+      order: -1;
+      flex: 1 1 100%;
+    }
+    .savebar .grow:has(~ .veil + .veil) {
+      order: -2;
+    }
+    .detail .head input.name {
+      font-size: 18px;
+      text-overflow: ellipsis;
+    }
+  }
+</style>

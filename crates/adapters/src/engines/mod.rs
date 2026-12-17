@@ -3,6 +3,7 @@
 //! Das Profil beschreibt als Daten, wie gestartet wird; die Methoden übernehmen das, was
 //! Prozesse braucht: Erkennung, Fingerabdruck, Schema-Ermittlung.
 
+mod llamacpp;
 mod mock;
 mod paiton;
 mod radiance;
@@ -17,6 +18,7 @@ use infvr_core::schema::ParamSchema;
 use infvr_core::settings::LaunchSettings;
 use infvr_core::vram::VramInputs;
 
+pub use llamacpp::{LlamaCppAdapter, parse_llama_help};
 pub use mock::{MockAdapter, MockConfigAdapter};
 pub use paiton::PaitonAdapter;
 pub use radiance::{RadianceAdapter, parse_radiance_help};
@@ -127,6 +129,11 @@ pub trait EngineAdapter: Send + Sync {
     fn model_argument(&self, location: &ModelLocation) -> String {
         location.text().to_string()
     }
+    /// Hinweise vor dem Start, die sich aus der Bedeutung der Einstellungen ergeben (PROC-007);
+    /// sie verhindern nichts.
+    fn start_hints(&self, _settings: &LaunchSettings) -> Vec<String> {
+        Vec::new()
+    }
     /// Eingaben der VRAM-Schätzung aus den Einstellungen (RES-004). Engine-gebunden, weil
     /// die Bedeutung der Flags bekannt sein muss; ohne Berechnung oder bei fehlenden Flags
     /// eine Begründung (AK5).
@@ -150,6 +157,7 @@ pub fn all() -> Vec<Box<dyn EngineAdapter>> {
         Box::new(MockAdapter),
         Box::new(MockConfigAdapter),
         Box::new(PaitonAdapter),
+        Box::new(LlamaCppAdapter),
     ]
 }
 

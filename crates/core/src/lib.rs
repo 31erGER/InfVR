@@ -35,6 +35,7 @@ pub mod setup;
 pub mod shell;
 pub mod smoke;
 pub mod stall;
+pub mod standard;
 pub mod state;
 pub mod stream_watch;
 pub mod syscheck;

@@ -1,0 +1,1 @@
+/opt/llama-server --model /daten/modelle/Beispiel-7B --metrics --n-gpu-layers all

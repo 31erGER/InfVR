@@ -36,8 +36,10 @@
     return shipped?.[0]?.template.id ?? DEFAULTS;
   });
   let template = $derived(shipped?.find((s) => s.template.id === chosen)?.template ?? null);
+  /** Der Titel einer allgemeinen Vorlage nennt kein Modell und taugt nicht als Name. */
+  let tunedTitle = $derived(template?.entry ? template.title : undefined);
   let unchanged = $derived(mineFits && draft.made?.base === chosen ? mine : null);
-  let name = $derived(draft.name ?? unchanged?.name ?? draft.made?.name ?? template?.title ?? displayName(model?.name ?? ''));
+  let name = $derived(draft.name ?? unchanged?.name ?? draft.made?.name ?? tunedTitle ?? displayName(model?.name ?? ''));
   let alias = $derived.by(() => {
     const taken = store.allPresets().flatMap((p) => (p.id === mine?.id ? [] : (p.aliases ?? [])));
     return draft.alias ?? unchanged?.aliases?.[0] ?? draft.made?.alias ?? suggestName(template?.model_name ?? model?.ref ?? '', taken);
@@ -172,7 +174,8 @@
           <input type="radio" name="setup-template" value={t.template.id} checked={chosen === t.template.id} onchange={() => (draft.base = t.template.id)} />
           <span>
             <strong>{t.template.title}</strong>
-            <span class="muted small">mitgeliefert, auf dieses Modell abgestimmt{t.template.checked ? '' : ' · ungeprüft'}</span>
+            {#if t.template.purpose}<span class="small">{t.template.purpose}</span>{/if}
+            <span class="muted small">mitgeliefert, {t.template.entry ? 'auf dieses Modell abgestimmt' : 'für jedes Modell dieser Engine'}{t.template.checked ? '' : ' · ungeprüft'}</span>
           </span>
         </label>
       {/each}

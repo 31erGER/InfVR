@@ -1,0 +1,9 @@
+# Preset-Vorlage (CMD-009/AK11): gilt ohne `entry` für jedes Modell, das vLLM lesen kann. Das
+# Modell steht im Aufruf; kein weiterer Wert, nichts daran ist zu belegen.
+
+id = "vllm-vorgaben"
+title = "Vorgaben der Engine"
+purpose = "Startet nur mit dem Modell; alles Übrige bestimmt die Engine selbst."
+engine = "vllm"
+checked = true
+source = "keine eigenen Werte; es gelten die Vorgaben der installierten Engine"

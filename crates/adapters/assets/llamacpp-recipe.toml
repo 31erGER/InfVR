@@ -1,0 +1,95 @@
+# Rezept für llama.cpp – mitgelieferte Vorlage (ENG-031, ENG-014/AK6, ENG-015/AK5; Spec v1.12 §8).
+# Über die Oberfläche anpassbar (ENG-017); die angepasste Fassung liegt dann unter
+# ~/.config/infvr/recipes/llamacpp.toml.
+#
+# Quellen, gelesen am 17.12.2026 (ggml-org/llama.cpp, v1.2.0):
+# - docs/docker.md: Images `ghcr.io/ggml-org/llama.cpp:server-vulkan` und `:server-rocm`;
+#   „The GPU enabled images are not currently tested by CI beyond being built.“
+# - .github/workflows/docker.yml: Marken je Version, `server-vulkan-v1.2.0`.
+# - docs/build.md, „For Docker users“ (Vulkan): `--device /dev/dri/renderD128 --device
+#   /dev/dri/card1`.
+# - .devops/rocm.Dockerfile: gebaut auch für gfx1200 und gfx1201 (Radeon AI PRO R9700).
+# - AMD, „Running ROCm Docker containers“ (rocm.docs.amd.com): `--device /dev/kfd --device
+#   /dev/dri/renderD128` für eine einzelne GPU; `--security-opt seccomp=unconfined` nur
+#   wahlweise.
+# - .devops/*.Dockerfile: Die Zustandsprüfung des Images fragt Port 8080; deshalb lauscht die
+#   Engine im Container dort.
+#
+# Findet llama-server keine GPU, startet es trotzdem und rechnet auf der CPU. Die Geräte prüft
+# InfVR deshalb vor dem Start (ENG-026/AK7).
+format = 1
+engine = "llamacpp"
+title = "llama.cpp"
+
+# für die Frage nach der neuesten Version
+[[prerequisites]]
+id = "curl"
+title = "curl"
+# nur suchen, nicht ausführen (DIST-005/AK1), wie im Rezept von Radiance
+check = ["sh", "-c", "command -v curl"]
+needed_for = ["install"]
+
+[prerequisites.hints]
+ubuntu = "sudo apt install curl"
+debian = "sudo apt install curl"
+fedora = "sudo dnf install curl"
+arch = "sudo pacman -S curl"
+default = "curl installieren: https://curl.se/download.html"
+
+[[prerequisites]]
+id = "kfd"
+title = "Zugriff auf die AMD-GPU (/dev/kfd)"
+kind = "device"
+path = "/dev/kfd"
+severity = "hint"
+source = "AMD, „Running ROCm Docker containers“"
+needed_for = ["install"]
+variants = ["rocm"]
+
+[prerequisites.hints]
+ubuntu = "sudo usermod -aG render,video \"$USER\" && echo 'Gruppen gesetzt. Erneut prüfen; InfVR nennt dann den nächsten Schritt.'"
+debian = "sudo usermod -aG render,video \"$USER\" && echo 'Gruppen gesetzt. Erneut prüfen; InfVR nennt dann den nächsten Schritt.'"
+default = "Treiber amdgpu laden und den Benutzer in die Gruppe von /dev/kfd aufnehmen (meist render), danach neu anmelden."
+
+# E-040: Vorgabe des Auftraggebers unter den Varianten von llama.cpp
+[[variants]]
+id = "vulkan"
+title = "In Docker, mit Vulkan"
+description = "Für GGUF-Modelle. Das veröffentlichte Image, rund 320 MB; bringt den Vulkan-Treiber Mesa mit. Auf dem Rechner ist außer Docker und dem Treiber nichts nötig."
+gpu = "amd"
+rank = 35
+runtime = "container"
+source = "GitHub (ghcr.io/ggml-org/llama.cpp)"
+checked = "Geräte nach docs/build.md, gelesen 17.12.2026 (llama.cpp 1.2.0). Start, Antwort und Stopp am Image ohne GPU geprüft; der Betrieb mit echter GPU ist ungeprüft"
+
+[variants.container]
+image = "ghcr.io/ggml-org/llama.cpp:server-vulkan-v{version}"
+devices = ["{render}", "{card}"]
+container_port = 8080
+
+[variants.latest]
+run = ["curl", "-fsSL", "--max-time", "20", "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest"]
+extract = { regex = '"tag_name": *"v([0-9]+\.[0-9]+\.[0-9]+)"' }
+source = "GitHub (api.github.com, neueste Veröffentlichung von ggml-org/llama.cpp)"
+changes = "https://github.com/ggml-org/llama.cpp/releases"
+
+[[variants]]
+id = "rocm"
+title = "In Docker, mit ROCm"
+description = "Für GGUF-Modelle. Das veröffentlichte Image mit ROCm, rund 7,8 GB zu laden."
+gpu = "amd"
+rank = 45
+runtime = "container"
+source = "GitHub (ghcr.io/ggml-org/llama.cpp)"
+checked = "Geräte nach der Anleitung von AMD; llama.cpp selbst nennt für ROCm keine. Gelesen 17.12.2026 (llama.cpp 1.2.0); das Image wurde nicht gestartet"
+
+[variants.container]
+image = "ghcr.io/ggml-org/llama.cpp:server-rocm-v{version}"
+devices = ["/dev/kfd", "{render}"]
+container_port = 8080
+
+[variants.latest]
+run = ["curl", "-fsSL", "--max-time", "20", "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest"]
+extract = { regex = '"tag_name": *"v([0-9]+\.[0-9]+\.[0-9]+)"' }
+source = "GitHub (api.github.com, neueste Veröffentlichung von ggml-org/llama.cpp)"
+changes = "https://github.com/ggml-org/llama.cpp/releases"

@@ -34,6 +34,22 @@ pub struct TemplateVariant {
     pub values: BTreeMap<String, Value>,
 }
 
+/// Weitere Fassung einer Vorlage für dasselbe Modell (CMD-009/AK12).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TemplateAlternative {
+    /// wird an die Kennung der Vorlage gehängt
+    pub id: String,
+    pub title: String,
+    #[serde(default)]
+    pub purpose: Option<String>,
+    /// ohne Angabe der Modellname der Vorlage
+    #[serde(default)]
+    pub model_name: Option<String>,
+    /// gehen den Werten der Vorlage und ihrer `variants` vor
+    pub values: BTreeMap<String, Value>,
+}
+
 /// Eine Vorlage (CMD-009/AK1, AK8).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(deny_unknown_fields)]
@@ -41,9 +57,14 @@ pub struct TemplateVariant {
 pub struct PresetTemplate {
     pub id: String,
     pub title: String,
+    /// wofür die Werte gedacht sind, in einem Satz (CMD-009/AK12)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub purpose: Option<String>,
     /// Art der Engine (Adapter)
     pub engine: String,
-    /// Eintrag der Empfehlungsliste, dessen Datei das Modell ist
+    /// Eintrag der Empfehlungsliste, dessen Datei das Modell ist; ohne ihn gilt die Vorlage
+    /// für jedes Modell, das die Engine lesen kann (CMD-009/AK11)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub entry: Option<String>,
@@ -52,7 +73,7 @@ pub struct PresetTemplate {
     #[ts(optional)]
     pub guard: Option<String>,
     /// Name des Modells, wo die Engine Werte je Modell in Abschnitten führt (ENG-013);
-    /// ohne Angabe die Kennung der Vorlage
+    /// ohne Angabe der Name aus der Modellangabe, sonst die Kennung der Vorlage
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub model_name: Option<String>,
@@ -71,18 +92,25 @@ pub struct PresetTemplate {
     pub values: BTreeMap<String, Value>,
     #[serde(default)]
     pub variants: Vec<TemplateVariant>,
+    /// nur in der Datei; nach dem Lesen je eine eigene Vorlage
+    #[serde(default, skip_serializing)]
+    #[ts(skip)]
+    pub alternatives: Vec<TemplateAlternative>,
+}
+
+/// Zulässige Kennung einer Vorlage oder Fassung
+fn valid_id(id: &str) -> bool {
+    !id.is_empty()
+        && id
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '-' | '_'))
 }
 
 impl PresetTemplate {
     pub fn from_toml(text: &str, file: &str) -> Result<PresetTemplate, String> {
         let t: PresetTemplate = toml::from_str(text).map_err(|e| format!("{file}: {e}"))?;
         let fail = |reason: &str| Err(format!("{file}: Template „{}“: {reason}", t.id));
-        if t.id.is_empty()
-            || !t
-                .id
-                .chars()
-                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '-' | '_'))
-        {
+        if !valid_id(&t.id) {
             return fail("Kennung nur aus a–z, 0–9, - und _");
         }
         if t.title.trim().is_empty() || t.engine.trim().is_empty() {
@@ -97,7 +125,56 @@ impl PresetTemplate {
         if let Some(k) = t.provisional.iter().find(|k| !known(k)) {
             return fail(&format!("provisional nennt „{k}“, das keinen Wert hat"));
         }
+        let mut seen = std::collections::BTreeSet::new();
+        for a in &t.alternatives {
+            if !valid_id(&a.id) {
+                return fail("Kennung einer Fassung nur aus a–z, 0–9, - und _");
+            }
+            if !seen.insert(&a.id) {
+                return fail(&format!("Fassung „{}“ doppelt", a.id));
+            }
+            if a.title.trim().is_empty() {
+                return fail(&format!("Fassung „{}“: title ist Pflicht", a.id));
+            }
+            if a.values.is_empty() {
+                return fail(&format!("Fassung „{}“ nennt keine Werte", a.id));
+            }
+        }
         Ok(t)
+    }
+
+    /// Liest eine Datei mit allen Fassungen (CMD-009/AK12).
+    pub fn all_from_toml(text: &str, file: &str) -> Result<Vec<PresetTemplate>, String> {
+        PresetTemplate::from_toml(text, file).map(PresetTemplate::expand)
+    }
+
+    /// Die Vorlage und je Fassung eine weitere.
+    fn expand(mut self) -> Vec<PresetTemplate> {
+        let alternatives = std::mem::take(&mut self.alternatives);
+        let mut all = vec![self.clone()];
+        for a in alternatives {
+            let mut t = self.clone();
+            t.id = format!("{}-{}", self.id, a.id);
+            t.title = a.title;
+            t.purpose = a.purpose;
+            t.model_name = a.model_name.or(t.model_name);
+            for v in &mut t.variants {
+                v.values.retain(|k, _| !a.values.contains_key(k));
+            }
+            t.variants.retain(|v| !v.values.is_empty());
+            t.values.extend(a.values);
+            all.push(t);
+        }
+        all
+    }
+
+    /// Modellname: der eigene, sonst der aus der Modellangabe (CMD-009/AK11).
+    pub fn name_for(&self, model: Option<&str>) -> Option<String> {
+        self.model_name.clone().or_else(|| {
+            model
+                .map(crate::gateway::model_slug)
+                .filter(|n| !n.is_empty())
+        })
     }
 }
 
@@ -161,7 +238,9 @@ pub fn instantiate(
     facts: &TemplateFacts,
     schema: &ParamSchema,
 ) -> TemplateResult {
-    let model_name = t.model_name.clone().unwrap_or_else(|| t.id.clone());
+    let model_name = t
+        .name_for(facts.model_path.as_deref())
+        .unwrap_or_else(|| t.id.clone());
     let wanted = match facts.display_on_gpu {
         Some(true) => Some(Condition::DisplayOnGpu),
         Some(false) => Some(Condition::GpuHeadless),

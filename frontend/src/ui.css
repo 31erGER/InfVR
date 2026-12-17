@@ -1,0 +1,452 @@
+/*
+ * Farbdefinition und Grundformen der neuen Oberfläche (Spec v1.13 §5, UI-013).
+ *
+ * Alles hier hängt an `data-ui="new"` am Wurzelelement; die bisherige Oberfläche (app.css)
+ * bleibt unberührt. Die Namen aus app.css bekommen neue Werte, damit geteilte Bausteine
+ * (Dialoge, Parameterzeile, Schritte des Assistenten) ohne Umbau mitgehen. Regeln für Elemente
+ * stehen in :where(), damit Stile einer Ansicht immer vorgehen. Farbwerte der neuen Oberfläche
+ * stehen nur in dieser Datei (UI-013/AK1); `--live-*` trägt nur, was geladen ist (AK2).
+ */
+
+:root[data-ui='new'] {
+  --font-ui: Manrope, Inter, 'Segoe UI', system-ui, sans-serif;
+  --font-head: Manrope, Inter, system-ui, sans-serif;
+  --radius-tile: 28px;
+  --radius-inner: 18px;
+  --radius-control: 999px;
+  --radius-field: 14px;
+  --radius-float: 22px;
+  --gap: 20px;
+  --pad-tile: 24px;
+  --rail: 108px;
+}
+
+/* ---------- Hell ---------- */
+:root[data-ui='new'][data-theme='light'] {
+  color-scheme: light;
+  --bg: #eceae6;
+  --surface: #f8f7f4;
+  --surface-2: #efede8;
+  --line: rgba(18, 22, 42, 0.09);
+  --text: #12162a;
+  --muted: #5a5e70;
+  --well: #12162a;
+  --well-text: #d8dae6;
+  --term-ok: #86dfae;
+  --term-warn: #f7cf72;
+  --term-red: #ff9d96;
+  --term-blue: #a9c4ff;
+  --term-magenta: #f3a6d6;
+  --term-cyan: #8adfe0;
+  --term-dim: #9a9eb4;
+  --term-hit: rgba(247, 207, 114, 0.16);
+
+  --blue: #5d6280;
+  --blue-text: #a81f57;
+  --blue-tint: #f8dbd5;
+  --amber: #946400;
+  --amber-text: #7a4b00;
+  --on-amber: #ffffff;
+  --green: #22794a;
+  --green-text: #1c6b42;
+  --red: #c2352d;
+  --red-text: #a3261f;
+  --meter-track: #e3e0d9;
+  --focus: #a81f57;
+  --ok-halo: rgba(34, 121, 74, 0.16);
+
+  --control-bg: #e6e3dc;
+  --control-border: transparent;
+  --control-shadow: none;
+  --control-hover: #dad6cd;
+  --primary-bg: #12162a;
+  --primary-border: #12162a;
+  --on-primary: #ffffff;
+  --primary-shadow: none;
+  --primary-hover: #2b3150;
+  --danger-bg: #f7dad6;
+  --danger-border: transparent;
+  --on-danger: #8f1f19;
+  --danger-shadow: none;
+  --field-bg: #ffffff;
+  --field-border: #848795;
+  --field-shadow: none;
+  --track-off: #7b7f90;
+  --track-off-border: transparent;
+  --track-on: #12162a;
+  --track-on-border: transparent;
+  --track-shadow: none;
+  --knob-bg: #ffffff;
+  --knob-on: #ffffff;
+  --knob-border: transparent;
+  --knob-shadow: none;
+  --selected-bg: #dcd8cf;
+  --selected-border: transparent;
+  --selected-text: #12162a;
+  --selected-shadow: none;
+  --float-bg: #fffefc;
+  --float-border: rgba(18, 22, 42, 0.08);
+  --float-shadow: 0 12px 40px rgba(18, 22, 42, 0.18);
+  --scrim: rgba(18, 22, 42, 0.4);
+
+  --rail-bg: #12162a;
+  --rail-text: #c3c6d6;
+  --rail-on: #343a56;
+  --rail-on-text: #ffffff;
+  --rail-line: rgba(255, 255, 255, 0.1);
+
+  --live-bg: linear-gradient(112deg, #f5875f 0%, #f3657f 52%, #f15fa6 100%);
+  --live-text: #12162a;
+  --live-line: rgba(18, 22, 42, 0.32);
+  --live-veil: rgba(255, 255, 255, 0.24);
+  --live-from: #d8492c;
+  --live-to: #d12f7b;
+  --bar: #777c94;
+
+  --ok-tint: #d9ecdf;
+  --warn-tint: #fae7b4;
+  --error-tint: #f7dad6;
+  --rose-ink: #8c1d49;
+}
+
+/* ---------- Dunkel ---------- */
+:root[data-ui='new'][data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #10131c;
+  --surface: #1a1e2a;
+  --surface-2: #141824;
+  --line: rgba(236, 235, 240, 0.09);
+  --text: #ecebf0;
+  --muted: #a6a9ba;
+  --well: #0b0d15;
+  --well-text: #d8dae6;
+  --term-ok: #86dfae;
+  --term-warn: #f7cf72;
+  --term-red: #ff9d96;
+  --term-blue: #a9c4ff;
+  --term-magenta: #f3a6d6;
+  --term-cyan: #8adfe0;
+  --term-dim: #9a9eb4;
+  --term-hit: rgba(247, 207, 114, 0.16);
+
+  --blue: #9a9fba;
+  --blue-text: #ff9db8;
+  --blue-tint: #3c2430;
+  --amber: #f7c948;
+  --amber-text: #f7cf72;
+  --on-amber: #1d1503;
+  --green: #4fc48b;
+  --green-text: #7fdcab;
+  --red: #f0706a;
+  --red-text: #ff9d96;
+  --meter-track: #2e3445;
+  --focus: #ff9db8;
+  --ok-halo: rgba(79, 196, 139, 0.2);
+
+  --control-bg: #2a3041;
+  --control-border: transparent;
+  --control-shadow: none;
+  --control-hover: #363d52;
+  --primary-bg: #ecebf0;
+  --primary-border: #ecebf0;
+  --on-primary: #12162a;
+  --primary-shadow: none;
+  --primary-hover: #ffffff;
+  --danger-bg: #43242a;
+  --danger-border: transparent;
+  --on-danger: #ffb3ad;
+  --danger-shadow: none;
+  --field-bg: #10131c;
+  --field-border: #71768c;
+  --field-shadow: none;
+  --track-off: #4a5066;
+  --track-off-border: transparent;
+  --track-on: #ecebf0;
+  --track-on-border: transparent;
+  --track-shadow: none;
+  --knob-bg: #ffffff;
+  --knob-on: #12162a;
+  --knob-border: transparent;
+  --knob-shadow: none;
+  --selected-bg: #333a4f;
+  --selected-border: transparent;
+  --selected-text: #ffffff;
+  --selected-shadow: none;
+  --float-bg: #232838;
+  --float-border: rgba(236, 235, 240, 0.1);
+  --float-shadow: 0 16px 48px rgba(0, 0, 0, 0.55);
+  --scrim: rgba(4, 5, 10, 0.62);
+
+  --rail-bg: #0a0c14;
+  --rail-text: #b9bccd;
+  --rail-on: #2a2f42;
+  --rail-on-text: #ffffff;
+  --rail-line: rgba(255, 255, 255, 0.08);
+
+  --live-bg: linear-gradient(112deg, #f0805a 0%, #ee5f7a 52%, #ec58a0 100%);
+  --live-text: #12162a;
+  --live-line: rgba(18, 22, 42, 0.34);
+  --live-veil: rgba(255, 255, 255, 0.2);
+  --live-from: #f4805f;
+  --live-to: #f0569f;
+  --bar: #868ba5;
+
+  --ok-tint: #1d3a30;
+  --warn-tint: #413718;
+  --error-tint: #43242a;
+  --rose-ink: #ffb1c6;
+}
+
+/* ---------- Grund ---------- */
+
+:where(:root[data-ui='new']) body {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+:where(:root[data-ui='new']) h2 {
+  font-size: 18px;
+  letter-spacing: -0.01em;
+}
+
+:where(:root[data-ui='new']) h3 {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+:where(:root[data-ui='new']) p {
+  margin: 0;
+}
+
+:where(:root[data-ui='new']) .card {
+  border: 0;
+}
+
+:where(:root[data-ui='new']) .output,
+:where(:root[data-ui='new']) .well {
+  border-radius: var(--radius-inner);
+}
+
+:where(:root[data-ui='new']) .float {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:where(:root[data-ui='new']) .float.dialog,
+:where(:root[data-ui='new']) .float.menu {
+  background: var(--float-bg);
+}
+:where(:root[data-ui='new']) .scrim {
+  z-index: 40;
+}
+
+/* ---------- Bedienelemente: flache Pillen ---------- */
+
+:where(:root[data-ui='new']) button,
+:where(:root[data-ui='new']) a.button {
+  padding: 0 18px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: background-color var(--dur) ease;
+}
+:where(:root[data-ui='new']) select {
+  font-weight: 600;
+}
+:where(:root[data-ui='new']) button:hover:not(:disabled),
+:where(:root[data-ui='new']) select:hover:not(:disabled),
+:where(:root[data-ui='new']) a.button:hover,
+:where(:root[data-ui='new']) button:active:not(:disabled) {
+  filter: none;
+}
+:where(:root[data-ui='new']) button:where(:hover:not(:disabled)),
+:where(:root[data-ui='new']) a:where(.button:hover) {
+  background: var(--control-hover);
+}
+:where(:root[data-ui='new']) button.primary:where(:hover:not(:disabled)),
+:where(:root[data-ui='new']) a.button.primary:where(:hover) {
+  background: var(--primary-hover);
+}
+:where(:root[data-ui='new']) button.link {
+  white-space: normal;
+  font-weight: 700;
+}
+:where(:root[data-ui='new']) button.link:where(:hover:not(:disabled)) {
+  background: none;
+}
+:where(:root[data-ui='new']) button:disabled,
+:where(:root[data-ui='new']) button.primary:disabled,
+:where(:root[data-ui='new']) button.danger:disabled {
+  border-color: transparent;
+}
+
+/* ohne Füllung: Nebenaktion neben einer gefüllten */
+:where(:root[data-ui='new']) button.ghost {
+  background: none;
+}
+:where(:root[data-ui='new']) button.ghost:where(:hover:not(:disabled)) {
+  background: var(--control-bg);
+}
+
+/* nur Symbol */
+:where(:root[data-ui='new']) button.icon {
+  flex: 0 0 auto;
+  width: var(--control-h);
+  padding: 0;
+}
+:where(:root[data-ui='new']) button.icon.ghost {
+  color: var(--muted);
+}
+
+/* Schalter */
+:where(:root[data-ui='new']) input[type='checkbox'] {
+  width: 46px;
+  height: 28px;
+  border: 0;
+}
+:where(:root[data-ui='new']) input[type='checkbox']::before {
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border: 0;
+}
+:where(:root[data-ui='new']) input[type='checkbox']:checked::before {
+  left: 21px;
+  background: var(--knob-on);
+}
+:where(:root[data-ui='new']) input[type='checkbox']:hover:not(:disabled) {
+  filter: none;
+}
+
+:where(:root[data-ui='new']) input[type='search'] {
+  border-radius: var(--radius-control);
+  padding: 0 16px;
+}
+
+/* ---------- gemeinsame Bausteine ---------- */
+
+/* Marke: Zustand oder Eigenschaft, immer mit Text */
+:where(:root[data-ui='new']) .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+:where(:root[data-ui='new']) .chip.ok {
+  background: var(--ok-tint);
+  color: var(--green-text);
+}
+:where(:root[data-ui='new']) .chip.warn {
+  background: var(--warn-tint);
+  color: var(--amber-text);
+}
+:where(:root[data-ui='new']) .chip.error {
+  background: var(--error-tint);
+  color: var(--red-text);
+}
+
+/* Reiter mit Unterstrich für verwandte Ansichten desselben Inhalts */
+:where(:root[data-ui='new']) .tabline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 26px;
+}
+:where(:root[data-ui='new']) .tabline button {
+  min-height: 40px;
+  padding: 0 2px;
+  border-radius: 0;
+  background: none;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  color: var(--muted);
+  font-weight: 700;
+}
+:where(:root[data-ui='new']) .tabline button:where(:hover:not(:disabled)) {
+  color: var(--text);
+}
+:where(:root[data-ui='new']) .tabline button[aria-selected='true'],
+:where(:root[data-ui='new']) .tabline button[aria-current='page'] {
+  background: none;
+  color: var(--text);
+  border-bottom-color: var(--text);
+}
+
+:where(:root[data-ui='new']) input[type='radio'] {
+  accent-color: var(--text);
+}
+
+/* Auswahl aus wenigen Werten */
+:where(:root[data-ui='new']) .seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 24px;
+  background: var(--surface-2);
+}
+:where(:root[data-ui='new']) .seg button {
+  background: none;
+  color: var(--muted);
+}
+:where(:root[data-ui='new']) .seg button[aria-pressed='true'] {
+  background: var(--primary-bg);
+  color: var(--on-primary);
+}
+
+/* Hinweisband in einer Ansicht */
+:where(:root[data-ui='new']) .banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 12px 14px 12px 18px;
+  border-radius: var(--radius-inner);
+  background: var(--surface-2);
+}
+:where(:root[data-ui='new']) .banner > :first-child {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+:where(:root[data-ui='new']) .banner.warn {
+  background: var(--warn-tint);
+}
+:where(:root[data-ui='new']) .banner.error {
+  background: var(--error-tint);
+}
+
+/* leerer Zustand: sagt, was als Nächstes zu tun ist */
+:where(:root[data-ui='new']) .empty {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  max-width: 56ch;
+  padding: 12px 0;
+}
+
+/* aufklappbare Einzelheiten */
+:where(:root[data-ui='new']) summary {
+  cursor: pointer;
+  font-weight: 700;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  color: var(--muted);
+}
+:where(:root[data-ui='new']) summary:hover {
+  color: var(--text);
+}
+
+/* Bildlaufleisten schmal, in der Farbe der Fläche */
+:where(:root[data-ui='new']) * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--bar) transparent;
+}

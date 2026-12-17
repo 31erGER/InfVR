@@ -9,7 +9,10 @@
 
   let g = $derived(store.gateway);
   let templates = $derived(store.allPresets());
-  let running = $derived(templates.find((p) => store.isActive(p)) ?? null);
+  // nur die mit Modellnamen: die übrigen sind nicht per Anfrage erreichbar
+  let standards = $derived(store.standards.map((s) => s.preset).filter((p) => modelName(p)));
+  const modelOf = (p: ServerPreset) => store.standards.find((s) => s.preset.id === p.id)?.model ?? '';
+  let running = $derived([...templates, ...standards].find((p) => store.isActive(p)) ?? null);
   let pending = $state<ServerPreset | null>(null);
   let connecting = $state(false);
 
@@ -26,6 +29,42 @@
     if (p) void store.startPreset(p);
   }
 </script>
+
+{#snippet line(p: ServerPreset, model: string | null = null)}
+  {@const s = templateState(p, store)}
+  {@const name = modelName(p)}
+  <tr data-testid="template-{p.id}" class:active={store.isActive(p)}>
+    <td>
+      <div class="row">
+        <span class="mono name">{name}</span>
+        <Copy text={name} label="Modellname {name} kopieren" />
+      </div>
+    </td>
+    <td>
+      <span class="title">{p.name}</span>
+      <span class="muted small">{model ? `${model} · ` : ''}{engineOf(p) ?? 'Engine nicht mehr vorhanden'}</span>
+    </td>
+    <td>
+      <span class="state {s.tone}"><span class="dot {s.tone}" aria-hidden="true"></span>{s.text}</span>
+    </td>
+    <td>
+      <div class="row acts">
+        {#if store.isActive(p)}
+          <button onclick={() => store.stopServer()} disabled={store.state.state === 'stopping'}>Stopp</button>
+        {:else}
+          <button onclick={() => start(p)} disabled={!engineOf(p) || store.state.state === 'stopping'}>Starten</button>
+        {/if}
+        <button onclick={() => store.openTemplate(p.id)}>{model === null ? 'Bearbeiten' : 'Ansehen'}</button>
+      </div>
+    </td>
+  </tr>
+{/snippet}
+
+{#snippet head()}
+  <thead>
+    <tr><th>Modellname in der Anfrage</th><th>startet Template</th><th>Zustand</th><th><span class="sr-only">Aktionen</span></th></tr>
+  </thead>
+{/snippet}
 
 <section class="card endpoint" data-testid="gateway" aria-label="Modell-Endpunkt">
   <div class="head">
@@ -65,45 +104,31 @@
     </div>
   {/if}
 
-  {#if templates.length}
+  {#if templates.length || standards.length}
+    {#if templates.length}
     <div class="scroll">
       <table data-testid="templates">
-        <thead>
-          <tr><th>Modellname in der Anfrage</th><th>startet Template</th><th>Zustand</th><th><span class="sr-only">Aktionen</span></th></tr>
-        </thead>
+        {@render head()}
         <tbody>
-          {#each templates as p (p.id)}
-            {@const s = templateState(p, store)}
-            {@const name = modelName(p)}
-            <tr data-testid="template-{p.id}" class:active={store.isActive(p)}>
-              <td>
-                <div class="row">
-                  <span class="mono name">{name}</span>
-                  <Copy text={name} label="Modellname {name} kopieren" />
-                </div>
-              </td>
-              <td>
-                <span class="title">{p.name}</span>
-                <span class="muted small">{engineOf(p) ?? 'Engine nicht mehr vorhanden'}</span>
-              </td>
-              <td>
-                <span class="state {s.tone}"><span class="dot {s.tone}" aria-hidden="true"></span>{s.text}</span>
-              </td>
-              <td>
-                <div class="row acts">
-                  {#if store.isActive(p)}
-                    <button onclick={() => store.stopServer()} disabled={store.state.state === 'stopping'}>Stopp</button>
-                  {:else}
-                    <button onclick={() => start(p)} disabled={!engineOf(p) || store.state.state === 'stopping'}>Starten</button>
-                  {/if}
-                  <button onclick={() => store.openTemplate(p.id)}>Bearbeiten</button>
-                </div>
-              </td>
-            </tr>
-          {/each}
+          {#each templates as p (p.id)}{@render line(p)}{/each}
         </tbody>
       </table>
     </div>
+    {/if}
+    {#if standards.length}
+      <!-- CMD-010/AK4: dieselbe Adresse startet auch die Standard-Templates -->
+      <details class="more" data-testid="standard-names" open={standards.some((p) => store.isActive(p))}>
+        <summary>{standards.length} {standards.length === 1 ? 'weiterer Modellname' : 'weitere Modellnamen'} aus den Standard-Templates</summary>
+        <div class="scroll">
+          <table>
+            {@render head()}
+            <tbody>
+              {#each standards as p (p.id)}{@render line(p, modelOf(p))}{/each}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    {/if}
     <div class="row foot">
       <button onclick={() => store.openSetup()}>+ Weiteres Modell einrichten</button>
       <button aria-expanded={connecting} onclick={() => (connecting = !connecting)} disabled={!g?.address} title={g?.address ? undefined : 'Erst die Adresse einschalten'}>
@@ -111,7 +136,7 @@
       </button>
     </div>
     {#if connecting && g?.address}
-      <ConnectClient address={g.address} models={templates.filter(engineOf).map(modelName)} />
+      <ConnectClient address={g.address} models={(templates.length ? templates : standards).filter(engineOf).map(modelName)} />
     {/if}
   {:else if store.loaded}
     <div class="off" data-testid="empty-dashboard">
@@ -136,6 +161,12 @@
 {/if}
 
 <style>
+  .more summary {
+    padding: 4px 0;
+    cursor: pointer;
+    font-size: 13px;
+    color: var(--muted);
+  }
   .endpoint {
     display: flex;
     flex-direction: column;

@@ -382,6 +382,35 @@ async fn ui_001_ak1_ak4_erscheinungsbild_beim_dienst() {
     assert_eq!(got["settings"]["appearance"], "light");
 }
 
+/// UI-011/AK3: Die Wahl der Oberfläche liegt beim Dienst: Jeder Client liest dieselbe, und ein
+/// unbekannter Wert wird abgelehnt. UI-011/AK1: Vorgabe Neu.
+#[tokio::test]
+async fn ui_011_ak1_ak3_oberflaeche_beim_dienst() {
+    let mut env = Env::new("interface");
+    let mut c = env.client().await;
+    let got: Value = c.call("settings.get", Value::Null).await.unwrap();
+    assert_eq!(got["settings"]["interface"], "new");
+    let err = c
+        .call::<Value>(
+            "settings.set",
+            json!({ "key": "interface", "value": "alt" }),
+        )
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("new oder classic"), "{err}");
+    let _: Value = c
+        .call(
+            "settings.set",
+            json!({ "key": "interface", "value": "classic" }),
+        )
+        .await
+        .unwrap();
+    let mut other = env.client().await;
+    let got: Value = other.call("settings.get", Value::Null).await.unwrap();
+    assert_eq!(got["settings"]["interface"], "classic");
+}
+
 /// TERM-005/AK1, AK2: Die vollständige Ausgabe liegt als Datei vor, auch wenn der Verlauf
 /// im Speicher Zeilen verworfen hat; ältere Protokolle werden entfernt.
 #[tokio::test]

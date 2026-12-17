@@ -63,6 +63,7 @@ fn flag_006_ak3_vorschau_in_der_shell() {
     let layout = CliLayout {
         launcher: vec![mock.display().to_string(), "serve".into()],
         model: ModelArg::Positional,
+        separate_values: false,
     };
     let cmd = build_cli(&s, &schema, &layout).unwrap();
 

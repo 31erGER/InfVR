@@ -1,0 +1,10 @@
+models:
+  qwen4-35b-a3b-ram:
+    checkpoint-slots: 32
+    kv-cache-dtype: "i8"
+    max-model-len: 262144
+    max-num-seqs: 4
+    model: "/daten/modelle/StillDeadcode/qwen4-35b-a3b-iqr-v4/qwen4-35b-a3b-iq4r-v4-df2-1215.rad"
+    ngram-placement: "ram"
+    num-speculative-tokens: 3
+    tp: 1

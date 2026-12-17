@@ -647,7 +647,11 @@ pub struct PresetGroup {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export)]
 pub struct PresetList {
+    /// eigene Presets
     pub groups: Vec<PresetGroup>,
+    /// unveränderliche je Modell und Installation (CMD-010)
+    #[serde(default)]
+    pub standards: Vec<infvr_core::standard::StandardPreset>,
     pub errors: Vec<String>,
 }
 

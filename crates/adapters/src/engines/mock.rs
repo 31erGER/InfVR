@@ -65,6 +65,7 @@ impl EngineAdapter for MockAdapter {
             launcher_args: vec!["serve".into()],
             delivery: Delivery::Cli {
                 model: ModelArg::Positional,
+                separate_values: false,
             },
             health_path: "/health".into(),
             default_stop_grace_ms: 10_000,
@@ -78,6 +79,7 @@ impl EngineAdapter for MockAdapter {
             secret_env_params: vec![],
             model_names: ModelNames::Param {
                 param: ParamPath::top("--served-model-name"),
+                comma_separated: false,
             },
             own_model_switching: false,
         }

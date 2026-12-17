@@ -293,6 +293,7 @@ Für jedes weitere Modell denselben Weg noch einmal; danach wechselt der Modelln
 - **Alle Parameter der Engine** – zur Laufzeit ermittelt, nie fest einprogrammiert. Nach einem Engine-Update erkennt die App neue, geänderte und entfallene Parameter und zeigt die Unterschiede.
 - **Modellkatalog** – ein Modellordner für alle Engines, in dem InfVR sucht und Downloads ablegt, auf Wunsch je Engine ein anderer; weitere Ordner und einzelne Modelle lassen sich hinzufügen, der Hugging-Face-Cache ist eingebaut. Angezeigt wird, was die Dateien hergeben (Format, Größe, Architektur, Kontextlänge, Datentyp, Quantisierung), dazu die Verwendbarkeit je Engine und eine Speicherschätzung. Templates hängen am Katalogeintrag; zieht ein Modell um, genügt es, den Pfad einmal neu zuzuweisen. Der Katalog verweist nur – er kopiert, ändert oder lädt keine Modelldateien.
 - **Templates je Modell** mit Prüfung gegen das aktuelle Schema, Befehlsvorschau in Echtzeit und Rückweg vom Befehl – bei Radiance vom Text der Konfigurationsdatei – in die Bedienelemente.
+- **Standard-Templates** – zu jedem Modell im Katalog liegt eine Sammlung fertiger Templates bereit, ohne dass etwas anzulegen ist. Sie lassen sich starten und unter ihrem Modellnamen anfragen, aber nicht überschreiben; mit „Speichern unter …“ wird daraus ein eigenes.
 - **Server überlebt die Oberfläche** – ein Hintergrunddienst besitzt den Engine-Prozess. Fenster schließen, später wieder öffnen: dieselbe Instanz mit ihrer Ausgabe. Beim Schließen fragt die App nach, ob der Server weiterlaufen soll.
 - **Terminal wie im Terminal** – Farben, Fortschrittsbalken, Suche; der Verlauf ist begrenzt, damit lange Sitzungen den Arbeitsspeicher nicht füllen.
 - **GPU-Telemetrie** (AMD über sysfs, NVIDIA über `nvidia-smi`) und **Abschätzung des GPU-Speicherbedarfs** vor dem Start: Gewichte, KV-Cache und Grundbedarf, eingeordnet als unkritisch, knapp oder voraussichtlich zu groß.
@@ -300,9 +301,9 @@ Für jedes weitere Modell denselben Weg noch einmal; danach wechselt der Modelln
 - **Systemprüfung** – zeigt in der Oberfläche und als Befehl, ob GPU, Engines, Voraussetzungen, Verzeichnisse, Ports und Schlüsselbund betriebsbereit sind, und nennt bei einem Mangel die Abhilfe.
 - **Modell-Endpunkt mit Modellwechsel auf Anfrage** – auf Wunsch eine feste Adresse (`http://127.0.0.1:8788/v1`) für alle Modelle: Fragt ein Client ein anderes Modell an, beendet die App den laufenden Server und startet das angefragte Template. Anfragen und Antworten gehen unverändert durch; es ist immer höchstens ein Modell geladen. In der Vorgabe aus und nur am eigenen Rechner erreichbar.
 - **Fester Modellname** – Clients fragen `local-default` an und müssen weder Engine noch Modell kennen; der Name zeigt auf ein Template, das auf der Startseite gewählt wird. Vor jedem Start wartet die App, bis der GPU-Speicher des vorigen Servers frei ist; ein Wächter meldet Anfragen, die ohne Ausgabe hängen.
-- **Leitplanken** – auf Wunsch je Template ein Regelsatz, der benannte Felder einer Anfrage begrenzt; jede Wirkung erscheint als Ereignis, in der Oberfläche zusammen mit denen des Wächters als Kachel auf der Startseite. Dort steht auch der Durchsatz in Token je Sekunde, soweit die Engine ihn meldet (vLLM).
+- **Leitplanken** – auf Wunsch je Template ein Regelsatz, der benannte Felder einer Anfrage begrenzt; jede Wirkung erscheint als Ereignis, in der Oberfläche zusammen mit denen des Wächters als Kachel auf der Startseite. Dort steht auch der Durchsatz in Token je Sekunde, soweit die Engine ihn meldet (vLLM, llama.cpp).
 - **Engines im Container** – Engines wie Paiton laufen in einem eigenen Container, gesteuert über das Kommandozeilenprogramm der Container-Laufzeit (Vorgabe `docker`); das Image bleibt über seine Kennung festgehalten, eine Aktualisierung hält das vorige als Vorversion vor.
-- **Empfehlungsliste** – eine anpassbare Liste von Modellen und Images mit Begründung und geschätztem Bedarf; unter „Modelle laden“ wird ein Eintrag nur auf ausdrückliche Aktion geladen, mit Rückfrage, Fortschritt und Abbruch. Aus Vorlagen entsteht danach ein passendes Template.
+- **Empfehlungsliste** – eine anpassbare Liste von Modellen und Images mit Begründung und geschätztem Bedarf; unter „Modelle“ → „Marketplace“ wird ein Eintrag nur auf ausdrückliche Aktion geladen, mit Rückfrage, Fortschritt und Abbruch. Aus Vorlagen entsteht danach ein passendes Template.
 - **Steuerschnittstelle über HTTP** – Zustand, Umschalten des Ziels, Templates, Empfehlungen, Downloads und Kennzahlen über benannte Adressen am Port des Server-Modus, Ausgabe und Ereignisse als Server-Sent Events; Beschreibung in [`docs/steuerschnittstelle.md`](docs/steuerschnittstelle.md).
 - **Smoke-Test** mit einem einzelnen Prompt: Zeit bis zum ersten Token, Zeit je Token, Tokens pro Sekunde.
 - **Geheimnisse im Schlüsselbund des Betriebssystems**, nie in Templates oder Exporten; Export als Shell-Skript, systemd-Dienst oder vLLM-Konfigurationsdatei.
@@ -316,8 +317,9 @@ Bewusst **nicht** enthalten: Chat, RAG, Agenten, Modellsuche und Modell-Download
 |---|---|
 | vLLM (ab 0.34) | unterstützt; Parameter über Introspektion, ersatzweise über `--help` |
 | Radiance (ab 2.0) | Adapter mit YAML-Konfigurationsdatei; in Docker (Vorgabe), vorgebaut ohne Docker oder aus dem Quellcode für die GPU-Familie. Geprüft mit 2.7.0 ohne GPU; auf Zielhardware noch nicht abgenommen |
+| llama.cpp (`llama-server`) | Adapter mit Ermittlung der Parameter aus der Hilfeausgabe, für GGUF-Modelle; in Docker mit Vulkan (Vorgabe) oder ROCm, oder selbst installiert. Geprüft mit 1.2.0 ohne GPU; auf Zielhardware noch nicht abgenommen |
 
-Unterschiedliche Rechen-Backends (CUDA, ROCm, CPU) werden als getrennte Installationen geführt.
+Unterschiedliche Rechen-Backends (CUDA, ROCm, Vulkan, CPU) werden als getrennte Installationen geführt.
 
 Die Engine kommt auf einem von zwei Wegen dazu:
 

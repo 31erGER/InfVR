@@ -193,6 +193,7 @@ fn flag_009_ak3_ak4_nichts_geht_still_verloren() {
     let layout = CliLayout {
         launcher: vec!["vllm".into(), "serve".into()],
         model: ModelArg::Positional,
+        separate_values: false,
     };
     assert!(build_cli(&s, &new_schema(), &layout).is_err());
 }

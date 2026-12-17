@@ -164,7 +164,7 @@ describe('Aufbau', () => {
     const tabs = within(nav).getAllByRole('button').map((b) => b.textContent?.trim());
     expect(tabs).toEqual(['Start', 'Templates', 'Modelle', 'Engines', 'Einstellungen']);
     await fireEvent.click(within(nav).getByRole('button', { name: 'Modelle' }));
-    await fireEvent.click(await waitFor(() => screen.getByRole('button', { name: 'Modelle laden' })));
+    await fireEvent.click(await waitFor(() => screen.getByRole('button', { name: 'Marketplace' })));
     await waitFor(() => expect(screen.getByTestId('recommendations')).toBeTruthy());
   });
 

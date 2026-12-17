@@ -3,8 +3,8 @@
 - **Datum:** 17.12.2026
 - **Status:** Entwurf, Umbau am 17.12.2026 vom Auftraggeber beauftragt
 - **Vorrang:** Ergänzt v1.6 (Modellwechsel), v1.3 (Inbetriebnahme), v1.10 §3 und §4 (Container) und v1.11 §3 (Ansichten) und geht ihnen bei Widerspruch vor; maßgeblich bleibt `req/18`.
-- **Requirements:** GW-002, GW-003, GW-004, CMD-008, CMD-009, START-003, UI-006, UI-007, UI-009, UI-010, ENG-032
-- **Entscheidungen:** E-034 (jedes Preset erreichbar), E-035 (Begriffe und Reiter), E-036 (Radiance im Container)
+- **Requirements:** GW-002, GW-003, GW-004, CMD-008, CMD-009, START-003, UI-006, UI-007, UI-009, UI-010, ENG-031, ENG-032
+- **Entscheidungen:** E-034 (jedes Preset erreichbar), E-035 (Begriffe und Reiter), E-036 (Radiance im Container), E-040 (llama.cpp)
 
 ## 1 — Anlass
 
@@ -65,8 +65,9 @@ Vier Schritte auf einer Seite; der aktuelle ist offen, erledigte sind eine Zeile
 |---|---|
 | Dashboard | Start |
 | Parameter, Preset | Templates, Template |
-| Vorlage | mitgeliefertes Template |
-| Modelle und Empfehlungen | Modelle (Empfehlungen als Abschnitt „Modelle laden") |
+| Vorlage | Standard-Template (E-041) |
+| Standard-Preset eines Modells | bevorzugtes Template (E-041) |
+| Modelle und Empfehlungen | Modelle (Empfehlungen als Abschnitt „Marketplace", E-041) |
 | Beziehen, Bezug | Installieren, Installation |
 | Alias | weiterer Modellname |
 
@@ -93,3 +94,37 @@ Das Image kommt aus dem Rezept, nicht aus der Empfehlungsliste; die Liste nennt 
 - Dienst und Kern: Tests zu GW-002 bis GW-004 gegen die simulierte Engine, auch mit zwei Presets eines Modells.
 - `tools/erster-start.sh`: frisches Archiv, leerer Rechner im Container, Bedienung nur über die Oberfläche in einem Browser, zwei Modelle auf zwei Engines, Wechsel per Anfrage (START-003/AK4).
 - Auf dem Zielrechner (Auftraggeber): Radiance im Container mit einem Modell, Paperclip gegen den Endpunkt.
+
+## 8 — llama.cpp für GGUF-Modelle (ENG-031)
+
+Quellen, gelesen am 17.12.2026: `docs/docker.md`, `docs/build.md`, `tools/server/README.md`, `common/arg.cpp`, `common/preset.cpp` und `.devops/*.Dockerfile` in `ggml-org/llama.cpp` (Stand v1.2.0). „Am Image" heißt: ohne GPU ausprobiert an `server-vulkan-v1.2.0`.
+
+**Adapter.** Programm `llama-server`, Modell über `--model`, Bereitschaft über `/health` (503 beim Laden, dann 200), Durchsatz aus `llamacpp:tokens_predicted_total` unter `/metrics`, sofern `--metrics` gesetzt ist. Die Version steht auf der Fehlerausgabe (`version: 1.2.0-dev (build …)`).
+
+**Schema aus `--help`.** Am Image belegte Form: Abschnitte `----- <name> params -----`; Schreibweisen ab Spalte 1, Hilfetext ab Spalte 41 oder auf der nächsten Zeile.
+
+| In der Hilfe | Im Schema |
+|---|---|
+| mehrere Schreibweisen | Name ist die letzte lange; so hält es auch `common/preset.cpp` |
+| `--x, --no-x` | Schalter mit Gegenstück; weitere verneinte Schreibweisen fallen weg |
+| `[on\|off\|auto]`, `{a,b}`, `<0\|1>`, „allowed values: …" | Auswahl |
+| Zahl als Vorgabe | Ganz- oder Kommazahl |
+| `N` ohne Zahl als Vorgabe (etwa `--n-gpu-layers`) | beliebiger Wert |
+| „the argument has been removed", `--help`, `--version`, `--list-devices`, `--cache-list`, `--completion-bash` | kein Parameter |
+
+**Kommandozeile.** `--flag=wert` lehnt `llama-server` ab (am Image), deshalb stehen auch negative Werte als eigenes Argument. Mehrere Modellnamen übergibt `--alias` mit Komma. Den Pfad des Modells übergibt InfVR dort nicht: `llama-server` sortiert die Namen und nennt den ersten in seinen Antworten, ein Pfad stünde vorn (am Image). Unter welchem Namen eine Anfrage kommt, ist der Engine gleich (am Image): Sie antwortet auf jeden.
+
+**Rezept.** Zwei Container-Varianten, Port 8080 im Container, weil die Zustandsprüfung des Images dort nachsieht:
+
+| Variante | Image | Geräte | Beleg |
+|---|---|---|---|
+| Vulkan, empfohlen | `ghcr.io/ggml-org/llama.cpp:server-vulkan-v{version}` | `{render}`, `{card}` | `docs/build.md`, „For Docker users" |
+| ROCm | `ghcr.io/ggml-org/llama.cpp:server-rocm-v{version}` | `/dev/kfd`, `{render}` | AMD, „Running ROCm Docker containers"; llama.cpp nennt keine Optionen |
+
+`{card}` ist das Card-Gerät derselben GPU wie `{render}`, zugeordnet über `/dev/dri/by-path`. Fehlt ein Gerät, meldet `llama-server` keinen Fehler, sondern rechnet auf der CPU; deshalb prüft InfVR die Geräte vor dem Start (ENG-026/AK7). Die neueste Version nennt die Veröffentlichung auf GitHub.
+
+**Template.** `llamacpp-gguf` gilt für jedes GGUF-Modell: `n-gpu-layers = "all"`, `metrics = true`. Die Kontextlänge bleibt ungesetzt; `--fit` (Vorgabe an) passt sie an den freien Speicher an.
+
+**Hinweis vor dem Start.** Er erscheint, wenn ein Teil auf der CPU rechnen kann: `--n-gpu-layers` ungesetzt, `auto` oder eine Zahl; `--cpu-moe`, `--n-cpu-moe`, `--n-cpu-ffn` über 0; `--no-kv-offload`; `--device none`.
+
+**Geteilte Modelle.** Das Preset nennt `…-00001-of-0000N.gguf`; im Container hängt InfVR alle Dateien derselben Reihe ein.

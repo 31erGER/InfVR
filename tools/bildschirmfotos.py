@@ -5,8 +5,9 @@ Aufgerufen von tools/bildschirmfotos.sh in container/bildschirm.Dockerfile, im N
 Containers der Oberfläche (Vite unter http://127.0.0.1:5173). Legt Beispieldaten über die
 Schnittstelle an, fotografiert jede Ansicht und die im Browser erreichbaren Dialoge in
 beiden Farbschemata und drei Breiten und schreibt die Befunde nach <ziel>/bericht.txt.
+Vorgabe ist die neue Oberfläche (UI-013/AK3, AK6); --bisherig nimmt die bisherige auf.
 
-Aufruf:  python3 tools/bildschirmfotos.py <zielordner>
+Aufruf:  python3 tools/bildschirmfotos.py <zielordner> [--bisherig] [--nur-belege]
 """
 import json
 import os
@@ -22,10 +23,13 @@ ARGUMENTE = [a for a in sys.argv[1:] if not a.startswith('--')]
 ZIEL = ARGUMENTE[0] if ARGUMENTE else 'dist/bildschirmfotos'
 # --nur-belege: nur Farbschema, Unschärfe, Schriften und Leistung, keine Fotos
 NUR_BELEGE = '--nur-belege' in sys.argv
-BREITEN = [(1440, 1000, 'breit'), (1024, 800, 'mittel'), (390, 844, 'schmal')]
+BISHERIG = '--bisherig' in sys.argv
+LEISTE = 'nav.tabs' if BISHERIG else 'nav.rail'
+# Die neue Oberfläche muss ab 360 px ohne Überstand auskommen (UI-013/AK3).
+BREITEN = [(1440, 1000, 'breit'), (1024, 800, 'mittel'), (390 if BISHERIG else 360, 844, 'schmal')]
 # Reiter, Name der Bilder, Abschnitt der Ansicht
 ANSICHTEN = [('Start', 'start', None), ('Templates', 'templates', None), ('Modelle', 'modelle', 'Auf diesem Rechner'),
-             ('Modelle', 'modelle-laden', 'Modelle laden'), ('Engines', 'engines', None),
+             ('Modelle', 'marketplace', 'Marketplace'), ('Engines', 'engines', None),
              ('Einstellungen', 'einstellungen', None)]
 
 bericht: list[str] = []
@@ -86,6 +90,8 @@ def beispieldaten():
     rpc('gateway.set_target', {'preset_id': gespeichert[0]['id'], 'start': False})
     # Startseite mit Adresse und Zuständen (UI-009)
     rpc('settings.set', {'key': 'gateway_enabled', 'value': True})
+    # gewählte Oberfläche (UI-011)
+    rpc('settings.set', {'key': 'interface', 'value': 'classic' if BISHERIG else 'new'})
 
 
 # ---------------------------------------------------------------- Ablaufsteuerung
@@ -150,7 +156,7 @@ def pruefe_rand(name):
 
 
 def reiter(beschriftung):
-    yield js(f"return __k({json.dumps(beschriftung)}, document.querySelector('nav.tabs'));")
+    yield js(f"return __k({json.dumps(beschriftung)}, document.querySelector('{LEISTE}'));")
     yield ('warte', 700)
 
 
@@ -197,7 +203,7 @@ def ablauf(st: Steuerung):
     # 1. Farbschema der Web-Ansicht (Spec §5.3): Meldung und Änderung zur Laufzeit
     gtk.set_property('gtk-application-prefer-dark-theme', False)
     yield ('lade', BASIS)
-    yield from bis("document.querySelector('nav.tabs')")
+    yield from bis(f"document.querySelector('{LEISTE}')")
     yield ('js', HILFEN)
     zustand = """
       return { dunkel: matchMedia('(prefers-color-scheme: dark)').matches,
@@ -221,6 +227,10 @@ def ablauf(st: Steuerung):
             dauer = 'folgt nicht innerhalb von 15 s'
             befunde.append(f'Farbschema: die Oberfläche folgt der Meldung „{wort}“ nicht (UI-001/AK2)')
         bericht.append(f'  {wort}: {(yield js(zustand))} – {dauer}')
+
+    if not BISHERIG:
+        yield from neue_oberflaeche(st)
+        return
 
     # 2. Unschärfe und Schriften
     stuetze = json.loads((yield js("""
@@ -288,6 +298,128 @@ def ablauf(st: Steuerung):
     yield ('warte', 300)
 
 
+def knopf(text, wurzel='document', pause=500):
+    yield js(f"return __k({json.dumps(text)}, {wurzel});")
+    yield ('warte', pause)
+
+
+def neue_oberflaeche(st):
+    """Neue Oberfläche (Spec v1.13): jede Ansicht, jeder Reiter und die Dialoge."""
+    if NUR_BELEGE:
+        return
+    for schema, beschriftung in (('hell', 'Hell'), ('dunkel', 'Dunkel')):
+        st.fenster.resize(1440, 1000)
+        yield ('warte', 300)
+        yield from reiter('Einstellungen')
+        yield from knopf('Darstellung')
+        yield from knopf(beschriftung, "document.querySelector('[data-testid=appearance]')")
+        for breite, hoehe, wort in BREITEN:
+            st.fenster.resize(breite, hoehe)
+            yield ('warte', 600)
+            yield from ansichten_neu(f'{schema}-{wort}')
+            if wort != 'mittel':
+                yield from dialoge_neu(f'{schema}-{wort}')
+    yield from reiter('Einstellungen')
+    yield from knopf('Darstellung')
+    yield from knopf('System', "document.querySelector('[data-testid=appearance]')")
+
+
+def bild(name):
+    yield from pruefe_rand(name)
+    yield from foto(name)
+
+
+def ansichten_neu(v):
+    yield from reiter('Start')
+    yield from bis("document.querySelector('[data-testid=throughput]')", 60000)
+    yield ('warte', 5000)
+    yield from bild(f'{v}-start')
+    yield from reiter('Server')
+    yield from knopf('Testen', "document.querySelector('[aria-label=Werkzeuge]')")
+    yield from knopf('Senden', pause=2500)
+    yield from bild(f'{v}-server')
+    yield from knopf('Parameter', "document.querySelector('[aria-label=Werkzeuge]')")
+    yield from bild(f'{v}-server-parameter')
+    yield from reiter('Templates')
+    yield js("""const p = [...document.querySelectorAll('aside.list .item')].find((b) => b.textContent.includes('langer Kontext'));
+      if (!p) throw new Error('Template fehlt in der Liste'); p.click(); return true;""")
+    yield ('warte', 1200)
+    for teil in ('Grundlagen', 'Befehl', 'Parameter'):
+        yield js(f"""const b = [...document.querySelectorAll('[data-testid=editor] [role=tab]')].find((b) => b.textContent.startsWith({json.dumps(teil)}));
+          if (!b) throw new Error('Reiter fehlt'); b.click(); return true;""")
+        yield ('warte', 500)
+        yield from bild(f'{v}-templates-{teil.lower()}')
+    yield from reiter('Modelle')
+    yield js("""[...document.querySelectorAll('[aria-label=Modelle] [role=tab]')][0].click();
+      setTimeout(() => document.querySelector('[data-testid^=entry-]')?.click(), 200); return true;""")
+    yield ('warte', 900)
+    yield from bild(f'{v}-modelle')
+    yield from knopf('Marketplace', pause=900)
+    yield from bild(f'{v}-marketplace')
+    yield from reiter('Engines')
+    yield js("[...document.querySelectorAll('[aria-label=Engines] [role=tab]')][0].click(); return true;")
+    yield ('warte', 500)
+    yield from bild(f'{v}-engines')
+    yield from knopf('Hinzufügen', pause=900)
+    yield from bild(f'{v}-engines-hinzufuegen')
+    yield from reiter('Einstellungen')
+    for thema in ('Darstellung', 'Modell-Endpunkt', 'Ordner', 'Zugangsdaten', 'Wächter', 'Systemprüfung'):
+        yield from knopf(thema)
+        if thema == 'Systemprüfung':
+            yield from knopf('Prüfen', pause=3000)
+        yield from bild(f'{v}-einstellungen-{thema.lower()}')
+
+
+def dialoge_neu(v):
+    # Menü einer Zeile, Rückfrage beim Wechsel (UI-009/AK4)
+    yield from reiter('Start')
+    yield js("""const z = [...document.querySelectorAll('[data-testid=templates] li')].find((z) => z.innerText.includes('Starten'));
+      if (!z) throw new Error('keine Zeile mit „Starten“'); window.__z = z; z.querySelector('[aria-haspopup=menu]').click(); return true;""")
+    yield ('warte', 300)
+    yield from bild(f'{v}-menue')
+    yield js("document.querySelector('[role=menu]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true;")
+    yield ('warte', 200)
+    yield from knopf('Starten', '[...window.__z.querySelectorAll(\'button\')].find((b) => b.textContent === \'Starten\').parentElement')
+    yield from bis("document.querySelector('[role=alertdialog]')")
+    yield from bild(f'{v}-dialog-wechsel')
+    yield from schliesse_dialog()
+    yield from knopf('Suchen (Strg+K)')
+    yield from bild(f'{v}-suche')
+    yield js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true;")
+    yield ('warte', 300)
+    yield from knopf('Client verbinden')
+    yield from bild(f'{v}-dialog-client')
+    yield from knopf('Fertig')
+    # ungespeicherte Änderung und Modellauswahl (UI-012/AK7)
+    yield from reiter('Templates')
+    yield js("[...document.querySelectorAll('[data-testid=editor] [role=tab]')][0].click(); return true;")
+    yield ('warte', 400)
+    yield js("""const i = document.querySelector('[data-testid=endpoint-fields] label:nth-of-type(2) input');
+      i.value = 'schnell'; i.dispatchEvent(new Event('change', { bubbles: true })); return true;""")
+    yield ('warte', 500)
+    yield from bild(f'{v}-templates-geaendert')
+    yield from knopf('Verwerfen')
+    yield from knopf('Modell wählen')
+    yield from bild(f'{v}-menue-modell')
+    yield from knopf('Modell wählen')
+    yield from reiter('Modelle')
+    yield from knopf('Marketplace', pause=800)
+    yield from knopf('Laden')
+    yield from bis("document.querySelector('[role=dialog]')")
+    yield ('warte', 400)
+    yield from bild(f'{v}-dialog-laden')
+    yield from schliesse_dialog()
+    yield from knopf('Modell einrichten')
+    yield from bis("document.querySelector('[data-testid=setup]')")
+    for schritt in ('Engine', 'Modell', 'Template'):
+        yield js(f"const b = [...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === {json.dumps(schritt + ' ändern')}); if (b) b.click(); return true;")
+        yield ('warte', 1800)
+        yield from bild(f'{v}-einrichten-{schritt.lower()}')
+        yield js("const b = [...document.querySelectorAll('[data-testid=setup] button')].find((b) => ['Beibehalten', 'Verwenden'].includes(b.textContent.trim())); if (b) b.click(); return true;")
+        yield ('warte', 600)
+    yield from knopf('Schließen', "document.querySelector('[data-testid=setup]')")
+
+
 def dialoge(vorsilbe):
     # Templates: Auswahl des Modells (Menü)
     yield from reiter('Templates')
@@ -326,9 +458,9 @@ def dialoge(vorsilbe):
     yield from pruefe_rand(f'{vorsilbe}-dialog-ziel')
     yield from foto(f'{vorsilbe}-dialog-ziel')
     yield from schliesse_dialog()
-    # Modelle laden: Rückfrage vor dem Laden (UI-007/AK2)
+    # Marketplace: Rückfrage vor dem Laden (UI-007/AK2)
     yield from reiter('Modelle')
-    yield js("return __k('Modelle laden');")
+    yield js("return __k('Marketplace');")
     yield ('warte', 500)
     yield js("return __k('Laden');")
     yield from bis("document.querySelector('[role=dialog]')")

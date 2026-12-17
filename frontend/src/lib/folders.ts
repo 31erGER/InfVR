@@ -52,8 +52,11 @@ export function folderResult(c: FolderCheck, engineId: string | null): FolderRes
 
 export const fileName = (path: string) => path.replace(/\/+$/, '').split('/').pop() || path;
 
-/** Lesbarer Name zu einem Pfad oder einer Kennung: nie ein Pfad, ohne Dateiendung (AK9). */
-export const displayName = (ref: string) => fileName(ref).replace(/\.(gguf|rad|safetensors)$/i, '');
+/** Lesbarer Name zu einem Pfad oder einer Kennung: nie ein Pfad, ohne Dateiendung (AK9) und Nummer der Teildatei. */
+export const displayName = (ref: string) =>
+  fileName(ref)
+    .replace(/\.(gguf|rad|safetensors)$/i, '')
+    .replace(/-\d{5}-of-\d{5}$/, '');
 
 /** Kennung der Form „Anbieter/Modell“ (AK6) */
 export const isHubId = (text: string) => /^[\w.-]+\/[\w.-]+$/.test(text) && !text.startsWith('.');
