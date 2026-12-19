@@ -103,5 +103,6 @@ title = "Protokollierung und Fehlersuche"
 "models.repeat-last-n" = { category = "sampling", priority = 70 }
 "models.max-tokens-cap" = { category = "sampling", priority = 80 }
 "models.reasoning-effort" = { category = "api", priority = 50 }
+"models.reasoning-effort-map" = { category = "api", priority = 55 }
 "models.reasoning-format" = { category = "api", priority = 60 }
 "models.chat-template-kwargs" = { category = "api", priority = 70 }

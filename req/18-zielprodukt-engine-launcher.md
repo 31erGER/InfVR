@@ -957,6 +957,17 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
 - **Abhängigkeiten:** CMD-004, CMD-009, GW-003, GW-016, MDL-001
 - **Quelle:** Auftraggeber am 17.12.2026 · E-041
 
+### CMD-011 — Templates vergleichen
+- **Priorität:** SOLL  ·  **Phase:** 13  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Die Oberfläche SOLL zwei beliebige Templates (eigene, Standard-Templates oder den aktuellen ungespeicherten Entwurf) direkt nebeneinander vergleichen und ihre Unterschiede hervorheben.
+- **Akzeptanzkriterien:**
+  - AK1: In der Ansicht „Templates" lässt sich der Vergleich öffnen, sobald mindestens zwei Templates vorhanden sind; links ist das geöffnete Template (einschließlich ungespeicherter Änderungen) vorausgewählt, rechts ein passender Vergleichspartner (bevorzugt ein weiteres Template desselben Modells).
+  - AK2: Der Vergleich zeigt Grundlagen (Engine, Modell, Modellnamen, Leitplanke, Schalter), Parameter, Umgebungsvariablen (Geheimnisse nur als Verweis, nie als Wert) und Freitext-Argumente nebeneinander und kennzeichnet abweichende sowie nur einseitig gesetzte Zeilen sichtbar und textlich.
+  - AK3: Bei wiederholbaren Abschnitten (z. B. `models[…]`) mit je genau einem Eintrag je Template werden die Parameter über denselben Schlüsselnamen abgeglichen, damit abweichende Abschnittsnamen keine Scheindifferenzen bei gleichen Parameterwerten erzeugen; die Abschnittsnamen selbst stehen im Vergleich.
+  - AK4: Der Vergleich lässt sich auf Unterschiede filtern (Vorgabe: nur Unterschiede), nach Parameter- oder Feldnamen durchsuchen, zwischen links und rechts tauschen sowie per Tastatur (`Escape`) schließen.
+- **Abhängigkeiten:** CMD-004, CMD-010, ENG-013, UI-012
+- **Quelle:** Auftraggeber am 19.12.2026
+
 ## Terminalausgabe
 
 ### TERM-001 — Ausgabe live anzeigen
@@ -1340,7 +1351,7 @@ Ablauf, Begriffe und Begründung stehen in [`spec/infvr-v1.6-modellwechsel.md`](
 - **Priorität:** MUSS  ·  **Phase:** 7  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
 - **Anforderung:** Der Modell-Endpunkt MUSS unter `GET /v1/models` alle über ihn erreichbaren Modellnamen im Format der OpenAI-Schnittstelle nennen, unabhängig davon, welches Modell geladen ist.
 - **Akzeptanzkriterien:**
-  - AK1: Die Liste enthält für jedes Preset seinen Modellnamen und alle weiteren Namen, unter denen es erreichbar ist (GW-003). Dateipfade, unter denen eine Engine ihr Modell kennt, führen zwar ebenfalls zum Preset, stehen aber nicht in der Liste.
+  - AK1: Die Liste enthält für jedes Preset seinen Modellnamen und alle weiteren Namen, unter denen es erreichbar ist (GW-003). Dateipfade, unter denen eine Engine ihr Modell kennt, führen zwar ebenfalls zum Preset, stehen aber nicht in der Liste. Ist die Kontextlänge eines Presets bekannt (aus `max-model-len` / `ctx-size` oder den Katalogangaben), nennt der Eintrag sie als `max_model_len`, `context_length` und `context_window`.
   - AK2: Jeder Name der Liste führt als `model` einer Anfrage zum Start bzw. zur Verwendung des zugehörigen Presets.
   - AK3: Das Abfragen der Liste startet und beendet keinen Server.
 - **Abhängigkeiten:** GW-003

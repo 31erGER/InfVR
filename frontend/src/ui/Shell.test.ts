@@ -399,6 +399,42 @@ describe('Templates', () => {
     expect(editor.draft?.settings.model_ref).toBe('/m/Anderes');
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
+
+  it('CMD-011/AK1, AK2, AK4: Templates vergleichen zeigt Unterschiede, filtert, tauscht und schließt mit Escape', async () => {
+    world.presets[0].settings.values = { '--port': 8001, '--max-model-len': 160000 };
+    world.presets[1].settings.values = { '--port': 8001, '--max-model-len': 81920 };
+    await openTemplates();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Vergleichen' }));
+    const dialog = screen.getByRole('dialog', { name: 'Templates vergleichen' });
+    const leftSelect = within(dialog).getByLabelText('Linkes Template') as HTMLSelectElement;
+    const rightSelect = within(dialog).getByLabelText('Rechtes Template') as HTMLSelectElement;
+    expect(leftSelect.value).toBe('p1');
+    expect(rightSelect.value).toBe('p2');
+
+    // Vorgabe: nur Unterschiede → --max-model-len sichtbar, gleiches --port ausgeblendet.
+    expect(within(dialog).getByTestId('compare-row-param:--max-model-len').textContent).toContain('160000');
+    expect(within(dialog).getByTestId('compare-row-param:--max-model-len').textContent).toContain('81920');
+    expect(within(dialog).queryByTestId('compare-row-param:--port')).toBeNull();
+
+    // Filter abschalten zeigt auch gleiche Werte.
+    await fireEvent.click(within(dialog).getByRole('checkbox', { name: 'nur Unterschiede' }));
+    expect(within(dialog).getByTestId('compare-row-param:--port')).toBeTruthy();
+
+    // Suche grenzt auf Treffer ein.
+    await fireEvent.input(within(dialog).getByRole('searchbox', { name: 'Parameter filtern' }), { target: { value: 'max-model' } });
+    expect(within(dialog).queryByTestId('compare-row-param:--port')).toBeNull();
+    expect(within(dialog).getByTestId('compare-row-param:--max-model-len')).toBeTruthy();
+
+    // Tauschen vertauscht links und rechts.
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Links und rechts tauschen' }));
+    expect(leftSelect.value).toBe('p2');
+    expect(rightSelect.value).toBe('p1');
+
+    // Escape schließt den Vergleich.
+    await fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Templates vergleichen' })).toBeNull();
+  });
 });
 
 describe('Einstellungen', () => {

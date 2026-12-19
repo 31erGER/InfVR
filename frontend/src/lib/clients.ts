@@ -16,48 +16,65 @@ export interface ClientConfig {
   note: string;
 }
 
+export type ClientModel = string | { id: string; contextWindow?: number | null };
+
+interface NormalizedModel {
+  id: string;
+  contextWindow?: number;
+}
+
+function normalize(models: ClientModel[]): NormalizedModel[] {
+  return models.map((m) => {
+    if (typeof m === 'string') return { id: m };
+    return typeof m.contextWindow === 'number' && m.contextWindow > 0 ? { id: m.id, contextWindow: m.contextWindow } : { id: m.id };
+  });
+}
+
 const PROVIDER = 'infvr';
 
 /** Anbieter in der Form von Pi; Paperclip verwendet dieselbe. */
-function piProviders(address: string, models: string[]) {
+function piProviders(address: string, models: NormalizedModel[]) {
   return {
     [PROVIDER]: {
       name: 'InfVR',
       baseUrl: address,
       api: 'openai-completions',
       apiKey: 'keiner',
-      models: models.map((id) => ({
+      models: models.map(({ id, contextWindow }) => ({
         id,
         name: `${id} (InfVR)`,
+        ...(contextWindow ? { contextWindow } : {}),
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
       })),
     },
   };
 }
 
-export function clientConfigs(address: string, models: string[]): ClientConfig[] {
+export function clientConfigs(address: string, models: ClientModel[]): ClientConfig[] {
+  const list = normalize(models);
+  const ids = list.map((m) => m.id);
   return [
     {
       id: 'openai',
       title: 'Allgemein',
       where: 'In den Einstellungen des Clients, Schnittstelle „OpenAI-kompatibel“:',
-      text: `Adresse (Base URL): ${address}\nModell:             ${models.join('\n                    ')}\nAPI-Schlüssel:      beliebig`,
+      text: `Adresse (Base URL): ${address}\nModell:             ${ids.join('\n                    ')}\nAPI-Schlüssel:      beliebig`,
       note: 'Ein anderer Modellname in der Anfrage genügt, um das Modell zu wechseln. Einen Schlüssel verlangt nur eine Engine, in deren Template einer gesetzt ist.',
     },
     {
       id: 'pi',
       title: 'Pi',
       where: 'In ~/.pi/agent/models.json:',
-      text: JSON.stringify({ providers: piProviders(address, models) }, null, 2),
-      note: 'Geprüft mit Pi 1.10.0. Hat ein Template weniger Kontext, als Pi annimmt, gehört am Modell „contextWindow“ dazu.',
+      text: JSON.stringify({ providers: piProviders(address, list) }, null, 2),
+      note: 'Geprüft mit Pi 1.10.0. Ist im Template eine Kontextlänge gesetzt, steht sie als „contextWindow“ dabei; GET /v1/models liefert sie ebenfalls.',
     },
     {
       id: 'paperclip',
       title: 'Paperclip',
       where: 'Als Umgebungsvariablen des Paperclip-Servers (Adapter „pi_local“):',
       text: [
-        `PAPERCLIP_PI_PROVIDERS='${JSON.stringify(piProviders(address, models))}'`,
-        `PAPERCLIP_ADAPTER_MODELS='${JSON.stringify({ pi_local: models.map((m) => ({ id: `${PROVIDER}/${m}` })) })}'`,
+        `PAPERCLIP_PI_PROVIDERS='${JSON.stringify(piProviders(address, list))}'`,
+        `PAPERCLIP_ADAPTER_MODELS='${JSON.stringify({ pi_local: ids.map((m) => ({ id: `${PROVIDER}/${m}` })) })}'`,
       ].join('\n'),
       note: 'Form nach der Dokumentation von Paperclip, mit InfVR noch nicht geprüft. Jeder Agent wählt sein Modell; InfVR lädt es, sobald er fragt.',
     },

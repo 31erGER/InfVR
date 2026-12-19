@@ -121,6 +121,8 @@ pub(super) struct Table {
     /// erste ist der der Engine
     names: BTreeMap<Uuid, Vec<String>>,
     titles: BTreeMap<Uuid, String>,
+    /// Kontextlänge je Preset für `GET /v1/models` (GW-002/AK1)
+    context_lengths: BTreeMap<Uuid, u64>,
     /// Stand des Katalogs, aus dem die Namen der Standard-Presets stammen (CMD-010/AK5)
     revision: u64,
 }
@@ -1119,6 +1121,19 @@ impl App {
                 .chain(standards.iter().map(|s| &s.preset))
                 .map(|p| (p.id, p.name.clone()))
                 .collect(),
+            context_lengths: listing
+                .presets
+                .iter()
+                .chain(standards.iter().map(|s| &s.preset))
+                .filter_map(|p| {
+                    let cat_ctx = self
+                        .preset_entry(&p.settings)
+                        .and_then(|id| self.inner.catalog.item(id))
+                        .and_then(|item| item.facts.and_then(|f| f.max_context));
+                    let ctx = infvr_core::gateway::preset_context_length(&p.settings, cat_ctx)?;
+                    Some((p.id, ctx))
+                })
+                .collect(),
             revision,
         }
     }
@@ -1495,22 +1510,40 @@ impl App {
         let table = self.gw_table().await;
         let settings = self.settings();
         let fixed = FixedNames::from_settings(&settings);
-        // GW-002: alle erreichbaren Namen, gleich ob geladen
+        // GW-002: alle erreichbaren Namen, gleich ob geladen, samt bekannter Kontextlänge
         if parts.method == Method::GET && parts.uri.path() == "/v1/models" {
-            let mut names: Vec<&str> = table.listed().collect();
+            let mut entries: Vec<(&str, Option<Uuid>)> = table
+                .listed()
+                .map(|name| (name, table.routes.get(name).map(|r| r.preset)))
+                .collect();
             // GW-016/AK5: der feste Name, sobald ein Ziel gesetzt ist
             if !fixed.fixed.is_empty() && fixed.target.is_some_and(|t| table.names.contains_key(&t))
             {
-                names.push(fixed.fixed);
+                entries.push((fixed.fixed, fixed.target));
             }
             // GW-017/AK4: der Name für den laufenden Server, solange einer läuft
-            if !fixed.active.is_empty() && lock(&self.gw().sched).view().current.is_some() {
-                names.push(fixed.active);
+            let current = lock(&self.gw().sched).view().current;
+            if !fixed.active.is_empty() && current.is_some() {
+                entries.push((fixed.active, current));
             }
-            let data: Vec<serde_json::Value> = names
+            let data: Vec<serde_json::Value> = entries
                 .into_iter()
-                .map(|name| {
-                    serde_json::json!({"id": name, "object": "model", "created": 0, "owned_by": "infvr"})
+                .map(|(name, preset_id)| {
+                    let mut obj = serde_json::json!({
+                        "id": name,
+                        "object": "model",
+                        "created": 0,
+                        "owned_by": "infvr",
+                    });
+                    if let Some(ctx) =
+                        preset_id.and_then(|id| table.context_lengths.get(&id).copied())
+                        && let Some(map) = obj.as_object_mut()
+                    {
+                        map.insert("max_model_len".into(), serde_json::json!(ctx));
+                        map.insert("context_length".into(), serde_json::json!(ctx));
+                        map.insert("context_window".into(), serde_json::json!(ctx));
+                    }
+                    obj
                 })
                 .collect();
             return json_response(&serde_json::json!({"object": "list", "data": data}));

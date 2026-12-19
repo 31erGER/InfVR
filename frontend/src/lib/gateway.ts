@@ -1,6 +1,6 @@
 // Modell-Endpunkt (GW-012) und Standard-Preset (CMD-008): Texte und Entscheidungen der
 // Oberfläche, ohne Darstellung.
-import type { EngineInstallation, GatewayStatus, RunInfo, ServerPreset, ServerState, Stage, SwitchResult } from './types';
+import type { CatalogItem, EngineInstallation, GatewayStatus, RunInfo, ServerPreset, ServerState, Stage, SwitchResult } from './types';
 
 const stageText: Record<Stage, string> = {
   draining: 'arbeitet laufende Anfragen ab',
@@ -130,6 +130,31 @@ function formatTokens(n: number): string {
     return `${k}k Kontext`;
   }
   return `${n} Kontext`;
+}
+
+/** Bekannte Kontextlänge eines Presets: aus `max-model-len`/`ctx-size` oder dem Katalog. */
+export function contextLengthOf(p: ServerPreset, catalog: CatalogItem[] = []): number | null {
+  for (const [k, v] of Object.entries(p.settings.values ?? {})) {
+    const leaf = leafKey(k);
+    if (leaf !== 'max-model-len' && leaf !== 'ctx-size') continue;
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) return Math.round(v);
+    if (typeof v === 'string') {
+      const s = v.trim();
+      const m = /^(\d+(?:\.\d+)?)\s*([kmgKMG])?$/.exec(s);
+      if (m) {
+        const base = Number(m[1]);
+        const unit = m[2];
+        const factor = unit === 'k' ? 1e3 : unit === 'K' ? 1024 : unit === 'm' ? 1e6 : unit === 'M' ? 1024 ** 2 : unit === 'g' ? 1e9 : unit === 'G' ? 1024 ** 3 : 1;
+        if (base > 0) return Math.round(base * factor);
+      }
+    }
+  }
+  const entryId = p.settings.model_entry;
+  if (entryId) {
+    const ctx = catalog.find((i) => i.entry.id === entryId)?.facts?.max_context;
+    if (typeof ctx === 'number' && ctx > 0) return ctx;
+  }
+  return null;
 }
 
 /**

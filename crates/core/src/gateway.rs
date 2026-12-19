@@ -44,6 +44,26 @@ pub fn defaults_to_clear(presets: &[ServerPreset], marked: &ServerPreset) -> Vec
         .collect()
 }
 
+/// Bekannte Kontextlänge eines Presets für `GET /v1/models` (GW-002/AK1): zuerst der am
+/// Preset eingestellte Wert (`max-model-len` oder `ctx-size`, unabhängig von Abschnitt oder
+/// `--`-Präfix), sonst `max_context` aus dem Katalog.
+pub fn preset_context_length(
+    settings: &LaunchSettings,
+    catalog_max_context: Option<u64>,
+) -> Option<u64> {
+    let from_settings = settings.values.iter().find_map(|(path, val)| {
+        let leaf = path.name.trim_start_matches('-');
+        if !matches!(leaf, "max-model-len" | "ctx-size") {
+            return None;
+        }
+        match crate::vram::parse_max_model_len(val) {
+            Some(crate::vram::MaxModelLen::Tokens(n)) if n > 0 => Some(n),
+            _ => None,
+        }
+    });
+    from_settings.or_else(|| catalog_max_context.filter(|&n| n > 0))
+}
+
 // --- Modellnamen (GW-003) -----------------------------------------------------------------
 
 /// Wie die Engine Modellnamen annimmt; liefert der Adapter (GW-003, GW-013/AK3).

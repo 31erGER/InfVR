@@ -1,33 +1,45 @@
-# Preset-Vorlage (CMD-009; E-037). Kontext, temp, top-p und 4 gleichzeitige Anfragen stehen in
-# der Anleitung des Auftraggebers (docs/Radiance-auf-Kubuntu-26-einrichten.md); kv-cache-dtype
-# ist `i8` (belegt an Radiance 2.10.1 auf R9700: das Plugin `qwen35_fp8` lehnt `fp8` ab und
-# verlangt `i8` als 8-Bit-KV-Cache).
+# Preset-Vorlage (CMD-009; E-037). Zwei Fassungen für Qwen3.8-27B IQ5R auf einer 32-GB-Karte
+# mit unveränderter Genauigkeit (verlustfreier BF16-KV-Cache, f32-DeltaNet-Zustand, xhigh-Denken,
+# offizielles Qwen3.8-Thinking-Sampling temp=1.0 / top-p=0.95 / top-k=20):
+#   1. Mehrere parallele Agenten (z. B. Paperclip) mit 80k-Kontext und Host-RAM-Prefix-Cache.
+#   2. Einzelne lange Sitzung mit 160k-Kontext und voller Qualität.
+# Falls BF16 bei laufendem Desktop auf derselben Karte zu eng wird, kann im Template allein
+# `kv-cache-dtype` auf `i8` umgestellt werden (8-Bit-KV-Cache von `qwen35_fp8`; `fp8` wird
+# von diesem Plugin abgelehnt).
 
 id = "radiance-qwen38-iq5r"
-title = "Qwen3.8-27B IQ5R"
-purpose = "Für mehrere Agenten gleichzeitig."
+title = "Qwen3.8-27B IQ5R, mehrere Agenten"
+purpose = "Für mehrere parallele Agenten mit verlustfreiem BF16-KV-Cache, f32-Zustand und 80k-Kontext."
 engine = "radiance"
 entry = "radiance-qwen38-iq5r-v4"
 model_name = "qwen3.8-27b"
 # E-030: Radiance ist die Vorgabe; als Ziel zählt das erste so angelegte Template
 default_target = true
 checked = false
-source = "Modellkarte StillDeadcode/qwen3.8-27b-iqr-v4, Anleitung des Auftraggebers und Radiance 2.10.1 (kv-cache-dtype i8), Stand 18.12.2026"
-provisional = ["max-num-seqs", "max-model-len"]
+source = "Modellkarte Qwen/Qwen3.8-27B und StillDeadcode/qwen3.8-27b-iqr-v4, Radiance 2.7.0/2.10.1 --help, Stand 19.12.2026"
+provisional = ["max-num-seqs", "max-model-len", "kv-cache-dtype", "prefix-cache-mib"]
 
 [values]
 model = "{model_path}"
-max-model-len = 200000
-max-num-seqs = 4
-kv-cache-dtype = "i8"
 tp = 1
+max-model-len = 81920
+max-num-seqs = 4
+kv-cache-dtype = "bf16"
+state-cache-dtype = "f32"
+vision-tower-placement = "ram"
+queue-reserve = 2
+prefix-cache-mib = 12288
+checkpoint-slots = 32
+sched-policy = "throughput"
 temp = 1.0
 top-p = 0.95
+top-k = 20
+reasoning-effort = "xhigh"
+reasoning-effort-map = "high=xhigh"
 
-# Anleitung des Auftraggebers, §9.3: „1 für eine einzelne sehr lange Sitzung“
 [[alternatives]]
 id = "eine-sitzung"
-title = "Qwen3.8-27B IQ5R, eine lange Sitzung"
-purpose = "Nur eine Anfrage zur Zeit: Der ganze Platz für den Kontext steht einer langen Unterhaltung zu."
+title = "Qwen3.8-27B IQ5R, eine Sitzung (160k)"
+purpose = "Einzelne lange Sitzung bis 160k Tokens mit höchster Genauigkeit (BF16-KV-Cache, f32-Zustand, xhigh-Denken)."
 model_name = "qwen3.8-27b-lang"
-values = { max-num-seqs = 1 }
+values = { max-model-len = 160000, max-num-seqs = 1, prefix-cache-mib = 8192, checkpoint-slots = 16, sched-policy = "latency" }

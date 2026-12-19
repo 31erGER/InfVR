@@ -41,6 +41,8 @@
     palette: 'M12 4a8 8 0 1 0 0 16c1.5 0 2-.9 1.6-2-.5-1.3.2-2.5 1.7-2.5H17a3 3 0 0 0 3-3C20 7.5 16.5 4 12 4zM8.5 11h.01M11 7.8h.01M15 8.5h.01',
     external: 'M13.5 5H19v5.5M19 5l-8 8M16.5 14v5h-11V8H10',
     save: 'M5 5h11l3 3v11H5zM8.5 5v4.5h6V5M8.5 19v-5h7v5',
+    compare: 'M4.5 5.5h6v13h-6zM13.5 5.5h6v13h-6zM10.5 9.5h3M10.5 14.5h3',
+    swap: 'M7 8h11M14.5 4.5 18 8l-3.5 3.5M17 16H6M9.5 12.5 6 16l3.5 3.5',
   } as const;
   export type IconName = keyof typeof PATHS;
 </script>

@@ -482,6 +482,84 @@ async fn gw_002_ak1_ak2_ak3_cmd_008_ak1_liste() {
     c.stop().await.unwrap();
 }
 
+/// GW-002/AK1: `GET /v1/models` nennt die bekannte Kontextlänge (`max_model_len`,
+/// `context_length`, `context_window`) für Presets, den festen Namen und `active`.
+#[tokio::test]
+async fn gw_002_ak1_kontextlaenge_in_models() {
+    let mut env = Env::new("models-ctx");
+    let mut c = env.client().await;
+    let engine_cfg = register(&mut c, "mock-config").await;
+    let engine_cli = register(&mut c, "mock").await;
+
+    let mut p_rad = ServerPreset::new(Uuid::new_v4(), "Qwen3.8", engine_cfg);
+    p_rad.aliases = vec!["qwen38".into()];
+    p_rad
+        .settings
+        .set(ParamPath::section("server", "port"), json!(free_port()));
+    p_rad.settings.set(
+        ParamPath::instance("models", "qwen38", "path"),
+        json!("/m/qwen38"),
+    );
+    p_rad.settings.set(
+        ParamPath::instance("models", "qwen38", "max-model-len"),
+        json!(160_000),
+    );
+    save(&mut c, &p_rad).await;
+
+    let mut p_llama = standard(&env, engine_cli, "gguf", &[]);
+    p_llama.aliases = vec!["gguf".into()];
+    p_llama
+        .settings
+        .set(ParamPath::top("--ctx-size"), json!(65_536));
+    save(&mut c, &p_llama).await;
+
+    let mut p_plain = standard(&env, engine_cli, "plain", &[]);
+    p_plain.aliases = vec!["plain".into()];
+    save(&mut c, &p_plain).await;
+
+    let port = enable(&mut c).await;
+    set_target(&mut c, Some(p_rad.id), false).await.unwrap();
+
+    let list = http(port, "GET", "/v1/models", &[], b"").await.json();
+    let by_id = |id: &str| {
+        list["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["id"] == id)
+            .cloned()
+            .unwrap_or_else(|| panic!("{id} fehlt in {list}"))
+    };
+    for id in ["qwen38", "local-default"] {
+        let m = by_id(id);
+        assert_eq!(m["max_model_len"], 160_000, "{id}: {m}");
+        assert_eq!(m["context_length"], 160_000, "{id}: {m}");
+        assert_eq!(m["context_window"], 160_000, "{id}: {m}");
+    }
+    let m_llama = by_id("gguf");
+    assert_eq!(m_llama["max_model_len"], 65_536);
+    assert_eq!(m_llama["context_length"], 65_536);
+    assert_eq!(m_llama["context_window"], 65_536);
+    let m_plain = by_id("plain");
+    assert!(m_plain.get("max_model_len").is_none(), "{m_plain}");
+    assert!(m_plain.get("context_length").is_none(), "{m_plain}");
+
+    // Läuft `qwen38`, erbt auch `active` dessen Kontextlänge.
+    let ans = ask(port, "qwen38").await;
+    assert_eq!(ans.status, 200, "{}", ans.text());
+    let list_running = http(port, "GET", "/v1/models", &[], b"").await.json();
+    let active = list_running["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["id"] == "active")
+        .unwrap();
+    assert_eq!(active["max_model_len"], 160_000);
+    assert_eq!(active["context_length"], 160_000);
+    assert_eq!(active["context_window"], 160_000);
+    c.stop().await.unwrap();
+}
+
 /// GW-003/AK2: Doppelt eingetragene Namen verhindern das Speichern; beide Presets werden
 /// genannt, gleich ob eines als Standard markiert ist.
 #[tokio::test]

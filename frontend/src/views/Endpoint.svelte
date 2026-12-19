@@ -1,7 +1,7 @@
 <script lang="ts">
   // Kopf der Startseite (UI-009): eine Adresse, darunter die Modellnamen, die dort je ein
   // Template starten. Zustand, Schalter und Zähler des Modell-Endpunkts nach GW-012/AK1.
-  import { gatewayStateText, modelName, templateState } from '../lib/gateway';
+  import { contextLengthOf, gatewayStateText, modelName, templateState } from '../lib/gateway';
   import { isRunning, store } from '../lib/store.svelte';
   import type { ServerPreset } from '../lib/types';
   import ConnectClient from './ConnectClient.svelte';
@@ -136,7 +136,12 @@
       </button>
     </div>
     {#if connecting && g?.address}
-      <ConnectClient address={g.address} models={(templates.length ? templates : standards).filter(engineOf).map(modelName)} />
+      <ConnectClient
+        address={g.address}
+        models={(templates.length ? templates : standards)
+          .filter(engineOf)
+          .map((p) => ({ id: modelName(p), contextWindow: contextLengthOf(p, store.catalog?.items) }))}
+      />
     {/if}
   {:else if store.loaded}
     <div class="off" data-testid="empty-dashboard">

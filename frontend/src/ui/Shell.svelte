@@ -1,7 +1,7 @@
 <script lang="ts">
   // Rahmen der neuen Oberfläche (UI-012, Spec v1.13 §4): Leiste mit den Zielen und dem
   // Steckplatz, Kopfzeile mit Adresse, Suche und Meldungen, darunter die Ansicht.
-  import { modelName } from '../lib/gateway';
+  import { contextLengthOf, modelName } from '../lib/gateway';
   import { assistantShown } from '../lib/setup';
   import { store } from '../lib/store.svelte';
   import ConnectClient from '../views/ConnectClient.svelte';
@@ -38,7 +38,9 @@
   let setup = $derived(ui.view === 'start' && store.loaded && assistantShown(store.setupGuide, store.engines.length, store.setupOpen));
   let title = $derived(setup ? 'Modell einrichten' : (VIEWS.find((v) => v.id === ui.view)?.label ?? ''));
   let connectable = $derived(
-    [...store.allPresets(), ...store.standards.map((s) => s.preset)].filter((p) => modelName(p) && store.engines.some((e) => e.id === p.engine_id)).map(modelName),
+    [...store.allPresets(), ...store.standards.map((s) => s.preset)]
+      .filter((p) => modelName(p) && store.engines.some((e) => e.id === p.engine_id))
+      .map((p) => ({ id: modelName(p), contextWindow: contextLengthOf(p, store.catalog?.items) })),
   );
 
   function onKey(e: KeyboardEvent) {

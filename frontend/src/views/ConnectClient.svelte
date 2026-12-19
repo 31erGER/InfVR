@@ -1,11 +1,11 @@
 <script lang="ts">
   // „Client verbinden“ (UI-009/AK5): Adresse und Modellnamen als fertige Angaben zum Kopieren.
-  import { clientConfigs, type ClientId } from '../lib/clients';
+  import { clientConfigs, type ClientId, type ClientModel } from '../lib/clients';
   import Copy from './Copy.svelte';
 
   interface Props {
     address: string;
-    models: string[];
+    models: ClientModel[];
   }
   let { address, models }: Props = $props();
   let chosen = $state<ClientId>('openai');

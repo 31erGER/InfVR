@@ -1,9 +1,19 @@
+memory:
+  queue-reserve: 2
 models:
   "qwen3.8-27b-lang":
-    kv-cache-dtype: "i8"
-    max-model-len: 200000
+    checkpoint-slots: 16
+    kv-cache-dtype: "bf16"
+    max-model-len: 160000
     max-num-seqs: 1
     model: "/daten/modelle/StillDeadcode/qwen3.8-27b-iqr-v4/qwen3.8-27b-iq5r-v4.rad"
+    prefix-cache-mib: 8192
+    reasoning-effort: "xhigh"
+    reasoning-effort-map: "high=xhigh"
+    sched-policy: "latency"
+    state-cache-dtype: "f32"
     temp: 1.0
+    top-k: 20
     top-p: 0.95
     tp: 1
+    vision-tower-placement: "ram"

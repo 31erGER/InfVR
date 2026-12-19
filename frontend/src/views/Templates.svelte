@@ -10,14 +10,18 @@
   import type { Folders, PresetGroup } from '../lib/types';
   import Editor from './Editor.svelte';
   import Lock from './Lock.svelte';
+  import TemplateCompare from '../ui/TemplateCompare.svelte';
 
   let folders = $state<Folders | null>(null);
+  let comparing = $state(false);
   void store.attempt(() => transport.invoke<Folders>('folders.get')).then((f) => (folders = f ?? null));
 
   const modelTitle = (g: PresetGroup) => (g.entry ? g.model : displayName(g.model));
   const modelRef = (g: PresetGroup) => g.presets[0]?.settings.model_ref ?? g.model;
 
   let collection = $derived(groupStandards(store.standards));
+  let allTemplates = $derived([...store.allPresets(), ...store.standards.map((s) => s.preset)]);
+  let compareLeft = $derived(allTemplates.find((p) => p.id === store.selectedPresetId) ?? allTemplates[0] ?? null);
   // Wenige Modelle sind aufgeklappt; bei vielen nur das mit dem gewählten Template.
   const FEW = 3;
   const engineName = (id: string) => store.engines.find((e) => e.id === id)?.name ?? '';
@@ -53,6 +57,9 @@
         {/each}
         {#each store.presetErrors as e}<p class="error-text small">{e}</p>{/each}
         <button class="new accent-text" onclick={() => (store.selectedPresetId = null)}>+ Neues Template</button>
+        {#if allTemplates.length >= 2}
+          <button onclick={() => (comparing = true)}>Templates vergleichen</button>
+        {/if}
         {#if collection.length}
           <section class="collection" aria-label="Standard-Templates" data-testid="standards">
             <h2><Lock />Standard-Templates</h2>
@@ -79,6 +86,10 @@
     <div class="detail"><Editor /></div>
   </div>
 </div>
+
+{#if comparing && compareLeft}
+  <TemplateCompare initialLeft={compareLeft} onclose={() => (comparing = false)} />
+{/if}
 
 <style>
   .page {

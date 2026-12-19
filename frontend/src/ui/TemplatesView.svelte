@@ -17,6 +17,7 @@
   import Icon from './Icon.svelte';
   import Menu, { type MenuItem } from './Menu.svelte';
   import Params from './Params.svelte';
+  import TemplateCompare from './TemplateCompare.svelte';
   import { starter } from './start.svelte';
   import { ui } from './state.svelte';
 
@@ -42,6 +43,7 @@
   let d = $derived(editor.draft);
   let query = $state('');
   let deleting = $state(false);
+  let comparing = $state(false);
   let missing = $state(false);
   let startAfterSave = $state(false);
   let nameField: HTMLInputElement | undefined = $state();
@@ -63,6 +65,7 @@
   const engineName = (id: string) => store.engines.find((e) => e.id === id)?.name ?? '';
 
   let changed = $derived(Object.keys(d?.settings.values ?? {}).length);
+  let canCompare = $derived(store.allPresets().length + store.standards.length + (editor.dirty || editor.isNew ? 1 : 0) >= 2);
   let blocked = $derived(editor.deviations.length > 0 || store.state.state === 'stopping' || !d?.engine_id);
   let runMatches = $derived(!!d && store.run?.preset_id === d.id);
   let runSlot = $derived(runMatches ? slotState(store.state) : 'empty');
@@ -174,6 +177,9 @@
             <input class="name" bind:value={d.name} aria-label="Name des Templates" />
           {/if}
           <span class="grow"></span>
+          {#if canCompare}
+            <button onclick={() => (comparing = true)} title="Mit einem anderen Template vergleichen"><Icon name="compare" size={18} />Vergleichen</button>
+          {/if}
           {#if editor.running}
             <button onclick={() => store.stopServer()} disabled={store.state.state === 'stopping'}><Icon name="stop" size={18} />Stopp</button>
           {:else}
@@ -321,6 +327,9 @@
 {/if}
 {#if missing && editor.modelItem}
   <Confirm title="Trotzdem starten?" text="Das Modell „{editor.modelItem.name}“ wurde nicht gefunden. Die Engine meldet dann selbst, was fehlt." confirm="Starten" onconfirm={start} oncancel={() => (missing = false)} />
+{/if}
+{#if comparing && d}
+  <TemplateCompare initialLeft={$state.snapshot(d) as ServerPreset} leftUnsaved={editor.dirty || editor.isNew} onclose={() => (comparing = false)} />
 {/if}
 
 <style>
