@@ -1217,6 +1217,7 @@ Architektur, Datenmodell und Abläufe dazu stehen in [`spec/infvr-v1.2-modellkat
   - AK5: Der Eintrag des laufenden Servers ist gekennzeichnet.
   - AK6: Je Eintrag stehen zur Verfügung: Preset anlegen, zugeordnete Presets öffnen, Pfad kopieren, Ort im Dateimanager zeigen, aus dem Katalog entfernen.
   - AK7: GEGEBEN ein Katalog mit 500 Einträgen, DANN ist das Ergebnis jeder Such- oder Filteränderung in unter 16 ms berechnet.
+  - AK8: Ein direkter Schalter grenzt die Liste auf Modelle ein, für die mindestens eine eingerichtete Engine passend ist; „Filter zurücksetzen" hebt ihn wieder auf.
 - **Details:** Die Grenze in AK7 entspricht FLAG-003. „Ort im Dateimanager zeigen“ (AK6) gibt es nur in der Desktop-App, die neben dem Dienst auf demselben Rechner läuft; im Browser bietet die Oberfläche stattdessen „Pfad kopieren“ an.
 - **Quelle:** Präzisierung (o) (abgeleitet) · Bezug zur Referenz: MOD-001, MOD-004
 
@@ -1351,7 +1352,7 @@ Ablauf, Begriffe und Begründung stehen in [`spec/infvr-v1.6-modellwechsel.md`](
 - **Priorität:** MUSS  ·  **Phase:** 7  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
 - **Anforderung:** Der Modell-Endpunkt MUSS unter `GET /v1/models` alle über ihn erreichbaren Modellnamen im Format der OpenAI-Schnittstelle nennen, unabhängig davon, welches Modell geladen ist.
 - **Akzeptanzkriterien:**
-  - AK1: Die Liste enthält für jedes Preset seinen Modellnamen und alle weiteren Namen, unter denen es erreichbar ist (GW-003). Dateipfade, unter denen eine Engine ihr Modell kennt, führen zwar ebenfalls zum Preset, stehen aber nicht in der Liste. Ist die Kontextlänge eines Presets bekannt (aus `max-model-len` / `ctx-size` oder den Katalogangaben), nennt der Eintrag sie als `max_model_len`, `context_length` und `context_window`.
+  - AK1: Die Liste enthält für jedes Preset seinen Modellnamen und alle weiteren Namen, unter denen es erreichbar ist (GW-003). Dateipfade, unter denen eine Engine ihr Modell kennt, führen zwar ebenfalls zum Preset, stehen aber nicht in der Liste. Ist die Kontextlänge eines Presets bekannt (aus `max-model-len` / `ctx-size` oder den Katalogangaben), nennt der Eintrag sie als `max_model_len`, `context_length`, `context_window` und `contextWindow` sowie die maximale Ausgabelänge (aus `max-tokens-cap` / `default-max-tokens` / `n-predict`, sonst konservativ aus der Kontextlänge abgeleitet) als `max_output_tokens`, `max_completion_tokens`, `max_tokens` und `maxTokens`.
   - AK2: Jeder Name der Liste führt als `model` einer Anfrage zum Start bzw. zur Verwendung des zugehörigen Presets.
   - AK3: Das Abfragen der Liste startet und beendet keinen Server.
 - **Abhängigkeiten:** GW-003

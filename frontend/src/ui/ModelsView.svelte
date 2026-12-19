@@ -107,6 +107,12 @@
         {#if catalog?.items.length}
           <div class="tools">
             <input type="search" placeholder="Name, Pfad, Architektur oder Schlagwort" bind:value={filter.query} aria-label="Katalog durchsuchen" />
+            {#if store.engines.length}
+              <label class="toggle" data-testid="filter-usable-only">
+                <input type="checkbox" bind:checked={filter.usableOnly} />
+                <span>nur mit installierter Engine</span>
+              </label>
+            {/if}
             <button aria-expanded={filtering} onclick={() => (filtering = !filtering)}><Icon name="filter" size={18} />Filter{active ? ` (${active})` : ''}</button>
             <select bind:value={filter.sort} aria-label="Sortierung">
               <option value="name">nach Name</option>
@@ -242,9 +248,19 @@
   .filters {
     padding: 0 12px 12px;
   }
-  .tools input {
+  .tools input[type='search'] {
     flex: 1 1 220px;
     min-width: 0;
+  }
+  .toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
   }
   .item {
     display: grid;

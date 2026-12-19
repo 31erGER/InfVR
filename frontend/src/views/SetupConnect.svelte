@@ -1,7 +1,7 @@
 <script lang="ts">
   // Schritt „Verbinden“ (START-003/AK8): Adresse einschalten, Testanfrage unter dem
   // Modellnamen, danach die Angaben für Clients.
-  import { contextLengthOf, gatewayStateText, modelName } from '../lib/gateway';
+  import { contextLengthOf, gatewayStateText, maxOutputTokensOf, modelName } from '../lib/gateway';
   import { store } from '../lib/store.svelte';
   import { transport } from '../lib/transport';
   import type { SmokeResult } from '../lib/types';
@@ -21,7 +21,7 @@
     store
       .allPresets()
       .filter((p) => modelName(p) && store.engines.some((e) => e.id === p.engine_id))
-      .map((p) => ({ id: modelName(p), contextWindow: contextLengthOf(p, store.catalog?.items) })),
+      .map((p) => ({ id: modelName(p), contextWindow: contextLengthOf(p, store.catalog?.items), maxTokens: maxOutputTokensOf(p, store.catalog?.items) })),
   );
 
   async function send() {

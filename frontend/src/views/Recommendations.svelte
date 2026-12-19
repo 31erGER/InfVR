@@ -31,6 +31,8 @@
   let deleting = $state<{ entry: Entry; path: string; size: string } | null>(null);
   // AK8: Text der Liste, solange der Editor offen ist
   let listText = $state<string | null>(null);
+  let installedOnly = $state(false);
+  let installedKinds = $derived(new Set(store.engines.map((e) => e.kind)));
 
   async function load() {
     const [r, t] = await Promise.all([
@@ -60,6 +62,7 @@
   let groups = $derived.by(() => {
     const out: Array<{ name: string; entries: EntryView[] }> = [];
     for (const v of list?.entries ?? []) {
+      if (installedOnly && !installedKinds.has(v.entry.engine)) continue;
       const g = out.find((x) => x.name === v.entry.group);
       if (g) g.entries.push(v);
       else out.push({ name: v.entry.group, entries: [v] });
@@ -192,6 +195,12 @@
 <section class="recommendations" data-testid="recommendations">
   <div class="row head">
     <h2>Marketplace</h2>
+    {#if store.engines.length}
+      <label class="toggle" data-testid="market-installed-only">
+        <input type="checkbox" bind:checked={installedOnly} />
+        <span>nur mit installierter Engine</span>
+      </label>
+    {/if}
     <span class="grow"></span>
     {#if list}
       <span class="muted small">{list.origin === 'own' ? 'eigene Fassung' : 'mitgelieferte Liste'} · Stand {list.version}</span>
@@ -295,7 +304,12 @@
       {/each}
     </div>
   {:else}
-    {#if list}<p class="muted">Die Empfehlungsliste ist leer.</p>{/if}
+    {#if list && installedOnly && list.entries.length}
+      <div class="empty" data-testid="market-empty-filter">
+        <p class="muted">Kein Eintrag passt zu den eingerichteten Engines.</p>
+        <button onclick={() => (installedOnly = false)}>Alle anzeigen</button>
+      </div>
+    {:else if list}<p class="muted">Die Empfehlungsliste ist leer.</p>{/if}
   {/each}
 </section>
 
@@ -330,6 +344,22 @@
   }
   .group {
     margin: 12px 0 0;
+  }
+  .toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+  }
+  .empty {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
   }
   .cards {
     display: grid;

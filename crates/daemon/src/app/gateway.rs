@@ -123,6 +123,8 @@ pub(super) struct Table {
     titles: BTreeMap<Uuid, String>,
     /// Kontextlänge je Preset für `GET /v1/models` (GW-002/AK1)
     context_lengths: BTreeMap<Uuid, u64>,
+    /// maximale Ausgabelänge je Preset für `GET /v1/models` (GW-002/AK1)
+    max_output_tokens: BTreeMap<Uuid, u64>,
     /// Stand des Katalogs, aus dem die Namen der Standard-Presets stammen (CMD-010/AK5)
     revision: u64,
 }
@@ -1134,6 +1136,20 @@ impl App {
                     Some((p.id, ctx))
                 })
                 .collect(),
+            max_output_tokens: listing
+                .presets
+                .iter()
+                .chain(standards.iter().map(|s| &s.preset))
+                .filter_map(|p| {
+                    let cat_ctx = self
+                        .preset_entry(&p.settings)
+                        .and_then(|id| self.inner.catalog.item(id))
+                        .and_then(|item| item.facts.and_then(|f| f.max_context));
+                    let ctx = infvr_core::gateway::preset_context_length(&p.settings, cat_ctx);
+                    let out = infvr_core::gateway::preset_max_output_tokens(&p.settings, ctx)?;
+                    Some((p.id, out))
+                })
+                .collect(),
             revision,
         }
     }
@@ -1542,6 +1558,16 @@ impl App {
                         map.insert("max_model_len".into(), serde_json::json!(ctx));
                         map.insert("context_length".into(), serde_json::json!(ctx));
                         map.insert("context_window".into(), serde_json::json!(ctx));
+                        map.insert("contextWindow".into(), serde_json::json!(ctx));
+                    }
+                    if let Some(out) =
+                        preset_id.and_then(|id| table.max_output_tokens.get(&id).copied())
+                        && let Some(map) = obj.as_object_mut()
+                    {
+                        map.insert("max_output_tokens".into(), serde_json::json!(out));
+                        map.insert("max_completion_tokens".into(), serde_json::json!(out));
+                        map.insert("max_tokens".into(), serde_json::json!(out));
+                        map.insert("maxTokens".into(), serde_json::json!(out));
                     }
                     obj
                 })

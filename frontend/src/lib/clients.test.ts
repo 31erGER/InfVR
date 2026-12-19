@@ -28,15 +28,18 @@ describe('Client verbinden', () => {
     expect(paperclip.note).toContain('nicht geprüft');
   });
 
-  it('UI-009/AK5: bekannte Kontextlänge wird als contextWindow für Pi und Paperclip ausgegeben', () => {
+  it('UI-009/AK5: bekannte Kontext- und Ausgabelänge werden als contextWindow und maxTokens ausgegeben', () => {
     const [, piCtx, pcCtx] = clientConfigs(address, [
-      { id: 'qwen3.8-27b', contextWindow: 160000 },
-      { id: 'ohne', contextWindow: null },
+      { id: 'qwen3.8-27b', contextWindow: 160000, maxTokens: 32768 },
+      { id: 'ohne', contextWindow: null, maxTokens: null },
     ]);
     const piModels = JSON.parse(piCtx.text).providers.infvr.models;
     expect(piModels[0].contextWindow).toBe(160000);
+    expect(piModels[0].maxTokens).toBe(32768);
     expect('contextWindow' in piModels[1]).toBe(false);
+    expect('maxTokens' in piModels[1]).toBe(false);
     const providers = JSON.parse(pcCtx.text.split('\n')[0].slice("PAPERCLIP_PI_PROVIDERS='".length, -1));
     expect(providers.infvr.models[0].contextWindow).toBe(160000);
+    expect(providers.infvr.models[0].maxTokens).toBe(32768);
   });
 });

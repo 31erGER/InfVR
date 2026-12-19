@@ -230,6 +230,18 @@ describe('Katalogansicht', () => {
     const removeButtons = screen.getAllByRole('button', { name: 'Entfernen' });
     expect(removeButtons.length).toBe(1);
   });
+
+  it('MDL-010/AK8: Schalter „nur mit installierter Engine“ blendet unpassende Modelle aus', async () => {
+    list.items.push(item('fremd', { engines: [{ engine_id: 'e1', name: 'vLLM', kind: 'vllm', usable: false }] }));
+    render(Models);
+    await waitFor(() => expect(screen.getByTestId('entry-fremd')).toBeTruthy());
+    const toggle = screen.getByRole('checkbox', { name: 'nur mit installierter Engine' });
+    await fireEvent.click(toggle);
+    expect(screen.queryByTestId('entry-fremd')).toBeNull();
+    expect(screen.getByTestId('entry-qwen')).toBeTruthy();
+    await fireEvent.click(toggle);
+    expect(screen.getByTestId('entry-fremd')).toBeTruthy();
+  });
 });
 
 describe('Gestaltung', () => {

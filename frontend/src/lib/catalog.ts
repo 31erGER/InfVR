@@ -14,10 +14,12 @@ export interface CatalogFilter {
   source: string;
   /** present | missing | unreadable */
   state: string;
+  /** nur Einträge mit mindestens einer passenden eingerichteten Engine (MDL-010/AK8) */
+  usableOnly?: boolean;
   sort: CatalogSort;
 }
 
-export const emptyFilter: CatalogFilter = { query: '', format: '', engine: '', source: '', state: '', sort: 'name' };
+export const emptyFilter: CatalogFilter = { query: '', format: '', engine: '', source: '', state: '', usableOnly: false, sort: 'name' };
 
 export const UNKNOWN_FORMAT = 'unbekannt';
 
@@ -43,7 +45,11 @@ function haystack(item: CatalogItem): string {
     .toLowerCase();
 }
 
-/** Suche über Name, Pfad, Architektur und Schlagworte; Filter; Sortierung (MDL-010/AK2, AK3). */
+export function hasUsableEngine(item: CatalogItem): boolean {
+  return item.engines.some((e) => e.usable);
+}
+
+/** Suche über Name, Pfad, Architektur und Schlagworte; Filter; Sortierung (MDL-010/AK2, AK3, AK8). */
 export function filterCatalog(items: CatalogItem[], f: CatalogFilter): CatalogItem[] {
   const q = f.query.trim().toLowerCase();
   const out = items.filter(
@@ -51,6 +57,7 @@ export function filterCatalog(items: CatalogItem[], f: CatalogFilter): CatalogIt
       (!q || haystack(i).includes(q)) &&
       (!f.format || formatsOf(i).includes(f.format)) &&
       (!f.engine || i.engines.some((e) => e.engine_id === f.engine && e.usable)) &&
+      (!f.usableOnly || hasUsableEngine(i)) &&
       (!f.source || i.source === f.source) &&
       (!f.state || i.state === f.state),
   );

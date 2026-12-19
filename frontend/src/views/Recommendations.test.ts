@@ -213,4 +213,14 @@ describe('Empfehlungen', () => {
     await fireEvent.click(await waitFor(() => screen.getByRole('button', { name: 'Mitgelieferte Fassung wiederherstellen' })));
     await waitFor(() => expect(called('recommendations.reset').length).toBe(1));
   });
+
+  it('MDL-010/AK8: Marketplace-Schalter „nur mit installierter Engine“ filtert nach eingerichteten Engines', async () => {
+    list.entries.push(entry({ id: 'rad-only', group: 'Radiance', title: 'Qwen Radiance', engine: 'radiance' }));
+    render(View);
+    await waitFor(() => expect(card('rad-only')).toBeTruthy());
+    const toggle = screen.getByRole('checkbox', { name: 'nur mit installierter Engine' });
+    await fireEvent.click(toggle);
+    expect(screen.queryByTestId('entry-rad-only')).toBeNull();
+    expect(card('qwen')).toBeTruthy();
+  });
 });

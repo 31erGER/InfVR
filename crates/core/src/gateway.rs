@@ -64,6 +64,45 @@ pub fn preset_context_length(
     from_settings.or_else(|| catalog_max_context.filter(|&n| n > 0))
 }
 
+/// Konservative Obergrenze für abgeleitete Ausgabelängen ohne explizite Begrenzung im Preset
+/// (32 768 entspricht der Qwen3.8-Evaluierungsgrenze und hält kleinen Kontexten Raum frei).
+const DERIVED_MAX_OUTPUT_CAP: u64 = 32_768;
+
+/// Maximale Ausgabelänge eines Presets für `GET /v1/models` (GW-002/AK1): zuerst explizite
+/// Begrenzung im Preset (`max-tokens-cap`, `default-max-tokens`, `n-predict`, `predict`,
+/// `max-output-tokens`, `max-completion-tokens`), sonst konservativ aus der Kontextlänge
+/// abgeleitet (`min(kontext / 2, 32 768)`).
+pub fn preset_max_output_tokens(
+    settings: &LaunchSettings,
+    context_length: Option<u64>,
+) -> Option<u64> {
+    const KEYS: [&str; 6] = [
+        "max-tokens-cap",
+        "default-max-tokens",
+        "n-predict",
+        "predict",
+        "max-output-tokens",
+        "max-completion-tokens",
+    ];
+    for wanted in KEYS {
+        let found = settings.values.iter().find_map(|(path, val)| {
+            if path.name.trim_start_matches('-') != wanted {
+                return None;
+            }
+            match crate::vram::parse_max_model_len(val) {
+                Some(crate::vram::MaxModelLen::Tokens(n)) if n > 0 => Some(n),
+                _ => None,
+            }
+        });
+        if found.is_some() {
+            return found;
+        }
+    }
+    context_length
+        .filter(|&ctx| ctx > 0)
+        .map(|ctx| (ctx / 2).clamp(1, DERIVED_MAX_OUTPUT_CAP))
+}
+
 // --- Modellnamen (GW-003) -----------------------------------------------------------------
 
 /// Wie die Engine Modellnamen annimmt; liefert der Adapter (GW-003, GW-013/AK3).

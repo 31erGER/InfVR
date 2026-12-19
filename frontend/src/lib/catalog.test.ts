@@ -65,6 +65,17 @@ describe('Katalogliste', () => {
     expect(names({ sort: 'modified' })[0]).toBe('b');
   });
 
+  it('MDL-010/AK8: Schalter „nur mit installierter Engine“ filtert auf Einträge mit mindestens einer passenden Engine', () => {
+    const items = [
+      item('rad', { engines: [{ engine_id: 'e1', name: 'Radiance', kind: 'radiance', usable: true }, { engine_id: 'e2', name: 'llama.cpp', kind: 'llamacpp', usable: false }] }),
+      item('gguf', { engines: [{ engine_id: 'e1', name: 'Radiance', kind: 'radiance', usable: false }, { engine_id: 'e2', name: 'llama.cpp', kind: 'llamacpp', usable: true }] }),
+      item('none', { engines: [{ engine_id: 'e1', name: 'Radiance', kind: 'radiance', usable: false }] }),
+      item('empty', { engines: [] }),
+    ];
+    expect(filterCatalog(items, { ...emptyFilter, usableOnly: true }).map((i) => i.name)).toEqual(['gguf', 'rad']);
+    expect(filterCatalog(items, { ...emptyFilter, usableOnly: false }).map((i) => i.name)).toEqual(['empty', 'gguf', 'none', 'rad']);
+  });
+
   it('MDL-010/AK7: 500 Einträge, jede Such- oder Filteränderung in unter 16 ms', () => {
     const many = Array.from({ length: 500 }, (_, i) => item(`modell-${i}`, {}, { architecture: i % 2 ? 'Qwen3ForCausalLM' : 'LlamaForCausalLM' }));
     filterCatalog(many, { ...emptyFilter, query: 'warm' });

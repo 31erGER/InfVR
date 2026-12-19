@@ -511,6 +511,9 @@ async fn gw_002_ak1_kontextlaenge_in_models() {
     p_llama
         .settings
         .set(ParamPath::top("--ctx-size"), json!(65_536));
+    p_llama
+        .settings
+        .set(ParamPath::top("--n-predict"), json!(16_384));
     save(&mut c, &p_llama).await;
 
     let mut p_plain = standard(&env, engine_cli, "plain", &[]);
@@ -535,16 +538,28 @@ async fn gw_002_ak1_kontextlaenge_in_models() {
         assert_eq!(m["max_model_len"], 160_000, "{id}: {m}");
         assert_eq!(m["context_length"], 160_000, "{id}: {m}");
         assert_eq!(m["context_window"], 160_000, "{id}: {m}");
+        assert_eq!(m["contextWindow"], 160_000, "{id}: {m}");
+        assert_eq!(m["max_output_tokens"], 32_768, "{id}: {m}");
+        assert_eq!(m["max_completion_tokens"], 32_768, "{id}: {m}");
+        assert_eq!(m["max_tokens"], 32_768, "{id}: {m}");
+        assert_eq!(m["maxTokens"], 32_768, "{id}: {m}");
     }
     let m_llama = by_id("gguf");
     assert_eq!(m_llama["max_model_len"], 65_536);
     assert_eq!(m_llama["context_length"], 65_536);
     assert_eq!(m_llama["context_window"], 65_536);
+    assert_eq!(m_llama["contextWindow"], 65_536);
+    assert_eq!(m_llama["max_output_tokens"], 16_384);
+    assert_eq!(m_llama["max_completion_tokens"], 16_384);
+    assert_eq!(m_llama["max_tokens"], 16_384);
+    assert_eq!(m_llama["maxTokens"], 16_384);
     let m_plain = by_id("plain");
     assert!(m_plain.get("max_model_len").is_none(), "{m_plain}");
     assert!(m_plain.get("context_length").is_none(), "{m_plain}");
+    assert!(m_plain.get("max_output_tokens").is_none(), "{m_plain}");
+    assert!(m_plain.get("maxTokens").is_none(), "{m_plain}");
 
-    // Läuft `qwen38`, erbt auch `active` dessen Kontextlänge.
+    // Läuft `qwen38`, erbt auch `active` Kontext- und Ausgabelänge.
     let ans = ask(port, "qwen38").await;
     assert_eq!(ans.status, 200, "{}", ans.text());
     let list_running = http(port, "GET", "/v1/models", &[], b"").await.json();
@@ -557,6 +572,11 @@ async fn gw_002_ak1_kontextlaenge_in_models() {
     assert_eq!(active["max_model_len"], 160_000);
     assert_eq!(active["context_length"], 160_000);
     assert_eq!(active["context_window"], 160_000);
+    assert_eq!(active["contextWindow"], 160_000);
+    assert_eq!(active["max_output_tokens"], 32_768);
+    assert_eq!(active["max_completion_tokens"], 32_768);
+    assert_eq!(active["max_tokens"], 32_768);
+    assert_eq!(active["maxTokens"], 32_768);
     c.stop().await.unwrap();
 }
 

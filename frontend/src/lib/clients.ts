@@ -16,17 +16,21 @@ export interface ClientConfig {
   note: string;
 }
 
-export type ClientModel = string | { id: string; contextWindow?: number | null };
+export type ClientModel = string | { id: string; contextWindow?: number | null; maxTokens?: number | null };
 
 interface NormalizedModel {
   id: string;
   contextWindow?: number;
+  maxTokens?: number;
 }
 
 function normalize(models: ClientModel[]): NormalizedModel[] {
   return models.map((m) => {
     if (typeof m === 'string') return { id: m };
-    return typeof m.contextWindow === 'number' && m.contextWindow > 0 ? { id: m.id, contextWindow: m.contextWindow } : { id: m.id };
+    const out: NormalizedModel = { id: m.id };
+    if (typeof m.contextWindow === 'number' && m.contextWindow > 0) out.contextWindow = m.contextWindow;
+    if (typeof m.maxTokens === 'number' && m.maxTokens > 0) out.maxTokens = m.maxTokens;
+    return out;
   });
 }
 
@@ -40,10 +44,11 @@ function piProviders(address: string, models: NormalizedModel[]) {
       baseUrl: address,
       api: 'openai-completions',
       apiKey: 'keiner',
-      models: models.map(({ id, contextWindow }) => ({
+      models: models.map(({ id, contextWindow, maxTokens }) => ({
         id,
         name: `${id} (InfVR)`,
         ...(contextWindow ? { contextWindow } : {}),
+        ...(maxTokens ? { maxTokens } : {}),
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
       })),
     },
@@ -66,7 +71,7 @@ export function clientConfigs(address: string, models: ClientModel[]): ClientCon
       title: 'Pi',
       where: 'In ~/.pi/agent/models.json:',
       text: JSON.stringify({ providers: piProviders(address, list) }, null, 2),
-      note: 'Geprüft mit Pi 1.10.0. Ist im Template eine Kontextlänge gesetzt, steht sie als „contextWindow“ dabei; GET /v1/models liefert sie ebenfalls.',
+      note: 'Geprüft mit Pi 1.10.0. Kontext- und Ausgabelänge stehen als „contextWindow“ und „maxTokens“ dabei; GET /v1/models liefert sie ebenfalls.',
     },
     {
       id: 'paperclip',

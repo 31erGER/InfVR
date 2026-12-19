@@ -256,6 +256,12 @@
 
   <div class="row filters">
     <input class="grow" placeholder="Suchen: Name, Pfad, Architektur, Schlagwort" bind:value={filter.query} aria-label="Katalog durchsuchen" />
+    {#if store.engines.length}
+      <label class="toggle" data-testid="filter-usable-only">
+        <input type="checkbox" bind:checked={filter.usableOnly} />
+        <span>nur mit installierter Engine</span>
+      </label>
+    {/if}
     <select bind:value={filter.format} aria-label="Format">
       <option value="">alle Formate</option>
       {#each formats as f}<option value={f}>{ft(f)}</option>{/each}
@@ -543,6 +549,15 @@
   .filters input.grow {
     flex: 1 1 240px;
     min-width: 200px;
+  }
+  .toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
   }
   .filters select {
     max-width: 220px;

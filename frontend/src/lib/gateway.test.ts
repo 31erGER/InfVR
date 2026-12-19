@@ -6,6 +6,7 @@ import {
   deleteWarning,
   durationText,
   gatewayStateText,
+  maxOutputTokensOf,
   paramSummary,
   resultText,
 } from './gateway';
@@ -109,5 +110,21 @@ describe('Modell-Endpunkt', () => {
     const paiton = preset('Paiton');
     paiton.settings.values = { '--weights': '4bit', '--kv': 'fp8' };
     expect(paramSummary(paiton)).toEqual(['KV fp8', '4bit']);
+  });
+
+  it('maxOutputTokensOf: explizite Begrenzung geht vor, sonst konservativ aus Kontextlänge abgeleitet', () => {
+    const rad = preset('Qwen3.8');
+    rad.settings.values = { 'models[qwen3.8-27b].max-model-len': 160000 };
+    expect(maxOutputTokensOf(rad)).toBe(32768);
+
+    rad.settings.values['models[qwen3.8-27b].max-tokens-cap'] = 24576;
+    expect(maxOutputTokensOf(rad)).toBe(24576);
+
+    const small = preset('Klein');
+    small.settings.values = { '--ctx-size': 16384 };
+    expect(maxOutputTokensOf(small)).toBe(8192);
+
+    const none = preset('Leer');
+    expect(maxOutputTokensOf(none)).toBeNull();
   });
 });
