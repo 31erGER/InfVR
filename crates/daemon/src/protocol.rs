@@ -15,6 +15,11 @@ use uuid::Uuid;
 pub const PROTOCOL: u32 = 1;
 /// Version des Produkts.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// Bau-Revision (z. B. Kurz-Commit), leer ohne Git-Kontext (DIST-022/AK2).
+pub const BUILD: Option<&str> = match option_env!("INFVR_BUILD_COMMIT") {
+    Some(s) if !s.is_empty() => Some(s),
+    _ => None,
+};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Request {
@@ -836,6 +841,10 @@ pub struct SystemFix {
 pub struct SystemInfo {
     pub mode: RunMode,
     pub version: String,
+    /// Bau-Revision (z. B. Git-Kurz-Commit), sofern beim Bau verfügbar (DIST-022/AK2)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub build: Option<String>,
     pub container: bool,
     /// Ort, unter dem Modellordner in den Container eingehängt werden
     pub model_root: String,

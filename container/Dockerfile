@@ -21,12 +21,14 @@ RUN npm run --silent build
 
 # --- Programme ----------------------------------------------------------------------
 FROM ${RUST_IMAGE} AS build
+ARG INFVR_BUILD_COMMIT=""
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
 # DIST-012/AK2: Die Oberfläche wird in das Programm eingebaut (crates/dev-server/build.rs).
 COPY --from=ui /ui/dist /ui/dist
 ENV INFVR_UI_DIST=/ui/dist \
+    INFVR_BUILD_COMMIT=${INFVR_BUILD_COMMIT} \
     CARGO_PROFILE_RELEASE_STRIP=symbols
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \

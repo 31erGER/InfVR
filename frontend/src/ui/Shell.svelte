@@ -2,6 +2,7 @@
   // Rahmen der neuen Oberfläche (UI-012, Spec v1.13 §4): Leiste mit den Zielen und dem
   // Steckplatz, Kopfzeile mit Adresse, Suche und Meldungen, darunter die Ansicht.
   import { contextLengthOf, maxOutputTokensOf, modelName } from '../lib/gateway';
+  import { fullVersion, shortVersion } from '../lib/version';
   import { assistantShown } from '../lib/setup';
   import { store } from '../lib/store.svelte';
   import ConnectClient from '../views/ConnectClient.svelte';
@@ -69,6 +70,20 @@
     <span class="space"></span>
     {@render goal(VIEWS[VIEWS.length - 1])}
     <div class="slot"><Slot /></div>
+    {#if shortVersion(store.info)}
+      <button
+        class="ver mono"
+        data-testid="app-version-badge"
+        title={fullVersion(store.info)}
+        aria-label={fullVersion(store.info)}
+        onclick={() => {
+          ui.settings = 'look';
+          ui.go('settings');
+        }}
+      >
+        {shortVersion(store.info)}
+      </button>
+    {/if}
   </nav>
 
   <div class="page">
@@ -225,6 +240,23 @@
     padding-top: 12px;
     border-top: 1px solid var(--rail-line);
   }
+  .ver {
+    flex: 0 0 auto;
+    width: 100%;
+    min-height: 40px;
+    padding: 4px 6px;
+    border-radius: 10px;
+    background: none;
+    color: var(--rail-text);
+    font-size: 11px;
+    font-weight: 600;
+    opacity: 0.78;
+  }
+  .ver:hover:not(:disabled) {
+    background: var(--rail-on);
+    color: var(--rail-on-text);
+    opacity: 1;
+  }
   .rail :global(:focus-visible) {
     outline-color: var(--rail-on-text);
     outline-offset: -2px;
@@ -348,7 +380,8 @@
       overflow: hidden;
     }
     .logo,
-    .space {
+    .space,
+    .ver {
       display: none;
     }
     header .space {

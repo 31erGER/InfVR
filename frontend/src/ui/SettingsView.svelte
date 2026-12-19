@@ -4,8 +4,10 @@
   import { store } from '../lib/store.svelte';
   import { inDesktopApp, transport } from '../lib/transport';
   import type { Appearance, MenuStatus, ReleaseTimeout } from '../lib/types';
+  import { fullVersion } from '../lib/version';
   import SettingsFolders from '../views/SettingsFolders.svelte';
   import Confirm from './Confirm.svelte';
+  import CopyButton from './CopyButton.svelte';
   import { editor } from './draft.svelte';
   import Field from './Field.svelte';
   import Icon from './Icon.svelte';
@@ -104,6 +106,15 @@
             </div>
             <input type="checkbox" checked={entry.installed} onchange={(e) => setEntry(e.currentTarget.checked)} />
           </label>
+        {/if}
+        {#if store.info?.version}
+          <div class="setting" data-testid="app-version">
+            <div>
+              <p class="name">Version</p>
+              <p class="hint mono">{fullVersion(store.info)}</p>
+            </div>
+            <CopyButton text={fullVersion(store.info)} label="Version kopieren" />
+          </div>
         {/if}
       </div>
     {:else if ui.settings === 'folders'}

@@ -109,8 +109,7 @@ trockenlauf() {
     # DIST-008/AK4: Passt die Versionsmarke nicht zur Version des Quellstands, bricht der
     # Ablauf ab, bevor etwas gebaut oder veröffentlicht ist.
     [ "$marke" = "v$v" ] || scheitere "DIST-008/AK4: Versionsmarke $marke passt nicht zur Version $v des Quellstands (erwartet v$v). Nichts gebaut, nichts veröffentlicht."
-    [ "$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' crates/app-tauri/tauri.conf.json | head -n1)" = "$v" ] \
-        || scheitere "DIST-008/AK4: Version in crates/app-tauri/tauri.conf.json weicht von $v ab"
+    bash tools/version.sh check >/dev/null || scheitere "DIST-008/AK4: Paketdateien tragen uneinheitliche Versionen (tools/version.sh check)"
     . tools/lib.sh
     werkzeug "$0" "$marke"
     # DIST-008/AK3: erst die Gesamtprüfung samt Ende-zu-Ende-Prüfung der Pakete

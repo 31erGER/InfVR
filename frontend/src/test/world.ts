@@ -165,7 +165,7 @@ export function handlerFor(world: () => World): Handler {
       case 'secrets.list':
         return { store: 'Schlüsselbund', persistent: true, secrets: [] };
       case 'system.info':
-        return { version: '0.1.0', mode: 'server', container: false };
+        return { version: '0.2.0', build: '0708cdf', mode: 'server', container: false };
       case 'system.check':
         return w.systemCheck;
       default:

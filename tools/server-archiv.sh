@@ -43,13 +43,17 @@ bauen() {
        in einem Programm) und infvr-ctl (Befehlsprogramm); die Oberfläche wird eingebettet
     Der erste Bau lädt die Basis-Images und Pakete und dauert einige Minuten; spätere Bauten
     nutzen den Zwischenspeicher von Docker."
+    local commit
+    commit=$(git rev-parse --short HEAD 2>/dev/null || true)
     if [ "$laut" = 1 ]; then
         # ohne Git in der Werkzeug-Umgebung: keine Warnung über fehlende Angaben zum Commit
-        BUILDX_GIT_INFO=false DOCKER_BUILDKIT=1 docker build --progress=plain --target build -t "$bau_image" \
+        BUILDX_GIT_INFO=false DOCKER_BUILDKIT=1 docker build --progress=plain --target build \
+            --build-arg "INFVR_BUILD_COMMIT=$commit" -t "$bau_image" \
             -f container/Dockerfile . 2>&1 | tee "$log"
         [ "${PIPESTATUS[0]}" = 0 ] || fehler "DIST-019/AK1: Programme für das Archiv ließen sich nicht bauen" 0
     else
-        DOCKER_BUILDKIT=1 docker build --target build -t "$bau_image" -f container/Dockerfile . >"$log" 2>&1 \
+        DOCKER_BUILDKIT=1 docker build --target build \
+            --build-arg "INFVR_BUILD_COMMIT=$commit" -t "$bau_image" -f container/Dockerfile . >"$log" 2>&1 \
             || fehler "DIST-019/AK1: Programme für das Archiv ließen sich nicht bauen" 40
     fi
     schritt "Schritt 2/3: infvr-server und infvr-ctl aus dem Bau-Image holen"

@@ -2,6 +2,7 @@
   // Rahmen der bisherigen Oberfläche (UI-011; Spec v1.7 §6.1, v1.12 §5): Kopfzeile mit der schwebenden Leiste der Reiter und dem
   // laufenden Template, darunter die Ansicht.
   import { isRunning, stateLabel, store, type Tab } from '../lib/store.svelte';
+  import { fullVersion, shortVersion } from '../lib/version';
   import Dashboard from './Dashboard.svelte';
   import Engines from './Engines.svelte';
   import Settings from './Settings.svelte';
@@ -49,6 +50,9 @@
     <div class="brand">
       <img class="logo" src="/marke.png" alt="" width="40" height="40" />
       <h1>InfVR</h1>
+      {#if shortVersion(store.info)}
+        <span class="ver muted mono" data-testid="app-version-badge" title={fullVersion(store.info)}>{shortVersion(store.info)}</span>
+      {/if}
     </div>
     <nav class="tabs float" aria-label="Ansichten">
       {#each TABS as [id, label]}
@@ -117,6 +121,9 @@
     display: flex;
     align-items: center;
     gap: 12px;
+  }
+  .ver {
+    font-size: 12px;
   }
   /* Zeichen aus icon/ (tools/icon.sh) */
   .logo {

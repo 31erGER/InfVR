@@ -560,6 +560,19 @@ describe('Gestaltung', () => {
     expect(other.textContent).toContain('Weitere Engines & Varianten');
     expect(other.textContent).toContain('Paiton · Kernel 7.0.x meiden');
   });
+
+  it('DIST-022/AK3: zeigt Projektversion in der Navigationsleiste und kopierbar mit Bau-Revision in den Einstellungen', async () => {
+    await open();
+    const badge = await waitFor(() => screen.getByTestId('app-version-badge'));
+    expect(badge.textContent?.trim()).toBe('v0.2.0');
+    expect(badge.getAttribute('title')).toContain('InfVR 0.2.0 (0708cdf) · Server-Modus');
+
+    await fireEvent.click(badge);
+    expect(ui.view).toBe('settings');
+    const row = await waitFor(() => screen.getByTestId('app-version'));
+    expect(row.textContent).toContain('InfVR 0.2.0 (0708cdf) · Server-Modus');
+    expect(within(row).getByRole('button', { name: 'Version kopieren' })).toBeTruthy();
+  });
 });
 
 vi.setConfig({ testTimeout: 30_000 });

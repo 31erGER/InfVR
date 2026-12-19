@@ -899,3 +899,20 @@ disk_bytes = 300000
         .unwrap();
     assert_eq!(list["entries"][0]["state"]["kind"], "partial", "{list}");
 }
+
+/// DIST-022/AK2: `system.info` nennt Version und optionale Bau-Revision.
+#[tokio::test]
+async fn dist_022_ak2_version_und_bau_revision() {
+    let mut env = TestEnv::new("version-info");
+    let mut c = env.client().await;
+    let info: infvr_daemon::protocol::SystemInfo = c
+        .call("system.info", serde_json::Value::Null)
+        .await
+        .unwrap();
+    assert_eq!(info.version, env!("CARGO_PKG_VERSION"));
+    assert_eq!(
+        info.build.as_deref(),
+        infvr_daemon::protocol::BUILD,
+        "Bau-Revision aus build.rs"
+    );
+}

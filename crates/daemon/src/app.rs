@@ -634,6 +634,7 @@ impl App {
         SystemInfo {
             mode: self.mode(),
             version: crate::protocol::VERSION.into(),
+            build: crate::protocol::BUILD.map(str::to_string),
             container: env.container,
             model_root: env.model_root.display().to_string(),
             model_mounts: if env.container {

@@ -5,7 +5,11 @@ import type { RunMode } from "./RunMode";
 /**
  * Antwort auf `system.info`: wo und wie die Anwendung läuft (START-003/AK5, DIST-014/AK5).
  */
-export type SystemInfo = { mode: RunMode, version: string, container: boolean, 
+export type SystemInfo = { mode: RunMode, version: string, 
+/**
+ * Bau-Revision (z. B. Git-Kurz-Commit), sofern beim Bau verfügbar (DIST-022/AK2)
+ */
+build?: string, container: boolean, 
 /**
  * Ort, unter dem Modellordner in den Container eingehängt werden
  */

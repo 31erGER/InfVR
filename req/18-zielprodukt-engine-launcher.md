@@ -2237,6 +2237,16 @@ Seit dem 13.12.2026 gilt „Web zuerst" ([Spec v1.8](../spec/infvr-v1.8-nachsteu
 - **Abhängigkeiten:** DIST-019, PROC-011, GW-012, ENG-014, DL-005, GW-014
 - **Quelle:** Wunsch des Auftraggebers vom 14.12.2026 · E-031
 
+### DIST-022 — Versionsführung und Anzeige in der Oberfläche
+- **Priorität:** SOLL  ·  **Phase:** 13  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Das Projekt SOLL seine semantische Version an allen Paketdateien einheitlich führen, Änderungen in einem Änderungsprotokoll festhalten und Version samt optionaler Bau-Revision in der Oberfläche anzeigen.
+- **Akzeptanzkriterien:**
+  - AK1: Ein Werkzeug (`tools/version.sh`) liest, prüft und erhöht die Version einheitlich in `Cargo.toml`, `crates/app-tauri/tauri.conf.json`, `frontend/package.json` und `frontend/package-lock.json`; Abweichungen lassen die Prüfung fehlschlagen.
+  - AK2: `system.info` liefert neben `version` optional die beim Bau ermittelte Revisionskennung (`build`, etwa Kurz-Commit-Hash, im Container über `INFVR_BUILD_COMMIT` übergebbar); `CHANGELOG.md` führt die Versionen fort.
+  - AK3: Neue und bisherige Oberfläche zeigen die laufende Version (mit optionaler Bau-Revision und Betriebsart) sichtbar in der Navigation bzw. Kopfzeile sowie kopierbar in den Einstellungen.
+- **Abhängigkeiten:** DIST-008, DIST-016, UI-012
+- **Quelle:** Auftraggeber am 19.12.2026
+
 ## Empfehlungen und Downloads
 
 Eine gepflegte Liste empfohlener Images, Repositories und Modelldateien und ihr Bezug auf ausdrückliche Aktion; Aufbau in [`spec/infvr-v1.10-container-engines-und-downloads.md`](../spec/infvr-v1.10-container-engines-und-downloads.md) §7 und §8. Die Liste heißt **Empfehlungsliste**, um sie vom Modellkatalog (MDL-003 bis MDL-017) zu unterscheiden. Eine Suche nach Modellen gibt es weiterhin nicht (E-010).

@@ -7,7 +7,9 @@
   import { store } from '../lib/store.svelte';
   import { inDesktopApp, transport } from '../lib/transport';
   import type { Appearance, CheckItem, MenuStatus, SecretList, SettingsResponse as Response, SystemReport } from '../lib/types';
+  import { fullVersion } from '../lib/version';
   import Checks from './Checks.svelte';
+  import Copy from './Copy.svelte';
   import SettingsFolders from './SettingsFolders.svelte';
 
   const appearances: Array<[Appearance, string]> = [
@@ -362,6 +364,14 @@
               Ohne diese Wahl schreibt das AppImage nichts außerhalb seiner eigenen Verzeichnisse.
             {/if}
           </span>
+          <span></span>
+        </div>
+      {/if}
+      {#if store.info?.version}
+        <div class="setting" data-testid="app-version">
+          <span>Version</span>
+          <Copy text={fullVersion(store.info)} label="Version kopieren" />
+          <span class="muted mono">{fullVersion(store.info)}</span>
           <span></span>
         </div>
       {/if}

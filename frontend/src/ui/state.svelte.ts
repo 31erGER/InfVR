@@ -15,7 +15,7 @@ export const VIEWS: Array<{ id: Tab; label: string; icon: 'start' | 'server' | '
 ];
 
 export const SETTINGS: Array<{ id: SettingsPanel; label: string; icon: 'palette' | 'plug' | 'folder' | 'key' | 'clock' | 'shield' | 'download' | 'check'; words: string }> = [
-  { id: 'look', label: 'Darstellung', icon: 'palette', words: 'hell dunkel farbschema erscheinungsbild oberfläche bisherig neu' },
+  { id: 'look', label: 'Darstellung', icon: 'palette', words: 'hell dunkel farbschema erscheinungsbild oberfläche bisherig neu version build' },
   { id: 'gateway', label: 'Modell-Endpunkt', icon: 'plug', words: 'adresse port fester name local-default frist leerlauf herkunft autostart' },
   { id: 'folders', label: 'Ordner', icon: 'folder', words: 'modellordner templates downloads reserve' },
   { id: 'secrets', label: 'Zugangsdaten', icon: 'key', words: 'token schlüssel geheimnis hf_token' },
