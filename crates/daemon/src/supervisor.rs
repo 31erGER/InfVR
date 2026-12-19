@@ -419,11 +419,48 @@ impl Supervisor {
                 );
                 None
             }
-            Ok(Ok(out)) => Some(format!(
-                "Prüfung der Engine meldet einen Fehler (Exit-Code {:?}): {}",
-                out.code,
-                out.last_line()
-            )),
+            Ok(Ok(out)) => {
+                // PROC-007/AK4: vollständige Ausgabe von `--check` im Verlauf festhalten und
+                // die aussagekräftige Ursache herausziehen.
+                let mut combined = String::new();
+                if !out.stdout.is_empty() {
+                    combined.push_str(&out.stdout);
+                    if !combined.ends_with('\n') {
+                        combined.push('\n');
+                    }
+                }
+                if !out.stderr.is_empty() {
+                    combined.push_str(&out.stderr);
+                    if !combined.ends_with('\n') {
+                        combined.push('\n');
+                    }
+                }
+                let detail = if !combined.is_empty() {
+                    let mut inner = self.lock();
+                    let masked = match inner.masker.as_mut() {
+                        Some(m) => {
+                            let mut buf = m.feed(combined.as_bytes());
+                            buf.extend(m.finish());
+                            buf
+                        }
+                        None => combined.as_bytes().to_vec(),
+                    };
+                    inner.ring.push(&masked);
+                    if let Some(log) = inner.log.as_mut() {
+                        log.write(&masked);
+                    }
+                    let text = String::from_utf8_lossy(&masked).replace('\n', "\r\n");
+                    let _ = self.shared.events.send(Event::Output { text });
+                    last_error_line(inner.ring.lines_with_partial())
+                        .unwrap_or_else(|| out.last_line())
+                } else {
+                    out.last_line()
+                };
+                Some(format!(
+                    "Prüfung der Engine meldet einen Fehler (Exit-Code {:?}): {detail}",
+                    out.code
+                ))
+            }
             Ok(Err(e)) => Some(format!("Prüfung der Engine nicht ausführbar: {e}")),
             Err(e) => Some(format!("Prüfung der Engine abgebrochen: {e}")),
         }

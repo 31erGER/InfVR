@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { filterGroups, instanceBlocks, parseInput, removeInstance, repeatableSections, validInstanceId, widgetFor } from './params';
+import {
+  filterGroups,
+  filterInstanceBlocks,
+  instanceBlocks,
+  parseInput,
+  removeInstance,
+  repeatableSections,
+  sectionChangedCount,
+  validInstanceId,
+  widgetFor,
+} from './params';
 import type { Grouping, ParamDef, ParamSchema } from './types';
 
 const def = (name: string, value_type: ParamDef['value_type'], extra: Partial<ParamDef> = {}): ParamDef => ({
@@ -207,7 +217,59 @@ describe('ENG-013 wiederholbare Abschnitte', () => {
     expect(repeatableSections(schema)).toEqual([]);
     expect(repeatableSections(sectioned).map((s) => s.key)).toEqual(['models']);
     expect(validInstanceId('qwen-3')).toBe(true);
-    expect(validInstanceId('a.b')).toBe(false);
+    expect(validInstanceId('qwen3.8-27b')).toBe(true);
+    expect(validInstanceId('a[b]')).toBe(false);
+    expect(validInstanceId('a b')).toBe(false);
     expect(validInstanceId('')).toBe(false);
+  });
+
+  it('FLAG-003/AK1, AK3: Suche, nur geänderte und Basis-Stufe wirken auch in wiederholbaren Abschnitten', () => {
+    const s2: ParamSchema = {
+      source: 'help_output',
+      sections: [
+        {
+          key: 'models',
+          repeatable: true,
+          params: [
+            def('kv-cache-dtype', { kind: 'string' }, { help: '8-bit cache dtype' }),
+            def('max-model-len', { kind: 'integer' }, { help: 'context bound' }),
+            def('obscure-flag', { kind: 'integer' }, { help: 'rare tuning knob' }),
+          ],
+        },
+      ],
+    };
+    const g2: Grouping = {
+      warnings: [],
+      groups: [
+        {
+          id: 'memory',
+          title: 'Speicher',
+          params: [
+            { key: 'models.kv-cache-dtype', section: 'models', name: 'kv-cache-dtype', priority: 20, basic: true, is_new: false },
+            { key: 'models.max-model-len', section: 'models', name: 'max-model-len', priority: 10, basic: true, is_new: false },
+            { key: 'models.obscure-flag', section: 'models', name: 'obscure-flag', priority: 90, basic: false, is_new: false },
+          ],
+        },
+      ],
+    };
+    const values = { 'models[qwen3.8-27b].kv-cache-dtype': 'i8' };
+
+    // Basis-Stufe: nur basic (sortiert nach priority) und gesetzte
+    const basic = filterInstanceBlocks(s2, g2, values, [], { query: '', changedOnly: false, expert: false });
+    expect(basic).toHaveLength(1);
+    expect(basic[0].params.map((p) => p.def.name)).toEqual(['max-model-len', 'kv-cache-dtype']);
+
+    // Suche findet auch nicht-basic Parameter
+    const found = filterInstanceBlocks(s2, g2, values, [], { query: 'obscure', changedOnly: false, expert: false });
+    expect(found[0].params.map((p) => p.def.name)).toEqual(['obscure-flag']);
+
+    // Suche nach kv-cache findet models[qwen3.8-27b].kv-cache-dtype
+    const kv = filterInstanceBlocks(s2, g2, values, [], { query: 'kv-cache', changedOnly: false, expert: false });
+    expect(kv[0].params.map((p) => p.key)).toEqual(['models[qwen3.8-27b].kv-cache-dtype']);
+
+    // nur geänderte zeigt ausschließlich die gesetzten Werte
+    const changed = filterInstanceBlocks(s2, g2, values, [], { query: '', changedOnly: true, expert: false });
+    expect(changed[0].params.map((p) => p.key)).toEqual(['models[qwen3.8-27b].kv-cache-dtype']);
+    expect(sectionChangedCount('models', s2, values)).toBe(1);
   });
 });

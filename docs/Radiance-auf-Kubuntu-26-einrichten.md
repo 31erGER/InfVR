@@ -375,7 +375,7 @@ models:
     tp: 1
     max-model-len: 200000
     max-num-seqs: 4
-    kv-cache-dtype: fp8
+    kv-cache-dtype: i8
     temp: 1.0
     top-p: 0.95
 EOF

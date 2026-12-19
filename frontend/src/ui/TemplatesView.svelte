@@ -6,17 +6,19 @@
   import { displayName } from '../lib/folders';
   import { deleteWarning, modelName } from '../lib/gateway';
   import { groupStandards } from '../lib/standards';
-  import { isRunning, store } from '../lib/store.svelte';
+  import { isRunning, stateLabel, store } from '../lib/store.svelte';
   import { transport } from '../lib/transport';
   import type { Folders, PresetGroup, ServerPreset } from '../lib/types';
   import Basics from './Basics.svelte';
   import Command from './Command.svelte';
   import Confirm from './Confirm.svelte';
   import { editor, type EditorPanel } from './draft.svelte';
+  import { slotState } from './format';
   import Icon from './Icon.svelte';
   import Menu, { type MenuItem } from './Menu.svelte';
   import Params from './Params.svelte';
   import { starter } from './start.svelte';
+  import { ui } from './state.svelte';
 
   const PANELS: Array<[EditorPanel, string]> = [
     ['basics', 'Grundlagen'],
@@ -41,6 +43,7 @@
   let query = $state('');
   let deleting = $state(false);
   let missing = $state(false);
+  let startAfterSave = $state(false);
   let nameField: HTMLInputElement | undefined = $state();
   let folders = $state<Folders | null>(null);
   void store.attempt(() => transport.invoke<Folders>('folders.get')).then((f) => (folders = f ?? null));
@@ -61,6 +64,8 @@
 
   let changed = $derived(Object.keys(d?.settings.values ?? {}).length);
   let blocked = $derived(editor.deviations.length > 0 || store.state.state === 'stopping' || !d?.engine_id);
+  let runMatches = $derived(!!d && store.run?.preset_id === d.id);
+  let runSlot = $derived(runMatches ? slotState(store.state) : 'empty');
 
   async function start() {
     if (!d) return;
@@ -77,13 +82,23 @@
     if (!d || (editor.dirty && !editor.standard && !(await editor.save()))) return;
     await store.startPreset($state.snapshot(d) as ServerPreset);
   }
-  function saveAs() {
+  function saveAs(andStart = false) {
+    startAfterSave = andStart;
     editor.openSaveAs();
     void tick().then(() => nameField?.select());
   }
+  async function submitSaveAs() {
+    const saved = await editor.saveUnder();
+    if (saved && startAfterSave) {
+      startAfterSave = false;
+      starter.start(saved);
+    } else if (saved) {
+      startAfterSave = false;
+    }
+  }
 
   let more = $derived.by((): MenuItem[] => [
-    ...(editor.isNew ? [] : [{ label: 'Speichern unter …', icon: 'save' as const, hint: 'legt ein eigenes Template aus diesem Stand an', onselect: saveAs }]),
+    ...(editor.isNew ? [] : [{ label: 'Speichern unter …', icon: 'save' as const, hint: 'legt ein eigenes Template aus diesem Stand an', onselect: () => saveAs(false) }]),
     { label: 'Als Shell-Skript exportieren', icon: 'download', onselect: () => void editor.exportAs('shell_script') },
     { label: 'Als systemd-Dienst exportieren', icon: 'download', onselect: () => void editor.exportAs('systemd_unit') },
     { label: 'Als Konfigurationsdatei exportieren', icon: 'download', onselect: () => void editor.exportAs('engine_config') },
@@ -167,6 +182,19 @@
           <Menu label="Weitere Aktionen für das Template" items={more} />
         </div>
 
+        {#if runSlot === 'loading' || runSlot === 'stopping'}
+          {@const stage = store.state.state === 'starting' ? store.state.stage : stateLabel(store.state)}
+          <div class="banner" role="status" data-testid="template-run-status">
+            <p class="grow"><strong>{runSlot === 'loading' ? 'Modell wird geladen' : 'Modell wird beendet'}</strong> · {stage}</p>
+            <button onclick={() => ui.go('server')}>Ausgabe ansehen</button>
+          </div>
+        {:else if runSlot === 'crashed' && store.state.state === 'crashed'}
+          <div class="banner error" role="alert" data-testid="template-run-status">
+            <p class="grow"><strong>{stateLabel(store.state)}:</strong> <span class="mono">{store.state.last_error}</span></p>
+            <button onclick={() => ui.go('server')}>Ausgabe ansehen</button>
+          </div>
+        {/if}
+
         {#if editor.standard}
           {@const s = editor.standard}
           <div class="about" data-testid="standard-about">
@@ -240,7 +268,9 @@
             </span>
             {#if editor.dirty || editor.isNew}<button class="veil" onclick={() => editor.discard()}>Verwerfen</button>{/if}
             {#if editor.running && editor.pendingRestart}<button class="veil" onclick={restart}>{editor.dirty && !editor.standard ? 'Speichern und neu starten' : 'Neu starten'}</button>{/if}
-            {#if editor.standard && editor.dirty}<button class="solid" onclick={saveAs}>Speichern unter …</button>
+            {#if editor.standard && editor.dirty}
+              <button class="veil" onclick={() => saveAs(false)}>Speichern unter …</button>
+              <button class="solid" onclick={() => saveAs(true)} disabled={blocked}>Speichern &amp; starten</button>
             {:else if editor.dirty || editor.isNew}<button class="solid" onclick={() => editor.save()} disabled={editor.saving || !d.name.trim()}>Speichern</button>{/if}
           </div>
         {/if}
@@ -255,10 +285,10 @@
     <form
       onsubmit={(e) => {
         e.preventDefault();
-        void editor.saveUnder();
+        void submitSaveAs();
       }}
     >
-      <h2>Als eigenes Template speichern</h2>
+      <h2>{startAfterSave ? 'Als eigenes Template speichern und starten' : 'Als eigenes Template speichern'}</h2>
       <label class="field"><span>Name</span><input bind:this={nameField} bind:value={editor.saveAs.name} /></label>
       <label class="field"><span>Modellname in der Anfrage</span><input class="mono" bind:value={editor.saveAs.modelName} placeholder="wird beim Speichern vergeben" /></label>
       {#if editor.standard && editor.saveAs.modelName.trim() === editor.standard.model_name && !editor.standard.taken_by}
@@ -266,8 +296,8 @@
       {/if}
       {#if editor.saveAsError}<p class="error-text" data-testid="save-as-error">{editor.saveAsError}</p>{/if}
       <div class="actions">
-        <button type="button" class="ghost" onclick={() => (editor.saveAs = null)}>Abbrechen</button>
-        <button class="primary" disabled={!editor.saveAs.name.trim()}>Speichern</button>
+        <button type="button" class="ghost" onclick={() => ((editor.saveAs = null), (startAfterSave = false))}>Abbrechen</button>
+        <button class="primary" disabled={!editor.saveAs.name.trim()}>{startAfterSave ? 'Speichern & starten' : 'Speichern'}</button>
       </div>
     </form>
     </div>

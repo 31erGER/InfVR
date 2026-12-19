@@ -17,6 +17,7 @@
   let checking = $state(false);
   let only = $state(false);
 
+  const OTHER_AREA = 'Weitere Engines & Varianten';
   let counts = $derived(Object.fromEntries(ORDER.map((s) => [s, (report?.items ?? []).filter((i) => i.status === s).length])) as Record<CheckItem['status'], number>);
   let areas = $derived.by(() => {
     const out: Array<{ area: string; items: CheckItem[] }> = [];
@@ -27,6 +28,8 @@
     }
     return out;
   });
+  let primaryAreas = $derived(areas.filter((a) => a.area !== OTHER_AREA));
+  let otherArea = $derived(areas.find((a) => a.area === OTHER_AREA) ?? null);
 
   async function check() {
     checking = true;
@@ -50,10 +53,16 @@
       <CopyButton text={report.text} label="Ergebnis als Text kopieren" />
     {/if}
   </div>
-  {#each areas as a (a.area)}
+  {#each primaryAreas as a (a.area)}
     <h3>{a.area}</h3>
     <Checks items={a.items} recheck={check} />
   {/each}
+  {#if otherArea}
+    <details class="other" data-testid="other-prereqs">
+      <summary>{otherArea.area} <span class="muted">({otherArea.items.length})</span></summary>
+      <Checks items={otherArea.items} recheck={check} />
+    </details>
+  {/if}
 </div>
 
 <style>
@@ -83,5 +92,12 @@
   }
   h3 {
     padding-top: 8px;
+  }
+  .other {
+    padding-top: 8px;
+  }
+  .other summary {
+    cursor: pointer;
+    font-weight: 700;
   }
 </style>

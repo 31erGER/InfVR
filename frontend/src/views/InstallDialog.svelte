@@ -6,6 +6,7 @@
   import { store } from '../lib/store.svelte';
   import { transport } from '../lib/transport';
   import type { DownloadJob, InstallPreview, JobView, PrereqResult } from '../lib/types';
+  import Checks from './Checks.svelte';
 
   interface Props {
     kind: string;
@@ -20,6 +21,11 @@
   let error = $state<string | null>(null);
   let version = $state('');
   let inputs = $state<Record<string, string>>({});
+  let checkSeq = $state(0);
+
+  function reload() {
+    checkSeq += 1;
+  }
 
   /** Parameter von Vorschau und Bezug: nur, was angegeben ist */
   function request() {
@@ -31,6 +37,7 @@
   }
 
   $effect(() => {
+    void checkSeq;
     const params = request();
     void transport
       .invoke<InstallPreview>('engines.install.preview', params)
@@ -41,8 +48,11 @@
       .catch((e: Error) => (error = e.message));
   });
 
-  const blocks = (p: PrereqResult) => p.status === 'missing' || p.status === 'outdated';
-  let blocked = $derived(preview?.prerequisites.some(blocks) ?? true);
+  const blocks = (p: PrereqResult) => p.blocking !== false && (p.status === 'missing' || p.status === 'outdated');
+  let checkItems = $derived(preview?.checks ?? []);
+  let checkTitles = $derived(new Set(checkItems.map((c) => c.title)));
+  let remainingPrereqs = $derived((preview?.prerequisites ?? []).filter((p) => !checkTitles.has(p.title)));
+  let blocked = $derived((preview?.prerequisites.some(blocks) ?? true) || checkItems.some((c) => c.status === 'error'));
   const statusText: Record<PrereqResult['status'], string> = {
     present: 'vorhanden',
     missing: 'fehlt',
@@ -90,7 +100,11 @@
         {/each}
       {/if}
       <h3>Voraussetzungen</h3>
-      {#each preview.prerequisites as p}
+      {#if checkItems.length}
+        <Checks items={checkItems} recheck={reload} />
+        <div class="row"><button onclick={reload}>Erneut prüfen</button></div>
+      {/if}
+      {#each remainingPrereqs as p}
         <div class="row prereq">
           <span>{p.title}</span>
           <span class="status {p.status}">{statusText[p.status]}</span>
@@ -98,7 +112,7 @@
           {#if p.hint && blocks(p)}<code class="mono hint output">{p.hint}</code>{/if}
         </div>
       {:else}
-        <p class="muted">keine</p>
+        {#if !checkItems.length}<p class="muted">keine</p>{/if}
       {/each}
       <h3>Quelle</h3>
       <p class="source" data-testid="install-source">{preview.plan.source}</p>
@@ -117,7 +131,7 @@
       <button onclick={onclose}>Abbrechen</button>
       <button class="primary" disabled={!preview || blocked} onclick={start}>Installieren</button>
     </div>
-    {#if preview && blocked}<p class="error-text small">Erst die fehlenden Voraussetzungen installieren.</p>{/if}
+    {#if preview && blocked}<p class="error-text small">Erst die fehlenden Voraussetzungen bzw. die Container-Laufzeit beheben.</p>{/if}
   </div>
 </div>
 

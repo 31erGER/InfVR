@@ -301,7 +301,7 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
 - **Anforderung:** Die Oberfläche MUSS die unterstützten Engines zum Bezug anbieten und sie auf ausdrückliche Aktion des Benutzers in ein vom Produkt verwaltetes Verzeichnis installieren.
 - **Akzeptanzkriterien:**
   - AK1: WENN der Bereich „Engines" geöffnet wird, DANN sind die beziehbaren Engines mit ihren Varianten (z. B. je Rechen-Backend) und die bereits registrierten Installationen aufgeführt.
-  - AK2: WENN ein Bezug gestartet werden soll, DANN läuft zuvor die Voraussetzungsprüfung (ENG-015); bei fehlenden Voraussetzungen startet der Bezug nicht.
+  - AK2: WENN ein Bezug gestartet werden soll, DANN läuft zuvor die Voraussetzungsprüfung (ENG-015) — bei Container-Varianten einschließlich der Prüfung der Container-Laufzeit (etwa Docker Desktop oder fehlende Rechte, mit Abhilfe in der Vorschau); bei fehlenden Voraussetzungen oder unbrauchbarer Laufzeit startet der Bezug nicht.
   - AK3: SOLANGE der Bezug läuft, erscheint die Ausgabe des Vorgangs wie in TERM-001 und der Vorgang ist abbrechbar; ein Abbruch hinterlässt keine als nutzbar geführte Installation.
   - AK4: WENN der Bezug abgeschlossen ist, DANN ist die Installation geprüft und registriert (ENG-006), ohne dass der Benutzer einen Pfad angeben muss.
   - AK5: Jede so entstandene Installation liegt in einem eigenen Unterverzeichnis und lässt sich vollständig entfernen, ohne andere Installationen oder das System zu berühren.
@@ -603,7 +603,7 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
 - **Priorität:** MUSS  ·  **Phase:** 1  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
 - **Anforderung:** FALLS die Engine endet, ohne dass der Benutzer sie gestoppt hat, MUSS das System den Zustand „abgestürzt" mit Ursache anzeigen und die Ausgabe erhalten.
 - **Akzeptanzkriterien:**
-  - AK1: WENN der Prozess unerwartet endet, DANN zeigt der Zustand Exit-Code bzw. Signal und die letzte Fehlermeldung aus der Ausgabe.
+  - AK1: WENN der Prozess unerwartet endet, DANN zeigt der Zustand Exit-Code bzw. Signal und die letzte aussagekräftige Fehlermeldung aus der Ausgabe (auch Zeilen mit Fehlerpräfix wie `E …`; allgemeine Schlusszeilen wie `E no model started` oder Verweise auf das Protokoll verdecken keine vorherige konkrete Fehlermeldung).
   - AK2: Die bisherige Terminalausgabe bleibt einsehbar und das Produkt bedienbar.
   - AK3: WENN die Engine während „startet" endet, DANN wird nicht weiter auf Bereitschaft gewartet.
 - **Quelle:** Spec §3.4, §6.1
@@ -736,9 +736,9 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
 - **Priorität:** MUSS  ·  **Phase:** 2  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
 - **Anforderung:** Die Oberfläche MUSS alle Flags über eine globale Suche und einen Filter auf geänderte Werte eingrenzbar machen.
 - **Akzeptanzkriterien:**
-  - AK1: WENN ein Suchbegriff eingegeben wird, DANN bleiben nur Flags sichtbar, deren Name, Alias oder Beschreibung ihn enthält.
+  - AK1: WENN ein Suchbegriff eingegeben wird, DANN bleiben nur Flags sichtbar, deren Name, Alias oder Beschreibung ihn enthält – auch in wiederholbaren Abschnitten (ENG-013).
   - AK2: GEGEBEN ein Schema mit mehr als 100 Flags, DANN ist das Ergebnis jeder Eingabeänderung in unter 16 ms berechnet.
-  - AK3: WENN „nur geänderte Werte" aktiv ist, DANN sind ausschließlich Flags sichtbar, deren Wert vom Standard der Engine abweicht.
+  - AK3: WENN „nur geänderte Werte" aktiv ist, DANN sind ausschließlich Flags sichtbar, deren Wert vom Standard der Engine abweicht – einschließlich gesetzter Parameter in wiederholbaren Abschnitten.
   - AK4: Die Suche findet auch Flags, die durch FLAG-013 ausgeblendet sind.
 - **Quelle:** CLAUDE.md · Spec FR-04
 
@@ -1665,7 +1665,7 @@ Aufbau der Dokumentation, Ersteinrichtung und Systemprüfung stehen in [`spec/in
 - **Priorität:** MUSS  ·  **Phase:** 12  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
 - **Anforderung:** Die Systemprüfung MUSS erkennbar machen, welche fehlenden Voraussetzungen den Betrieb verhindern, und einfache Installationen mit einem Klick in einem Terminal anstoßen.
 - **Akzeptanzkriterien:**
-  - AK1: Eine fehlende oder unpassende Voraussetzung ist ein Mangel (rot), wenn jeder Weg zu ihrer Engine sie braucht: Sie gilt für den Start, oder ohne Angabe für Registrieren und Bezug zugleich, jeweils ohne Einschränkung auf Varianten. Gilt sie nur für den Bezug über InfVR, nur für einzelne Varianten oder nur für selbst installierte Engines, ist sie eine Warnung (gelb) und nennt die Varianten. Ungeprüfte Angaben und Hinweise werden nie ein Mangel (ENG-030/AK3).
+  - AK1: Eine fehlende oder unpassende Voraussetzung einer installierten Engine ist ein Mangel (rot), wenn jeder Weg zu ihr sie braucht: Sie gilt für den Start, oder ohne Angabe für Registrieren und Bezug zugleich, jeweils ohne Einschränkung auf Varianten. Gilt sie für eine genutzte Variante oder nur für den Bezug über InfVR einer installierten Engine, ist sie eine Warnung (gelb) und nennt die Varianten. Hinweise (`severity = "hint"`), ungeprüfte Angaben (`checked = false`) sowie Voraussetzungen nicht installierter Engines oder ungenutzter Installationsvarianten werden nie Mangel oder Warnung, sondern Hinweis (`Info`); Voraussetzungen nicht installierter Engines und ungenutzter Varianten stehen abgesetzt unter „Weitere Engines & Varianten“ (E-044).
   - AK2: Ist im Rezept für die Distribution des Rechners ein Installationsbefehl hinterlegt (Eintrag der Distribution unter `hints`, nicht `default`), steht neben dem Punkt ein Knopf „Installieren“ mit diesem Befehl.
   - AK3: Der Knopf öffnet auf dem Bildschirm des Rechners ein Terminal, das den Befehl zeigt und ausführt; ein Passwort gibt der Benutzer dort selbst ein. Danach nennt das Terminal Erfolg oder Exit-Code und schließt sich nach „Drücke eine beliebige Taste, um das Terminal zu schließen“.
   - AK4: Der Dienst führt nur Befehle aus, die die Systemprüfung in diesem Moment anbietet: aus dem Rezept oder aus der festen Abhilfe der Rechnerprüfung (AK9). Die Anfrage nennt nur Engine (für den Rechner `rechner`) und Kennung, nie den Befehl. Ist die Voraussetzung inzwischen erfüllt oder kein Befehl hinterlegt, lehnt er ab.
@@ -1673,7 +1673,7 @@ Aufbau der Dokumentation, Ersteinrichtung und Systemprüfung stehen in [`spec/in
   - AK6: Nach dem Öffnen des Terminals prüft die Oberfläche erneut, sobald ihr Fenster wieder den Fokus bekommt.
   - AK7: Die bekannten Terminals und ihre Aufrufe stehen in einer Datendatei mit Quelle und Prüfstand; `INFVR_TERMINAL` wählt ein anderes Programm, das wie `x-terminal-emulator -e` aufgerufen wird.
   - AK8: Darstellung: Jeder Punkt zeigt sein Ergebnis als farbige Marke mit Text; Mängel und Warnungen sind farbig abgesetzt. Befehle stehen in Festbreitenschrift mit einem Knopf „Kopieren“, Aktionen am rechten Rand des Punkts. Über der Liste steht die Zahl der Mängel, Warnungen und Punkte in Ordnung; ein Schalter zeigt nur Mängel und Warnungen. Auf schmalen Fenstern stehen die Teile untereinander.
-  - AK9: Weitere Aktionen: Für Docker Desktop ein Knopf „Zur Docker Engine wechseln“ (`docker --context default version && docker context use default`, wechselt nur, wenn die Docker Engine erreichbar ist); fehlen Docker die Rechte, ein Knopf „Zur Gruppe docker hinzufügen“ (`sudo usermod -aG docker "$USER"`, danach AK10); läuft der Dienst Docker der Distribution nicht, ein Knopf „Docker starten“ (`sudo systemctl start docker`); ohne registrierte Engine „Engine beziehen“ und bei fehlendem Programm einer Engine „Zu den Engines“, die zur Ansicht Engines führen; Adressen in einer Abhilfe sind Links.
+  - AK9: Weitere Aktionen: Für Docker Desktop — als Hinweis, solange keine Container-Engine installiert ist, sonst als Warnung, und bei der Installation einer Container-Engine immer als blockierender Mangel (E-044) — prüft InfVR den Kontext `default` und bietet bei Erreichbarkeit „Zur Docker Engine wechseln“ (`docker --context default version && docker context use default`), bei fehlenden Rechten das Aufnehmen in die Gruppe `docker` bzw. AK10, sonst den Start oder die Einrichtung der Docker Engine der Distribution; fehlen Docker die Rechte, ein Knopf „Zur Gruppe docker hinzufügen“ (`sudo usermod -aG docker "$USER"`, danach AK10); läuft der Dienst Docker der Distribution nicht, ein Knopf „Docker starten“ (`sudo systemctl start docker`); ohne registrierte Engine „Engine beziehen“ und bei fehlendem Programm einer Engine „Zu den Engines“, die zur Ansicht Engines führen; Adressen in einer Abhilfe sind Links.
   - AK10: GEGEBEN der Benutzer ist in die nötige Gruppe eingetragen (Docker oder Gerätedatei der GPU), der laufende Dienst hat sie aber noch nicht, DANN sagt die Prüfung genau das und nennt statt des Eintragens den nächsten Schritt: Neustart des Rechners oder, beim eigenständigen Programm, dessen sofortigen Start mit der neuen Gruppe.
 - **Details:** AK8 und AK9 (14.12.2026, Wunsch des Auftraggebers): Die Knöpfe sollen ordentlich eingebettet sein, und weitere Abhilfen sollen per Knopf gehen. Anlass (14.12.2026): In der Systemprüfung auf dem Zielrechner standen CMake, Ninja und ROCm gelb, obwohl sie nur für den Bau aus dem Quellcode gelten, und die Befehle mussten von Hand abgetippt werden. Der Knopf erscheint auch bei Warnungen.
 - **Abhängigkeiten:** START-005, ENG-015, ENG-030

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use infvr_core::container::ContainerRuntime;
 use infvr_core::syscheck::{
-    DeviceFact, DirFact, HostFacts, PortFact, RuntimeFact, SpaceFact, displays_from,
+    DefaultContext, DeviceFact, DirFact, HostFacts, PortFact, RuntimeFact, SpaceFact, displays_from,
 };
 
 use crate::container::CliRuntime;
@@ -160,23 +160,64 @@ pub fn free_bytes(_path: &Path) -> Option<u64> {
     None
 }
 
-/// Wie die Container-Laufzeit antwortet (START-007/AK2).
+/// Prüft den nativen Docker-Kontext `default`, wenn Docker Desktop aktiv ist (E-044).
+fn probe_default_context(program: &str) -> DefaultContext {
+    let args = [
+        "--context",
+        "default",
+        "version",
+        "--format",
+        "{{.Server.Version}}",
+    ];
+    match crate::run::run_capture(
+        Path::new(program),
+        &args,
+        &std::collections::BTreeMap::new(),
+        std::time::Duration::from_secs(10),
+    ) {
+        Ok(out) if out.success() && !out.stdout.trim().is_empty() => DefaultContext::Available,
+        Ok(out) => {
+            let msg = out.last_line();
+            if msg.to_ascii_lowercase().contains("permission denied") {
+                DefaultContext::PermissionDenied
+            } else {
+                DefaultContext::Unavailable(msg)
+            }
+        }
+        Err(e) => DefaultContext::Unavailable(e.to_string()),
+    }
+}
+
+/// Wie die Container-Laufzeit antwortet (START-007/AK2, E-044).
 pub fn runtime_fact(program: &str) -> RuntimeFact {
     let rt = CliRuntime::new(program);
     match rt.version() {
-        Ok(v) => RuntimeFact {
-            program: program.to_string(),
-            version: Some(v),
-            error: None,
-            operating_system: rt.operating_system(),
-            pending_group: None,
-        },
+        Ok(v) => {
+            let operating_system = rt.operating_system();
+            let is_desktop = operating_system
+                .as_deref()
+                .is_some_and(|os| os.contains("Docker Desktop"));
+            let is_docker = program.rsplit('/').next() == Some("docker");
+            let default_context = (is_desktop && is_docker).then(|| probe_default_context(program));
+            let pending_group = matches!(default_context, Some(DefaultContext::PermissionDenied))
+                .then(|| crate::prereq_check::pending_group("docker"))
+                .flatten();
+            RuntimeFact {
+                program: program.to_string(),
+                version: Some(v),
+                error: None,
+                operating_system,
+                pending_group,
+                default_context,
+            }
+        }
         Err(e) => RuntimeFact {
             program: program.to_string(),
             version: None,
             error: Some(e),
             operating_system: None,
             pending_group: crate::prereq_check::pending_group("docker"),
+            default_context: None,
         },
     }
 }

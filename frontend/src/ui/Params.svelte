@@ -2,7 +2,17 @@
   // Parameter eines Templates (UI-012/AK8): Gliederung nach Gruppen mit der Zahl geänderter
   // Werte, Suche über alle, Filter „nur geänderte“. Ohne Suche steht eine Gruppe da, damit
   // über 200 Parameter überschaubar bleiben.
-  import { differsFromDefault, filterGroups, instanceBlocks, removeInstance, repeatableSections, validInstanceId, type InstanceRef } from '../lib/params';
+  import {
+    differsFromDefault,
+    filterGroups,
+    filterInstanceBlocks,
+    instanceBlocks,
+    removeInstance,
+    repeatableSections,
+    sectionChangedCount,
+    validInstanceId,
+    type InstanceRef,
+  } from '../lib/params';
   import ParamRow from '../views/ParamRow.svelte';
   import { editor } from './draft.svelte';
 
@@ -34,14 +44,27 @@
   let groups = $derived(schema ? filterGroups(schema.grouping, schema.schema, values, { query, changedOnly, expert }) : []);
   let repeated = $derived(schema ? repeatableSections(schema.schema) : []);
   let blocks = $derived(schema ? instanceBlocks(schema.schema, values, added) : []);
+  let filteredBlocks = $derived(schema ? filterInstanceBlocks(schema.schema, schema.grouping, values, added, { query, changedOnly, expert }) : []);
+  let activeRepeated = $derived(repeated.filter((s) => blocks.some((b) => b.section === s.key)));
+  let idleRepeated = $derived(repeated.filter((s) => !blocks.some((b) => b.section === s.key)));
   let total = $derived(schema?.schema.sections.reduce((n, s) => n + s.params.length, 0) ?? 0);
   let wide = $derived(!!query.trim() || changedOnly);
-  let current = $derived(chosen && (groups.some((g) => g.id === chosen) || repeated.some((s) => `section:${s.key}` === chosen)) ? chosen : (groups[0]?.id ?? null));
+  let defaultSection = $derived(
+    activeRepeated[0] ? `section:${activeRepeated[0].key}` : (groups[0]?.id ?? (repeated[0] ? `section:${repeated[0].key}` : null)),
+  );
+  let current = $derived(
+    chosen && (groups.some((g) => g.id === chosen) || repeated.some((s) => `section:${s.key}` === chosen)) ? chosen : defaultSection,
+  );
   let shown = $derived(wide ? groups : groups.filter((g) => g.id === current));
-  let shownSections = $derived(wide ? (changedOnly || query.trim() ? [] : repeated) : repeated.filter((s) => `section:${s.key}` === current));
+  let shownSections = $derived(
+    wide
+      ? repeated.filter((s) => filteredBlocks.some((b) => b.section === s.key))
+      : repeated.filter((s) => `section:${s.key}` === current),
+  );
   let nav = $derived(groups.length + repeated.length > 1);
 
   const changes = (g: (typeof groups)[number]) => g.params.filter((p) => p.key in values && differsFromDefault(p.def, values[p.key])).length;
+  const sectionChanges = (key: string) => (schema ? sectionChangedCount(key, schema.schema, values) : 0);
 
   function pick(id: string) {
     chosen = id;
@@ -70,6 +93,13 @@
   <div class="params" class:nav>
     {#if nav}
       <nav aria-label="Gruppen">
+        {#each activeRepeated as s (s.key)}
+          {@const n = sectionChanges(s.key)}
+          <button class="group" aria-current={!wide && `section:${s.key}` === current ? 'true' : undefined} onclick={() => pick(`section:${s.key}`)}>
+            <span class="title">Abschnitt {s.key}</span>
+            {#if n}<span class="chip warn" title="{n} geändert">{n}<span class="sr-only">{' '}geändert</span></span>{:else}<span class="muted count">{blocks.filter((b) => b.section === s.key).length}</span>{/if}
+          </button>
+        {/each}
         {#each groups as g (g.id)}
           {@const n = changes(g)}
           <button class="group" aria-current={!wide && g.id === current ? 'true' : undefined} onclick={() => pick(g.id)}>
@@ -77,9 +107,9 @@
             {#if n}<span class="chip warn" title="{n} geändert">{n}<span class="sr-only">{' '}geändert</span></span>{:else}<span class="muted count">{g.params.length}</span>{/if}
           </button>
         {/each}
-        {#each repeated as s (s.key)}
+        {#each idleRepeated as s (s.key)}
           <button class="group" aria-current={!wide && `section:${s.key}` === current ? 'true' : undefined} onclick={() => pick(`section:${s.key}`)}>
-            <span class="title">Abschnitt {s.key}</span><span class="muted count">{blocks.filter((b) => b.section === s.key).length}</span>
+            <span class="title">Abschnitt {s.key}</span><span class="muted count">0</span>
           </button>
         {/each}
       </nav>
@@ -92,32 +122,33 @@
             <ParamRow def={p.def} isNew={p.is_new} set={p.key in values} value={values[p.key]} onchange={(v) => editor.set(p.key, v)} onreset={() => editor.reset(p.key)} />
           {/each}
         </section>
-      {:else}
-        {#if !shownSections.length}
-          <div class="empty">
-            <p class="muted">{query ? `Kein Parameter passt zu „${query}“.` : changedOnly ? 'Kein Wert weicht von der Vorgabe der Engine ab.' : 'Keine Parameter für diese Auswahl.'}</p>
-            {#if query || changedOnly}<button onclick={() => ((query = ''), (changedOnly = false))}>Filter zurücksetzen</button>{:else if !expert}<button onclick={() => (expert = true)}>Alle zeigen</button>{/if}
-          </div>
-        {/if}
       {/each}
-      <!-- ENG-013: wiederholbare Abschnitte, je Exemplar ein eigener Block -->
+      <!-- ENG-013: wiederholbare Abschnitte, je Exemplar ein eigener Block; Suche/Filter wirken mit -->
       {#each shownSections as s (s.key)}
         <section aria-label="Abschnitt {s.key}">
           <h3>Abschnitt {s.key}</h3>
-          {#each blocks.filter((b) => b.section === s.key) as b (b.instance)}
+          {#each filteredBlocks.filter((b) => b.section === s.key) as b (b.instance)}
             <div class="instance">
               <div class="row"><strong class="mono grow">{b.instance}</strong><button class="ghost" onclick={() => remove(b.section, b.instance)}>Entfernen</button></div>
               {#each b.params as p (p.key)}
-                <ParamRow def={p.def} isNew={false} set={p.key in values} value={values[p.key]} onchange={(v) => editor.set(p.key, v)} onreset={() => editor.reset(p.key)} />
+                <ParamRow def={p.def} isNew={p.is_new} set={p.key in values} value={values[p.key]} onchange={(v) => editor.set(p.key, v)} onreset={() => editor.reset(p.key)} />
               {/each}
             </div>
           {/each}
-          <div class="row add">
-            <input placeholder="Kennung, z. B. qwen" aria-label="Kennung für {s.key}" bind:value={newInstance[s.key]} />
-            <button onclick={() => add(s.key)} disabled={!validInstanceId(newInstance[s.key] ?? '')}>Hinzufügen</button>
-          </div>
+          {#if !wide}
+            <div class="row add">
+              <input placeholder="Kennung, z. B. qwen" aria-label="Kennung für {s.key}" bind:value={newInstance[s.key]} />
+              <button onclick={() => add(s.key)} disabled={!validInstanceId(newInstance[s.key] ?? '')}>Hinzufügen</button>
+            </div>
+          {/if}
         </section>
       {/each}
+      {#if !shown.length && !shownSections.length}
+        <div class="empty">
+          <p class="muted">{query ? `Kein Parameter passt zu „${query}“.` : changedOnly ? 'Kein Wert weicht von der Vorgabe der Engine ab.' : 'Keine Parameter für diese Auswahl.'}</p>
+          {#if query || changedOnly}<button onclick={() => ((query = ''), (changedOnly = false))}>Filter zurücksetzen</button>{:else if !expert}<button onclick={() => (expert = true)}>Alle zeigen</button>{/if}
+        </div>
+      {/if}
       <p class="muted foot">
         Parameter aus der installierten Engine, Version {schema.version}.
         <button class="link" disabled={editor.loadingSchema} onclick={() => editor.draft && editor.loadSchema(editor.draft.engine_id, true)}>{editor.loadingSchema ? 'wird ermittelt …' : 'Neu ermitteln'}</button>

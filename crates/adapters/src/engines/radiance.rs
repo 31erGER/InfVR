@@ -20,6 +20,7 @@ use crate::run::Fingerprint;
 use crate::runner::Runner;
 
 const RECIPE: &str = include_str!("../../assets/radiance-recipe.toml");
+const OVERLAY: &str = include_str!("../../assets/radiance-overlay.toml");
 /// `--help` startet keine GPU und kein Netz; gemessen unter einer Sekunde.
 const TIMEOUT: Duration = Duration::from_secs(15);
 /// Kennzeichen der Hilfeausgabe ab 2.0 (Konfigurationsdatei statt Flags).
@@ -158,6 +159,10 @@ impl EngineAdapter for RadianceAdapter {
             )));
         }
         parse_radiance_help(&out.stdout).map_err(fail)
+    }
+
+    fn default_overlay(&self) -> Option<&'static str> {
+        Some(OVERLAY)
     }
 
     fn default_recipe(&self) -> Option<&'static str> {

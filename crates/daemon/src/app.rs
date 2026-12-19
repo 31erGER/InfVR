@@ -367,6 +367,7 @@ impl App {
                 version: inst.detected_version.clone(),
                 program: inst.program.clone(),
                 program_found: Path::new(&inst.program).is_file(),
+                is_container: !inst.runtime.is_local(),
                 schema_params: cache.cached_param_count(inst),
             })
             .collect();
@@ -378,9 +379,31 @@ impl App {
         for adapter in &adapters {
             let profile = adapter.profile();
             let recipe = self.recipe(adapter.as_ref());
-            let registered = installations.iter().any(|i| i.kind == profile.kind);
+            let matching_insts: Vec<&EngineInstallation> = installations
+                .iter()
+                .filter(|i| i.kind == profile.kind)
+                .collect();
+            let registered = !matching_insts.is_empty();
             if !registered && recipe.is_none() {
                 continue;
+            }
+            let mut installed_variants = Vec::new();
+            for inst in &matching_insts {
+                match &inst.origin {
+                    InstallOrigin::Managed { variant, .. } if !variant.is_empty() => {
+                        if !installed_variants.contains(variant) {
+                            installed_variants.push(variant.clone());
+                        }
+                    }
+                    _ => {
+                        if let Some(c) = &inst.container
+                            && !c.options.is_empty()
+                            && !installed_variants.contains(&c.options)
+                        {
+                            installed_variants.push(c.options.clone());
+                        }
+                    }
+                }
             }
             default_ports
                 .entry(profile.default_port)
@@ -390,6 +413,8 @@ impl App {
                 prerequisites.push(PrereqFact {
                     engine: profile.title,
                     kind: profile.kind.to_string(),
+                    installed: registered,
+                    installed_variants,
                     results: recipe
                         .prerequisites
                         .iter()
@@ -400,6 +425,7 @@ impl App {
                                 &distros,
                             ),
                             needed_for: p.needed_for.clone(),
+                            variant_ids: p.variants.clone(),
                             // START-008/AK1: Bezeichnungen der Varianten, für die sie gilt
                             variants: p
                                 .variants
@@ -499,12 +525,22 @@ impl App {
         report(&self.system_facts())
     }
 
-    /// Wege zu einer Engine für den Assistenten (START-003/AK6, AK7).
-    fn setup_engines(&self) -> infvr_core::setup::EngineOptions {
-        use infvr_core::setup::{HostForSetup, RecipeForSetup, engine_options};
+    /// Tatsachen des Rechners für Assistent und Installationsprüfung (START-003, ENG-014/AK2).
+    pub(super) fn host_for_setup(&self) -> infvr_core::setup::HostForSetup {
         let env = self.system_env();
         let program = self.container_program();
         let runtime = infvr_adapters::syscheck::runtime_fact(&program);
+        infvr_core::setup::HostForSetup {
+            gpus: self.telemetry().gpus,
+            container: env.container,
+            runtime,
+            fix_unavailable: infvr_adapters::terminal::find(&env).err(),
+        }
+    }
+
+    /// Wege zu einer Engine für den Assistenten (START-003/AK6, AK7).
+    fn setup_engines(&self) -> infvr_core::setup::EngineOptions {
+        use infvr_core::setup::{RecipeForSetup, engine_options};
         let distros = distros();
         let recipes: Vec<RecipeForSetup> = engines::all()
             .iter()
@@ -528,12 +564,7 @@ impl App {
                 })
             })
             .collect();
-        let host = HostForSetup {
-            gpus: self.telemetry().gpus,
-            container: env.container,
-            runtime,
-            fix_unavailable: infvr_adapters::terminal::find(&env).err(),
-        };
+        let host = self.host_for_setup();
         engine_options(&host, &recipes)
     }
 
@@ -1830,12 +1861,32 @@ impl App {
             .join(format!("{}-{variant}-…", adapter.profile().kind));
         let plan = plan_preview(&recipe, variant, &dir.display().to_string(), false, &values)
             .map_err(bad)?;
+        let prerequisites = check_recipe_for(&recipe, Purpose::Install, variant);
+        let env = self.system_env();
+        let fix_unavailable = infvr_adapters::terminal::find(&env).err();
+        let mut checks = Vec::new();
+        if v.is_container() {
+            let host = self.host_for_setup();
+            if let Some(need) = infvr_core::setup::runtime_need(&host) {
+                checks.push(need);
+            }
+        }
+        for p in &prerequisites {
+            if p.status.blocks() {
+                checks.push(infvr_core::syscheck::missing_item(
+                    kind,
+                    p,
+                    fix_unavailable.as_deref(),
+                ));
+            }
+        }
         Ok(InstallPreview {
             plan,
             customized: doc.customized,
-            prerequisites: check_recipe_for(&recipe, Purpose::Install, variant),
+            prerequisites,
             version_selectable: v.takes_version(),
             inputs,
+            checks,
         })
     }
 

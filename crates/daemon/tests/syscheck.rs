@@ -526,9 +526,33 @@ async fn start_007_ak2_ak4_ak7_container_laufzeit() {
 
     std::fs::write(state.join("os"), "Docker Desktop\n").unwrap();
     let rt = find(&check(&app).await, &title);
-    assert_eq!(rt.status, CheckStatus::Warning);
+    // E-044: ohne installierte Container-Engine ein Hinweis, mit Abhilfe bei erreichbarem Kontext default
+    assert_eq!(rt.status, CheckStatus::Info);
     assert!(rt.detail.contains("virtuelle Maschine"));
     assert!(rt.remedy.unwrap().contains("Docker Desktop"));
+    assert_eq!(
+        rt.fix.as_ref().map(|f| f.prereq.as_str()),
+        Some("docker-engine")
+    );
+
+    // Kontext default mit fehlenden Rechten → Gruppe docker & wechseln
+    std::fs::write(state.join("default-denied"), "").unwrap();
+    let rt = find(&check(&app).await, &title);
+    assert_eq!(
+        rt.fix.as_ref().map(|f| f.prereq.as_str()),
+        Some("docker-engine-gruppe")
+    );
+    std::fs::remove_file(state.join("default-denied")).unwrap();
+
+    // Kontext default nicht gestartet → Docker starten statt Wechsel-Knopf
+    std::fs::write(state.join("default-unavailable"), "").unwrap();
+    let rt = find(&check(&app).await, &title);
+    assert_eq!(
+        rt.fix.as_ref().map(|f| f.prereq.as_str()),
+        Some("docker-starten")
+    );
+    std::fs::remove_file(state.join("default-unavailable")).unwrap();
+    std::fs::remove_file(state.join("os")).unwrap();
 
     std::fs::write(state.join("unavailable"), "").unwrap();
     let rt = find(&check(&app).await, &title);
@@ -597,10 +621,19 @@ check = ["sh", "-c", "echo 1.0"]
     // simuliertes Terminal: ruft wie `x-terminal-emulator -e` auf, ohne Bildschirm
     let terminal = env.root.join("terminal");
     let log = env.root.join("terminal.log");
+    // Stub-Programme für docker/sudo, damit der Test weder Host-Docker noch sudo berührt.
+    let stub_bin = env.root.join("stub-bin");
+    std::fs::create_dir_all(&stub_bin).unwrap();
+    for tool in ["docker", "sudo"] {
+        let p = stub_bin.join(tool);
+        std::fs::write(&p, "#!/bin/sh\nexit 0\n").unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
     std::fs::write(
         &terminal,
         format!(
-            "#!/bin/sh\n[ \"$1\" = -e ] && shift\nexec \"$@\" </dev/null >{} 2>&1\n",
+            "#!/bin/sh\n[ \"$1\" = -e ] && shift\nexport PATH='{}:'$PATH\nexec \"$@\" </dev/null >{} 2>&1\n",
+            stub_bin.display(),
             log.display()
         ),
     )
@@ -610,6 +643,18 @@ check = ["sh", "-c", "echo 1.0"]
     system.terminal.display = Some(":0".into());
     system.terminal.program = Some(terminal.display().to_string());
     app.set_system_env(system.clone());
+    // E-044: Mangel (Error) gilt für installierte Engines; mock zuerst registrieren.
+    let mock_engine = Path::new(DAEMON)
+        .ancestors()
+        .map(|a| a.join("mock-engine"))
+        .find(|p| p.is_file())
+        .expect("mock-engine nicht gefunden");
+    app.dispatch(
+        "engines.register",
+        json!({ "name": "Mock", "program": mock_engine.display().to_string() }),
+    )
+    .await
+    .unwrap();
 
     // AK2: Knopf mit dem Befehl, nur wo einer für die Distribution hinterlegt ist
     let r = check(&app).await;
@@ -711,10 +756,19 @@ async fn start_008_ak9_ak4_abhilfe_der_rechnerpruefung() {
     let (docker, state) = mock_runtime(&env.root);
     let terminal = env.root.join("terminal");
     let log = env.root.join("terminal.log");
+    // Stub-Programme für docker/sudo, damit der Test weder Host-Docker noch sudo berührt.
+    let stub_bin = env.root.join("stub-bin");
+    std::fs::create_dir_all(&stub_bin).unwrap();
+    for tool in ["docker", "sudo"] {
+        let p = stub_bin.join(tool);
+        std::fs::write(&p, "#!/bin/sh\nexit 0\n").unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
     std::fs::write(
         &terminal,
         format!(
-            "#!/bin/sh\n[ \"$1\" = -e ] && shift\nexec \"$@\" </dev/null >{} 2>&1\n",
+            "#!/bin/sh\n[ \"$1\" = -e ] && shift\nexport PATH='{}:'$PATH\nexec \"$@\" </dev/null >{} 2>&1\n",
+            stub_bin.display(),
             log.display()
         ),
     )
@@ -776,4 +830,65 @@ async fn start_008_ak9_ak4_abhilfe_der_rechnerpruefung() {
         assert!(std::fs::read_to_string(&log).unwrap().contains(&command));
         std::fs::remove_file(&path).unwrap();
     }
+}
+
+/// ENG-014/AK2, ENG-032/AK3, E-044: Die Installationsvorschau einer Container-Variante prüft
+/// die Container-Laufzeit und bietet den Wechsel von Docker Desktop an; der Start des Bezugs
+/// lehnt Docker Desktop ab, statt das Image in die virtuelle Maschine zu laden.
+#[tokio::test]
+async fn eng_014_ak2_container_install_sperrt_docker_desktop() {
+    let env = Env::new("docker_install_sperre");
+    let app = env.app(Box::new(MemoryStore::default()));
+    let (docker, state) = mock_runtime(&env.root);
+    let mut system = env.system(false);
+    system.container_programs = vec![docker.display().to_string()];
+    app.set_system_env(system);
+
+    std::fs::write(state.join("os"), "Docker Desktop\n").unwrap();
+    let preview = app
+        .dispatch(
+            "engines.install.preview",
+            json!({ "kind": "radiance", "variant": "docker" }),
+        )
+        .await
+        .unwrap();
+    let checks = preview["checks"].as_array().unwrap();
+    assert!(
+        checks
+            .iter()
+            .any(|c| c["status"] == "error" && c["fix"]["prereq"] == "docker-engine"),
+        "Docker Desktop muss in der Vorschau blockieren: {checks:?}"
+    );
+
+    let err = app
+        .dispatch(
+            "engines.install",
+            json!({ "kind": "radiance", "variant": "docker", "version": "2.10.1" }),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        err.message.contains("Docker Desktop"),
+        "Bezug darf unter Docker Desktop nicht starten: {}",
+        err.message
+    );
+
+    // Ohne Docker Desktop (native Docker Engine) blockiert die Vorschau nicht mehr.
+    std::fs::remove_file(state.join("os")).unwrap();
+    let preview = app
+        .dispatch(
+            "engines.install.preview",
+            json!({ "kind": "radiance", "variant": "docker" }),
+        )
+        .await
+        .unwrap();
+    let checks = preview
+        .get("checks")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+    assert!(
+        checks.iter().all(|c| c["status"] != "error"),
+        "native Docker Engine darf nicht blockieren: {checks:?}"
+    );
 }

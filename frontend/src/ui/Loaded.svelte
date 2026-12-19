@@ -17,6 +17,7 @@
   let s = $derived(store.state);
   let slot = $derived(slotState(s));
   let preset = $derived(store.findPreset(store.run?.preset_id));
+  let isStandard = $derived(!!preset && store.standards.some((st) => st.preset.id === preset!.id));
   let title = $derived(preset?.name ?? store.run?.label ?? 'Server');
   let engine = $derived(store.engines.find((e) => e.id === preset?.engine_id)?.name ?? null);
   let name = $derived(preset ? modelName(preset) : '');
@@ -127,6 +128,7 @@
         <h2>{title}</h2>
         <p>Abgestürzt{s.exit_code != null ? ` mit Exit-Code ${s.exit_code}` : ''}{s.signal != null ? ` durch Signal ${s.signal}` : ''}</p>
       </div>
+      {#if preset}<button onclick={() => store.openTemplate(preset!.id)}><Icon name="edit" size={18} />{isStandard ? 'Template anpassen' : 'Template bearbeiten'}</button>{/if}
       <button class="primary" onclick={restart} disabled={!store.run}><Icon name="restart" size={18} />Erneut starten</button>
       <button class="ghost" onclick={() => store.attempt(() => transport.invoke('acknowledge'))}>Zur Kenntnis genommen</button>
     </div>

@@ -56,6 +56,7 @@ const recipe: RecipeDoc = {
 };
 
 let uvPresent = true;
+let previewChecks: Array<Record<string, unknown>> = [];
 const backend = installBackend((method, params: { text?: string; variant?: string }) => {
   switch (method) {
     case 'presets.list':
@@ -80,6 +81,7 @@ const backend = installBackend((method, params: { text?: string; variant?: strin
     case 'engines.install.preview':
       return {
         customized: true,
+        checks: previewChecks,
         prerequisites: [
           {
             id: 'uv',
@@ -159,6 +161,7 @@ const job = (state: JobView['state']): JobView => ({
 beforeEach(() => {
   backend.reset();
   uvPresent = true;
+  previewChecks = [];
   store.engines = engines;
   store.job = null;
 });
@@ -187,6 +190,31 @@ describe('Engines beziehen', () => {
     expect(screen.getByTestId('install-source').textContent).toContain('wheels.vllm.ai/rocm');
     expect(dialog.textContent).toContain('fehlt');
     expect(dialog.textContent).toContain('astral.sh/uv/install.sh');
+    expect((within(dialog).getByRole('button', { name: 'Installieren' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('ENG-014/AK2, ENG-032/AK3, E-044: InstallDialog sperrt Docker Desktop und bietet den Wechsel-Knopf an', async () => {
+    uvPresent = true;
+    previewChecks = [
+      {
+        area: 'Rechner',
+        title: 'Docker',
+        status: 'error',
+        detail: 'Version 29.9.2 · Docker Desktop: virtuelle Maschine ohne die Gerätedateien des Rechners',
+        remedy: 'Docker Engine der Distribution verwenden (etwa `docker context use default`).',
+        fix: {
+          engine: 'rechner',
+          prereq: 'docker-engine',
+          label: 'Zur Docker Engine wechseln',
+          command: 'docker --context default version && docker context use default',
+        },
+      },
+    ];
+    render(Engines);
+    const offer = await waitFor(() => screen.getByTestId('offer-vllm'));
+    await fireEvent.click(within(offer).getAllByRole('button', { name: 'Installieren …' })[0]);
+    const dialog = await waitFor(() => screen.getByRole('dialog'));
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Zur Docker Engine wechseln' })).toBeTruthy());
     expect((within(dialog).getByRole('button', { name: 'Installieren' }) as HTMLButtonElement).disabled).toBe(true);
   });
 

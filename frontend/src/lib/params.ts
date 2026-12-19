@@ -157,6 +157,16 @@ export interface InstanceBlock extends InstanceRef {
   params: { key: string; def: ParamDef }[];
 }
 
+export interface FilteredInstanceParam {
+  key: string;
+  def: ParamDef;
+  is_new: boolean;
+}
+
+export interface FilteredInstanceBlock extends InstanceRef {
+  params: FilteredInstanceParam[];
+}
+
 /** Abschnitte, von denen sich Exemplare hinzufügen lassen; leer, wenn das Schema keine hat. */
 export function repeatableSections(schema: ParamSchema) {
   return schema.sections.filter((s) => s.repeatable);
@@ -164,7 +174,7 @@ export function repeatableSections(schema: ParamSchema) {
 
 /** Erlaubte Kennung eines Exemplars (Teil des Parameterpfads `abschnitt[kennung].name`). */
 export function validInstanceId(id: string): boolean {
-  return /^[A-Za-z0-9_-]+$/.test(id);
+  return /^[A-Za-z0-9._-]+$/.test(id);
 }
 
 /** Exemplare aus den gesetzten Werten und den neu angelegten, je mit allen Parametern. */
@@ -186,6 +196,74 @@ export function instanceBlocks(schema: ParamSchema, values: Record<string, unkno
     }
   }
   return blocks;
+}
+
+/**
+ * Filtert und ordnet Parameter wiederholbarer Abschnitte nach Suche, „nur geänderte“ und
+ * Zuordnung (FLAG-003/AK1, AK3, FLAG-013, ENG-013).
+ */
+export function filterInstanceBlocks(
+  schema: ParamSchema,
+  grouping: Grouping,
+  values: Record<string, unknown>,
+  added: InstanceRef[],
+  opts: FilterOptions,
+): FilteredInstanceBlock[] {
+  const { haystack } = prepared(schema);
+  const meta = new Map<string, { basic: boolean; priority: number | null; is_new: boolean }>();
+  for (const g of grouping.groups) {
+    for (const p of g.params) {
+      meta.set(p.key, { basic: p.basic, priority: p.priority, is_new: p.is_new });
+    }
+  }
+  const query = opts.query.trim().toLowerCase();
+  const out: FilteredInstanceBlock[] = [];
+  for (const block of instanceBlocks(schema, values, added)) {
+    const hasBasic = block.params.some((p) => meta.get(pathKey(block.section, p.def.name))?.basic);
+    const staged = !opts.expert && hasBasic;
+    const instanceMatches = query !== '' && block.instance.toLowerCase().includes(query);
+    const indexed = block.params.map((p, idx) => {
+      const schemaKey = pathKey(block.section, p.def.name);
+      const m = meta.get(schemaKey);
+      return { p, idx, schemaKey, m };
+    });
+    indexed.sort((a, b) => {
+      const ab = a.m?.basic ? 0 : 1;
+      const bb = b.m?.basic ? 0 : 1;
+      if (ab !== bb) return ab - bb;
+      const ap = a.m?.priority ?? Number.MAX_SAFE_INTEGER;
+      const bp = b.m?.priority ?? Number.MAX_SAFE_INTEGER;
+      if (ap !== bp) return ap - bp;
+      return a.idx - b.idx;
+    });
+    const params: FilteredInstanceParam[] = [];
+    for (const { p, schemaKey, m } of indexed) {
+      const set = Object.prototype.hasOwnProperty.call(values, p.key);
+      if (query && !instanceMatches && !(haystack.get(schemaKey) ?? '').includes(query)) continue;
+      if (opts.changedOnly && !(set && differsFromDefault(p.def, values[p.key]))) continue;
+      if (!query && staged && !m?.basic && !set) continue;
+      params.push({ key: p.key, def: p.def, is_new: m?.is_new ?? false });
+    }
+    if ((query || opts.changedOnly) && params.length === 0) continue;
+    out.push({ section: block.section, instance: block.instance, params });
+  }
+  return out;
+}
+
+/** Zahl der geänderten Parameter in allen Exemplaren eines wiederholbaren Abschnitts. */
+export function sectionChangedCount(sectionKey: string, schema: ParamSchema, values: Record<string, unknown>): number {
+  const { defs } = prepared(schema);
+  const prefix = `${sectionKey}[`;
+  let n = 0;
+  for (const [key, val] of Object.entries(values)) {
+    if (!key.startsWith(prefix)) continue;
+    const dot = key.indexOf('].');
+    if (dot < 0) continue;
+    const name = key.slice(dot + 2);
+    const def = defs.get(pathKey(sectionKey, name));
+    if (def && differsFromDefault(def, val)) n++;
+  }
+  return n;
 }
 
 /** Werte ohne die des Exemplars. */

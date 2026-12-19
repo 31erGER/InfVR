@@ -97,13 +97,14 @@ fedora = "sudo dnf install ninja-build"
 arch = "sudo pacman -S ninja"
 default = "Ninja installieren: https://ninja-build.org/"
 
-# Ungeprüft: Ort der Versionsangabe einer ROCm-Installation (.info/version); nicht auf einem
-# Rechner mit ROCm geprüft.
+# Ungeprüft: Ort der Versionsangabe einer ROCm-Installation (.info/version oder hipcc); nicht auf
+# einem Rechner mit ROCm geprüft.
 [[prerequisites]]
 id = "rocm"
 title = "ROCm (10.1 oder 7.2)"
-check = ["sh", "-c", "cat \"${ROCM_PATH:-/opt/rocm}/.info/version\""]
+check = ["sh", "-c", "cat \"${ROCM_PATH:-/opt/rocm}/.info/version\" 2>/dev/null || { v=$(hipcc --version 2>/dev/null) && printf '%s\\n' \"$v\" | head -n 1; }"]
 minimum = "7.2"
+checked = false
 needed_for = ["install"]
 variants = ["quellcode"]
 
@@ -122,6 +123,10 @@ needed_for = ["install", "start"]
 variants = ["vorgebaut", "quellcode"]
 
 [prerequisites.hints]
+ubuntu = "printf '%s soft memlock unlimited\\n%s hard memlock unlimited\\n' \"$USER\" \"$USER\" | sudo tee /etc/security/limits.d/99-infvr-memlock.conf >/dev/null && echo 'memlock unlimited eingetragen. Bitte neu anmelden, damit die Grenze gilt.'"
+debian = "printf '%s soft memlock unlimited\\n%s hard memlock unlimited\\n' \"$USER\" \"$USER\" | sudo tee /etc/security/limits.d/99-infvr-memlock.conf >/dev/null && echo 'memlock unlimited eingetragen. Bitte neu anmelden, damit die Grenze gilt.'"
+fedora = "printf '%s soft memlock unlimited\\n%s hard memlock unlimited\\n' \"$USER\" \"$USER\" | sudo tee /etc/security/limits.d/99-infvr-memlock.conf >/dev/null && echo 'memlock unlimited eingetragen. Bitte neu anmelden, damit die Grenze gilt.'"
+arch = "printf '%s soft memlock unlimited\\n%s hard memlock unlimited\\n' \"$USER\" \"$USER\" | sudo tee /etc/security/limits.d/99-infvr-memlock.conf >/dev/null && echo 'memlock unlimited eingetragen. Bitte neu anmelden, damit die Grenze gilt.'"
 default = "Nur für ngram-placement: ram nötig. In /etc/security/limits.d/ für den Benutzer „memlock unlimited“ eintragen und neu anmelden, oder Radiance in Docker verwenden."
 
 # Abgeleitet: Ohne Zugriff auf /dev/kfd rechnet ROCm nicht auf der GPU (docs/DOCKER.md reicht

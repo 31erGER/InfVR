@@ -80,8 +80,8 @@ fn runtime_name(program: &str) -> String {
     }
 }
 
-/// Was der Container-Laufzeit fehlt, um eine Engine mit GPU zu starten (ENG-032/AK3).
-fn runtime_need(host: &HostForSetup) -> Option<CheckItem> {
+/// Was der Container-Laufzeit fehlt, um eine Engine mit GPU zu starten (ENG-032/AK3, ENG-014/AK2).
+pub fn runtime_need(host: &HostForSetup) -> Option<CheckItem> {
     if host.container {
         return Some(CheckItem {
             area: "Rechner".into(),
@@ -97,7 +97,7 @@ fn runtime_need(host: &HostForSetup) -> Option<CheckItem> {
             view: None,
         });
     }
-    let mut item = runtime_item(&host.runtime, host.fix_unavailable.as_deref());
+    let mut item = runtime_item(&host.runtime, true, host.fix_unavailable.as_deref());
     if item.status == CheckStatus::Ok {
         return None;
     }

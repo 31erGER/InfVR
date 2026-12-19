@@ -395,6 +395,7 @@ fn eng_032_ak3_start_003_ak6_raenge_der_mitgelieferten_rezepte() {
                 error: None,
                 operating_system: None,
                 pending_group: None,
+                default_context: None,
             },
             fix_unavailable: None,
         };

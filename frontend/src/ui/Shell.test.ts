@@ -475,6 +475,55 @@ describe('Gestaltung', () => {
     expect(screen.getByTestId('loaded').querySelector('.plot')).toBeNull();
     expect(screen.getByTestId('throughput').textContent).toContain('wird gemessen');
   });
+
+  it('PROC-005/AK1: Absturzkarte auf Start und Server bietet Template bearbeiten; Server zeigt config_file; Templates zeigt Laufzustand', async () => {
+    await open(() => {
+      store.state = { state: 'crashed', exit_code: 1, signal: null, last_error: 'E --kv-cache-dtype fp8: unsupported' };
+      store.run = { ...RUN, config_file: 'models:\n  qwen3.8-27b:\n    kv-cache-dtype: "i8"\n' };
+    });
+    const loaded = screen.getByTestId('loaded');
+    expect(loaded.textContent).toContain('E --kv-cache-dtype fp8: unsupported');
+    expect(within(loaded).getByRole('button', { name: 'Template bearbeiten' })).toBeTruthy();
+
+    // Server zeigt ebenfalls Template bearbeiten im Kopf und config_file unter Parameter
+    await go('Server');
+    const head = screen.getByTestId('server-head');
+    expect(within(head).getByRole('button', { name: 'Template bearbeiten' })).toBeTruthy();
+    await fireEvent.click(screen.getByRole('tab', { name: 'Parameter' }));
+    expect(screen.getByTestId('server-config').textContent).toContain('kv-cache-dtype: "i8"');
+
+    // Klick auf Template bearbeiten öffnet Templates mit direkter Absturzleiste
+    await fireEvent.click(within(head).getByRole('button', { name: 'Template bearbeiten' }));
+    await waitFor(() => expect(screen.getByTestId('editor')).toBeTruthy());
+    const banner = screen.getByTestId('template-run-status');
+    expect(banner.textContent).toContain('E --kv-cache-dtype fp8: unsupported');
+    expect(within(banner).getByRole('button', { name: 'Ausgabe ansehen' })).toBeTruthy();
+  });
+
+  it('START-008/AK1 (E-044): Systemprüfung klappt Weitere Engines & Varianten ein', async () => {
+    await open();
+    world.systemCheck = {
+      items: [
+        {
+          area: 'Rechner',
+          title: 'Container-Laufzeit docker',
+          status: 'info',
+          detail: 'Docker Desktop',
+          remedy: 'Wechseln',
+          fix: { engine: 'rechner', prereq: 'docker-engine', label: 'Zur Docker Engine wechseln', command: 'docker context use default' },
+        },
+        { area: 'Weitere Engines & Varianten', title: 'Paiton · Kernel 7.0.x meiden', status: 'info', detail: 'passt nicht · Hinweis', remedy: 'Paiton' },
+      ],
+      text: 'Bericht',
+    };
+    await go('Einstellungen');
+    await fireEvent.click(screen.getByRole('button', { name: 'Systemprüfung' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Prüfen' }));
+    const other = await waitFor(() => screen.getByTestId('other-prereqs'));
+    expect(other.hasAttribute('open')).toBe(false);
+    expect(other.textContent).toContain('Weitere Engines & Varianten');
+    expect(other.textContent).toContain('Paiton · Kernel 7.0.x meiden');
+  });
 });
 
 vi.setConfig({ testTimeout: 30_000 });

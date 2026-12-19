@@ -733,6 +733,11 @@ pub struct InstallPreview {
     pub version_selectable: bool,
     /// Eingaben des Rezepts mit erkanntem Vorschlag (ENG-016/AK1)
     pub inputs: Vec<InputView>,
+    /// blockierende Prüfungen mit Abhilfe-Knopf, etwa Docker Desktop oder fehlende Pakete
+    /// (ENG-014/AK2, ENG-032/AK3, E-044)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<infvr_core::syscheck::CheckItem>>", optional)]
+    pub checks: Vec<infvr_core::syscheck::CheckItem>,
 }
 
 /// Eine Eingabe des Rezepts, wie die Oberfläche sie vor dem Bezug zeigt (ENG-016/AK1).

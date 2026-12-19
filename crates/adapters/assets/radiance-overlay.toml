@@ -1,0 +1,107 @@
+# Zuordnungsdatei für Radiance (FLAG-012): Kategorie, Reihenfolge, Basis-Parameter.
+# Mitgelieferte Vorlage; eine Kopie unter ~/.config/infvr/overlays/radiance.toml geht vor.
+# Alle Namen geprüft an Radiance 2.7.0 (crates/adapters/tests/fixtures/radiance-2.7.0-help.txt).
+# Nicht genannte Schlüssel erscheinen als neu markiert; die Datei kann keinen Parameter verbergen.
+format = 1
+
+[[categories]]
+id = "essential"
+title = "Wesentliches"
+
+[[categories]]
+id = "memory"
+title = "Speicher und KV-Cache"
+
+[[categories]]
+id = "gpu"
+title = "GPU und Parallelität"
+
+[[categories]]
+id = "performance"
+title = "Leistung und Planung"
+
+[[categories]]
+id = "sampling"
+title = "Sampling"
+
+[[categories]]
+id = "speculative"
+title = "Spekulatives Decoding"
+
+[[categories]]
+id = "api"
+title = "API und Vorlagen"
+
+[[categories]]
+id = "logging"
+title = "Protokollierung und Fehlersuche"
+
+[params]
+# --- Server ---
+"server.host" = { category = "essential", priority = 10, basic = true }
+"server.port" = { category = "essential", priority = 20, basic = true }
+"server.api-key" = { category = "essential", priority = 30 }
+"server.api-key-env" = { category = "essential", priority = 40 }
+"server.download-dir" = { category = "essential", priority = 50 }
+"server.radiance-home" = { category = "essential", priority = 60 }
+"server.log" = { category = "logging", priority = 10, basic = true }
+"server.live" = { category = "logging", priority = 20 }
+"server.no-cors" = { category = "api", priority = 10 }
+"server.max-body-mib" = { category = "api", priority = 20 }
+"server.read-timeout" = { category = "api", priority = 30 }
+"server.write-timeout" = { category = "api", priority = 40 }
+
+# --- Top-level ---
+"cards" = { category = "gpu", priority = 10, basic = true }
+
+# --- Speicher ---
+"memory.gpu-headroom-mib" = { category = "memory", priority = 10, basic = true }
+"memory.gpu-memory-mib" = { category = "memory", priority = 20 }
+"memory.host-mib" = { category = "memory", priority = 30 }
+"memory.host-headroom-mib" = { category = "memory", priority = 40 }
+"memory.queue-reserve" = { category = "memory", priority = 50 }
+"memory.disk-tier" = { category = "memory", priority = 60 }
+
+# --- Planung ---
+"scheduler.max-in-flight" = { category = "performance", priority = 10, basic = true }
+"scheduler.warm-up" = { category = "performance", priority = 20 }
+"scheduler.load-timeout" = { category = "performance", priority = 30 }
+"scheduler.drain-timeout" = { category = "performance", priority = 40 }
+"scheduler.stuck-exit" = { category = "performance", priority = 50 }
+
+# --- Modelle (wiederholbarer Abschnitt `models.<id>`) ---
+"models.model" = { category = "essential", priority = 10, basic = true }
+"models.aliases" = { category = "essential", priority = 20, basic = true }
+"models.tp" = { category = "gpu", priority = 30, basic = true }
+"models.cards" = { category = "gpu", priority = 40 }
+"models.placement" = { category = "gpu", priority = 50 }
+"models.max-model-len" = { category = "memory", priority = 70, basic = true }
+"models.max-num-seqs" = { category = "memory", priority = 80, basic = true }
+"models.kv-cache-dtype" = { category = "memory", priority = 90, basic = true }
+"models.state-cache-dtype" = { category = "memory", priority = 100 }
+"models.ngram-placement" = { category = "memory", priority = 110, basic = true }
+"models.checkpoint-slots" = { category = "memory", priority = 120, basic = true }
+"models.prefix-cache-mib" = { category = "memory", priority = 130 }
+"models.host-pool-mib" = { category = "memory", priority = 140 }
+"models.embedding-placement" = { category = "memory", priority = 150 }
+"models.vision-tower-placement" = { category = "memory", priority = 160 }
+"models.weights-disk-tier" = { category = "memory", priority = 170 }
+"models.rope-scaling" = { category = "memory", priority = 180 }
+"models.park" = { category = "memory", priority = 190 }
+"models.preload" = { category = "performance", priority = 60 }
+"models.pin" = { category = "performance", priority = 70 }
+"models.max-num-batched-tokens" = { category = "performance", priority = 80 }
+"models.sched-policy" = { category = "performance", priority = 90 }
+"models.num-speculative-tokens" = { category = "speculative", priority = 10, basic = true }
+"models.draft-window" = { category = "speculative", priority = 20 }
+"models.temp" = { category = "sampling", priority = 10, basic = true }
+"models.top-p" = { category = "sampling", priority = 20, basic = true }
+"models.top-k" = { category = "sampling", priority = 30 }
+"models.min-p" = { category = "sampling", priority = 40 }
+"models.presence-penalty" = { category = "sampling", priority = 50 }
+"models.frequency-penalty" = { category = "sampling", priority = 60 }
+"models.repeat-last-n" = { category = "sampling", priority = 70 }
+"models.max-tokens-cap" = { category = "sampling", priority = 80 }
+"models.reasoning-effort" = { category = "api", priority = 50 }
+"models.reasoning-format" = { category = "api", priority = 60 }
+"models.chat-template-kwargs" = { category = "api", priority = 70 }

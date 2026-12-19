@@ -490,3 +490,28 @@ fn eng_032_ak6_version_aus_der_marke() {
         assert_eq!(found.version, version, "{image}");
     }
 }
+
+/// FLAG-012/AK1, AK2: Die mitgelieferte Zuordnungsdatei für Radiance passt zum Schema aus
+/// `radiance --help` ohne verwaiste Schlüssel.
+#[test]
+fn flag_012_radiance_zuordnung() {
+    use infvr_core::overlay::{Overlay, group};
+    let s = schema();
+    let overlay = Overlay::from_toml(RadianceAdapter.default_overlay().unwrap()).unwrap();
+    let grouped = group(&s, Some(&overlay));
+    assert!(
+        grouped.warnings.is_empty(),
+        "unbekannte Schlüssel in radiance-overlay.toml: {:?}",
+        grouped.warnings
+    );
+    let basic_models: Vec<&str> = grouped
+        .groups
+        .iter()
+        .flat_map(|g| &g.params)
+        .filter(|p| p.section == "models" && p.basic)
+        .map(|p| p.name.as_str())
+        .collect();
+    assert!(basic_models.contains(&"kv-cache-dtype"));
+    assert!(basic_models.contains(&"max-model-len"));
+    assert!(basic_models.contains(&"max-num-seqs"));
+}

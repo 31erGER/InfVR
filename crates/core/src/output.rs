@@ -158,16 +158,30 @@ pub fn strip_ansi(text: &str) -> String {
 
 fn is_error_line(line: &str) -> bool {
     let lower = line.to_ascii_lowercase();
-    !lower.starts_with("traceback")
-        && ["error", "exception", "fatal", "killed", "panic"]
+    if lower.starts_with("traceback") {
+        return false;
+    }
+    line.starts_with("E ")
+        || line.starts_with("F ")
+        || ["error", "exception", "fatal", "killed", "panic"]
             .iter()
             .any(|k| lower.contains(k))
 }
 
-/// Letzte Fehlermeldung der Ausgabe; ohne erkennbare Fehlermeldung die letzte nicht leere
-/// Zeile (PROC-005/AK1).
+/// Allgemeine Schlusszeilen, die nur auf eine frühere Ursache verweisen (PROC-005/AK1).
+fn is_generic_summary(line: &str) -> bool {
+    let lower = line.to_ascii_lowercase();
+    lower.contains("see the log")
+        || lower.contains("above the startup report")
+        || lower == "e no model started"
+        || lower.starts_with("e startup stopped:")
+}
+
+/// Letzte aussagekräftige Fehlermeldung der Ausgabe; ohne erkennbare Fehlermeldung die
+/// letzte nicht leere Zeile (PROC-005/AK1).
 pub fn last_error_line<'a>(lines: impl Iterator<Item = &'a [u8]>) -> Option<String> {
-    let mut last_error = None;
+    let mut specific_error = None;
+    let mut fallback_error = None;
     let mut last_text = None;
     for raw in lines {
         let text = strip_ansi(&String::from_utf8_lossy(raw)).trim().to_string();
@@ -175,11 +189,15 @@ pub fn last_error_line<'a>(lines: impl Iterator<Item = &'a [u8]>) -> Option<Stri
             continue;
         }
         if is_error_line(&text) {
-            last_error = Some(text.clone());
+            if is_generic_summary(&text) {
+                fallback_error = Some(text.clone());
+            } else {
+                specific_error = Some(text.clone());
+            }
         }
         last_text = Some(text);
     }
-    last_error.or(last_text)
+    specific_error.or(fallback_error).or(last_text)
 }
 
 /// Erkannter Download-Fortschritt (PROC-010/AK1).

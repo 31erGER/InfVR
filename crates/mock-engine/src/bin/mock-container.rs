@@ -149,6 +149,28 @@ fn main() -> ExitCode {
     log_call(&dir, &args);
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     match words.as_slice() {
+        ["--context", "default", "version", "--format", _] => {
+            if dir.join("default-denied").exists() {
+                eprintln!(
+                    "permission denied while trying to connect to the Docker daemon socket at unix:///var/run/docker.sock"
+                );
+                return ExitCode::from(1);
+            }
+            if dir.join("default-unavailable").exists() {
+                eprintln!(
+                    "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?"
+                );
+                return ExitCode::from(1);
+            }
+            if unavailable(&dir) {
+                return ExitCode::from(1);
+            }
+            println!(
+                "{}",
+                std::env::var("MOCK_CONTAINER_VERSION").unwrap_or_else(|_| "29.1.3".into())
+            );
+            ExitCode::SUCCESS
+        }
         ["version", "--format", _] => {
             if unavailable(&dir) {
                 return ExitCode::from(1);

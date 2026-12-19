@@ -60,8 +60,12 @@ pub struct ViewLink {
 pub const HOST_FIX: &str = "rechner";
 /// Wechselt nur, wenn die Docker Engine der Distribution erreichbar ist.
 const DOCKER_ENGINE: &str = "docker --context default version && docker context use default";
+const DOCKER_ENGINE_GROUP: &str = "sudo usermod -aG docker \"$USER\" && docker context use default && echo 'Gruppe docker gesetzt und Kontext umgestellt. Bitte neu anmelden, danach erneut prüfen.'";
 const DOCKER_GROUP: &str = "sudo usermod -aG docker \"$USER\" && echo 'Gruppe docker gesetzt. Erneut prüfen; InfVR nennt dann den nächsten Schritt.'";
 const DOCKER_START: &str = "sudo systemctl start docker";
+
+/// Bereich für Voraussetzungen nicht installierter Engines und ungenutzter Varianten (E-044).
+pub const OTHER_PREREQ_AREA: &str = "Weitere Engines & Varianten";
 
 /// Installationsbefehl einer Voraussetzung, den ein Knopf in einem Terminal ausführt
 /// (START-008). Die Anfrage dafür nennt nur Engine und Voraussetzung (AK4).
@@ -113,6 +117,8 @@ pub struct EngineFact {
     pub version: String,
     pub program: String,
     pub program_found: bool,
+    /// läuft die Installation in einem Container?
+    pub is_container: bool,
     /// Zahl der Parameter des zwischengespeicherten Schemas; `None`: noch nicht ermittelt
     pub schema_params: Option<usize>,
 }
@@ -124,6 +130,10 @@ pub struct PrereqFact {
     pub engine: String,
     /// Art des Adapters, für den Knopf „Installieren“ (START-008/AK4)
     pub kind: String,
+    /// ist mindestens eine Installation dieser Engine eingerichtet? (E-044)
+    pub installed: bool,
+    /// Kennungen der eingerichteten Rezept-Varianten (leer bei externen Installationen)
+    pub installed_variants: Vec<String>,
     pub results: Vec<PrereqCheck>,
 }
 
@@ -132,6 +142,8 @@ pub struct PrereqCheck {
     pub result: PrereqResult,
     /// wofür die Voraussetzung gilt; leer heißt für Registrieren und Bezug
     pub needed_for: Vec<Purpose>,
+    /// Kennungen der Varianten im Rezept; leer heißt für alle
+    pub variant_ids: Vec<String>,
     /// Bezeichnungen der Varianten, für deren Bezug sie gilt; leer heißt für alle
     /// (START-008/AK1)
     pub variants: Vec<String>,
@@ -168,6 +180,17 @@ pub struct SecretStoreFact {
     pub error: Option<String>,
 }
 
+/// Zustand des nativen Docker-Kontexts `default`, wenn Docker Desktop aktiv ist (E-044).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DefaultContext {
+    /// `docker --context default version` antwortet erfolgreich
+    Available,
+    /// Socket vorhanden, aber ohne Zugriff (Gruppe `docker`)
+    PermissionDenied,
+    /// Dienst läuft nicht oder nicht eingerichtet
+    Unavailable(String),
+}
+
 /// Eine Container-Laufzeit, wie die Prüfung sie vorfand (START-007/AK2).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RuntimeFact {
@@ -180,6 +203,8 @@ pub struct RuntimeFact {
     pub operating_system: Option<String>,
     /// Gruppe docker, die eingetragen ist, aber noch nicht gilt (START-008/AK10)
     pub pending_group: Option<PendingGroup>,
+    /// Zustand des nativen Kontexts `default`, nur bei Docker Desktop erhoben (E-044)
+    pub default_context: Option<DefaultContext>,
 }
 
 /// Ein Anschluss einer GPU (START-007/AK3): `/sys/class/drm/card<N>-<Anschluss>/status`.
@@ -239,28 +264,108 @@ fn docker_desktop(os: &str) -> bool {
     os.contains("Docker Desktop")
 }
 
-/// Punkt zu einer Container-Laufzeit (START-007/AK2, START-008/AK9).
-pub(crate) fn runtime_item(rt: &RuntimeFact, unavailable: Option<&str>) -> CheckItem {
+/// Punkt zu einer Container-Laufzeit (START-007/AK2, START-008/AK9, E-044).
+pub(crate) fn runtime_item(
+    rt: &RuntimeFact,
+    has_container_engine: bool,
+    unavailable: Option<&str>,
+) -> CheckItem {
     let area = "Rechner";
     let title = format!("Container-Laufzeit {}", rt.program);
     match (&rt.version, &rt.error) {
         (Some(v), _) => {
             let os = rt.operating_system.clone().unwrap_or_default();
             if docker_desktop(&os) {
-                let mut entry = item(
-                    area,
-                    title,
-                    CheckStatus::Warning,
-                    format!("Version {v}, ohne Administratorrechte erreichbar · {os}: virtuelle Maschine ohne die Gerätedateien des Rechners"),
-                    Some("Docker Engine der Distribution verwenden (etwa `docker context use default`); Docker Desktop reicht die GPU nicht durch.".into()),
+                let status = if has_container_engine {
+                    CheckStatus::Warning
+                } else {
+                    CheckStatus::Info
+                };
+                let base_detail = format!(
+                    "Version {v}, ohne Administratorrechte erreichbar · {os}: virtuelle Maschine ohne die Gerätedateien des Rechners"
                 );
-                // START-008/AK9
-                entry.fix = Some(host_fix(
-                    unavailable,
-                    "docker-engine",
-                    "Zur Docker Engine wechseln",
-                    DOCKER_ENGINE,
-                ));
+                let mut entry = match &rt.default_context {
+                    None | Some(DefaultContext::Available) => {
+                        let mut e = item(
+                            area,
+                            title,
+                            status,
+                            base_detail,
+                            Some("Docker Engine der Distribution verwenden (etwa `docker context use default`); Docker Desktop reicht die GPU nicht durch.".into()),
+                        );
+                        // START-008/AK9
+                        e.fix = Some(host_fix(
+                            unavailable,
+                            "docker-engine",
+                            "Zur Docker Engine wechseln",
+                            DOCKER_ENGINE,
+                        ));
+                        e
+                    }
+                    Some(DefaultContext::PermissionDenied) => {
+                        if let Some(group) = &rt.pending_group {
+                            item(
+                                area,
+                                title,
+                                status,
+                                format!("{base_detail} · Kontext default: {}", group.detail()),
+                                Some(format!(
+                                    "{} Danach `docker context use default` ausführen.",
+                                    group.remedy()
+                                )),
+                            )
+                        } else {
+                            let mut e = item(
+                                area,
+                                title,
+                                status,
+                                format!("{base_detail} · native Docker Engine auf Kontext default ohne Benutzerzugriff"),
+                                Some("Zur Gruppe docker hinzufügen und auf die Docker Engine der Distribution wechseln (`docker context use default`); Docker Desktop reicht die GPU nicht durch.".into()),
+                            );
+                            e.fix = Some(host_fix(
+                                unavailable,
+                                "docker-engine-gruppe",
+                                "Gruppe docker & wechseln",
+                                DOCKER_ENGINE_GROUP,
+                            ));
+                            e
+                        }
+                    }
+                    Some(DefaultContext::Unavailable(reason)) => {
+                        let lower = reason.to_lowercase();
+                        if lower.contains("is the docker daemon running")
+                            && !lower.contains("desktop")
+                        {
+                            let mut e = item(
+                                area,
+                                title,
+                                status,
+                                format!(
+                                    "{base_detail} · native Docker Engine im Kontext default läuft nicht"
+                                ),
+                                Some(format!(
+                                    "Docker Desktop reicht die GPU nicht durch. Den Dienst Docker der Distribution starten (`{DOCKER_START}`) und danach `docker context use default` ausführen; ist sie nicht installiert, siehe https://docs.docker.com/engine/install/."
+                                )),
+                            );
+                            e.fix = Some(host_fix(
+                                unavailable,
+                                "docker-starten",
+                                "Docker starten",
+                                DOCKER_START,
+                            ));
+                            e
+                        } else {
+                            item(
+                                area,
+                                title,
+                                status,
+                                format!("{base_detail} · im Kontext default ist keine native Docker Engine erreichbar"),
+                                Some("Docker Desktop reicht die GPU nicht durch. Die Docker Engine der Distribution einrichten (https://docs.docker.com/engine/install/) und danach `docker context use default` ausführen.".into()),
+                            )
+                        }
+                    }
+                };
+                entry.status = status;
                 entry
             } else {
                 item(
@@ -359,9 +464,14 @@ fn host_items(facts: &SystemFacts, out: &mut Vec<CheckItem>) {
             ),
         ));
     }
-    // START-007/AK2
+    // START-007/AK2, E-044
+    let has_container_engine = facts.engines.iter().any(|e| e.is_container);
     for rt in &host.runtimes {
-        out.push(runtime_item(rt, facts.fix_unavailable.as_deref()));
+        out.push(runtime_item(
+            rt,
+            has_container_engine,
+            facts.fix_unavailable.as_deref(),
+        ));
     }
     // START-007/AK3
     if host.displays.is_empty() {
@@ -481,8 +591,8 @@ fn prereq_fix(kind: &str, p: &PrereqResult, unavailable: Option<&str>) -> Option
     })
 }
 
-/// Eine fehlende Voraussetzung an ihrer Variante im Assistenten (START-003/AK7).
-pub(crate) fn missing_item(kind: &str, p: &PrereqResult, unavailable: Option<&str>) -> CheckItem {
+/// Eine fehlende Voraussetzung an ihrer Variante im Assistenten oder Dialog (START-003/AK7, ENG-014/AK2).
+pub fn missing_item(kind: &str, p: &PrereqResult, unavailable: Option<&str>) -> CheckItem {
     let mut detail = match p.status {
         PrereqStatus::Outdated => "passt nicht",
         _ => "fehlt",
@@ -642,15 +752,27 @@ fn engine_items(facts: &SystemFacts, out: &mut Vec<CheckItem>) {
 }
 
 fn prereq_items(facts: &SystemFacts, out: &mut Vec<CheckItem>) {
+    let mut other = Vec::new();
     for group in &facts.prerequisites {
         for check in &group.results {
             let p = &check.result;
-            // START-008/AK1: Mangel, wenn jeder Weg zur Engine die Voraussetzung braucht (Start,
-            // oder ohne Angabe Registrieren und Bezug zugleich, für alle Varianten) und die
-            // Angabe geprüft und blockierend ist; sonst Warnung.
+            let variant_matches = check.variant_ids.is_empty()
+                || group.installed_variants.is_empty()
+                || check
+                    .variant_ids
+                    .iter()
+                    .any(|id| group.installed_variants.iter().any(|iv| iv == id));
+            let relevant = group.installed && variant_matches;
+            let hint_only = p.severity == crate::prereq::Severity::Hint || !p.checked;
+            // START-008/AK1 (E-044): Mangel (rot) nur bei installierter Engine auf jedem Weg,
+            // Warnung (gelb) bei relevanter blockierender Voraussetzung; Hinweise, Ungeprüftes
+            // sowie nicht installierte Engines / ungenutzte Varianten bleiben Hinweis (Info).
             let every_way = check.variants.is_empty()
+                && check.variant_ids.is_empty()
                 && (check.needed_for.is_empty() || check.needed_for.contains(&Purpose::Start));
-            let lack = if p.blocking && every_way {
+            let lack = if !relevant || hint_only {
+                CheckStatus::Info
+            } else if p.blocking && every_way {
                 CheckStatus::Error
             } else {
                 CheckStatus::Warning
@@ -704,8 +826,13 @@ fn prereq_items(facts: &SystemFacts, out: &mut Vec<CheckItem>) {
                     )
                 })
             });
+            let area = if relevant {
+                "Voraussetzungen"
+            } else {
+                OTHER_PREREQ_AREA
+            };
             let mut entry = item(
-                "Voraussetzungen",
+                area,
                 format!("{} · {}", group.engine, p.title),
                 status,
                 detail,
@@ -713,9 +840,14 @@ fn prereq_items(facts: &SystemFacts, out: &mut Vec<CheckItem>) {
             );
             // START-008/AK2, AK5: Knopf mit dem Befehl der Distribution
             entry.fix = prereq_fix(&group.kind, p, facts.fix_unavailable.as_deref());
-            out.push(entry);
+            if relevant {
+                out.push(entry);
+            } else {
+                other.push(entry);
+            }
         }
     }
+    out.extend(other);
 }
 
 fn dir_items(facts: &SystemFacts, out: &mut Vec<CheckItem>) {
@@ -892,11 +1024,14 @@ mod tests {
                 version: "0.34.0".into(),
                 program: "/opt/vllm/bin/vllm".into(),
                 program_found: true,
+                is_container: false,
                 schema_params: Some(212),
             }],
             prerequisites: vec![PrereqFact {
                 engine: "vLLM".into(),
                 kind: "vllm".into(),
+                installed: true,
+                installed_variants: vec![],
                 results: vec![PrereqCheck {
                     result: PrereqResult {
                         id: "python".into(),
@@ -912,6 +1047,7 @@ mod tests {
                         source: String::new(),
                     },
                     needed_for: vec![Purpose::Register],
+                    variant_ids: vec![],
                     variants: vec![],
                 }],
             }],
@@ -942,6 +1078,7 @@ mod tests {
                     error: None,
                     operating_system: Some("Ubuntu 24.04.3 LTS".into()),
                     pending_group: None,
+                    default_context: None,
                 }],
                 displays: vec![DisplayFact {
                     card: "card1".into(),
@@ -1014,9 +1151,9 @@ mod tests {
         assert!(r.text.contains("Ergebnis: 1 Fehler, 2 Warnungen"));
     }
 
-    /// START-008/AK1: Mangel (rot), wenn jeder Weg zur Engine die Voraussetzung braucht;
-    /// nur für Varianten oder selbst installierte Engines eine Warnung mit den Varianten;
-    /// ungeprüft oder Hinweis nie ein Mangel.
+    /// START-008/AK1 (E-044): Mangel (rot), wenn jeder Weg zur installierten Engine die
+    /// Voraussetzung braucht; Warnung (gelb) bei relevanter Variante; Hinweise, Ungeprüftes
+    /// sowie nicht installierte Engines / ungenutzte Varianten werden Hinweis (`Info`).
     #[test]
     fn start_008_ak1_rot_nur_wenn_erforderlich() {
         let status = |needed_for: Vec<Purpose>, variants: Vec<String>, blocking: bool| {
@@ -1057,11 +1194,49 @@ mod tests {
             status(vec![Purpose::Register], vec![], true).status,
             CheckStatus::Warning
         );
-        // Hinweis oder ungeprüft: `blocking` ist dann nicht gesetzt (ENG-030/AK3)
+        // Hinweis (`Severity::Hint`) und ungeprüft (`checked = false`) bleiben Info (E-044).
+        let mut hint_facts = healthy();
+        {
+            let c = &mut hint_facts.prerequisites[0].results[0];
+            c.result.status = PrereqStatus::Missing;
+            c.result.blocking = false;
+            c.result.severity = crate::prereq::Severity::Hint;
+        }
         assert_eq!(
-            status(vec![Purpose::Start], vec![], false).status,
-            CheckStatus::Warning
+            find(&report(&hint_facts), "Voraussetzungen")[0].status,
+            CheckStatus::Info
         );
+        {
+            let c = &mut hint_facts.prerequisites[0].results[0];
+            c.result.severity = crate::prereq::Severity::Block;
+            c.result.checked = false;
+        }
+        assert_eq!(
+            find(&report(&hint_facts), "Voraussetzungen")[0].status,
+            CheckStatus::Info
+        );
+
+        // Nicht installierte Engine und ungenutzte Variante stehen unter „Weitere Engines & Varianten“ als Info.
+        let mut other_facts = healthy();
+        other_facts.prerequisites[0].installed = false;
+        other_facts.prerequisites[0].results[0].result.status = PrereqStatus::Missing;
+        other_facts.prerequisites[0].results[0].result.blocking = true;
+        let r = report(&other_facts);
+        assert!(find(&r, "Voraussetzungen").is_empty());
+        let other = find(&r, OTHER_PREREQ_AREA);
+        assert_eq!(other.len(), 1);
+        assert_eq!(other[0].status, CheckStatus::Info);
+
+        let mut unused_variant = healthy();
+        unused_variant.prerequisites[0].installed = true;
+        unused_variant.prerequisites[0].installed_variants = vec!["vorgebaut".into()];
+        unused_variant.prerequisites[0].results[0].variant_ids = vec!["quellcode".into()];
+        unused_variant.prerequisites[0].results[0].variants = vec!["Aus dem Quellcode".into()];
+        unused_variant.prerequisites[0].results[0].result.status = PrereqStatus::Missing;
+        unused_variant.prerequisites[0].results[0].result.blocking = true;
+        let r = report(&unused_variant);
+        assert!(find(&r, "Voraussetzungen").is_empty());
+        assert_eq!(find(&r, OTHER_PREREQ_AREA)[0].status, CheckStatus::Info);
     }
 
     /// START-008/AK2, AK5: Knopf mit dem Befehl der Distribution, gesperrt mit Grund.
@@ -1111,6 +1286,11 @@ mod tests {
         let mut facts = healthy();
         assert!(runtime(&facts).fix.is_none());
         facts.host.runtimes[0].operating_system = Some("Docker Desktop".into());
+        // Ohne Container-Engine ist Docker Desktop ein Hinweis (E-044), mit Container-Engine Warnung.
+        assert_eq!(runtime(&facts).status, CheckStatus::Info);
+        facts.engines[0].is_container = true;
+        assert_eq!(runtime(&facts).status, CheckStatus::Warning);
+        facts.engines[0].is_container = false;
         let fix = runtime(&facts).fix.unwrap();
         assert_eq!(
             (fix.engine.as_str(), fix.prereq.as_str()),
@@ -1118,6 +1298,16 @@ mod tests {
         );
         assert_eq!(fix.label, "Zur Docker Engine wechseln");
         assert_eq!(fix.command, DOCKER_ENGINE);
+
+        // Kontext default mit fehlenden Rechten → Gruppe docker & wechseln
+        facts.host.runtimes[0].default_context = Some(DefaultContext::PermissionDenied);
+        let fix = runtime(&facts).fix.unwrap();
+        assert_eq!(fix.prereq, "docker-engine-gruppe");
+        // Kontext default ohne laufenden Dienst → kein defekter Wechsel-Knopf
+        facts.host.runtimes[0].default_context =
+            Some(DefaultContext::Unavailable("connect: no such file".into()));
+        assert!(runtime(&facts).fix.is_none());
+        facts.host.runtimes[0].default_context = None;
 
         let rt = &mut facts.host.runtimes[0];
         rt.version = None;

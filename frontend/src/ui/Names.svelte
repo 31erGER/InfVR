@@ -2,7 +2,7 @@
   // Modellnamen (UI-009/AK2, AK4, UI-006): je Template eine Zeile mit Name, Zustand und einer
   // Hauptaktion; der Rest liegt im Menü (UI-012/AK6). Standard-Templates mit Modellnamen
   // stehen darunter eingeklappt (CMD-010/AK4).
-  import { modelName, templateState } from '../lib/gateway';
+  import { modelName, paramSummary, templateState } from '../lib/gateway';
   import { store } from '../lib/store.svelte';
   import type { ServerPreset } from '../lib/types';
   import CopyButton from './CopyButton.svelte';
@@ -35,13 +35,14 @@
   {@const s = templateState(p, store)}
   {@const name = modelName(p)}
   {@const active = store.isActive(p)}
+  {@const summary = paramSummary(p)}
   <li data-testid="template-{p.id}">
     <LiveMark state={store.run?.preset_id === p.id ? slotState(store.state) : 'empty'} />
     <div class="what">
       <div class="first">
         {#if name}<span class="mono name">{name}</span><CopyButton text={name} label="Modellname {name} kopieren" />{:else}<span class="name">{p.name}</span>{/if}
       </div>
-      <span class="muted second">{name ? p.name : 'ohne Modellnamen'}, {modelOf.has(p.id) ? `${modelOf.get(p.id)}, ` : ''}{engineOf(p) ?? 'Engine nicht mehr vorhanden'}</span>
+      <span class="muted second">{name ? p.name : 'ohne Modellnamen'}, {modelOf.has(p.id) ? `${modelOf.get(p.id)}, ` : ''}{engineOf(p) ?? 'Engine nicht mehr vorhanden'}{#if summary.length} · {summary.join(' · ')}{/if}</span>
     </div>
     <div class="marks">
       {#if fixed && store.target?.target?.id === p.id}<span class="chip" title="Clients mit dem festen Namen bekommen dieses Template">{fixed}</span>{/if}

@@ -22,6 +22,7 @@
   let s = $derived(store.state);
   let slot = $derived(slotState(s));
   let preset = $derived(store.findPreset(store.run?.preset_id));
+  let isStandard = $derived(!!preset && store.standards.some((st) => st.preset.id === preset!.id));
   let title = $derived(slot === 'empty' && !store.run ? 'Kein Modell geladen' : (preset?.name ?? store.run?.label ?? 'Server'));
   let rate = $derived(metrics.throughput?.available ? metrics.throughput.tokens_per_s : null);
   $effect(() => metrics.use());
@@ -57,6 +58,7 @@
       {#if 'pid' in s}<div><dt>Prozess</dt><dd class="mono">{s.pid}</dd></div>{/if}
     </dl>
     <div class="acts">
+      {#if s.state === 'crashed' && preset}<button onclick={() => store.openTemplate(preset!.id)}><Icon name="edit" size={18} />{isStandard ? 'Template anpassen' : 'Template bearbeiten'}</button>{/if}
       {#if s.state === 'crashed'}<button class="ghost" onclick={() => store.attempt(() => transport.invoke('acknowledge'))}>Zur Kenntnis genommen</button>{/if}
       {#if store.run}<button onclick={() => store.attempt(() => transport.invoke('server.restart'))} disabled={s.state === 'stopping'}><Icon name="restart" size={18} />{isRunning(s) ? 'Neu starten' : 'Erneut starten'}</button>{/if}
       {#if isRunning(s)}<button class="danger" onclick={() => store.stopServer()} disabled={s.state === 'stopping'}><Icon name="stop" size={18} />Stopp</button>{/if}
@@ -81,6 +83,10 @@
               <dl class="flags lined">
                 {#each params as p}<div><dt class="mono">{p.flag}</dt><dd class="mono">{p.value || 'an'}</dd></div>{/each}
               </dl>
+            {/if}
+            {#if store.run.config_file}
+              <div class="row"><h3 class="grow">Konfigurationsdatei</h3><CopyButton text={store.run.config_file} label="Konfigurationsdatei kopieren" /></div>
+              <pre class="output mono config" data-testid="server-config">{store.run.config_file}</pre>
             {/if}
             <div class="row"><h3 class="grow">Befehl</h3><CopyButton text={store.run.command_line} label="Befehl kopieren" /></div>
             <p class="output mono command">{store.run.command_line}</p>
@@ -200,6 +206,12 @@
     overflow-wrap: anywhere;
   }
   .command {
+    overflow-wrap: anywhere;
+  }
+  .config {
+    margin: 0;
+    overflow: auto;
+    white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
   /* geteilter Baustein ohne eigene Karte */

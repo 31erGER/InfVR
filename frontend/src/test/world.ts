@@ -82,6 +82,8 @@ export function makeWorld() {
     throughput: { available: true, tokens_per_s: 180, metric: 'tokens_total', note: null } as unknown,
     /** Antwort auf das Speichern; ein Fehler lässt die Eingaben stehen */
     saveError: null as string | null,
+    /** Antwort auf `system.check`, wenn ein Test die Systemprüfung öffnet */
+    systemCheck: null as unknown,
   };
 }
 export type World = ReturnType<typeof makeWorld>;
@@ -164,6 +166,8 @@ export function handlerFor(world: () => World): Handler {
         return { store: 'Schlüsselbund', persistent: true, secrets: [] };
       case 'system.info':
         return { version: '0.1.0', mode: 'server', container: false };
+      case 'system.check':
+        return w.systemCheck;
       default:
         return null;
     }

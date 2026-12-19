@@ -99,6 +99,25 @@ fn proc_005_ak1_letzte_fehlermeldung() {
         Some("hello")
     );
     assert_eq!(last_error_line(std::iter::empty()), None);
+
+    // Radiance schreibt `E …` vor dem Startup-Bericht und danach allgemeine Schlusszeilen.
+    let radiance: Vec<Vec<u8>> = [
+        "I vocab: 248077 tokens",
+        "E --kv-cache-dtype fp8: the 'qwen35_fp8' plugin does not serve an E4M3 cache for this model; i8 is the 8-bit cache",
+        "I STARTUP REPORT -- radiance 2.10.1 -- STARTUP STOPPED",
+        "E startup stopped: unsupported (the reason is said above the startup report)",
+        "E model qwen3.8-27b: not loaded: startup failed with unsupported (see the log)",
+        "E no model started",
+    ]
+    .iter()
+    .map(|s| s.as_bytes().to_vec())
+    .collect();
+    assert_eq!(
+        last_error_line(radiance.iter().map(Vec::as_slice)).as_deref(),
+        Some(
+            "E --kv-cache-dtype fp8: the 'qwen35_fp8' plugin does not serve an E4M3 cache for this model; i8 is the 8-bit cache"
+        )
+    );
 }
 
 /// RES-005/AK2 (Terminalausgabe): Ungültiges UTF-8 und Steuerzeichen führen nicht zum Absturz.

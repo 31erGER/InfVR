@@ -117,3 +117,43 @@ export function deleteWarning(p: ServerPreset): string {
   const standard = p.default_for_model ? ' Es ist das bevorzugte Template seines Modells.' : '';
   return `Template „${p.name}“ löschen?${standard}${gone}`;
 }
+
+function leafKey(key: string): string {
+  const dot = key.lastIndexOf('.');
+  const raw = dot >= 0 ? key.slice(dot + 1) : key;
+  return raw.replace(/^--+/, '');
+}
+
+function formatTokens(n: number): string {
+  if (n >= 1000) {
+    const k = Math.round(n / 1000);
+    return `${k}k Kontext`;
+  }
+  return `${n} Kontext`;
+}
+
+/**
+ * Kurze Übersicht der wichtigsten gesetzten Parameter eines Templates (bis zu 3 Einträge),
+ * unabhängig vom Schema-Format der Engine (CLI-Flags oder YAML-Abschnitte).
+ */
+export function paramSummary(p: ServerPreset): string[] {
+  const byLeaf = new Map<string, unknown>();
+  for (const [k, v] of Object.entries(p.settings.values ?? {})) {
+    const leaf = leafKey(k);
+    if (!byLeaf.has(leaf)) byLeaf.set(leaf, v);
+  }
+  const out: string[] = [];
+  const ctx = byLeaf.get('max-model-len') ?? byLeaf.get('ctx-size');
+  if (typeof ctx === 'number' && ctx > 0) out.push(formatTokens(ctx));
+  const kv = byLeaf.get('kv-cache-dtype') ?? byLeaf.get('kv') ?? byLeaf.get('cache-type-k');
+  if (typeof kv === 'string' && kv) out.push(`KV ${kv}`);
+  const seqs = byLeaf.get('max-num-seqs') ?? byLeaf.get('parallel');
+  if (typeof seqs === 'number' && seqs > 0) out.push(seqs === 1 ? '1 Sitzung' : `${seqs} parallel`);
+  const ngram = byLeaf.get('ngram-placement');
+  if (typeof ngram === 'string' && ngram) out.push(`N-Gramm ${ngram}`);
+  const weights = byLeaf.get('weights');
+  if (typeof weights === 'string' && weights) out.push(weights);
+  const gpuLayers = byLeaf.get('n-gpu-layers');
+  if (gpuLayers !== undefined && gpuLayers !== '') out.push(`GPU ${String(gpuLayers)}`);
+  return out.slice(0, 3);
+}

@@ -13,7 +13,7 @@ Beim Aufräumen der Empfehlungsliste am 17.12.2026 gelesen: Die Qwen4-Dateien vo
 
 - Dateinamen, Größen und GPU-Speicher stehen nach Dateiliste und Modellkarte in der Liste und gelten als geprüft. Die älteren Dateinamen stehen als `other_names` dabei, damit eine schon vorhandene Datei ihr Template findet.
 - Templates für Qwen4: `kv-cache-dtype = i8` und `checkpoint-slots = 32` nach der Modellkarte statt ungesetzt und 0; Kontext 262144 nach der Anleitung des Auftraggebers statt 131072. `ngram-placement` bleibt `disk` wie auf der Modellkarte.
-- Neu: Qwen3.8-27B IQ5R als Eintrag und Template mit den Werten der Anleitung.
+- Neu: Qwen3.8-27B IQ5R als Eintrag und Template mit den Werten der Anleitung. **Korrektur am 18.12.2026 (belegt an Radiance 2.10.1 auf R9700):** `kv-cache-dtype = "i8"` statt `"fp8"`, weil das Plugin `qwen35_fp8` keinen E4M3-Cache für dieses Modell unterstützt und ausdrücklich `i8` als 8-Bit-KV-Cache verlangt (übereinstimmend mit `radiance --help`).
 - Alle Templates bleiben „ungeprüft", bis sie auf dem Zielrechner liefen.
 
 ## Begründung

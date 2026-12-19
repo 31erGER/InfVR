@@ -617,6 +617,32 @@ impl App {
         let Some(spec) = v.container.clone().filter(|_| v.is_container()) else {
             return Ok(None);
         };
+        // ENG-014/AK2, ENG-032/AK3, E-044: vor dem Laden eines Images prüfen, ob die
+        // Container-Laufzeit nutzbar ist (etwa kein Docker Desktop) und alle blockierenden
+        // Voraussetzungen erfüllt sind.
+        let host = self.host_for_setup();
+        if let Some(need) = infvr_core::setup::runtime_need(&host) {
+            let remedy = need.remedy.map(|r| format!(" — {r}")).unwrap_or_default();
+            return Err(err(
+                ErrorKind::NotAllowed,
+                format!("{}: {}{remedy}", need.title, need.detail),
+            ));
+        }
+        let missing: Vec<String> =
+            super::check_recipe_for(&recipe, infvr_core::recipe::Purpose::Install, variant)
+                .into_iter()
+                .filter(|r| r.blocking)
+                .map(|r| r.title)
+                .collect();
+        if !missing.is_empty() {
+            return Err(err(
+                ErrorKind::NotAllowed,
+                format!(
+                    "Voraussetzungen fehlen oder sind veraltet: {}",
+                    missing.join(", ")
+                ),
+            ));
+        }
         let mut inputs = inputs;
         for (id, default) in self.input_defaults(adapter.as_ref(), variant) {
             inputs.entry(id).or_insert(default);

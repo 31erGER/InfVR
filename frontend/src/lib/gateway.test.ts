@@ -6,6 +6,7 @@ import {
   deleteWarning,
   durationText,
   gatewayStateText,
+  paramSummary,
   resultText,
 } from './gateway';
 import type { GatewayStatus, ServerPreset } from './types';
@@ -83,5 +84,30 @@ describe('Modell-Endpunkt', () => {
     expect(deleteWarning(preset('A'))).toBe('Template „A“ löschen?');
     expect(deleteWarning(preset('B', true))).toContain('bevorzugte Template');
     expect(deleteWarning({ ...preset('B', true), aliases: ['qwen'] })).toContain('Anfragen nach „qwen“ erreichen danach kein Modell mehr.');
+  });
+
+  it('paramSummary: kompakte Kennwerte für Radiance, llama.cpp und Paiton', () => {
+    const rad = preset('Qwen3.8');
+    rad.settings.values = {
+      'models[qwen3.8-27b].max-model-len': 200000,
+      'models[qwen3.8-27b].kv-cache-dtype': 'i8',
+      'models[qwen3.8-27b].max-num-seqs': 4,
+    };
+    expect(paramSummary(rad)).toEqual(['200k Kontext', 'KV i8', '4 parallel']);
+
+    const single = preset('Lang');
+    single.settings.values = {
+      'models[qwen4].max-num-seqs': 1,
+      'models[qwen4].ngram-placement': 'ram',
+    };
+    expect(paramSummary(single)).toEqual(['1 Sitzung', 'N-Gramm ram']);
+
+    const llama = preset('GGUF');
+    llama.settings.values = { '--ctx-size': 65536, '--n-gpu-layers': 'all' };
+    expect(paramSummary(llama)).toEqual(['66k Kontext', 'GPU all']);
+
+    const paiton = preset('Paiton');
+    paiton.settings.values = { '--weights': '4bit', '--kv': 'fp8' };
+    expect(paramSummary(paiton)).toEqual(['KV fp8', '4bit']);
   });
 });

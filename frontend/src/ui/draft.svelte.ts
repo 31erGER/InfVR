@@ -185,14 +185,14 @@ class TemplateDraft {
     this.saveAs = suggestSaveAs(this.draft, this.standard, store.allPresets());
   }
 
-  async saveUnder() {
-    if (!this.draft || !this.saveAs?.name.trim()) return;
+  async saveUnder(): Promise<ServerPreset | null> {
+    if (!this.draft || !this.saveAs?.name.trim()) return null;
     const preset = savedAs($state.snapshot(this.draft) as ServerPreset, this.saveAs, crypto.randomUUID());
     const r = await store.attempt(() => transport.invoke('presets.save', { preset }));
     if (r === undefined) {
       this.saveAsError = store.error;
       store.error = null;
-      return;
+      return null;
     }
     this.saveAs = null;
     // Das Original bleibt, wie es gespeichert war (CMD-004/AK2).
@@ -200,6 +200,7 @@ class TemplateDraft {
     await store.refreshPresets();
     store.selectedPresetId = preset.id;
     ui.say('Als eigenes Template gespeichert');
+    return store.findPreset(preset.id) ?? preset;
   }
 
   async remove() {
