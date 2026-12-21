@@ -4,6 +4,13 @@ Alle wesentlichen Änderungen an InfVR werden in dieser Datei dokumentiert. Das 
 
 Neue Version setzen: `bash tools/version.sh patch|minor|major|<X.Y.Z>` (hält `Cargo.toml`, `Cargo.lock`, `crates/app-tauri/tauri.conf.json`, `frontend/package.json` und `frontend/package-lock.json` synchron).
 
+## [0.4.2] — 2026-12-21
+
+### Neu
+- **Effektive Kontextlänge auf der Serveransicht (`UI-008/AK6`):** Die Serveransicht zeigt die vom laufenden Server tatsächlich verwendete Kontextlänge in Token (bei llama.cpp je Slot aus `GET /slots`), auch wenn `--ctx-size` ungesetzt ist und `--fit` die Länge bestimmt hat; sonst „nicht verfügbar“. Neuer Befehl `server.context`, nur auf Anfrage.
+- **Effektive Kontextlänge am Modell-Endpunkt (`GW-002/AK4`):** `GET /v1/models` nennt für das laufende Preset die effektive Kontextlänge der Engine (kleinste `n_ctx` je Slot) unter Alias, festem Namen und `active`, auch wenn `--ctx-size` ungesetzt ist und `--fit` die Länge bestimmt hat; die Ausgabelänge wird daraus abgeleitet. Clients wie Pi sehen damit die echte Grenze und können autokompaktieren; nicht laufende Presets nennen weiterhin die Preset- oder Kataloglänge. Solange kein Server bereit ist, bleibt für das zuletzt gestartete Preset und das Ziel des festen Namens die zuletzt gemeldete Länge stehen, damit neue Sitzungen nicht auf den Standardwert 33k zurückfallen.
+- **GPU-Speicher-Aufteilung auf der Startseite (`UI-013/AK7`):** Läuft ein Server, zerlegt der GPU-Speicher-Ring das gemessene Belegte in Modell, Drafter und Vision (Dateigrößen der geladenen Dateien) und den Rest als Kontext-Anteil, solange die gemessene Kontextlänge vorliegt; ohne sie heißt der Rest „Sonstiges belegt“. Der Kontext-Anteil ist der Rest nach Abzug der Modelldateien (KV-Cache, Puffer, Treiber) und wird als solcher benannt; passt die Summe der Dateien nicht ins Belegte, bleibt es bei Belegt/Frei.
+
 ## [0.4.0] — 2026-12-21
 
 ### Neu

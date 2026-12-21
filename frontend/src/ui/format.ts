@@ -1,6 +1,6 @@
 // Texte und Zahlen der neuen Oberfläche, ohne Darstellung.
 import { isRunning } from '../lib/store.svelte';
-import type { ServerState } from '../lib/types';
+import type { EffectiveContext, ServerState } from '../lib/types';
 
 /** Zustand des Steckplatzes (UI-012/AK2) */
 export type SlotState = 'empty' | 'loading' | 'ready' | 'stopping' | 'crashed';
@@ -17,6 +17,22 @@ export const slotText: Record<SlotState, string> = {
   stopping: 'wird beendet',
   crashed: 'abgestürzt',
 };
+
+/**
+ * Effektive Kontextlänge des laufenden Servers (UI-008/AK6): die gemeldete Länge,
+ * nie die Preset-Angabe. Bei mehreren Slots der Wert je Slot, bei unterschiedlichen
+ * Längen der Bereich; ohne Meldung der Engine „nicht verfügbar“.
+ */
+export function contextText(ctx: EffectiveContext | null): string {
+  if (!ctx?.available || ctx.min_tokens == null || ctx.max_tokens == null) return 'nicht verfügbar';
+  const slots = ctx.slots ?? 1;
+  if (ctx.max_tokens === ctx.min_tokens) {
+    return slots > 1
+      ? `${number(ctx.min_tokens)} Token je Slot (${slots} Slots)`
+      : `${number(ctx.min_tokens)} Token`;
+  }
+  return `${number(ctx.min_tokens)}–${number(ctx.max_tokens)} Token je Slot (${slots} Slots)`;
+}
 
 /** Zeit seit einem Zeitpunkt in der größten passenden Einheit, etwa „1 h 12 min“. */
 export function since(startedMs: number, nowMs: number): string {

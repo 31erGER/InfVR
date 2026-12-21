@@ -4,7 +4,7 @@
 import { untrack } from 'svelte';
 import { store } from '../lib/store.svelte';
 import { transport } from '../lib/transport';
-import type { Telemetry, Throughput } from '../lib/types';
+import type { EffectiveContext, Telemetry, Throughput } from '../lib/types';
 
 /** Zahl der gemerkten Messungen: bei einer alle 2 s die letzten 2 Minuten */
 export const HISTORY = 60;
@@ -15,6 +15,8 @@ const runOf = (s: { pid: number; started_at_ms: number }) => `${s.pid}/${s.start
 class Metrics {
   telemetry = $state<Telemetry | null>(null);
   error = $state<string | null>(null);
+  /** Effektive Kontextlänge des laufenden Servers (UI-008/AK6) */
+  context = $state<EffectiveContext | null>(null);
   /** Durchsatz und sein Verlauf gehören zu einem Lauf; der nächste beginnt leer. */
   private measured = $state<{ run: string; throughput: Throughput | null; rates: number[] }>({ run: '', throughput: null, rates: [] });
   /** Auslastung in Prozent je GPU-Nummer, älteste zuerst */
@@ -55,7 +57,7 @@ class Metrics {
   private async read() {
     if (this.busy || document.visibilityState === 'hidden') return;
     this.busy = true;
-    await Promise.all([this.readGpus(), this.readThroughput()]);
+    await Promise.all([this.readGpus(), this.readThroughput(), this.readContext()]);
     this.busy = false;
   }
 
@@ -70,6 +72,20 @@ class Metrics {
       this.utilization = next;
     } catch (e) {
       this.error = (e as Error).message;
+    }
+  }
+
+  private async readContext() {
+    const s = store.state;
+    if (s.state !== 'ready') {
+      this.context = null;
+      return;
+    }
+    try {
+      const c = await transport.invoke<EffectiveContext | null>('server.context');
+      this.context = c && typeof c === 'object' && 'available' in c ? c : null;
+    } catch {
+      this.context = null;
     }
   }
 

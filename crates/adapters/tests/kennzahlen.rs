@@ -30,3 +30,15 @@ fn ui_008_ak4_zaehler_nur_wo_belegt() {
     assert_eq!(metric("radiance"), None);
     assert_eq!(metric("paiton"), None);
 }
+
+/// Endpunkt der effektiven Kontextlänge je Adapter (UI-008/AK6): nur llama.cpp
+/// meldet sie je Slot unter `/slots` (tools/server/README.md, gelesen 21.12.2026).
+#[test]
+fn ui_008_ak6_kontext_endpunkt_nur_wo_belegt() {
+    let path = |kind: &str| by_kind(kind).unwrap().context_path();
+    assert_eq!(path("llamacpp"), Some("/slots"));
+    assert_eq!(path("vllm"), None);
+    assert_eq!(path("mock"), None);
+    assert_eq!(path("radiance"), None);
+    assert_eq!(path("paiton"), None);
+}

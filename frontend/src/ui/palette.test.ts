@@ -35,6 +35,8 @@ const PAIRS: Pair[] = [
   { group: 'Fundstelle im Terminal', fg: ['--well-text', '--term-ok', '--term-warn', '--term-red', '--term-blue', '--term-magenta', '--term-cyan', '--term-dim'], bg: ['--term-hit'], over: '--well', min: TEXT },
   { group: 'Rand des Eingabefelds', fg: ['--field-border'], bg: ['--surface', '--field-bg', '--float-bg'], min: GRAPHIC },
   { group: 'Füllung gegen Spur', fg: ['--blue', '--amber', '--green', '--red', '--live-from', '--live-to', '--bar'], bg: ['--meter-track'], min: GRAPHIC },
+  { group: 'Segmente gegen Spur', fg: ['--seg-model', '--seg-draft', '--seg-vision', '--seg-context', '--seg-other'], bg: ['--meter-track'], min: GRAPHIC },
+  { group: 'Segmente gegen Karte', fg: ['--seg-model', '--seg-draft', '--seg-vision', '--seg-context', '--seg-other'], bg: ['--surface', '--bg'], min: GRAPHIC },
   { group: 'Balken und Statuspunkte gegen Karte und Grund', fg: ['--bar', '--green', '--amber', '--red', '--blue', '--live-from', '--live-to'], bg: ['--surface', '--bg'], min: GRAPHIC },
   { group: 'Knopf gegen Spur, aus', fg: ['--knob-bg'], bg: ['--track-off'], min: GRAPHIC },
   { group: 'Knopf gegen Spur, an', fg: ['--knob-on'], bg: ['--track-on'], min: GRAPHIC },

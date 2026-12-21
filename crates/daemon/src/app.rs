@@ -67,6 +67,7 @@ use tokio::sync::watch;
 
 mod analytics;
 mod container;
+mod context;
 mod downloads;
 mod folders;
 mod gateway;
@@ -89,6 +90,10 @@ struct AppInner {
     supervisor: Supervisor,
     settings: Mutex<AppSettings>,
     last_preset: Mutex<Option<ServerPreset>>,
+    /// Zuletzt gemeldete effektive Kontextlänge je Preset (GW-002/AK4): bleibt
+    /// für das zuletzt gestartete Preset und das Ziel des festen Namens stehen,
+    /// solange kein Server bereit ist, damit neue Sitzungen die echte Grenze sehen.
+    effective_contexts: Mutex<std::collections::BTreeMap<Uuid, context::LiveContext>>,
     /// Ablage geheimer Werte (MDL-002); Werte stehen nie in Dateien des Produkts.
     secrets: Box<dyn SecretStore>,
     /// GPU-Telemetrie, nur auf Anfrage der Oberfläche (RES-003/AK7)
@@ -280,6 +285,7 @@ impl App {
                 supervisor,
                 settings: Mutex::new(settings),
                 last_preset: Mutex::new(None),
+                effective_contexts: Mutex::new(std::collections::BTreeMap::new()),
                 secrets,
                 telemetry: Mutex::new(TelemetryState {
                     source: Box::new(SystemSource::detect()),
@@ -3190,6 +3196,8 @@ impl App {
             }
             // UI-008/AK4: Durchsatz aus dem Zähler, den der Adapter nennt
             "server.throughput" => to_value(self.throughput().await),
+            // UI-008/AK6: effektive Kontextlänge aus dem Endpunkt, den der Adapter nennt
+            "server.context" => to_value(self.context().await),
             // PROC-015/AK2: Speicherverbrauch (InfVR vs. Engine) und geladene/verwaltete Dateien
             "server.inspect" => {
                 let app = self.clone();

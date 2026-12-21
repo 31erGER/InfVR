@@ -121,6 +121,13 @@ pub trait EngineAdapter: Send + Sync {
     fn throughput_metric(&self) -> Option<ThroughputMetric> {
         None
     }
+    /// Endpunkt, unter dem die Engine die tatsächlich verwendete Kontextlänge
+    /// meldet (UI-008/AK6), etwa `/slots` mit `n_ctx` je Slot. Erst gemeldet,
+    /// wenn an Dokumentation oder Installation belegt. Ohne Angabe zeigt die
+    /// Oberfläche „nicht verfügbar“, statt die Preset-Angabe zu wiederholen.
+    fn context_path(&self) -> Option<&'static str> {
+        None
+    }
     /// Vom Adapter beigesteuerte Modellorte, z. B. ein eigener Cache der Engine (MDL-005).
     fn model_sources(&self, _env: &dyn Fn(&str) -> Option<String>) -> Vec<PathBuf> {
         Vec::new()

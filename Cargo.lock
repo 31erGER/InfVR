@@ -1864,7 +1864,7 @@ dependencies = [
 
 [[package]]
 name = "infvr-adapters"
-version = "0.4.0"
+version = "0.4.2"
 dependencies = [
  "infvr-core",
  "keyring",
@@ -1881,7 +1881,7 @@ dependencies = [
 
 [[package]]
 name = "infvr-app"
-version = "0.4.0"
+version = "0.4.2"
 dependencies = [
  "infvr-core",
  "infvr-daemon",
@@ -1897,7 +1897,7 @@ dependencies = [
 
 [[package]]
 name = "infvr-core"
-version = "0.4.0"
+version = "0.4.2"
 dependencies = [
  "proptest",
  "regex-lite",
@@ -1911,7 +1911,7 @@ dependencies = [
 
 [[package]]
 name = "infvr-daemon"
-version = "0.4.0"
+version = "0.4.2"
 dependencies = [
  "bytes",
  "http-body-util",
@@ -1932,7 +1932,7 @@ dependencies = [
 
 [[package]]
 name = "infvr-dev-server"
-version = "0.4.0"
+version = "0.4.2"
 dependencies = [
  "axum",
  "futures-util",
@@ -2263,7 +2263,7 @@ dependencies = [
 
 [[package]]
 name = "mock-engine"
-version = "0.4.0"
+version = "0.4.2"
 dependencies = [
  "libc",
  "serde_json",

@@ -544,6 +544,40 @@ describe('Gestaltung', () => {
     expect(screen.getByTestId('loaded').textContent).toContain('Durchsatz nicht verfügbar: die Engine nennt keine Kennzahl');
   });
 
+  it('UI-013/AK7: mit geladenem Server zerlegt der Ring das Belegte in Modell, Drafter, Vision und Kontext', async () => {
+    world.serverInspection.files = [
+      { path: '/m/Qwen3-8B-Q4_K_M.gguf', kind: 'model', size_bytes: 4 * 1024 ** 3, source: 'Modell-Datei (geladen)' },
+      { path: '/m/draft-0.6B.gguf', kind: 'model', size_bytes: 1 * 1024 ** 3, source: 'Modell-Datei (Parameter)' },
+      { path: '/m/mmproj-Qwen3-f16.gguf', kind: 'model', size_bytes: 1 * 1024 ** 3, source: 'Modell-Datei (Parameter)' },
+    ];
+    await open(() => {
+      store.state = READY;
+      store.run = {
+        ...RUN,
+        settings: {
+          model_ref: '/m/Qwen3-8B-Q4_K_M.gguf',
+          values: { '--model-draft': '/m/draft-0.6B.gguf', '--mmproj': '/m/mmproj-Qwen3-f16.gguf' },
+          env: {},
+          raw_extra: [],
+          secret_env: {},
+        },
+      };
+    });
+    const breakdown = await waitFor(() => {
+      const el = screen.getByTestId('gpu-breakdown');
+      // Der Kontext-Anteil erscheint erst, wenn die gemessene Länge vorliegt
+      expect(el.textContent).toContain('Kontext & Puffer');
+      return el;
+    }, { timeout: 5000 });
+    expect(breakdown.textContent).toContain('4.0 GiB');
+    expect(breakdown.textContent).toContain('Drafter');
+    expect(breakdown.textContent).toContain('Vision');
+    expect(breakdown.textContent).toContain('Kontext & Puffer');
+    expect(breakdown.textContent).toContain('2.0 GiB');
+    expect(breakdown.textContent).toContain('Frei');
+    expect(screen.getByTestId('gpu-memory').textContent).toContain('Kontext gemessen');
+  });
+
   it('UI-013/AK4: ein neuer Lauf zeigt keine Werte des vorigen', async () => {
     await open(() => {
       store.state = READY;

@@ -768,6 +768,10 @@ impl App {
     /// Verwirft die Namen nach Änderungen an Presets oder Engines.
     pub(super) fn gw_invalidate(&self) {
         *lock(&self.gw().table) = None;
+        // Gemerkte effektive Längen gehören zu den alten Preset-Einstellungen.
+        if let Ok(mut cache) = self.inner.effective_contexts.lock() {
+            cache.clear();
+        }
         self.gw_publish();
     }
 
@@ -1729,8 +1733,11 @@ impl App {
         let table = self.gw_table().await;
         let settings = self.settings();
         let fixed = FixedNames::from_settings(&settings);
-        // GW-002: alle erreichbaren Namen, gleich ob geladen, samt bekannter Kontextlänge
+        // GW-002: alle erreichbaren Namen, gleich ob geladen, samt bekannter Kontextlänge;
+        // GW-002/AK4: das laufende Preset nennt die effektive Länge der Engine (auch
+        // bei ungesetztem `--ctx-size` mit `--fit`), nicht die Preset-Angabe
         if parts.method == Method::GET && parts.uri.path() == "/v1/models" {
+            let live = self.live_context().await;
             let mut entries: Vec<(&str, Option<Uuid>)> = table
                 .listed()
                 .map(|name| (name, table.routes.get(name).map(|r| r.preset)))
@@ -1745,17 +1752,42 @@ impl App {
             if !fixed.active.is_empty() && current.is_some() {
                 entries.push((fixed.active, current));
             }
+            // Ohne bereiten Server gilt für das zuletzt gestartete Preset und das
+            // Ziel des festen Namens die zuletzt gemeldete Länge (GW-002/AK4),
+            // damit neue Sitzungen nicht auf einen Standardwert zurückfallen.
+            let last_id = self
+                .inner
+                .last_preset
+                .lock()
+                .ok()
+                .and_then(|p| p.as_ref().map(|p| p.id));
             let data: Vec<serde_json::Value> = entries
                 .into_iter()
                 .map(|(name, preset_id)| {
+                    let is_live = preset_id
+                        .is_some_and(|id| live.as_ref().is_some_and(|l| l.preset_id == id));
+                    let remembered = !is_live
+                        && preset_id.is_some_and(|id| {
+                            last_id.is_some_and(|l| l == id)
+                                || fixed.target.is_some_and(|t| t == id)
+                        })
+                        && preset_id.and_then(|id| self.cached_context(id)).is_some();
                     let mut obj = serde_json::json!({
                         "id": name,
                         "object": "model",
                         "created": 0,
                         "owned_by": "infvr",
                     });
-                    if let Some(ctx) =
+                    let ctx = if is_live {
+                        live.as_ref().map(|l| l.tokens)
+                    } else if remembered {
+                        preset_id
+                            .and_then(|id| self.cached_context(id))
+                            .map(|c| c.tokens)
+                    } else {
                         preset_id.and_then(|id| table.context_lengths.get(&id).copied())
+                    };
+                    if let Some(ctx) = ctx
                         && let Some(map) = obj.as_object_mut()
                     {
                         map.insert("max_model_len".into(), serde_json::json!(ctx));
@@ -1763,8 +1795,16 @@ impl App {
                         map.insert("context_window".into(), serde_json::json!(ctx));
                         map.insert("contextWindow".into(), serde_json::json!(ctx));
                     }
-                    if let Some(out) =
+                    let out = if is_live {
+                        live.as_ref().and_then(|l| l.max_output_tokens)
+                    } else if remembered {
+                        preset_id
+                            .and_then(|id| self.cached_context(id))
+                            .and_then(|c| c.max_output_tokens)
+                    } else {
                         preset_id.and_then(|id| table.max_output_tokens.get(&id).copied())
+                    };
+                    if let Some(out) = out
                         && let Some(map) = obj.as_object_mut()
                     {
                         map.insert("max_output_tokens".into(), serde_json::json!(out));

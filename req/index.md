@@ -23,10 +23,10 @@ Erzeugt von `_tools/build-index.ps1` — nicht von Hand bearbeiten.
 | [15-runtimes-und-hardware.md](15-runtimes-und-hardware.md) | RT, HW | 6 | 4 | 3 | 13 |
 | [16-hub-und-geraeteverbund.md](16-hub-und-geraeteverbund.md) | HUB, VMOD, LINK | 0 | 0 | 17 | 17 |
 | [17-nichtfunktionale-anforderungen.md](17-nichtfunktionale-anforderungen.md) | NFR | 8 | 3 | 2 | 13 |
-| [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) | ENG, PROC, FLAG, CMD, TERM, RES, MDL, SMK, GW, START, UI, DEV, DIST, DL, CTL | 151 | 29 | 4 | 184 |
-| **Gesamt** | | **280** | **135** | **103** | **518** |
+| [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) | ENG, PROC, FLAG, CMD, TERM, RES, MDL, SMK, GW, START, UI, DEV, DIST, DL, CTL, STAT | 151 | 38 | 4 | 193 |
+| **Gesamt** | | **280** | **144** | **103** | **527** |
 
-Engine-gebunden (Engine-Bezug ungleich `neutral`): **37** von 518.
+Engine-gebunden (Engine-Bezug ungleich `neutral`): **38** von 527.
 
 ## Zielprodukt nach Phase
 
@@ -38,7 +38,7 @@ Nur Requirements mit Phase (Datei 18), ohne verworfene und zurückgestellte.
 | 10 | 15 | 2 | 0 | 17 | ENG-025, ENG-026, ENG-027, ENG-028, ENG-029, ENG-030, CMD-009, START-007, DL-001, DL-002, DL-003, DL-004, DL-005, DL-006, DL-007, DL-008, DL-009 |
 | 11 | 3 | 3 | 0 | 6 | UI-006, UI-007, UI-008, CTL-001, CTL-002, CTL-003 |
 | 12 | 2 | 1 | 0 | 3 | START-008, DIST-020, DIST-021 |
-| 13 | 9 | 0 | 0 | 9 | ENG-031, ENG-032, CMD-010, MDL-018, UI-009, UI-010, UI-011, UI-012, UI-013 |
+| 13 | 9 | 9 | 0 | 18 | ENG-031, ENG-032, PROC-015, CMD-010, CMD-011, MDL-018, UI-009, UI-010, UI-011, UI-012, UI-013, DIST-022, DL-011, DL-012, STAT-001, STAT-002, STAT-003, STAT-004 |
 | 2 | 35 | 6 | 0 | 41 | ENG-001, ENG-002, ENG-003, ENG-004, ENG-005, ENG-006, ENG-007, ENG-009, ENG-011, ENG-012, ENG-013, ENG-015, PROC-006, PROC-007, PROC-009, PROC-010, PROC-011, PROC-013, FLAG-001, FLAG-002, FLAG-003, FLAG-004, FLAG-006, FLAG-007, FLAG-009, FLAG-010, FLAG-013, CMD-001, CMD-002, CMD-003, CMD-004, CMD-005, TERM-001, TERM-002, TERM-003, TERM-005, RES-001, RES-002, RES-006, DEV-001, DEV-002 |
 | 3 | 15 | 2 | 1 | 18 | ENG-008, ENG-014, ENG-016, ENG-017, FLAG-011, CMD-006, CMD-007, RES-003, RES-004, MDL-001, MDL-002, SMK-001, DEV-004, DIST-001, DIST-002, DIST-003, DIST-005, DIST-006 |
 | 4 | 13 | 2 | 0 | 15 | MDL-003, MDL-004, MDL-005, MDL-006, MDL-007, MDL-008, MDL-009, MDL-010, MDL-011, MDL-012, MDL-013, MDL-014, MDL-015, MDL-016, MDL-017 |
@@ -432,6 +432,7 @@ Nur Requirements mit Phase (Datei 18), ohne verworfene und zurückgestellte.
 | PROC-012 | Hintergrunddienst als Eigentümer des Servers | MUSS | 1 | neutral | Entwurf | 7 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | PROC-013 | Schließen der Oberfläche bei laufendem Server | MUSS | 2 | neutral | Entwurf | 4 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | PROC-014 | GPU-Speicher frei vor dem nächsten Start | MUSS | 9 | neutral | Entwurf | 7 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
+| PROC-015 | Prozessname und Übersicht geladener Dateien und Speicher | SOLL | 13 | neutral | Entwurf | 3 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | FLAG-001 | Alle Flags in der Oberfläche einstellbar | MUSS | 2 | neutral | Entwurf | 3 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | FLAG-002 | Typgerechte Bedienelemente | MUSS | 2 | neutral | Entwurf | 3 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | FLAG-003 | Suche und Filter | MUSS | 2 | neutral | Entwurf | 4 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
@@ -455,6 +456,7 @@ Nur Requirements mit Phase (Datei 18), ohne verworfene und zurückgestellte.
 | CMD-008 | Standard-Preset je Modell | MUSS | 7 | neutral | Entwurf | 5 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | CMD-009 | Preset-Vorlagen | MUSS | 10 | neutral | Entwurf | 12 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | CMD-010 | Standard-Templates je Modell | MUSS | 13 | neutral | Entwurf | 6 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
+| CMD-011 | Templates vergleichen | SOLL | 13 | neutral | Entwurf | 4 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | TERM-001 | Ausgabe live anzeigen | MUSS | 2 | neutral | Entwurf | 4 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | TERM-002 | Terminaltreue Darstellung | MUSS | 2 | neutral | Entwurf | 3 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | TERM-003 | Verlauf, Suche, Kopieren | SOLL | 2 | neutral | Entwurf | 3 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
@@ -475,7 +477,7 @@ Nur Requirements mit Phase (Datei 18), ohne verworfene und zurückgestellte.
 | MDL-007 | Angaben aus den Modelldateien | MUSS | 4 | neutral | Entwurf | 5 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | MDL-008 | Verwendbarkeit je Engine | MUSS | 4 | neutral | Entwurf | 4 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | MDL-009 | Eigene Angaben zum Eintrag | SOLL | 4 | neutral | Entwurf | 3 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
-| MDL-010 | Katalogansicht | MUSS | 4 | neutral | Entwurf | 7 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
+| MDL-010 | Katalogansicht | MUSS | 4 | neutral | Entwurf | 8 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | MDL-011 | Modell aus dem Katalog verwenden | MUSS | 4 | neutral | Entwurf | 4 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | MDL-012 | Presets und Katalogeinträge | MUSS | 4 | neutral | Entwurf | 5 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | MDL-013 | Nicht mehr auffindbare Modelle | MUSS | 4 | neutral | Entwurf | 5 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
@@ -486,7 +488,7 @@ Nur Requirements mit Phase (Datei 18), ohne verworfene und zurückgestellte.
 | MDL-018 | Ein Modellordner für alle Engines | MUSS | 13 | neutral | Entwurf | 6 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | SMK-001 | Einzelprompt-Test gegen den laufenden Server | MUSS | 3 | neutral | Entwurf | 5 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | GW-001 | Fester Modell-Endpunkt | MUSS | 7 | neutral | Entwurf | 5 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
-| GW-002 | Liste der erreichbaren Modelle | MUSS | 7 | neutral | Entwurf | 3 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
+| GW-002 | Liste der erreichbaren Modelle | MUSS | 7 | neutral | Entwurf | 4 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | GW-003 | Modellnamen | MUSS | 7 | neutral | Entwurf | 7 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | GW-004 | Wechsel des Modells bei Bedarf | MUSS | 7 | neutral | Entwurf | 7 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | GW-005 | Reihenfolge wartender Anfragen | MUSS | 7 | neutral | Entwurf | 4 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
@@ -522,12 +524,12 @@ Nur Requirements mit Phase (Datei 18), ohne verworfene und zurückgestellte.
 | UI-005 | Gestaltung ohne Netz und ohne Mehrlast | MUSS | 8 | neutral | Entwurf | 3 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | UI-006 | Umschalter für das Ziel des festen Modellnamens | MUSS | 11 | neutral | Entwurf | 4 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | UI-007 | Ansicht „Empfehlungen" | MUSS | 11 | neutral | Entwurf | 8 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
-| UI-008 | Steuerungsebene in der Oberfläche | SOLL | 11 | neutral | Entwurf | 5 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
+| UI-008 | Steuerungsebene in der Oberfläche | SOLL | 11 | neutral | Entwurf | 6 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | UI-009 | Startseite mit Adresse und Modellnamen | MUSS | 13 | neutral | Entwurf | 7 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | UI-010 | Verständliche Sprache der Oberfläche | MUSS | 13 | neutral | Entwurf | 6 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | UI-011 | Umschalter zwischen bisheriger und neuer Oberfläche | MUSS | 13 | neutral | Entwurf | 4 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | UI-012 | Aufbau und Wege der neuen Oberfläche | MUSS | 13 | neutral | Entwurf | 10 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
-| UI-013 | Gestaltung der neuen Oberfläche | MUSS | 13 | neutral | Entwurf | 6 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
+| UI-013 | Gestaltung der neuen Oberfläche | MUSS | 13 | neutral | Entwurf | 7 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | DEV-001 | Entwicklungsmodus im Browser | MUSS | 2 | neutral | Entwurf | 3 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | DEV-002 | Gleiche Funktion in Entwicklung und Auslieferung | MUSS | 2 | neutral | Entwurf | 3 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | DEV-003 | Testgetriebene Entwicklung | MUSS | 1 | neutral | Entwurf | 5 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
@@ -557,6 +559,7 @@ Nur Requirements mit Phase (Datei 18), ohne verworfene und zurückgestellte.
 | DIST-019 | Server-Modus ohne Container | MUSS | 9 | neutral | Entwurf | 8 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | DIST-020 | Desktop-Pakete nachziehen | SOLL | 12 | neutral | Entwurf | 4 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | DIST-021 | Protokoll des Server-Modus im Terminal | MUSS | 12 | neutral | Entwurf | 8 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
+| DIST-022 | Versionsführung und Anzeige in der Oberfläche | SOLL | 13 | neutral | Entwurf | 3 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | DL-001 | Empfehlungsliste | MUSS | 10 | neutral | Entwurf | 6 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | DL-002 | Zustand je Eintrag | MUSS | 10 | neutral | Entwurf | 5 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | DL-003 | Bezug auf ausdrückliche Aktion | MUSS | 10 | neutral | Entwurf | 8 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
@@ -567,6 +570,12 @@ Nur Requirements mit Phase (Datei 18), ohne verworfene und zurückgestellte.
 | DL-008 | Netz und Geheimnisse beim Bezug | MUSS | 10 | neutral | Entwurf | 4 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | DL-009 | Empfehlungsliste pflegen | SOLL | 10 | neutral | Entwurf | 3 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | DL-010 | Zweite Teildatei eines geteilten Modells bereitstellen | KANN | 14 | llama.cpp | zurückgestellt | 3 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
+| DL-011 | Empfehlungsliste aus der Ferne aktualisieren und Begleitdateien laden | SOLL | 13 | neutral | Entwurf | 4 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
+| DL-012 | Neue Radiance-Modelle auf Hugging Face entdecken und übernehmen | SOLL | 13 | Radiance | Entwurf | 3 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | CTL-001 | Steuerschnittstelle über HTTP | SOLL | 11 | neutral | Entwurf | 4 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | CTL-002 | Fortlaufende Ströme | SOLL | 11 | neutral | Entwurf | 4 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | CTL-003 | Schutz der Steuerschnittstelle | MUSS | 11 | neutral | Entwurf | 3 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
+| STAT-001 | Lokale Nutzungs- und Leistungsstatistik | SOLL | 13 | neutral | Entwurf | 4 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
+| STAT-002 | Dauerhafte lokale Ablage, Aufbewahrung, Export und Zurücksetzen | SOLL | 13 | neutral | Entwurf | 3 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
+| STAT-003 | Auswertung nach Zeitraum und Modell | SOLL | 13 | neutral | Entwurf | 2 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
+| STAT-004 | Ansicht „Statistik“ und Tagesüberblick auf Start | SOLL | 13 | neutral | Entwurf | 2 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |

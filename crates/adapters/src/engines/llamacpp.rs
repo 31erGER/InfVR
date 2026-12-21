@@ -150,6 +150,13 @@ impl EngineAdapter for LlamaCppAdapter {
             .collect()
     }
 
+    // Belegt an tools/server/README.md (gelesen 21.12.2026): `GET /slots` meldet
+    // `n_ctx` je Slot – auch, wenn `--fit` die Länge ohne gesetztes `--ctx-size`
+    // bestimmt hat. Der Endpunkt ist voreingestellt, `--no-slots` schaltet ihn ab.
+    fn context_path(&self) -> Option<&'static str> {
+        Some("/slots")
+    }
+
     // Belegt am Image: Zähler unter `/metrics`, nur mit `--metrics`.
     fn throughput_metric(&self) -> Option<ThroughputMetric> {
         Some(ThroughputMetric {

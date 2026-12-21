@@ -328,6 +328,140 @@ async fn eng_031_ak1_ak3_ak6_ak7_start_und_stopp() {
     env.stop().await;
 }
 
+/// UI-008/AK6: Die Serveransicht erfährt die verwendete Kontextlänge aus der Engine,
+/// auch wenn `--ctx-size` ungesetzt ist (das Template setzt sie nicht): die simulierte
+/// Engine meldet den `--fit`-Wert 8192 unter `/slots`, ein gesetzter Wert 65536.
+#[tokio::test]
+async fn ui_008_ak6_kontextlaenge_aus_der_engine() {
+    let env = Env::new("kontext");
+    let dir = env.models().await;
+    let engine = env.register_local().await;
+    env.scan().await;
+    let model = dir.join("Klein-1B-Q4_K_M.gguf");
+    let mut p = env.preset(engine, &model).await;
+    assert!(
+        p.settings.get(&ParamPath::top("--ctx-size")).is_none(),
+        "{p:?}"
+    );
+
+    env.call("server.start", json!({ "preset": p }))
+        .await
+        .unwrap();
+    env.wait(StateKind::Ready).await;
+    let ctx = env.call("server.context", Value::Null).await.unwrap();
+    assert_eq!(ctx["available"], true, "{ctx}");
+    assert_eq!(ctx["min_tokens"], 8192, "{ctx}");
+    assert_eq!(ctx["max_tokens"], 8192, "{ctx}");
+    assert_eq!(ctx["slots"], 1, "{ctx}");
+    assert_eq!(ctx["source"], "/slots", "{ctx}");
+    env.stop().await;
+
+    p.settings.set(ParamPath::top("--ctx-size"), json!(65_536));
+    env.call("server.start", json!({ "preset": p }))
+        .await
+        .unwrap();
+    env.wait(StateKind::Ready).await;
+    let ctx = env.call("server.context", Value::Null).await.unwrap();
+    assert_eq!(ctx["min_tokens"], 65_536, "{ctx}");
+    env.stop().await;
+}
+
+/// `GET /v1/models` am Modell-Endpunkt nennt für das laufende Preset die effektive
+/// Kontextlänge der Engine (GW-002/AK4): leerer `--ctx-size` (das Template setzt
+/// ihn nicht) meldet den `--fit`-Wert 8192 unter Alias, festem Namen und `active`,
+/// die Ausgabelänge wird daraus abgeleitet. Vor dem Start nennt der Eintrag nichts.
+#[tokio::test]
+async fn gw_002_ak4_effektive_kontextlaenge_am_modell_endpunkt() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    async fn models(port: u16) -> Value {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            if let Ok(mut s) = tokio::net::TcpStream::connect(("127.0.0.1", port)).await {
+                let _ = s
+                    .write_all(
+                        b"GET /v1/models HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n",
+                    )
+                    .await;
+                let mut raw = Vec::new();
+                let _ = s.read_to_end(&mut raw).await;
+                if let Some(body) = String::from_utf8_lossy(&raw).split("\r\n\r\n").nth(1) {
+                    return serde_json::from_str(body).unwrap();
+                }
+            }
+            assert!(Instant::now() < deadline, "Modell-Endpunkt antwortet nicht");
+            tokio::time::sleep(Duration::from_millis(30)).await;
+        }
+    }
+    let by_id = |list: &Value, id: &str| {
+        list["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["id"] == id)
+            .cloned()
+            .unwrap_or_else(|| panic!("{id} fehlt in {list}"))
+    };
+
+    let env = Env::new("gw-kontext");
+    let dir = env.models().await;
+    let engine = env.register_local().await;
+    env.scan().await;
+    let p = env.preset(engine, &dir.join("Klein-1B-Q4_K_M.gguf")).await;
+    assert!(p.settings.get(&ParamPath::top("--ctx-size")).is_none());
+    let alias = p.aliases.first().cloned().unwrap();
+    env.call("presets.save", json!({ "preset": p }))
+        .await
+        .unwrap();
+    let port = free_port();
+    env.call(
+        "settings.set",
+        json!({ "key": "gateway_port", "value": port }),
+    )
+    .await
+    .unwrap();
+    env.call(
+        "settings.set",
+        json!({ "key": "gateway_enabled", "value": true }),
+    )
+    .await
+    .unwrap();
+    env.call(
+        "gateway.set_target",
+        json!({ "preset_id": p.id, "start": false }),
+    )
+    .await
+    .unwrap();
+
+    let m = by_id(&models(port).await, &alias);
+    assert!(m.get("max_model_len").is_none(), "vor dem Start: {m}");
+
+    env.call("server.start", json!({ "preset": p }))
+        .await
+        .unwrap();
+    env.wait(StateKind::Ready).await;
+    let list = models(port).await;
+    for id in [&alias, "local-default", "active"] {
+        let m = by_id(&list, id);
+        assert_eq!(m["max_model_len"], 8192, "{id}: {m}");
+        assert_eq!(m["context_length"], 8192, "{id}: {m}");
+        assert_eq!(m["context_window"], 8192, "{id}: {m}");
+        assert_eq!(m["contextWindow"], 8192, "{id}: {m}");
+        assert_eq!(m["max_output_tokens"], 4096, "{id}: {m}");
+    }
+    // Nach dem Beenden bleibt die zuletzt gemeldete Länge für Alias und festen
+    // Namen stehen (GW-002/AK4): Eine neue Pi-Sitzung, die vor dem nächsten
+    // Start fragt, erhält die echte Grenze statt gar keiner.
+    env.stop().await;
+    let list = models(port).await;
+    for id in [&alias, "local-default"] {
+        let m = by_id(&list, id);
+        assert_eq!(m["max_model_len"], 8192, "nach dem Stopp {id}: {m}");
+        assert_eq!(m["context_length"], 8192, "nach dem Stopp {id}: {m}");
+        assert_eq!(m["max_output_tokens"], 4096, "nach dem Stopp {id}: {m}");
+    }
+}
+
 /// ENG-031/AK1, AK2, AK5: im Container mit dem mitgelieferten Rezept. Die Version ist die
 /// Marke des Images, das Schema kommt aus dessen Hilfeausgabe, alle Teile des Modells sind
 /// nur lesend eingehängt, Render- und Card-Gerät durchgereicht.

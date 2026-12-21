@@ -112,6 +112,9 @@ struct Served {
     tokens: std::sync::atomic::AtomicU64,
     /// zusätzlich gemeldete Tokens je Sekunde seit dem Start (`MOCK_TOKENS_PER_S`)
     tokens_per_s: u64,
+    /// effektive Kontextlänge je Slot, wie sie llama.cpp unter `/slots` meldet:
+    /// `--ctx-size`, sonst der simulierte `--fit`-Wert (`MOCK_CTX_SIZE`, Vorgabe 8192)
+    ctx_size: u64,
     started: Instant,
 }
 
@@ -351,6 +354,11 @@ fn serve(opts: &Opts) {
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(0),
+        ctx_size: opts
+            .number("--ctx-size")
+            .filter(|n| *n > 0)
+            .or_else(|| env::var("MOCK_CTX_SIZE").ok().and_then(|v| v.parse().ok()))
+            .unwrap_or(8192),
         started: Instant::now(),
     });
     let startup = Duration::from_millis(opts.number("--simulate-startup-ms").unwrap_or(0));
@@ -513,6 +521,12 @@ fn handle(mut stream: TcpStream, ready: bool, served: &Served) {
         "/health" if ready => ("200 OK", String::new()),
         "/health" => ("503 Service Unavailable", "loading".into()),
         "/v1/models" => ("200 OK", models.to_string()),
+        // wie llama.cpp: `n_ctx` je Slot, auch wenn `--ctx-size` ungesetzt war (UI-008/AK6)
+        "/slots" => (
+            "200 OK",
+            serde_json::json!([{ "id": 0, "n_ctx": served.ctx_size, "is_processing": false }])
+                .to_string(),
+        ),
         // Kennzahlen im Textformat von Prometheus, wie bei vLLM ein Zähler mit `_total`
         "/metrics" => {
             let simulated =

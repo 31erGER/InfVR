@@ -83,6 +83,7 @@ export function makeWorld() {
     gateway: { enabled: true, address: 'http://127.0.0.1:8788/v1', error: null, locked: false, running: 1, waiting: 2, models: [], history: [], state: { kind: 'idle' } } as unknown as GatewayStatus,
     telemetry: { samples: 1, notes: [], gpus: [{ index: 0, vendor: 'amd', name: 'Testkarte', vram_used_bytes: 8 * 1024 ** 3, vram_total_bytes: 32 * 1024 ** 3, utilization_pct: 63, temperature_c: 52, power_w: 144 }] } as unknown as Telemetry,
     throughput: { available: true, tokens_per_s: 180, metric: 'tokens_total', note: null } as unknown,
+    context: { available: true, min_tokens: 100000, max_tokens: 100000, slots: 1, source: '/slots', note: null } as unknown,
     /** Antwort auf das Speichern; ein Fehler lässt die Eingaben stehen */
     saveError: null as string | null,
     /** Antwort auf `system.check`, wenn ein Test die Systemprüfung öffnet */
@@ -250,6 +251,8 @@ export function handlerFor(world: () => World): Handler {
         return w.telemetry;
       case 'server.throughput':
         return w.throughput;
+      case 'server.context':
+        return w.context;
       case 'catalog.list':
         return {
           items: [

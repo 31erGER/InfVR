@@ -13,6 +13,7 @@ pub mod catalog;
 pub mod cmdline;
 pub mod config_file;
 pub mod container;
+pub mod context;
 pub mod engine;
 pub mod error;
 pub mod export;

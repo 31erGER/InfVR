@@ -9,7 +9,7 @@
   import Terminal from '../views/Terminal.svelte';
   import { now } from './clock.svelte';
   import CopyButton from './CopyButton.svelte';
-  import { number, since, slotState } from './format';
+  import { contextText, number, since, slotState } from './format';
   import Icon from './Icon.svelte';
   import LiveMark from './LiveMark.svelte';
   import { metrics } from './metrics.svelte';
@@ -93,6 +93,7 @@
       {#if s.state === 'ready'}
         <div><dt>Adresse der Engine</dt><dd><span class="mono">{s.endpoint_url}</span><CopyButton text={s.endpoint_url} label="Adresse der Engine kopieren" /></dd></div>
         <div><dt>Durchsatz</dt><dd title={metrics.throughput?.note ?? metrics.throughput?.metric ?? ''}>{rate == null ? (metrics.throughput?.available === false ? 'nicht verfügbar' : 'wird gemessen …') : `${number(rate)} Token/s`}</dd></div>
+        <div><dt>Kontext</dt><dd data-testid="server-context" title={metrics.context?.note ?? (metrics.context?.source ? `gemeldet über ${metrics.context.source}` : '')}>{contextText(metrics.context)}</dd></div>
       {/if}
       {#if 'started_at_ms' in s}<div><dt>Läuft seit</dt><dd>{since(s.started_at_ms, now())}</dd></div>{/if}
       {#if 'pid' in s}
