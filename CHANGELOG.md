@@ -4,6 +4,11 @@ Alle wesentlichen Änderungen an InfVR werden in dieser Datei dokumentiert. Das 
 
 Neue Version setzen: `bash tools/version.sh patch|minor|major|<X.Y.Z>` (hält `Cargo.toml`, `Cargo.lock`, `crates/app-tauri/tauri.conf.json`, `frontend/package.json` und `frontend/package-lock.json` synchron).
 
+## [0.4.3] — 2026-12-21
+
+### Geändert
+- **Server-Archiv aufbewahren statt löschen:** `tools/server-archiv.sh bauen` verschiebt vorhandene Server-Archive vor dem Packen nach `dist-backup/` (bei gleicher Versionsnummer mit Zeitstempel, ohne Überschreiben), sodass alle Versionen erhalten bleiben; `dist/` enthält weiterhin nur den aktuellen Stand.
+
 ## [0.4.2] — 2026-12-21
 
 ### Neu

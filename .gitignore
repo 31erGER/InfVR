@@ -1,6 +1,7 @@
 /target
 **/*.rs.bk
 /dist
+/dist-backup
 /crates/app-tauri/gen
 .env
 .idea/

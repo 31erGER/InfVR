@@ -4,8 +4,9 @@
 #
 #   tools/server-archiv.sh          bauen und auf debian:trixie und ubuntu:24.04 prüfen
 #   tools/server-archiv.sh bauen    nur bauen: dist/infvr-server-<Version>-x86_64-linux.tar.gz
-#                                   (Version automatisch aus Cargo.toml, ältere Archive in dist/
-#                                   werden bereinigt und dist/infvr-server-x86_64-linux.tar.gz
+#                                   (Version automatisch aus Cargo.toml, vorhandene Archive in
+#                                   dist/ werden vor dem Packen nach dist-backup/ verschoben und
+#                                   dort je Version aufbewahrt; dist/infvr-server-x86_64-linux.tar.gz
 #                                   zeigt stets auf den neuesten Stand)
 #
 # Gebaut wird mit demselben Schritt wie das Container-Image (Stufe „build“ in
@@ -23,6 +24,7 @@ bash tools/version.sh check >"$log" 2>&1 || fehler "DIST-022/AK1: Projektversion
 version=$(bash tools/release.sh version)
 archiv=dist/infvr-server-${version}-x86_64-linux.tar.gz
 aktuell=dist/infvr-server-x86_64-linux.tar.gz
+backup=dist-backup
 # gleichbleibender Name der Veröffentlichung (DIST-008/AK1), für die Prüfung des Schnellstarts
 download=dist/server-pruefung
 bau_image=infvr-archiv:bau
@@ -33,6 +35,34 @@ laut=0
 schritt() {
     [ "$laut" = 1 ] && printf '\n==> %s\n' "$1"
     return 0
+}
+
+# Vorhandene Server-Archive aus dist/ nach dist-backup/ verschieben, statt sie zu
+# löschen: dist/ enthält danach nur den aktuellen Stand, alle früheren Versionen
+# bleiben erhalten. Bei gleicher Versionsnummer (z. B. erneuter Bau derselben
+# Version) wird ein Zeitstempel angehängt, damit kein vorhandenes Backup
+# überschrieben wird. Der Verweis $aktuell ist nur ein Link und wird neu angelegt.
+sichern_altarchive() {
+    local datei ziel name stempel n
+    mkdir -p "$backup" || fehler "dist-backup/ ließ sich nicht anlegen"
+    for datei in dist/infvr-server-*-x86_64-linux.tar.gz; do
+        [ -f "$datei" ] && [ ! -L "$datei" ] || continue
+        name=$(basename "$datei")
+        ziel="$backup/$name"
+        if [ -e "$ziel" ] || [ -L "$ziel" ]; then
+            stempel=$(date +%Y%m%d-%H%M%S)
+            ziel="$backup/${name%.tar.gz}.$stempel.tar.gz"
+            n=1
+            while [ -e "$ziel" ] || [ -L "$ziel" ]; do
+                ziel="$backup/${name%.tar.gz}.$stempel-$n.tar.gz"
+                n=$((n + 1))
+            done
+        fi
+        mv "$datei" "$ziel" || fehler "Altes Archiv $datei ließ sich nicht nach $ziel verschieben"
+        [ "$laut" = 1 ] && echo "Altes Archiv nach $ziel verschoben"
+    done
+    rm -f "$aktuell"
+    uebergib "$backup"
 }
 
 lizenz() {
@@ -81,9 +111,9 @@ bauen() {
     done
     chmod 755 "$tmp/infvr-server/infvr-server" "$tmp/infvr-server/infvr-ctl"
     chmod 644 "$tmp/infvr-server/LIZENZ"
-    # Ältere Server-Archive in dist/ entfernen, damit Platzhalter (dist/infvr-server-*-x86_64-linux.tar.gz)
-    # stets eindeutig den aktuellen Stand treffen.
-    rm -f dist/infvr-server-*-x86_64-linux.tar.gz "$aktuell"
+    # Vorhandene Server-Archive nach dist-backup/ verschieben, damit Platzhalter
+    # (dist/infvr-server-*-x86_64-linux.tar.gz) stets eindeutig den aktuellen Stand treffen.
+    sichern_altarchive
     tar -C "$tmp" --owner=0 --group=0 -czf "$archiv" infvr-server || fehler "Archiv ließ sich nicht packen"
     rm -rf "$tmp"
     ln -sf "$(basename "$archiv")" "$aktuell"
