@@ -104,8 +104,8 @@
           {/if}
         </svg>
         <div class="middle">
-          {#if pct === null}<span class="muted">nicht verfügbar</span>
-          {:else}<strong>{Math.round(pct * 100)} %</strong><span class="muted">belegt</span>{/if}
+          {#if gpu.vram_used_bytes === null}<span class="muted">nicht verfügbar</span>
+          {:else}<strong>{formatBytes(gpu.vram_used_bytes)}</strong><span class="muted">{pct === null ? 'belegt' : `${Math.round(pct * 100)} % belegt`}</span>{/if}
         </div>
       </div>
       {#if parts && gpu.vram_total_bytes}
