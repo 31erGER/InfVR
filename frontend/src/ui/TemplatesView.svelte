@@ -63,6 +63,39 @@
   );
   const FEW = 3;
   const engineName = (id: string) => store.engines.find((e) => e.id === id)?.name ?? '';
+  let ownTotal = $derived(own.reduce((n, g) => n + g.presets.length, 0));
+  let standardTotal = $derived(standards.reduce((n, g) => n + g.presets.length, 0));
+  let cardOpen = $state<Record<string, boolean>>({});
+  let lastSelectedId = $state<string | null>(store.selectedPresetId);
+
+  $effect(() => {
+    const id = store.selectedPresetId;
+    if (id === lastSelectedId) return;
+    lastSelectedId = id;
+    if (!id) return;
+    for (const g of own) {
+      if (g.presets.some((p) => p.id === id)) cardOpen[`own:${g.ref}`] = true;
+    }
+    for (const g of standards) {
+      if (g.presets.some((p) => p.id === id)) cardOpen[`std:${g.title}:${g.ref}`] = true;
+    }
+  });
+
+  function isOwnOpen(key: string): boolean {
+    if (query.trim()) return true;
+    if (key in cardOpen) return cardOpen[key];
+    return true;
+  }
+
+  function isStandardOpen(key: string, presets: ServerPreset[]): boolean {
+    if (query.trim()) return true;
+    if (key in cardOpen) return cardOpen[key];
+    return standards.length <= FEW || presets.some((p) => p.id === store.selectedPresetId);
+  }
+
+  function toggleCard(key: string, currentlyOpen: boolean) {
+    cardOpen[key] = !currentlyOpen;
+  }
 
   let changed = $derived(Object.keys(d?.settings.values ?? {}).length);
   let canCompare = $derived(store.allPresets().length + store.standards.length + (editor.dirty || editor.isNew ? 1 : 0) >= 2);
@@ -110,15 +143,35 @@
 </script>
 
 {#snippet item(p: ServerPreset, lock: boolean)}
-  <button class="item" aria-current={store.selectedPresetId === p.id ? 'true' : undefined} onclick={() => (store.selectedPresetId = p.id)}>
-    <span class="title">{p.name}{#if lock}<Icon name="lock" size={14} />{/if}</span>
+  <button type="button" class="item" aria-current={store.selectedPresetId === p.id ? 'true' : undefined} onclick={() => (store.selectedPresetId = p.id)}>
+    <span class="item-top">
+      <span class="title">{p.name}{#if lock}<Icon name="lock" size={13} />{/if}</span>
+      {#if store.isActive(p)}<span class="chip ok">läuft</span>{/if}
+    </span>
     <span class="sub">
       <span class="mono">{modelName(p) || 'ohne Modellnamen'}</span>
-      {#if lock && store.engines.length > 1}<span>{engineName(p.engine_id)}</span>{/if}
-      {#if store.isActive(p)}<span class="chip ok">läuft</span>{/if}
+      {#if lock && store.engines.length > 1}<span class="dot-sep" aria-hidden="true">·</span><span>{engineName(p.engine_id)}</span>{/if}
       {#if p.default_for_model}<span class="chip" title="Startet, wenn für dieses Modell kein Template genannt ist">bevorzugt</span>{/if}
     </span>
   </button>
+{/snippet}
+
+{#snippet modelCard(key: string, title: string, ref: string | null, presets: ServerPreset[], lock: boolean, open: boolean)}
+  {@const hasActive = presets.some((p) => store.isActive(p))}
+  {@const hasSelected = presets.some((p) => p.id === store.selectedPresetId)}
+  <div class="model-card" class:open class:has-selected={hasSelected}>
+    <button type="button" class="model-head" title={ref ?? title} aria-expanded={open} onclick={() => toggleCard(key, open)}>
+      <span class="chev" aria-hidden="true"><Icon name="right" size={15} /></span>
+      <span class="model-title">{title}</span>
+      {#if hasActive && !open}<span class="chip ok">läuft</span>{/if}
+      <span class="count-pill">{presets.length}</span>
+    </button>
+    {#if open}
+      <div class="model-items">
+        {#each presets as p (p.id)}{@render item(p, lock)}{/each}
+      </div>
+    {/if}
+  </div>
 {/snippet}
 
 {#if store.loaded && !store.engines.length}
@@ -138,26 +191,47 @@
         <button class="icon" aria-label="Neues Template" title="Neues Template" onclick={() => (store.selectedPresetId = null)}><Icon name="plus" /></button>
       </div>
       <div class="scroll">
-        {#if d && editor.isNew}
-          <div class="group"><button class="item" aria-current="true"><span class="title">{d.name || 'Neues Template'}</span><span class="sub">noch nicht gespeichert</span></button></div>
+        {#if (d && editor.isNew) || own.length || store.presetErrors.length}
+          <section class="tpl-section" aria-label="Eigene Templates" data-testid="own-templates">
+            <div class="section-head">
+              <span class="section-label">Eigene Templates</span>
+              <span class="section-count">{ownTotal + (d && editor.isNew ? 1 : 0)}</span>
+            </div>
+            {#if d && editor.isNew}
+              <div class="draft-card">
+                <button type="button" class="item" aria-current="true">
+                  <span class="item-top">
+                    <span class="title">{d.name || 'Neues Template'}</span>
+                    <span class="chip warn">Entwurf</span>
+                  </span>
+                  <span class="sub">noch nicht gespeichert</span>
+                </button>
+              </div>
+            {/if}
+            {#if own.length}
+              <div class="card-stack">
+                {#each own as g (g.ref)}
+                  {@const key = `own:${g.ref}`}
+                  {@render modelCard(key, g.title, g.ref, g.presets, false, isOwnOpen(key))}
+                {/each}
+              </div>
+            {/if}
+            {#each store.presetErrors as e}<p class="error-text small">{e}</p>{/each}
+          </section>
         {/if}
-        {#each own as g (g.ref)}
-          <div class="group">
-            <p class="model" title={g.ref}>{g.title}</p>
-            {#each g.presets as p (p.id)}{@render item(p, false)}{/each}
-          </div>
-        {/each}
-        {#each store.presetErrors as e}<p class="error-text small">{e}</p>{/each}
         {#if standards.length}
-          <section class="standards" aria-label="Standard-Templates" data-testid="standards">
-            <h3>Standard-Templates</h3>
-            <p class="muted small">Fertige Einstellungen je Modell. Sie bleiben unverändert; „Speichern unter …“ macht daraus dein eigenes.</p>
-            {#each standards as g (`${g.title} ${g.ref}`)}
-              <details open={!!query || standards.length <= FEW || g.presets.some((p) => p.id === store.selectedPresetId)}>
-                <summary title={g.ref}>{g.title} <span class="muted">{g.presets.length}</span></summary>
-                {#each g.presets as p (p.id)}{@render item(p, true)}{/each}
-              </details>
-            {/each}
+          <section class="tpl-section standards" aria-label="Standard-Templates" data-testid="standards">
+            <div class="section-head">
+              <span class="section-label">Standard-Templates</span>
+              <span class="section-count">{standardTotal}</span>
+            </div>
+            <p class="muted section-hint">Fertige Einstellungen je Modell. „Speichern unter …“ macht daraus dein eigenes.</p>
+            <div class="card-stack">
+              {#each standards as g (`${g.title} ${g.ref}`)}
+                {@const key = `std:${g.title}:${g.ref}`}
+                {@render modelCard(key, g.title, g.ref, g.presets, true, isStandardOpen(key, g.presets))}
+              {/each}
+            </div>
           </section>
         {/if}
         {#if query && !own.length && !standards.length}<p class="muted small none">Kein Template passt zu „{query}“.</p>{/if}
@@ -335,7 +409,7 @@
 <style>
   .templates {
     display: grid;
-    grid-template-columns: 300px minmax(0, 1fr);
+    grid-template-columns: 320px minmax(0, 1fr);
     gap: var(--gap);
     height: 100%;
     min-height: 480px;
@@ -343,14 +417,16 @@
   .list {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 0;
     min-height: 0;
-    padding: 18px 12px 14px;
+    padding: 0;
+    overflow: hidden;
   }
   .tools {
     display: flex;
     gap: 8px;
-    padding: 0 6px;
+    padding: 16px 14px 12px;
+    border-bottom: 1px solid var(--line);
   }
   .tools input {
     flex: 1;
@@ -360,74 +436,195 @@
     flex: 1;
     min-height: 0;
     overflow: auto;
-    padding: 2px 6px;
-  }
-  .group + .group {
-    margin-top: 14px;
-  }
-  .model {
-    padding: 0 12px 4px;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--muted);
-    overflow-wrap: anywhere;
-  }
-  .item {
+    padding: 14px;
+    display: flex;
     flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
+    gap: 18px;
+  }
+  .tpl-section {
+    display: grid;
+    gap: 10px;
+  }
+  .tpl-section + .tpl-section {
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+  }
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0 2px;
+  }
+  .section-label {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .section-count {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--muted);
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--surface-2);
+  }
+  .section-hint {
+    padding: 0 2px;
+    font-size: 12px;
+    line-height: 1.4;
+  }
+  .card-stack {
+    display: grid;
+    gap: 10px;
+  }
+  .draft-card {
+    border: 1px dashed var(--field-border);
+    border-radius: 14px;
+    overflow: hidden;
+    background: var(--surface-2);
+  }
+  .model-card {
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface-2);
+    overflow: hidden;
+    transition: border-color var(--dur) ease;
+  }
+  .model-card.has-selected {
+    border-color: var(--field-border);
+  }
+  .model-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     width: 100%;
-    min-height: 56px;
+    min-height: 42px;
     padding: 8px 12px;
-    border-radius: 16px;
-    background: none;
+    border-radius: 0;
+    background: transparent;
+    color: var(--text);
+    font-weight: 700;
+    font-size: 13px;
     text-align: left;
     white-space: normal;
+  }
+  .model-head:hover:not(:disabled) {
+    background: var(--control-bg);
+  }
+  .chev {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    color: var(--muted);
+    transition: transform var(--dur) ease, color var(--dur) ease;
+  }
+  .model-card.open .chev {
+    transform: rotate(90deg);
+    color: var(--text);
+  }
+  .model-title {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    line-height: 1.3;
+  }
+  .count-pill {
+    flex: 0 0 auto;
+    min-width: 22px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 700;
+    text-align: center;
+  }
+  .model-items {
+    display: grid;
+    border-top: 1px solid var(--line);
+    background: var(--surface);
+  }
+  .item {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    width: 100%;
+    min-height: 52px;
+    padding: 9px 12px 9px 14px;
+    border-radius: 0;
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+    white-space: normal;
+  }
+  .model-items .item + .item {
+    border-top: 1px solid var(--line);
   }
   .item:hover:not(:disabled) {
     background: var(--surface-2);
   }
   .item[aria-current='true'] {
     background: var(--selected-bg);
+    color: var(--selected-text);
+  }
+  .item[aria-current='true']::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 6px;
+    bottom: 6px;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: var(--focus);
+  }
+  .item-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
   }
   .title {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
+    font-size: 13.5px;
+    font-weight: 700;
     overflow-wrap: anywhere;
+    line-height: 1.3;
   }
   .sub {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 4px 8px;
+    gap: 4px 6px;
     font-size: 12px;
     font-weight: 500;
     color: var(--muted);
+    line-height: 1.3;
+  }
+  .dot-sep {
+    color: var(--muted);
   }
   .item[aria-current='true'] .sub {
-    color: var(--text);
-  }
-  .standards {
-    display: grid;
-    gap: 4px;
-    margin-top: 18px;
-    padding-top: 16px;
-    border-top: 1px solid var(--line);
-  }
-  .standards h3,
-  .standards > p,
-  .standards summary {
-    padding: 0 12px;
+    color: var(--selected-text);
   }
   .small {
     font-size: 13px;
   }
   .none {
-    padding: 12px;
+    padding: 12px 4px;
   }
   .where {
-    padding: 0 12px;
+    padding: 10px 14px 12px;
+    border-top: 1px solid var(--line);
     font-size: 12px;
     overflow-wrap: anywhere;
   }
@@ -485,6 +682,9 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 6px 12px;
+  }
+  .detail .tabline {
+    border-bottom: 1px solid var(--line);
   }
   .detail > .panel {
     flex: 1 1 0;

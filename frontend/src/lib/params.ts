@@ -167,6 +167,12 @@ export interface FilteredInstanceBlock extends InstanceRef {
   params: FilteredInstanceParam[];
 }
 
+export interface FilteredInstanceGroup {
+  id: string;
+  title: string;
+  params: FilteredInstanceParam[];
+}
+
 /** Abschnitte, von denen sich Exemplare hinzufügen lassen; leer, wenn das Schema keine hat. */
 export function repeatableSections(schema: ParamSchema) {
   return schema.sections.filter((s) => s.repeatable);
@@ -270,4 +276,28 @@ export function sectionChangedCount(sectionKey: string, schema: ParamSchema, val
 export function removeInstance(values: Record<string, unknown>, section: string, instance: string): Record<string, unknown> {
   const prefix = `${section}[${instance}].`;
   return Object.fromEntries(Object.entries(values).filter(([k]) => !k.startsWith(prefix)));
+}
+
+/** Gliedert die gefilterten Parameter eines Exemplars nach den Gruppen der Zuordnung. */
+export function groupInstanceBlock(block: FilteredInstanceBlock, grouping: Grouping): FilteredInstanceGroup[] {
+  const groupOf = new Map<string, { id: string; title: string; order: number }>();
+  grouping.groups.forEach((g, order) => {
+    for (const p of g.params) {
+      groupOf.set(p.key, { id: g.id, title: g.title, order });
+    }
+  });
+  const buckets = new Map<string, { id: string; title: string; order: number; params: FilteredInstanceParam[] }>();
+  for (const p of block.params) {
+    const schemaKey = pathKey(block.section, p.def.name);
+    const info = groupOf.get(schemaKey) ?? { id: 'uncategorized', title: 'Nicht zugeordnet', order: grouping.groups.length };
+    let bucket = buckets.get(info.id);
+    if (!bucket) {
+      bucket = { ...info, params: [] };
+      buckets.set(info.id, bucket);
+    }
+    bucket.params.push(p);
+  }
+  return [...buckets.values()]
+    .sort((a, b) => a.order - b.order)
+    .map(({ id, title, params }) => ({ id, title, params }));
 }

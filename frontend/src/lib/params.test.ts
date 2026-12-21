@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   filterGroups,
   filterInstanceBlocks,
+  groupInstanceBlock,
   instanceBlocks,
   parseInput,
   removeInstance,
@@ -271,5 +272,44 @@ describe('ENG-013 wiederholbare Abschnitte', () => {
     const changed = filterInstanceBlocks(s2, g2, values, [], { query: '', changedOnly: true, expert: false });
     expect(changed[0].params.map((p) => p.key)).toEqual(['models[qwen3.8-27b].kv-cache-dtype']);
     expect(sectionChangedCount('models', s2, values)).toBe(1);
+  });
+
+  it('ENG-013: Parameter eines Exemplars lassen sich nach Zuordnungsgruppen gliedern', () => {
+    const s3: ParamSchema = {
+      source: 'help_output',
+      sections: [
+        {
+          key: 'models',
+          repeatable: true,
+          params: [
+            def('temp', { kind: 'float' }),
+            def('max-model-len', { kind: 'integer' }),
+            def('brand-new', { kind: 'string' }),
+          ],
+        },
+      ],
+    };
+    const g3: Grouping = {
+      warnings: [],
+      groups: [
+        {
+          id: 'memory',
+          title: 'Speicher und KV-Cache',
+          params: [{ key: 'models.max-model-len', section: 'models', name: 'max-model-len', priority: 10, basic: true, is_new: false }],
+        },
+        {
+          id: 'sampling',
+          title: 'Sampling',
+          params: [{ key: 'models.temp', section: 'models', name: 'temp', priority: 10, basic: true, is_new: false }],
+        },
+      ],
+    };
+    const blocks = filterInstanceBlocks(s3, g3, { 'models[qwen].max-model-len': 160000 }, [], { query: '', changedOnly: false, expert: true });
+    const grouped = groupInstanceBlock(blocks[0], g3);
+    expect(grouped.map((gr) => [gr.id, gr.title, gr.params.map((p) => p.def.name)])).toEqual([
+      ['memory', 'Speicher und KV-Cache', ['max-model-len']],
+      ['sampling', 'Sampling', ['temp']],
+      ['uncategorized', 'Nicht zugeordnet', ['brand-new']],
+    ]);
   });
 });

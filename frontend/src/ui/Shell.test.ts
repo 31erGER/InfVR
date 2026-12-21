@@ -334,22 +334,65 @@ describe('Templates', () => {
     await waitFor(() => expect(name().value).toBe('Viele Anfragen'));
   });
 
-  it('UI-012/AK8: Parameter nach Gruppen mit Zahl geänderter Werte, Suche und Filter', async () => {
+  it('UI-012/AK8: Parameter nach einklappbaren Gruppen mit Zahl geänderter Werte, Suche und Filter', async () => {
     await openTemplates();
     await fireEvent.click(screen.getByRole('tab', { name: /Parameter/ }));
-    const groups = within(screen.getByRole('navigation', { name: 'Gruppen' }));
-    expect(groups.getByRole('button', { name: /Netz/ }).textContent).toContain('1 geändert');
-    expect(groups.getByRole('button', { name: /Speicher/ }).textContent).not.toContain('geändert');
+    const region = within(screen.getByRole('region', { name: 'Parametergruppen' }));
+    const netzBtn = region.getByRole('button', { name: /Netz/ });
+    const speicherBtn = region.getByRole('button', { name: /Speicher/ });
+    expect(netzBtn.textContent).toContain('1 geändert');
+    expect(speicherBtn.textContent).not.toContain('geändert');
+    // Gruppe mit Änderungen startet aufgeklappt, unveränderte Gruppe eingeklappt
+    expect(netzBtn.getAttribute('aria-expanded')).toBe('true');
+    expect(speicherBtn.getAttribute('aria-expanded')).toBe('false');
     const names = () => [...document.querySelectorAll('.param .name')].map((n) => n.textContent);
     expect(names()).toEqual(['--port', '--host']);
-    await fireEvent.click(groups.getByRole('button', { name: /Speicher/ }));
+
+    // Zweite Gruppe aufklappen und erste einklappen
+    await fireEvent.click(speicherBtn);
+    expect(speicherBtn.getAttribute('aria-expanded')).toBe('true');
+    expect(names()).toEqual(['--port', '--host', '--max-model-len']);
+    await fireEvent.click(netzBtn);
+    expect(netzBtn.getAttribute('aria-expanded')).toBe('false');
     expect(names()).toEqual(['--max-model-len']);
-    // die Suche geht über alle Gruppen
+
+    // Alle zuklappen / Alle aufklappen
+    await fireEvent.click(screen.getByRole('button', { name: 'Alle zuklappen' }));
+    expect(names()).toEqual([]);
+    await fireEvent.click(screen.getByRole('button', { name: 'Alle aufklappen' }));
+    expect(names()).toEqual(['--port', '--host', '--max-model-len']);
+
+    // die Suche geht über alle Gruppen und klappt Treffer automatisch auf
+    await fireEvent.click(screen.getByRole('button', { name: 'Alle zuklappen' }));
     await fireEvent.input(screen.getByRole('searchbox', { name: 'Parameter suchen' }), { target: { value: 'adresse' } });
     expect(names()).toEqual(['--host']);
     await fireEvent.input(screen.getByRole('searchbox', { name: 'Parameter suchen' }), { target: { value: '' } });
     await fireEvent.click(screen.getByRole('checkbox', { name: 'nur geänderte' }));
     expect(names()).toEqual(['--port']);
+  });
+
+  it('Templates-Seitenleiste gliedert eigene und Standard-Templates in einklappbare Modellkarten', async () => {
+    await openTemplates();
+    const sidebar = within(screen.getByRole('complementary', { name: 'Templates' }));
+    const ownSection = within(sidebar.getByTestId('own-templates'));
+    const stdSection = within(sidebar.getByTestId('standards'));
+
+    const ownModelToggle = ownSection.getByRole('button', { name: /Qwen3-8B/ });
+    expect(ownModelToggle.getAttribute('aria-expanded')).toBe('true');
+    expect(ownSection.getByRole('button', { name: /Langer Kontext/ })).toBeTruthy();
+
+    // Modellkarte einklappen blendet ihre Templates aus und lässt sich wieder öffnen
+    await fireEvent.click(ownModelToggle);
+    expect(ownModelToggle.getAttribute('aria-expanded')).toBe('false');
+    expect(ownSection.queryByRole('button', { name: /Langer Kontext/ })).toBeNull();
+    await fireEvent.click(ownModelToggle);
+    expect(ownSection.getByRole('button', { name: /Langer Kontext/ })).toBeTruthy();
+
+    // Standard-Templates stehen getrennt in eigenen einklappbaren Karten
+    const stdModelToggle = stdSection.getByRole('button', { name: /Qwen3-8B/ });
+    expect(stdModelToggle.getAttribute('aria-expanded')).toBe('true');
+    await fireEvent.click(stdModelToggle);
+    expect(stdModelToggle.getAttribute('aria-expanded')).toBe('false');
   });
 
   it('CMD-010/AK3: ein Standard-Template lässt sich nur unter neuem Namen speichern', async () => {
