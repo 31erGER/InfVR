@@ -13,7 +13,7 @@ Der Auftraggeber gab im Assistenten seinen Ordner mit allen Modellen an. InfVR n
 
 - Es gibt einen **Modellordner** für alle Engines. Er wird durchsucht, und Downloads landen dort. Der Assistent fragt im Schritt „Modell“ zuerst danach.
 - Je Engine-Art kann ein anderer Ordner gelten, einstellbar in den Einstellungen.
-- **Templates** liegen nach Vorgabe in `templates` neben dem Modellordner: zu `/home/julian/ai/models` gehört `/home/julian/ai/templates`.
+- **Templates** liegen nach Vorgabe in `templates` neben dem Modellordner: zu `/home/benutzer/ai/models` gehört `/home/benutzer/ai/templates`.
 
 Einzelheiten (Claude):
 

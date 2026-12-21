@@ -45,6 +45,50 @@ const backend = installBackend((method, params: { entry?: string; confirm?: bool
       ownText = '';
       list = { ...list, origin: 'shipped' };
       return list;
+    case 'recommendations.sync':
+      list = { ...list, origin: 'remote', version: 5, synced_at: 1_766_300_000, remote_version: 5 };
+      return list;
+    case 'recommendations.merge_curated':
+      list = {
+        ...list,
+        origin: 'own',
+        version: 5,
+        curated_updates: undefined,
+        entries: [...list.entries, entry({ id: 'muse-remote', group: 'Modelle', title: 'Muse Glimmer 1.5' })],
+      };
+      return { added: 1, recommendations: list };
+    case 'recommendations.discover':
+      return {
+        query: (params as { query?: string })?.query ?? '',
+        sort: (params as { sort?: string })?.sort ?? 'lastModified',
+        items: [
+          {
+            repo: 'Tangenius/Muse-Glimmer-1.5-30B-U5-DFlash2-Radiance',
+            file: 'muse15-u5.rad',
+            extra_files: ['muse15.jinja'],
+            title: 'Muse Glimmer 1.5 30B U5 DFlash2 Radiance',
+            source_url: 'https://huggingface.co/Tangenius/Muse-Glimmer-1.5-30B-U5-DFlash2-Radiance',
+            likes: 14,
+            downloads: 200,
+            last_modified: '2026-12-20T18:00:00.000Z',
+            gated: false,
+            in_marketplace: false,
+          },
+        ],
+      };
+    case 'recommendations.import_hf': {
+      const added = entry({
+        id: 'radiance-muse15-u5',
+        group: 'Für Radiance',
+        title: 'Muse Glimmer 1.5 30B U5 DFlash2 Radiance',
+        engine: 'radiance',
+        repo: 'Tangenius/Muse-Glimmer-1.5-30B-U5-DFlash2-Radiance',
+        file: 'muse15-u5.rad',
+        extra_files: ['muse15.jinja'],
+      });
+      list = { ...list, origin: 'own', entries: [...list.entries, added] };
+      return { entry: added.entry, recommendations: list };
+    }
     case 'recommendations.list':
       return list;
     case 'templates.list':
@@ -222,5 +266,49 @@ describe('Empfehlungen', () => {
     await fireEvent.click(toggle);
     expect(screen.queryByTestId('entry-rad-only')).toBeNull();
     expect(card('qwen')).toBeTruthy();
+  });
+
+  it('DL-011/AK1, AK2: Liste aktualisieren ruft recommendations.sync auf und übernimmt neue kuratierte Einträge in eigene Fassung', async () => {
+    render(View);
+    const syncBtn = await waitFor(() => screen.getByTestId('market-sync'));
+    await fireEvent.click(syncBtn);
+    await waitFor(() => expect(called('recommendations.sync').length).toBe(1));
+    await waitFor(() => expect(screen.getByText(/aktualisiert · Stand 5/)).toBeTruthy());
+
+    // Bei eigener Fassung mit neuen kuratierten Einträgen erscheint der Übernehmen-Balken
+    list = { ...list, origin: 'own', version: 3, curated_updates: 1 };
+    render(View);
+    const mergeBox = await waitFor(() => screen.getByTestId('market-merge'));
+    expect(mergeBox.textContent).toContain('1 neuer kuratierter Eintrag');
+    await fireEvent.click(within(mergeBox).getByRole('button', { name: 'In eigene Liste übernehmen' }));
+    await waitFor(() => expect(called('recommendations.merge_curated').length).toBe(1));
+    await waitFor(() => expect(card('muse-remote')).toBeTruthy());
+  });
+
+  it('DL-012/AK1, AK2: Hugging-Face-Entdeckung fragt erst auf Klick ab und übernimmt Fund samt Begleitdatei in den Marketplace', async () => {
+    render(View);
+    const openBtn = await waitFor(() => screen.getByTestId('market-discover-toggle'));
+    await fireEvent.click(openBtn);
+    const panel = await waitFor(() => screen.getByTestId('hf-discover'));
+    // Öffnen allein löst keine Netzabfrage aus
+    expect(called('recommendations.discover').length).toBe(0);
+
+    await fireEvent.input(within(panel).getByLabelText('Hugging Face durchsuchen'), { target: { value: 'muse' } });
+    await fireEvent.click(within(panel).getByRole('button', { name: 'Abrufen' }));
+    await waitFor(() => expect(called('recommendations.discover').length).toBe(1));
+    expect(called('recommendations.discover')[0]?.params).toEqual({ query: 'muse', sort: 'lastModified', limit: 24 });
+
+    const item = await waitFor(() => within(panel).getByTestId('hf-item-muse15-u5.rad'));
+    expect(item.textContent).toContain('+muse15.jinja');
+    await fireEvent.click(within(item).getByRole('button', { name: 'In Marketplace übernehmen' }));
+    await waitFor(() => expect(called('recommendations.import_hf').length).toBe(1));
+    expect(called('recommendations.import_hf')[0]?.params).toEqual({
+      repo: 'Tangenius/Muse-Glimmer-1.5-30B-U5-DFlash2-Radiance',
+      file: 'muse15-u5.rad',
+      extra_files: ['muse15.jinja'],
+    });
+    const importedCard = await waitFor(() => card('radiance-muse15-u5'));
+    expect(importedCard.textContent).toContain('muse15.jinja');
+    expect(within(item).getByText('Im Marketplace')).toBeTruthy();
   });
 });

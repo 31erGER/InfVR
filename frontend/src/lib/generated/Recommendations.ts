@@ -6,11 +6,23 @@ import type { EntryView } from "./EntryView";
  */
 export type Recommendations = { entries: Array<EntryView>, 
 /**
- * `own` oder `shipped`
+ * `own`, `remote` oder `shipped`
  */
 origin: string, version: number, 
 /**
  * Hinweise, etwa eine neuere mitgelieferte Fassung (DL-009/AK3) oder eine fehlerhafte
  * eigene Fassung (DL-001/AK3)
  */
-notes: Array<string>, };
+notes: Array<string>, 
+/**
+ * Zeitpunkt der letzten erfolgreichen Fern-Aktualisierung, Sekunden seit 1970 (DL-011/AK1)
+ */
+synced_at?: number, 
+/**
+ * Fassung der zuletzt aus der Ferne geladenen Liste (DL-011/AK1)
+ */
+remote_version?: number, 
+/**
+ * Zahl neuer kuratierter Einträge, die in einer eigenen Fassung fehlen (DL-011/AK2)
+ */
+curated_updates?: number, };

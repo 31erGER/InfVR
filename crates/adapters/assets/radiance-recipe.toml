@@ -236,6 +236,7 @@ echo 'Entpackt'
 title = "Startskript anlegen"
 run = ["sh", "-c", """
 set -eu
+ln -sf ld-linux-x86-64.so.2 '{dir}/root/lib64/InfVR'
 cat > '{dir}/radiance' <<'SKRIPT'
 #!/bin/sh
 # Startet Radiance {version} mit dem Lader und den Bibliotheken aus dem Image (InfVR).
@@ -244,7 +245,9 @@ if [ "${1:-}" = --version ]; then echo 'radiance {version}'; exit 0; fi
 export RADIANCE_HOME="${RADIANCE_HOME:-$root/opt/radiance/share/radiance}"
 export GPU_MAX_ALLOC_PERCENT="${GPU_MAX_ALLOC_PERCENT:-100}"
 export GPU_MAX_HEAP_SIZE="${GPU_MAX_HEAP_SIZE:-100}"
-exec "$root/lib64/ld-linux-x86-64.so.2" --library-path "$root/usr/lib/x86_64-linux-gnu" "$root/opt/radiance/bin/radiance" "$@"
+loader="$root/lib64/InfVR"
+[ -e "$loader" ] || ln -sf ld-linux-x86-64.so.2 "$loader" 2>/dev/null || loader="$root/lib64/ld-linux-x86-64.so.2"
+exec "$loader" --argv0 InfVR --library-path "$root/usr/lib/x86_64-linux-gnu" "$root/opt/radiance/bin/radiance" "$@"
 SKRIPT
 chmod +x '{dir}/radiance'
 '{dir}/radiance' --help | head -n 1

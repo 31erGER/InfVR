@@ -710,6 +710,16 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
 - **Abhängigkeiten:** PROC-002, PROC-006, RES-003, GW-004
 - **Quelle:** Steering-Brief vom 13.12.2026, §2 · Spec v1.9 · E-011
 
+### PROC-015 — Prozessname und Übersicht geladener Dateien und Speicher
+- **Priorität:** SOLL  ·  **Phase:** 13  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Vorgebaute Engines, die über einen eigenen dynamischen Lader gestartet werden (etwa Radiance ohne Docker), MÜSSEN im Prozessverzeichnis unter dem Namen `InfVR` statt `ld-linux-x86-64.so.2` erscheinen; zudem MUSS die Ansicht „Server“ den Arbeitsspeicherverbrauch (InfVR-Dienst getrennt vom Engine-Prozess mit Aufschlüsselung nach Puffer-, Datei- und gemeinsamem Speicher) sowie die aktuell geladenen und verwalteten Dateien anzeigen.
+- **Akzeptanzkriterien:**
+  - AK1: Das Startskript der vorgebauten Radiance-Variante startet den Lader über einen sprechenden Link `InfVR` mit `--argv0 InfVR`, sodass `/proc/<pid>/comm` den Namen `InfVR` trägt; bereits früher angelegte Startskripte werden beim nächsten Start selbsttätig angepasst.
+  - AK2: Der Befehl `server.inspect` liefert den aktuellen Arbeitsspeicherverbrauch des InfVR-Dienstes und (bei laufendem Server) der Engine-Prozessgruppe (RSS, anonym/Puffer, eingeblendete Dateien, geteilt, gesperrt, Threads) sowie alle erkannten geladenen Modell-, Konfigurations-, Vorlagen-, Protokoll-, Engine- und Statistikdateien samt Größe auf dem Datenträger.
+  - AK3: Die Ansicht „Server“ zeigt den aktuellen RAM-Verbrauch im Kopf sowie im Reiter „Dateien“ die nachvollziehbare Speicher-Aufteilung (InfVR vs. Engine) und die Liste aller geladenen und verwalteten Dateien.
+- **Abhängigkeiten:** PROC-001, PROC-002, UI-012
+- **Quelle:** Auftraggeber vom 21.12.2026
+
 ## Parameter-Oberfläche
 
 ### FLAG-001 — Alle Flags in der Oberfläche einstellbar
@@ -2260,8 +2270,8 @@ Eine gepflegte Liste empfohlener Images, Repositories und Modelldateien und ihr 
   - AK3: FALLS die Liste fehlerhaft ist (Pflichtfeld fehlt, unbekannte Art, doppelte Kennung), DANN nennt die Meldung Datei, Eintrag und Grund; alle übrigen Funktionen bleiben nutzbar.
   - AK4: Einträge der Art `manual_only` haben keinen Bezug, nur die Quelle.
   - AK5: Je Eintrag ist vermerkt, welche Angaben an der Quelle geprüft sind; die Abfrage liefert den Vermerk mit.
-  - AK6: Die Liste ist die einzige Auswahl; es gibt keine Suche in fremden Verzeichnissen und keinen Bezug eines Eintrags, der nicht in der Liste steht.
-- **Details:** Mitgelieferte Einträge und ihr Prüfstand: Spec v1.10 §7. Bezug zur Referenz: DISC-001 (dort eine Suche, hier bewusst nicht).
+  - AK6: Geladen wird nur, was in der gepflegten Empfehlungsliste steht (DL-003); neue Einträge gelangen über die gepflegte Fern-Aktualisierung (DL-011), eigene Bearbeitung (DL-009) oder ausdrückliche Übernahme aus der Radiance-Entdeckung (DL-012) hinein.
+- **Details:** Mitgelieferte Einträge und ihr Prüfstand: Spec v1.10 §7; ab E-045 um Muse Glimmer 1.5 30B (Danielkgr IQ4R, Tangenius U5), Fern-Aktualisierung (DL-011) und Hugging-Face-Entdeckung für Radiance (DL-012) erweitert.
 - **Quelle:** Steering-Brief vom 13.12.2026, §4 · Spec v1.10 · E-010
 
 ### DL-002 — Zustand je Eintrag
@@ -2372,6 +2382,27 @@ Eine gepflegte Liste empfohlener Images, Repositories und Modelldateien und ihr 
 - **Abhängigkeiten:** DL-007, ENG-031
 - **Quelle:** Steering-Brief vom 13.12.2026, §3 C und §4 · E-029 (Backlog) · E-040
 
+### DL-011 — Empfehlungsliste aus der Ferne aktualisieren und Begleitdateien laden
+- **Priorität:** SOLL  ·  **Phase:** 13  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Das System MUSS die gepflegte Empfehlungsliste aus einer einstellbaren Quelle über HTTPS aktualisieren können (auf Klick und bei erlaubter Update-Suche höchstens einmal je 24 Stunden) sowie Einträge mit Begleitdateien (etwa angepassten Chat-Templates) vollständig laden und in Vorlagen über `{model_dir}` einbinden.
+- **Akzeptanzkriterien:**
+  - AK1: Die Adresse der gepflegten Liste ist einstellbar (`recommendations_url`, Vorgabe: `empfehlungen.toml` des Projekts auf GitHub; leer schaltet die Aktualisierung ab). Auf ausdrückliche Aktion (`recommendations.sync`) holt der Dienst die Liste, prüft sie nach DL-001 AK3 und legt sie getrennt neben der eigenen Fassung ab (`empfehlungen-remote.toml`); fehlerhafte Antworten werden verworfen.
+  - AK2: Eine gültige entfernte Fassung gilt vor der mitgelieferten, sobald ihre Version mindestens so hoch ist (`origin = "remote"`), ersetzt aber nie eine eigene Fassung (`own`, DL-009 AK3). Liegen neuere kuratierte Einträge vor, meldet das System deren Zahl und übernimmt fehlende Einträge auf ausdrückliche Aktion (`recommendations.merge_curated`), ohne bestehende eigene Einträge zu überschreiben.
+  - AK3: Selbsttätig aktualisiert das System nur beim Öffnen der Oberfläche, nur bei erteilter Zustimmung (`update_search = "allowed"`, ENG-019) und höchstens einmal in 24 Stunden (`recommendations.sync_auto`). Ohne Zustimmung erfolgt keine Netzverbindung (DL-008 AK1).
+  - AK4: Einträge der Art `hf_download` dürfen zusätzliche Dateien im selben Repository nennen (`extra_files`, relativ und geprüft); sie werden im selben `hf`-Aufruf geladen, bei Zustand „vorhanden“ mitgeprüft und beim Entfernen/Löschen mitbereinigt. Vorlagen unterstützen neben `{model_path}` den Platzhalter `{model_dir}` für den Ordner der Modelldatei.
+- **Abhängigkeiten:** DL-001, DL-008, DL-009, ENG-019, CMD-009
+- **Quelle:** Auftraggeber vom 21.12.2026 · E-045
+
+### DL-012 — Neue Radiance-Modelle auf Hugging Face entdecken und übernehmen
+- **Priorität:** SOLL  ·  **Phase:** 13  ·  **Engine-Bezug:** Radiance  ·  **Status:** Entwurf
+- **Anforderung:** Der Marketplace MUSS auf ausdrückliche Aktion neu veröffentlichte Radiance-Modelle (`.rad`) über die Hugging-Face-Schnittstelle abrufen und einzelne Funde geprüft in die eigene Empfehlungsliste übernehmen können.
+- **Akzeptanzkriterien:**
+  - AK1: Erst auf ausdrückliche Aktion (`recommendations.discover`, optional mit Suchbegriff und Sortierung nach Aktualität, Beliebtheit oder Downloads) fragt der Dienst die Hugging-Face-Schnittstelle nach Radiance-Modellen ab, filtert auf Repositories mit `.rad`-Dateien, erkennt beiliegende `.jinja`-Vorlagen und kennzeichnet bereits im Marketplace enthaltene Einträge.
+  - AK2: WENN der Benutzer einen Fund in den Marketplace übernimmt (`recommendations.import_hf`), DANN liest der Dienst die genaue Dateigröße über die Dateiliste des Repositories, erzeugt einen gültigen Eintrag (`repo`, `file`, `source_url`, `engine`, `disk_bytes` als geprüft markiert; geschätzter GPU-Speicher als ungeprüft) und speichert ihn in der eigenen Empfehlungsliste, sodass der reguläre Bezug (DL-003 bis DL-007) sofort nutzbar ist.
+  - AK3: Abruf und Übernahme sind über einen umlenkbaren Endpunkt (`INFVR_HF_API_BASE`) vollständig ohne Netz gegen lokale Antworten testbar.
+- **Abhängigkeiten:** DL-001, DL-003, DL-008, DL-009, DL-011
+- **Quelle:** Auftraggeber vom 21.12.2026 · E-045
+
 ## Steuerschnittstelle
 
 Benannte HTTP-Adressen für Skripte und andere Werkzeuge, als Abbildung auf die Befehle des Dienstes; Tabelle der Adressen in [`spec/infvr-v1.11-steuerschnittstelle-und-oberflaeche.md`](../spec/infvr-v1.11-steuerschnittstelle-und-oberflaeche.md) §2. Die Oberfläche spricht weiter über ihre Transportschnittstelle (E-013).
@@ -2408,3 +2439,46 @@ Benannte HTTP-Adressen für Skripte und andere Werkzeuge, als Abbildung auf die 
   - AK3: Ein Test geht die Tabelle der Adressen durch und stellt fest, dass keine ohne den Schutz antwortet.
 - **Abhängigkeiten:** CTL-001, DIST-015
 - **Quelle:** DIST-015 (abgeleitet) · Abweichung 19
+
+## Statistik und Auswertung
+
+Lokale, datenschutzfreundliche Erfassung von Nutzungs-, Leistungs-, Zuverlässigkeits- und Hardware-Kennzahlen ohne Inhalte von Anfragen oder Antworten (GW-014, DIST-005, E-046).
+
+### STAT-001 — Lokale Nutzungs- und Leistungsstatistik
+- **Priorität:** SOLL  ·  **Phase:** 13  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Der Dienst MUSS für jede Anfrage über den Modell-Endpunkt, jeden Serverlauf, jeden Modellwechsel, jeden Wächter-Eingriff sowie während eines bereiten Servers für GPU-Last und Energieverbrauch reine Zahlen- und Strukturmetadaten erfassen, ohne Inhalte von Anfragen oder Antworten zu speichern.
+- **Akzeptanzkriterien:**
+  - AK1: Der Modell-Endpunkt erfasst für gestreamte (SSE) und nicht gestreamte (JSON) Antworten passiv Zeitstempel, angefragten Modellnamen, Template-Name, Engine-Art, Pfad, Status, Ergebnis (`ok`, `error`, `aborted`, `rejected`), Wartezeit, Zeit bis zum ersten Token (TTFT), Gesamtdauer sowie Eingabe-, Ausgabe-, Cache- und Denk-Tokens (`usage` bzw. `timings`) ohne Inhalte oder Zugangsdaten zu speichern (GW-014).
+  - AK2: Serverläufe (Start, Bereit, Beenden/Absturz/Wechsel), Modellwechsel, Stillstände und Leitplanken-Eingriffe werden in derselben Zeitleiste festgehalten.
+  - AK3: Solange ein Engine-Server im Zustand „bereit“ läuft (und nie im Leerlauf, RES-003/AK7), erfasst der Dienst GPU-Auslastung, VRAM, Temperatur und Leistungsaufnahme alle 10 s und verdichtet sie zu 60-Sekunden-Abschnitten mit geschätzter Energie (`Wh`).
+  - AK4: Die optionale Einstellung `analytics_include_usage` (Vorgabe `false`) ergänzt bei gestreamten Vervollständigungs-Anfragen `stream_options.include_usage = true`, sofern der Client dieses Feld nicht selbst gesetzt hat; nicht gestreamte Anfragen und ausdrückliche Client-Angaben bleiben unverändert.
+- **Abhängigkeiten:** GW-001, GW-014, GW-022, RES-003, DIST-005
+- **Quelle:** Auftraggeber vom 21.12.2026 · E-046
+
+### STAT-002 — Dauerhafte lokale Ablage, Aufbewahrung, Export und Zurücksetzen
+- **Priorität:** SOLL  ·  **Phase:** 13  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Das System MUSS die erfassten Statistik-Datensätze lokal, dauerhaft und speicherbegrenzt ablegen, nach einstellbarer Frist bereinigen sowie als JSON oder CSV exportieren und nach Bestätigung zurücksetzen können.
+- **Akzeptanzkriterien:**
+  - AK1: Datensätze werden als zeilengetrenntes JSON (`analytics.jsonl`) mit Zugriffsrechten `0600` ausschließlich im Datenverzeichnis des Dienstes abgelegt und überdauern Neustarts; beschädigte Restzeilen werden beim Laden übersprungen, ohne den Start zu stören.
+  - AK2: Die Aufbewahrungsfrist `analytics_retention_days` (Vorgabe `90`, Bereich `0` bis `3650`; `0` schaltet die Aufzeichnung ab) bereinigt abgelaufene Einträge beim Start und bei Verdichtung und begrenzt die Datei auf höchstens 50 MiB.
+  - AK3: `analytics.export` erzeugt einen JSON- oder CSV-Export ohne Gesprächsinhalte; `analytics.reset` löscht den gespeicherten Verlauf erst nach ausdrücklicher Bestätigung (`confirm: true`).
+- **Abhängigkeiten:** STAT-001, RES-001, DIST-005
+- **Quelle:** Auftraggeber vom 21.12.2026 · E-046
+
+### STAT-003 — Auswertung nach Zeitraum und Modell
+- **Priorität:** SOLL  ·  **Phase:** 13  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Der Dienst MUSS die gespeicherten Statistik-Datensätze nach wählbarem Zeitraum und optionalem Modellfilter zu Kennzahlen, Zeitreihen, Modell-Aufschlüsselung und Hardware-Bilanz zusammenfassen und über Befehls- und Steuerschnittstelle bereitstellen.
+- **Akzeptanzkriterien:**
+  - AK1: `analytics.summary` wertet die Zeiträume `24h`, `7d`, `30d`, `90d` und `all` (optional nach Template/Modell gefiltert) aus und liefert Gesamtzahlen, Fehler-/Abbruchquoten, Cache-Trefferquote, TTFT- und Token/s-Perzentile (Mittel, p50, p95), Zeitreihen-Eimer (stündlich für `24h`, täglich sonst), Modell-Aufschlüsselung, Zuverlässigkeitszähler sowie GPU-/Energie-Bilanz.
+  - AK2: Dieselbe Auswertung ist über die HTTP-Steuerschnittstelle als `GET /api/analytics` unter denselben Schutzregeln (CTL-003) erreichbar.
+- **Abhängigkeiten:** STAT-001, STAT-002, CTL-001, CTL-003
+- **Quelle:** Auftraggeber vom 21.12.2026 · E-046
+
+### STAT-004 — Ansicht „Statistik“ und Tagesüberblick auf Start
+- **Priorität:** SOLL  ·  **Phase:** 13  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** Neue und bisherige Oberfläche MÜSSEN eine eigene Ansicht „Statistik“ mit Zeitraumwahl, Kennzahlen, SVG-Diagrammen, Modell-Tabelle, Export und Zurücksetzen anbieten; die Startseite zeigt eine kompakte Tagesübersicht.
+- **Akzeptanzkriterien:**
+  - AK1: Die Ansicht „Statistik“ ist über die Navigation beider Oberflächen erreichbar (UI-012) und bietet Zeitraumwahl (`24 h`, `7 Tage`, `30 Tage`, `90 Tage`, `Gesamt`), Modellfilter, Kennzahl-Kacheln, interaktive SVG-Diagramme ohne feste Farbwerte (UI-013), Modell-Aufschlüsselung, Liste der letzten Anfragen (nur Metadaten), JSON-/CSV-Export sowie Zurücksetzen mit Rückfrage.
+  - AK2: Die Startseite (`Start`) zeigt eine kompakte „Heute“-Karte (Anfragen, Tokens, mittleres Tempo, Energie) mit direktem Sprung in die Ansicht „Statistik“; beide neuen Einstellungen (`analytics_retention_days`, `analytics_include_usage`) sind in beiden Oberflächen unter „Einstellungen“ erreichbar.
+- **Abhängigkeiten:** STAT-002, STAT-003, UI-012, UI-013
+- **Quelle:** Auftraggeber vom 21.12.2026 · E-046

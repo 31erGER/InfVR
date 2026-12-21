@@ -43,6 +43,7 @@
     save: 'M5 5h11l3 3v11H5zM8.5 5v4.5h6V5M8.5 19v-5h7v5',
     compare: 'M4.5 5.5h6v13h-6zM13.5 5.5h6v13h-6zM10.5 9.5h3M10.5 14.5h3',
     swap: 'M7 8h11M14.5 4.5 18 8l-3.5 3.5M17 16H6M9.5 12.5 6 16l3.5 3.5',
+    chart: 'M4.5 19.5h15M7.5 16v-5M12 16V7.5M16.5 16v-8',
   } as const;
   export type IconName = keyof typeof PATHS;
 </script>

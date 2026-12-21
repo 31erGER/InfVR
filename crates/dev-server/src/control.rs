@@ -18,11 +18,12 @@ use std::sync::{Arc, Mutex, Weak};
 
 use axum::Router;
 use axum::body::Bytes;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
+use infvr_core::analytics::{AnalyticsRange, AnalyticsSummary};
 use infvr_core::recommend::{DownloadJob, DownloadState, Recommendations};
 use infvr_core::state::ServerState;
 use infvr_core::telemetry::Telemetry;
@@ -143,6 +144,14 @@ pub const ROUTES: &[Route] = &[
         effect: "Telemetrie der GPUs, Zustand des Servers, offene Anfragen, Durchsatz",
         command: "telemetry.read, status, gateway.status, server.throughput",
         answer: "ControlMetrics",
+        body: "",
+    },
+    Route {
+        method: "GET",
+        path: "/api/analytics",
+        effect: "Lokale Nutzungs-, Leistungs-, Zuverlässigkeits- und Energie-Statistik (`?range=24h|7d|30d|90d|all&model=…`)",
+        command: "analytics.summary",
+        answer: "AnalyticsSummary",
         body: "",
     },
 ];
@@ -487,6 +496,40 @@ async fn metrics(State(c): State<Ctl>) -> Response {
     )
 }
 
+#[derive(Debug, Default, Deserialize)]
+struct AnalyticsQuery {
+    range: Option<String>,
+    model: Option<String>,
+}
+
+async fn analytics(State(c): State<Ctl>, Query(q): Query<AnalyticsQuery>) -> Response {
+    let range = match q.range.as_deref() {
+        None | Some("") => AnalyticsRange::Days7,
+        Some(raw) => match AnalyticsRange::parse(raw) {
+            Some(r) => r,
+            None => {
+                return error(
+                    StatusCode::BAD_REQUEST,
+                    "bad_request",
+                    format!("Unbekannter Zeitraum {raw:?}; erlaubt: 24h, 7d, 30d, 90d, all"),
+                );
+            }
+        },
+    };
+    either(
+        async {
+            let summary: AnalyticsSummary = c
+                .call(
+                    "analytics.summary",
+                    json!({ "range": range, "model": q.model }),
+                )
+                .await?;
+            Ok(ok(&summary))
+        }
+        .await,
+    )
+}
+
 // --- Ströme --------------------------------------------------------------------------------
 
 /// Strom der Steuerschnittstelle.
@@ -800,6 +843,7 @@ pub fn routes(app: App, hub: Arc<StreamHub>) -> Router {
         .route("/api/logs/stream", get(logs_stream))
         .route("/api/events/stream", get(events_stream))
         .route("/api/metrics", get(metrics))
+        .route("/api/analytics", get(analytics))
         .with_state(Ctl { app, hub })
 }
 

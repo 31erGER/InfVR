@@ -15,6 +15,9 @@ use uuid::Uuid;
 pub const MAX_LINE_BYTES: u64 = 1_024;
 /// Annahme für eine typische Zeile der Engine-Ausgabe.
 pub const TYPICAL_LINE_BYTES: u64 = 120;
+/// Vorgabe für die Fern-Aktualisierung der Empfehlungsliste (DL-011/AK1).
+pub const DEFAULT_RECOMMENDATIONS_URL: &str =
+    "https://raw.githubusercontent.com/31erGER/InfVR/main/crates/adapters/assets/empfehlungen.toml";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
@@ -92,6 +95,13 @@ pub struct AppSettings {
     pub template_dir: String,
     /// Engine-Art → abweichender Modellordner (MDL-018/AK3)
     pub engine_model_dirs: BTreeMap<String, String>,
+    /// Adresse einer gepflegten `empfehlungen.toml` zum Aktualisieren; leer schaltet ab (DL-011/AK1)
+    pub recommendations_url: String,
+    /// Aufbewahrungsdauer lokaler Statistikdaten in Tagen; 0 schaltet die Aufzeichnung ab (STAT-002/AK2)
+    pub analytics_retention_days: u64,
+    /// bei gestreamten Vervollständigungen `stream_options.include_usage = true` ergänzen,
+    /// wenn der Client es nicht angibt (STAT-001/AK4)
+    pub analytics_include_usage: bool,
 }
 
 /// Verhalten, wenn der GPU-Speicher innerhalb der Wartefrist nicht frei wird (PROC-014/AK3).
@@ -194,6 +204,9 @@ impl Default for AppSettings {
             download_reserve_gb: 10,
             template_dir: String::new(),
             engine_model_dirs: BTreeMap::new(),
+            recommendations_url: DEFAULT_RECOMMENDATIONS_URL.into(),
+            analytics_retention_days: crate::analytics::DEFAULT_RETENTION_DAYS,
+            analytics_include_usage: false,
         }
     }
 }
@@ -233,10 +246,13 @@ pub enum Setting {
     DownloadReserveGb,
     TemplateDir,
     EngineModelDirs,
+    RecommendationsUrl,
+    AnalyticsRetentionDays,
+    AnalyticsIncludeUsage,
 }
 
 impl Setting {
-    pub const ALL: [Setting; 32] = [
+    pub const ALL: [Setting; 35] = [
         Setting::RingLines,
         Setting::SessionLogs,
         Setting::LogSessionsKept,
@@ -269,6 +285,9 @@ impl Setting {
         Setting::DownloadReserveGb,
         Setting::TemplateDir,
         Setting::EngineModelDirs,
+        Setting::RecommendationsUrl,
+        Setting::AnalyticsRetentionDays,
+        Setting::AnalyticsIncludeUsage,
     ];
 
     pub fn key(self) -> &'static str {
@@ -305,6 +324,9 @@ impl Setting {
             Setting::DownloadReserveGb => "download_reserve_gb",
             Setting::TemplateDir => "template_dir",
             Setting::EngineModelDirs => "engine_model_dirs",
+            Setting::RecommendationsUrl => "recommendations_url",
+            Setting::AnalyticsRetentionDays => "analytics_retention_days",
+            Setting::AnalyticsIncludeUsage => "analytics_include_usage",
         }
     }
 
@@ -325,9 +347,12 @@ impl Setting {
             Setting::GpuReleaseToleranceMib => Some((0, 1_048_576)),
             Setting::GpuReleaseWaitS => Some((1, 3_600)),
             Setting::DownloadReserveGb => Some((0, 10_000)),
+            Setting::AnalyticsRetentionDays => Some((0, 3_650)),
             Setting::DownloadDir
             | Setting::TemplateDir
             | Setting::EngineModelDirs
+            | Setting::RecommendationsUrl
+            | Setting::AnalyticsIncludeUsage
             | Setting::SessionLogs
             | Setting::SetupGuide
             | Setting::UpdateSearch
@@ -415,6 +440,21 @@ fn valid_origin(origin: &str) -> bool {
         && rest
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '[' | ']'))
+}
+
+/// Leer oder eine HTTPS-Adresse (oder lokaler Test-Server über 127.0.0.1/localhost; DL-011/AK1).
+fn valid_recommendations_url(url: &str) -> bool {
+    if url.is_empty() {
+        return true;
+    }
+    if url.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return false;
+    }
+    let rest = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://127.0.0.1"))
+        .or_else(|| url.strip_prefix("http://localhost"));
+    rest.is_some_and(|r| !r.is_empty())
 }
 
 /// Leer oder ein absoluter Pfad ohne `..` (DL-007/AK1, CMD-005/AK5).
@@ -612,6 +652,24 @@ impl AppSettings {
             Setting::DownloadReserveGb => {
                 self.download_reserve_gb = check_range(setting, number()?)?
             }
+            Setting::RecommendationsUrl => {
+                let raw = value.as_str().ok_or(SettingError::WrongType {
+                    key: setting.key(),
+                    expected: "HTTPS-Adresse oder leer",
+                })?;
+                let trimmed = raw.trim();
+                if !valid_recommendations_url(trimmed) {
+                    return Err(SettingError::WrongType {
+                        key: setting.key(),
+                        expected: "HTTPS-Adresse oder leer",
+                    });
+                }
+                self.recommendations_url = trimmed.to_string();
+            }
+            Setting::AnalyticsRetentionDays => {
+                self.analytics_retention_days = check_range(setting, number()?)?
+            }
+            Setting::AnalyticsIncludeUsage => self.analytics_include_usage = flag(setting, value)?,
         }
         Ok(())
     }
@@ -656,6 +714,13 @@ impl AppSettings {
             Setting::DownloadReserveGb => self.download_reserve_gb = d.download_reserve_gb,
             Setting::TemplateDir => self.template_dir = d.template_dir,
             Setting::EngineModelDirs => self.engine_model_dirs = d.engine_model_dirs,
+            Setting::RecommendationsUrl => self.recommendations_url = d.recommendations_url,
+            Setting::AnalyticsRetentionDays => {
+                self.analytics_retention_days = d.analytics_retention_days
+            }
+            Setting::AnalyticsIncludeUsage => {
+                self.analytics_include_usage = d.analytics_include_usage
+            }
         }
     }
 
@@ -689,6 +754,10 @@ impl AppSettings {
         )?;
         check_range(Setting::GpuReleaseWaitS, self.gpu_release_wait_s)?;
         check_range(Setting::DownloadReserveGb, self.download_reserve_gb)?;
+        check_range(
+            Setting::AnalyticsRetentionDays,
+            self.analytics_retention_days,
+        )?;
         let dirs = [
             (Setting::DownloadDir, &self.download_dir),
             (Setting::TemplateDir, &self.template_dir),
@@ -706,6 +775,12 @@ impl AppSettings {
                     expected: "absoluter Pfad oder leer",
                 });
             }
+        }
+        if !valid_recommendations_url(&self.recommendations_url) {
+            return Err(SettingError::WrongType {
+                key: Setting::RecommendationsUrl.key(),
+                expected: "HTTPS-Adresse oder leer",
+            });
         }
         if !self.gateway_fixed_name.is_empty()
             && self.gateway_fixed_name == self.gateway_active_name

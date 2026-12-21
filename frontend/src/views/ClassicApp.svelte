@@ -3,6 +3,7 @@
   // laufenden Template, darunter die Ansicht.
   import { isRunning, stateLabel, store, type Tab } from '../lib/store.svelte';
   import { fullVersion, shortVersion } from '../lib/version';
+  import AnalyticsView from '../ui/AnalyticsView.svelte';
   import Dashboard from './Dashboard.svelte';
   import Engines from './Engines.svelte';
   import Settings from './Settings.svelte';
@@ -15,6 +16,7 @@
     ['templates', 'Templates'],
     ['models', 'Modelle'],
     ['engines', 'Engines'],
+    ['analytics', 'Statistik'],
     ['settings', 'Einstellungen'],
   ];
   let tab = $state<Tab>('start');
@@ -98,6 +100,8 @@
         </div>
       </div>
     {:else if tab === 'engines'}<Engines />
+    {:else if tab === 'analytics'}
+      <div class="analytics-wrap"><AnalyticsView /></div>
     {:else}<Settings />{/if}
   </main>
 </div>
@@ -165,6 +169,10 @@
   .section {
     min-width: 0;
     min-height: 0;
+  }
+  .analytics-wrap {
+    height: 100%;
+    overflow: auto;
   }
   @media (max-width: 899.98px) {
     .frame {

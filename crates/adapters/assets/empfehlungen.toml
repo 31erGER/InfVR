@@ -6,9 +6,9 @@
 # (Stand: Spec v1.8 §6). Alles Übrige ist ungeprüft und stammt aus dem Steering-Brief vom
 # 13.12.2026, §4.
 
-# Stand 3 (17.12.2026): Dateinamen, Größen und GPU-Speicher der Radiance-Dateien an der
-# Dateiliste und der Modellkarte auf Hugging Face gelesen (E-037); Qwen3.8-27B dazu.
-version = 3
+# Stand 4 (21.12.2026): Muse Glimmer 1.5 30B für Radiance dazu (Danielkgr IQ4R mit
+# eingebettetem Radiance-Chat-Template und Tangenius U5 5-Bit mit muse15.jinja; E-045).
+version = 4
 
 # Befehle der Werkzeuge je Art; jedes Argument einzeln, kein Shell-Aufruf (DL-003/AK1).
 [actions.docker_pull]
@@ -63,6 +63,39 @@ disk_bytes = 20854829056
 vram_mib = 19889
 why = "Für schwere Programmieraufgaben: langsamer, aber gründlicher. Passt laut Modellkarte mit langem Kontext auf eine Karte mit 32 GB."
 checked = ["repo", "file", "source_url", "engine", "disk_bytes"]
+
+[[entries]]
+id = "radiance-muse-glimmer-15-iq4r"
+group = "Für Radiance"
+title = "Muse Glimmer 1.5 30B, IQ4R + DFlash2"
+action = "hf_download"
+repo = "Danielkgr/Muse-Glimmer-1.5-30B-IQ4R-Radiance"
+file = "Muse-Glimmer-1.5-30B-IQ4R.rad"
+source_url = "https://huggingface.co/Danielkgr/Muse-Glimmer-1.5-30B-IQ4R-Radiance"
+engine = "radiance"
+tier = "empfohlen"
+disk_bytes = 24096296960
+vram_mib = 20408
+why = "Dichtes 30B-Coding- und Vision-Modell von Meta mit integriertem DFlash2-Drafter und angepasstem Radiance-Template in einer Datei. Passt auf eine 32-GB-Karte (RDNA4/gfx1201, 262k Kontext, ca. 56 Token/s); RDNA3 braucht Radiance > 2.11.0."
+checked = ["repo", "file", "source_url", "engine", "disk_bytes", "vram_mib", "why"]
+
+# Den GPU-Speicher nennt die Modellkarte nicht als feste Zahl; eingetragen ist die Größe der
+# Modelldatei. Lädt muse15.jinja mit, da Metas eingebettetes Template in Radiance 2.10.1 scheitert.
+[[entries]]
+id = "radiance-muse-glimmer-15-u5"
+group = "Für Radiance"
+title = "Muse Glimmer 1.5 30B, U5 (5-Bit) + DFlash2"
+action = "hf_download"
+repo = "Tangenius/Muse-Glimmer-1.5-30B-U5-DFlash2-Radiance"
+file = "muse15-u5.rad"
+extra_files = ["muse15.jinja"]
+source_url = "https://huggingface.co/Tangenius/Muse-Glimmer-1.5-30B-U5-DFlash2-Radiance"
+engine = "radiance"
+tier = "empfohlen"
+disk_bytes = 27642125923
+vram_mib = 26345
+why = "Asymmetrische 5-Bit-Fassung (u5) mit DFlash2-Drafter und beigelegtem muse15.jinja-Template; passt auf eine 32-GB-R9700 (gemessen 93,9 Token/s einzeln, 318,6 Token/s bei 16 Anfragen). Braucht Radiance 2.10.1 oder neuer."
+checked = ["repo", "file", "source_url", "engine", "disk_bytes", "why"]
 
 [[entries]]
 id = "radiance-qwen4-iq4r-l-v4"

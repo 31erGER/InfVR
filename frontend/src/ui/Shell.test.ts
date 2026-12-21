@@ -38,7 +38,7 @@ const rpc = (method: string) => backend.calls.filter((c) => c.method === method)
 
 async function open(setup?: () => void) {
   render(App);
-  await waitFor(() => expect(store.loaded).toBe(true));
+  await waitFor(() => expect(store.loaded && store.connected && store.terminalVersion > 0).toBe(true));
   await waitFor(() => expect(store.allPresets().length).toBe(world.presets.length));
   setup?.();
   await tick();
@@ -52,6 +52,8 @@ beforeEach(() => {
   document.documentElement.dataset.ui = 'new';
   store.ui = 'new';
   store.loaded = false;
+  store.connected = false;
+  store.terminalVersion = 0;
   store.state = { state: 'idle' };
   store.run = null;
   store.error = null;
@@ -152,8 +154,8 @@ describe('Umschalter', () => {
 describe('Rahmen', () => {
   it('UI-012/AK1: die Leiste führt zu jeder Ansicht und markiert die aktuelle', async () => {
     await open();
-    expect(within(nav()).getAllByRole('button').map((b) => b.textContent!.trim()).slice(0, 6)).toEqual(['Start', 'Server', 'Templates', 'Modelle', 'Engines', 'Einstellungen']);
-    for (const name of ['Server', 'Templates', 'Modelle', 'Engines', 'Einstellungen', 'Start']) {
+    expect(within(nav()).getAllByRole('button').map((b) => b.textContent!.trim()).slice(0, 7)).toEqual(['Start', 'Server', 'Templates', 'Modelle', 'Engines', 'Statistik', 'Einstellungen']);
+    for (const name of ['Server', 'Templates', 'Modelle', 'Engines', 'Statistik', 'Einstellungen', 'Start']) {
       await go(name);
       expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(name);
       const marked = within(nav()).getAllByRole('button').filter((b) => b.getAttribute('aria-current') === 'page');
@@ -187,7 +189,7 @@ describe('Rahmen', () => {
 
   it('UI-012/AK3: die Adresse steht in jeder Ansicht, ist kopierbar und sagt, ob sie eingeschaltet ist', async () => {
     await open();
-    for (const name of ['Server', 'Templates', 'Modelle', 'Engines', 'Einstellungen', 'Start']) {
+    for (const name of ['Server', 'Templates', 'Modelle', 'Engines', 'Statistik', 'Einstellungen', 'Start']) {
       await go(name);
       expect(screen.getByTestId('address').textContent).toBe('http://127.0.0.1:8788/v1');
     }
@@ -561,17 +563,27 @@ describe('Gestaltung', () => {
     expect(other.textContent).toContain('Paiton · Kernel 7.0.x meiden');
   });
 
-  it('DIST-022/AK3: zeigt Projektversion in der Navigationsleiste und kopierbar mit Bau-Revision in den Einstellungen', async () => {
+  it('DIST-022/AK3: zeigt Projektversion oben unter dem Logo und kopierbar mit Bau-Revision in den Einstellungen', async () => {
     await open();
     const badge = await waitFor(() => screen.getByTestId('app-version-badge'));
     expect(badge.textContent?.trim()).toBe('v0.2.0');
     expect(badge.getAttribute('title')).toContain('InfVR 0.2.0 (0708cdf) · Server-Modus');
+    // Direkt oben unter dem Logo, vor dem Steckplatz, damit sie nicht abgeschnitten wird.
+    const slot = screen.getByTestId('slot');
+    expect(badge.compareDocumentPosition(slot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     await fireEvent.click(badge);
     expect(ui.view).toBe('settings');
+    expect(screen.getByTestId('settings-version').textContent).toContain('InfVR 0.2.0 (0708cdf) · Server-Modus');
     const row = await waitFor(() => screen.getByTestId('app-version'));
     expect(row.textContent).toContain('InfVR 0.2.0 (0708cdf) · Server-Modus');
     expect(within(row).getByRole('button', { name: 'Version kopieren' })).toBeTruthy();
+
+    // Auch unter „Updates“ sichtbar und kopierbar
+    await fireEvent.click(screen.getByRole('button', { name: 'Updates' }));
+    const updatesRow = await waitFor(() => screen.getByTestId('app-version'));
+    expect(updatesRow.textContent).toContain('InfVR 0.2.0 (0708cdf) · Server-Modus');
+    expect(within(updatesRow).getByRole('button', { name: 'Version kopieren' })).toBeTruthy();
   });
 });
 

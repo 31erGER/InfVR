@@ -1,6 +1,6 @@
 # Radiance auf Kubuntu 26 einrichten – R9700, Qwen, pi.dev und Paperclip
 
-Dec 16, 2026 · @Julian
+Dec 16, 2026
 
 ## Kurzfassung
 

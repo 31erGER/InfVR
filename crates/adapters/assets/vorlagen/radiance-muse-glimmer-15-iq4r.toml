@@ -1,0 +1,51 @@
+# Preset-Vorlage (CMD-009; E-045). Zwei Fassungen für Muse Glimmer 1.5 30B IQ4R + DFlash2
+# (Danielkgr/Muse-Glimmer-1.5-30B-IQ4R-Radiance) auf einer 32-GB-Karte (RDNA4/gfx1201):
+# Vision-Tower, DFlash2-Drafter und angepasstes Radiance-Chat-Template sind bereits in der
+# .rad-Datei enthalten. Auf einer 32-GB-R9700 belegen die Gewichte 19,93 GiB VRAM, sodass
+# 9,82 GiB für den i8-KV-Cache bleiben (über 5 parallele Sitzungen bei 262k Kontext).
+
+id = "radiance-muse-glimmer-15-iq4r"
+title = "Muse Glimmer 1.5 30B IQ4R, mehrere Agenten"
+purpose = "Für mehrere parallele Sitzungen mit 262k Kontext, Vision und DFlash2 auf einer 32-GB-Karte."
+engine = "radiance"
+entry = "radiance-muse-glimmer-15-iq4r"
+model_name = "muse-glimmer-1.5-30b"
+# E-030: Radiance ist die Vorgabe; als Ziel zählt das erste so angelegte Template
+default_target = true
+checked = false
+source = "Modellkarte Danielkgr/Muse-Glimmer-1.5-30B-IQ4R-Radiance, Radiance 2.10.0/2.10.1, Stand 21.12.2026"
+provisional = ["max-num-seqs", "max-model-len", "prefix-cache-mib"]
+
+[values]
+model = "{model_path}"
+tp = 1
+max-model-len = 262144
+max-num-batched-tokens = 2048
+kv-cache-dtype = "i8"
+num-speculative-tokens = 15
+draft-window = "adaptive"
+prefix-cache-mib = 4096
+checkpoint-slots = 32
+mm-max-patches = 16384
+temp = 1.0
+top-p = 0.95
+top-k = 64
+reasoning-effort = "high"
+reasoning-effort-map = "max=xhigh"
+default-max-tokens = 16384
+max-tokens-cap = 16384
+
+[[variants]]
+when = "display_on_gpu"
+values = { max-num-seqs = 4 }
+
+[[variants]]
+when = "gpu_headless"
+values = { max-num-seqs = 8 }
+
+[[alternatives]]
+id = "eine-sitzung"
+title = "Muse Glimmer 1.5 30B IQ4R, eine Sitzung (262k)"
+purpose = "Einzelne lange Coding-Sitzung bis 262k Tokens mit minimaler Latenz, Vision und DFlash2."
+model_name = "muse-glimmer-1.5-30b-lang"
+values = { max-num-seqs = 1, sched-policy = "latency", prefix-cache-mib = 8192, checkpoint-slots = 16 }

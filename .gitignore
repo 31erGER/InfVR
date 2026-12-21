@@ -3,3 +3,10 @@
 /dist
 /crates/app-tauri/gen
 .env
+.idea/
+.vscode/
+*.jsonl
+/daten
+/konfiguration
+/protokolle
+/zwischenspeicher

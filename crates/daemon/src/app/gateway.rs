@@ -30,6 +30,10 @@ use hyper::header::{
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use infvr_adapters::files::now_rfc3339;
+use infvr_core::analytics::{
+    MAX_NON_STREAM_SNIFF_BYTES, RequestOutcome, RequestRecord, SseUsageSniffer, SwitchEventRecord,
+    compute_tokens_per_s, extract_usage_json, inject_stream_include_usage,
+};
 use infvr_core::app_settings::AppSettings;
 use infvr_core::gateway::access::{AccessRules, RequestMeta};
 use infvr_core::gateway::{
@@ -121,6 +125,8 @@ pub(super) struct Table {
     /// erste ist der der Engine
     names: BTreeMap<Uuid, Vec<String>>,
     titles: BTreeMap<Uuid, String>,
+    /// Engine-Art je Preset für Statistik-Metadaten (STAT-001/AK1)
+    engine_kinds: BTreeMap<Uuid, String>,
     /// Kontextlänge je Preset für `GET /v1/models` (GW-002/AK1)
     context_lengths: BTreeMap<Uuid, u64>,
     /// maximale Ausgabelänge je Preset für `GET /v1/models` (GW-002/AK1)
@@ -318,6 +324,117 @@ impl Drop for Guard {
     }
 }
 
+/// Passive Statistik-Erfassung für eine weitergeleitete Anfrage (`STAT-001/AK1`).
+/// Speichert niemals Gesprächsinhalte oder Antworten (`GW-014`).
+struct RequestTracker {
+    app: App,
+    at_ms: u64,
+    forwarded: Instant,
+    queue_wait_ms: u64,
+    model_alias: String,
+    preset_id: Option<String>,
+    preset_name: String,
+    engine_kind: String,
+    path: String,
+    stream: bool,
+    status: u16,
+    ttft_ms: Option<u64>,
+    expected_len: Option<u64>,
+    bytes_received: u64,
+    sse_sniffer: Option<SseUsageSniffer>,
+    json_buf: Vec<u8>,
+    json_overflow: bool,
+    recorded: bool,
+}
+
+impl RequestTracker {
+    fn on_data(&mut self, sse: bool, data: &[u8]) {
+        self.bytes_received = self.bytes_received.saturating_add(data.len() as u64);
+        if sse {
+            if let Some(sniffer) = self.sse_sniffer.as_mut() {
+                if sniffer.feed(data) && self.ttft_ms.is_none() {
+                    self.ttft_ms = Some(
+                        u64::try_from(self.forwarded.elapsed().as_millis()).unwrap_or(u64::MAX),
+                    );
+                }
+            }
+        } else {
+            if !data.is_empty() && self.ttft_ms.is_none() {
+                self.ttft_ms =
+                    Some(u64::try_from(self.forwarded.elapsed().as_millis()).unwrap_or(u64::MAX));
+            }
+            if self.status < 300 && !self.json_overflow {
+                if self.json_buf.len().saturating_add(data.len()) <= MAX_NON_STREAM_SNIFF_BYTES {
+                    self.json_buf.extend_from_slice(data);
+                } else {
+                    self.json_buf.clear();
+                    self.json_overflow = true;
+                }
+            }
+        }
+    }
+
+    fn finish(&mut self, outcome: RequestOutcome) {
+        if self.recorded {
+            return;
+        }
+        self.recorded = true;
+        let usage = if let Some(mut sniffer) = self.sse_sniffer.take() {
+            sniffer.finish()
+        } else if !self.json_overflow && !self.json_buf.is_empty() {
+            extract_usage_json(&self.json_buf).unwrap_or_default()
+        } else {
+            Default::default()
+        };
+        let duration_ms = u64::try_from(self.forwarded.elapsed().as_millis()).unwrap_or(u64::MAX);
+        let tokens_per_s = compute_tokens_per_s(
+            usage.completion_tokens,
+            duration_ms,
+            self.ttft_ms,
+            usage.tokens_per_s,
+        );
+        self.app.analytics_record_request(RequestRecord {
+            at_ms: self.at_ms,
+            model_alias: std::mem::take(&mut self.model_alias),
+            preset_id: self.preset_id.take(),
+            preset_name: std::mem::take(&mut self.preset_name),
+            engine_kind: std::mem::take(&mut self.engine_kind),
+            path: std::mem::take(&mut self.path),
+            stream: self.stream,
+            status: self.status,
+            outcome,
+            queue_wait_ms: self.queue_wait_ms,
+            ttft_ms: self.ttft_ms,
+            duration_ms,
+            prompt_tokens: usage.prompt_tokens,
+            completion_tokens: usage.completion_tokens,
+            cached_tokens: usage.cached_tokens,
+            reasoning_tokens: usage.reasoning_tokens,
+            tokens_per_s,
+        });
+    }
+}
+
+impl Drop for RequestTracker {
+    fn drop(&mut self) {
+        if !self.recorded {
+            let complete = self
+                .expected_len
+                .is_some_and(|len| self.bytes_received >= len);
+            let outcome = if complete {
+                if self.status < 400 {
+                    RequestOutcome::Ok
+                } else {
+                    RequestOutcome::Error
+                }
+            } else {
+                RequestOutcome::Aborted
+            };
+            self.finish(outcome);
+        }
+    }
+}
+
 /// Antwortkörper der Engine, Stück für Stück weitergereicht (GW-007/AK2).
 struct Relay {
     inner: Incoming,
@@ -333,6 +450,8 @@ struct Relay {
     watch: Option<Box<Watch>>,
     /// nach dem letzten weitergereichten Stück ohne Abschluss enden (`on_trigger = "abort"`)
     fail_next: bool,
+    /// Passive Statistik-Erfassung (`STAT-001/AK1`)
+    tracker: Option<Box<RequestTracker>>,
 }
 
 /// Schleifenwächter einer Antwort und die Meldung beim Auslösen.
@@ -349,6 +468,9 @@ impl Relay {
         // Verbindung zur Engine schließen; die Anfrage gilt als beendet
         self.conn.abort();
         self.guard = None;
+        if let Some(t) = self.tracker.as_mut() {
+            t.finish(RequestOutcome::Aborted);
+        }
         let watch = self.watch.take()?;
         (watch.report)(&trigger);
         let prefix = data.slice(..trigger.cut.min(data.len()));
@@ -403,6 +525,9 @@ impl Body for Relay {
                     this.ended = true;
                     this.guard = None;
                     this.conn.abort();
+                    if let Some(t) = this.tracker.as_mut() {
+                        t.finish(RequestOutcome::Aborted);
+                    }
                     if this.sse {
                         let event = serde_json::json!({"error": {
                             "message": message, "type": "server_error", "param": null,
@@ -422,15 +547,43 @@ impl Body for Relay {
             Poll::Ready(None) => {
                 this.ended = true;
                 this.guard = None;
+                if let Some(t) = this.tracker.as_mut() {
+                    let outcome = if t.status < 400 {
+                        RequestOutcome::Ok
+                    } else {
+                        RequestOutcome::Error
+                    };
+                    t.finish(outcome);
+                }
                 Poll::Ready(None)
             }
             Poll::Ready(Some(Err(e))) => {
                 this.guard = None;
+                if let Some(t) = this.tracker.as_mut() {
+                    t.finish(RequestOutcome::Error);
+                }
                 Poll::Ready(Some(Err(Box::new(e))))
             }
             Poll::Ready(Some(Ok(frame))) => {
                 let now = u64::try_from(this.epoch.elapsed().as_millis()).unwrap_or(u64::MAX);
                 this.last_byte.store(now, Ordering::Relaxed);
+                if let Some(data) = frame.data_ref()
+                    && let Some(t) = this.tracker.as_mut()
+                {
+                    t.on_data(this.sse, data);
+                }
+                if this.inner.is_end_stream() {
+                    this.ended = true;
+                    this.guard = None;
+                    if let Some(t) = this.tracker.as_mut() {
+                        let outcome = if t.status < 400 {
+                            RequestOutcome::Ok
+                        } else {
+                            RequestOutcome::Error
+                        };
+                        t.finish(outcome);
+                    }
+                }
                 // GW-021/AK3: weiterreichen wie bisher, daneben beobachten
                 if this.sse
                     && let Some(w) = this.watch.as_mut()
@@ -461,6 +614,20 @@ async fn read_body(mut body: Incoming, max: u64) -> Result<Option<Bytes>, hyper:
         }
     }
     Ok(Some(Bytes::from(out)))
+}
+
+/// Liest `stream: true` aus einem JSON-Anfragekörper ohne Inhalte zu speichern (`STAT-001/AK1`).
+fn read_stream_flag(body: &[u8]) -> bool {
+    let Ok(text) = std::str::from_utf8(body) else {
+        return false;
+    };
+    if !text.contains("stream") {
+        return false;
+    }
+    serde_json::from_str::<serde_json::Value>(text)
+        .ok()
+        .and_then(|v| v.get("stream").and_then(serde_json::Value::as_bool))
+        .unwrap_or(false)
 }
 
 /// Stellt die Anfrage an die Engine (nur an deren Adresse, GW-014/AK3).
@@ -606,6 +773,7 @@ impl App {
 
     /// Richtet den Endpunkt nach den Einstellungen ein: lauschen, Fristen (GW-001, GW-012/AK3).
     pub async fn apply_gateway(&self) {
+        self.analytics_start_observer();
         let settings = self.settings();
         if settings.gateway_autostart {
             self.refresh_autostart_unit();
@@ -883,18 +1051,33 @@ impl App {
                     history.drain(..excess);
                 }
                 Action::SwitchEnded { to, error } => {
-                    let mut history = lock(&gw.history);
-                    if let Some(r) = history
-                        .iter_mut()
-                        .rev()
-                        .find(|r| r.to == to && r.shown.result == SwitchResult::Running)
+                    let mut ended = None;
                     {
-                        r.shown.duration_ms =
-                            Some(u64::try_from(r.began.elapsed().as_millis()).unwrap_or(u64::MAX));
-                        r.shown.result = match error {
-                            None => SwitchResult::Ok,
-                            Some(message) => SwitchResult::Failed { message },
-                        };
+                        let mut history = lock(&gw.history);
+                        if let Some(r) = history
+                            .iter_mut()
+                            .rev()
+                            .find(|r| r.to == to && r.shown.result == SwitchResult::Running)
+                        {
+                            let duration_ms =
+                                u64::try_from(r.began.elapsed().as_millis()).unwrap_or(u64::MAX);
+                            r.shown.duration_ms = Some(duration_ms);
+                            let ok = error.is_none();
+                            r.shown.result = match error {
+                                None => SwitchResult::Ok,
+                                Some(message) => SwitchResult::Failed { message },
+                            };
+                            ended = Some(SwitchEventRecord {
+                                at_ms: super::analytics::now_ms(),
+                                from: r.shown.from.clone(),
+                                to: r.shown.to.clone(),
+                                duration_ms,
+                                ok,
+                            });
+                        }
+                    }
+                    if let Some(rec) = ended {
+                        self.analytics_record_switch(rec);
                     }
                 }
             }
@@ -1123,6 +1306,16 @@ impl App {
                 .chain(standards.iter().map(|s| &s.preset))
                 .map(|p| (p.id, p.name.clone()))
                 .collect(),
+            engine_kinds: listing
+                .presets
+                .iter()
+                .chain(standards.iter().map(|s| &s.preset))
+                .filter_map(|p| {
+                    self.install(p.engine_id)
+                        .ok()
+                        .map(|(inst, _)| (p.id, inst.kind))
+                })
+                .collect(),
             context_lengths: listing
                 .presets
                 .iter()
@@ -1241,6 +1434,11 @@ impl App {
         self.gw_status()
     }
 
+    /// Läuft im Modell-Endpunkt gerade ein Modellwechsel?
+    pub(super) fn gw_is_switching(&self) -> bool {
+        lock(&self.gw().sched).view().switching.is_some()
+    }
+
     pub(super) fn gw_status(&self) -> GatewayStatus {
         let gw = self.gw();
         let enabled = self.settings().gateway_enabled;
@@ -1349,6 +1547,10 @@ impl App {
             line.push_str("; der Server wird neu gestartet");
         }
         self.supervisor().announce(line);
+        self.analytics_record_guard(
+            preset.clone(),
+            if r.restart { "stall_restart" } else { "stall" },
+        );
         self.gw_control(ControlEvent::Stall {
             at: now_rfc3339(),
             preset,
@@ -1400,6 +1602,7 @@ impl App {
             } else {
                 "Verbindung ohne Abschluss geschlossen"
             };
+            app.analytics_record_guard(preset.clone(), "loop_cut");
             app.gw_control(ControlEvent::Guard {
                 at: now_rfc3339(),
                 preset,
@@ -1575,58 +1778,116 @@ impl App {
             return json_response(&serde_json::json!({"object": "list", "data": data}));
         }
         // `active`: Ersetzung erst, wenn feststeht, welcher Server bereit ist (GW-017/AK2)
+        let req_at_ms = super::analytics::now_ms();
+        let req_arrived = Instant::now();
+        let req_path = parts.uri.path().to_string();
+        let req_stream = read_stream_flag(&body);
+        let mut requested_model = String::new();
         let mut active = false;
         let (target, rewrite) = match read_model(&body) {
-            ModelField::Name(name) => match resolve_name(&name, &fixed, &table.routes) {
-                Resolution::Preset(route) => {
-                    lock(&self.gw().asked).insert(route.preset, name.clone());
-                    (Some(route.preset), route.rewrite_to.clone())
+            ModelField::Name(name) => {
+                requested_model = name.clone();
+                match resolve_name(&name, &fixed, &table.routes) {
+                    Resolution::Preset(route) => {
+                        lock(&self.gw().asked).insert(route.preset, name.clone());
+                        (Some(route.preset), route.rewrite_to.clone())
+                    }
+                    // GW-016/AK2, AK3, AK8: wie eine Anfrage mit dem Namen des Ziel-Presets
+                    Resolution::Fixed(Some(t)) if table.names.contains_key(&t) => {
+                        lock(&self.gw().asked).insert(t, name.clone());
+                        let engine_name = table.names.get(&t).and_then(|n| n.first()).cloned();
+                        (Some(t), engine_name.filter(|n| *n != name))
+                    }
+                    Resolution::Fixed(target) => {
+                        // GW-016/AK6: nichts starten, nichts beenden
+                        let why = match target {
+                            None => format!(
+                                "Der feste Modellname „{name}“ hat kein Ziel-Template (Einstellung gateway_fixed_target). Ziel setzen: infvr-ctl ziel <Template>."
+                            ),
+                            Some(t) => format!(
+                                "Das Ziel-Template {t} des festen Modellnamens „{name}“ gibt es nicht mehr oder seine Engine ist nicht mehr eingerichtet (Einstellung gateway_fixed_target). Neues Ziel setzen: infvr-ctl ziel <Template>."
+                            ),
+                        };
+                        self.analytics_record_request(RequestRecord {
+                            at_ms: req_at_ms,
+                            model_alias: requested_model,
+                            preset_id: None,
+                            preset_name: String::new(),
+                            engine_kind: String::new(),
+                            path: req_path,
+                            stream: req_stream,
+                            status: StatusCode::NOT_FOUND.as_u16(),
+                            outcome: RequestOutcome::Rejected,
+                            queue_wait_ms: 0,
+                            ttft_ms: None,
+                            duration_ms: u64::try_from(req_arrived.elapsed().as_millis())
+                                .unwrap_or(u64::MAX),
+                            prompt_tokens: None,
+                            completion_tokens: None,
+                            cached_tokens: None,
+                            reasoning_tokens: None,
+                            tokens_per_s: None,
+                        });
+                        return error_response(
+                            StatusCode::NOT_FOUND,
+                            "model_not_found",
+                            &why,
+                            false,
+                        );
+                    }
+                    // GW-017/AK2, AK3: wie ohne Modellangabe
+                    Resolution::Active => {
+                        active = true;
+                        (None, None)
+                    }
+                    Resolution::Unknown => {
+                        // CMD-010/AK5: vielleicht eine neue Datei im Modellordner
+                        self.gw_look_again();
+                        // GW-008/AK1: nichts starten, nichts beenden
+                        let known: Vec<&str> = table.listed().collect();
+                        let why = match table.ambiguous.get(&name) {
+                            // GW-003/AK7
+                            Some(meant) => format!(
+                                "Das Modell „{name}“ meint mehrere Templates. Einen ihrer Modellnamen verwenden: {}",
+                                meant.join(", ")
+                            ),
+                            None if known.is_empty() => format!(
+                                "Das Modell „{name}“ ist am Modell-Endpunkt nicht bekannt: Es gibt noch kein Template."
+                            ),
+                            None => format!(
+                                "Das Modell „{name}“ ist am Modell-Endpunkt nicht bekannt. Erreichbar: {}",
+                                known.join(", ")
+                            ),
+                        };
+                        self.analytics_record_request(RequestRecord {
+                            at_ms: req_at_ms,
+                            model_alias: requested_model,
+                            preset_id: None,
+                            preset_name: String::new(),
+                            engine_kind: String::new(),
+                            path: req_path,
+                            stream: req_stream,
+                            status: StatusCode::NOT_FOUND.as_u16(),
+                            outcome: RequestOutcome::Rejected,
+                            queue_wait_ms: 0,
+                            ttft_ms: None,
+                            duration_ms: u64::try_from(req_arrived.elapsed().as_millis())
+                                .unwrap_or(u64::MAX),
+                            prompt_tokens: None,
+                            completion_tokens: None,
+                            cached_tokens: None,
+                            reasoning_tokens: None,
+                            tokens_per_s: None,
+                        });
+                        return error_response(
+                            StatusCode::NOT_FOUND,
+                            "model_not_found",
+                            &why,
+                            false,
+                        );
+                    }
                 }
-                // GW-016/AK2, AK3, AK8: wie eine Anfrage mit dem Namen des Ziel-Presets
-                Resolution::Fixed(Some(t)) if table.names.contains_key(&t) => {
-                    lock(&self.gw().asked).insert(t, name.clone());
-                    let engine_name = table.names.get(&t).and_then(|n| n.first()).cloned();
-                    (Some(t), engine_name.filter(|n| *n != name))
-                }
-                Resolution::Fixed(target) => {
-                    // GW-016/AK6: nichts starten, nichts beenden
-                    let why = match target {
-                        None => format!(
-                            "Der feste Modellname „{name}“ hat kein Ziel-Template (Einstellung gateway_fixed_target). Ziel setzen: infvr-ctl ziel <Template>."
-                        ),
-                        Some(t) => format!(
-                            "Das Ziel-Template {t} des festen Modellnamens „{name}“ gibt es nicht mehr oder seine Engine ist nicht mehr eingerichtet (Einstellung gateway_fixed_target). Neues Ziel setzen: infvr-ctl ziel <Template>."
-                        ),
-                    };
-                    return error_response(StatusCode::NOT_FOUND, "model_not_found", &why, false);
-                }
-                // GW-017/AK2, AK3: wie ohne Modellangabe
-                Resolution::Active => {
-                    active = true;
-                    (None, None)
-                }
-                Resolution::Unknown => {
-                    // CMD-010/AK5: vielleicht eine neue Datei im Modellordner
-                    self.gw_look_again();
-                    // GW-008/AK1: nichts starten, nichts beenden
-                    let known: Vec<&str> = table.listed().collect();
-                    let why = match table.ambiguous.get(&name) {
-                        // GW-003/AK7
-                        Some(meant) => format!(
-                            "Das Modell „{name}“ meint mehrere Templates. Einen ihrer Modellnamen verwenden: {}",
-                            meant.join(", ")
-                        ),
-                        None if known.is_empty() => format!(
-                            "Das Modell „{name}“ ist am Modell-Endpunkt nicht bekannt: Es gibt noch kein Template."
-                        ),
-                        None => format!(
-                            "Das Modell „{name}“ ist am Modell-Endpunkt nicht bekannt. Erreichbar: {}",
-                            known.join(", ")
-                        ),
-                    };
-                    return error_response(StatusCode::NOT_FOUND, "model_not_found", &why, false);
-                }
-            },
+            }
             ModelField::Absent => (None, None),
         };
         let original_len = body.len();
@@ -1647,8 +1908,58 @@ impl App {
         self.gw_exec(acts);
         match rx.await {
             Ok(Decision::Forward) => {}
-            Ok(Decision::Reject(why)) => return self.rejection(why, target),
+            Ok(Decision::Reject(why)) => {
+                let wait_ms = u64::try_from(req_arrived.elapsed().as_millis()).unwrap_or(u64::MAX);
+                self.analytics_record_request(RequestRecord {
+                    at_ms: req_at_ms,
+                    model_alias: requested_model,
+                    preset_id: target.map(|id| id.to_string()),
+                    preset_name: target
+                        .and_then(|id| table.titles.get(&id).cloned())
+                        .unwrap_or_default(),
+                    engine_kind: target
+                        .and_then(|id| table.engine_kinds.get(&id).cloned())
+                        .unwrap_or_default(),
+                    path: req_path,
+                    stream: req_stream,
+                    status: StatusCode::SERVICE_UNAVAILABLE.as_u16(),
+                    outcome: RequestOutcome::Rejected,
+                    queue_wait_ms: wait_ms,
+                    ttft_ms: None,
+                    duration_ms: wait_ms,
+                    prompt_tokens: None,
+                    completion_tokens: None,
+                    cached_tokens: None,
+                    reasoning_tokens: None,
+                    tokens_per_s: None,
+                });
+                return self.rejection(why, target);
+            }
             Err(_) => {
+                let wait_ms = u64::try_from(req_arrived.elapsed().as_millis()).unwrap_or(u64::MAX);
+                self.analytics_record_request(RequestRecord {
+                    at_ms: req_at_ms,
+                    model_alias: requested_model,
+                    preset_id: target.map(|id| id.to_string()),
+                    preset_name: target
+                        .and_then(|id| table.titles.get(&id).cloned())
+                        .unwrap_or_default(),
+                    engine_kind: target
+                        .and_then(|id| table.engine_kinds.get(&id).cloned())
+                        .unwrap_or_default(),
+                    path: req_path,
+                    stream: req_stream,
+                    status: StatusCode::SERVICE_UNAVAILABLE.as_u16(),
+                    outcome: RequestOutcome::Rejected,
+                    queue_wait_ms: wait_ms,
+                    ttft_ms: None,
+                    duration_ms: wait_ms,
+                    prompt_tokens: None,
+                    completion_tokens: None,
+                    cached_tokens: None,
+                    reasoning_tokens: None,
+                    tokens_per_s: None,
+                });
                 return error_response(
                     StatusCode::SERVICE_UNAVAILABLE,
                     "unavailable",
@@ -1657,7 +1968,31 @@ impl App {
                 );
             }
         }
+        let queue_wait_ms = u64::try_from(req_arrived.elapsed().as_millis()).unwrap_or(u64::MAX);
         let ServerState::Ready { endpoint_url, .. } = self.supervisor().state() else {
+            self.analytics_record_request(RequestRecord {
+                at_ms: req_at_ms,
+                model_alias: requested_model,
+                preset_id: target.map(|id| id.to_string()),
+                preset_name: target
+                    .and_then(|id| table.titles.get(&id).cloned())
+                    .unwrap_or_default(),
+                engine_kind: target
+                    .and_then(|id| table.engine_kinds.get(&id).cloned())
+                    .unwrap_or_default(),
+                path: req_path,
+                stream: req_stream,
+                status: StatusCode::SERVICE_UNAVAILABLE.as_u16(),
+                outcome: RequestOutcome::Rejected,
+                queue_wait_ms,
+                ttft_ms: None,
+                duration_ms: queue_wait_ms,
+                prompt_tokens: None,
+                completion_tokens: None,
+                cached_tokens: None,
+                reasoning_tokens: None,
+                tokens_per_s: None,
+            });
             return error_response(
                 StatusCode::SERVICE_UNAVAILABLE,
                 "no_server",
@@ -1665,9 +2000,17 @@ impl App {
                 true,
             );
         };
+        let running = lock(&gw.sched).view().current;
+        let resolved_preset_id = running.or(target);
+        let resolved_preset_name = resolved_preset_id
+            .and_then(|id| table.titles.get(&id).cloned())
+            .or_else(|| self.supervisor().snapshot().run.map(|r| r.label))
+            .unwrap_or_default();
+        let resolved_engine_kind = resolved_preset_id
+            .and_then(|id| table.engine_kinds.get(&id).cloned())
+            .unwrap_or_default();
         if active {
             // GW-017/AK2: Feld `model` durch den Namen des bereiten Servers ersetzen
-            let running = lock(&gw.sched).view().current;
             if let Some(to) = running
                 .and_then(|p| table.names.get(&p))
                 .and_then(|n| n.first())
@@ -1679,7 +2022,6 @@ impl App {
         // GW-018 bis GW-020: Leitplanken des bereiten Presets
         let mut guard_header = None;
         let mut watch = None;
-        let running = lock(&gw.sched).view().current;
         if let Some(active) = running.and_then(|p| self.active_guard(p)) {
             // GW-021: Schleifenwächter für die Pfade des Regelsatzes
             if let Some(stream) = active.set.stream.as_ref()
@@ -1704,6 +2046,27 @@ impl App {
                 .and_then(|h| HeaderValue::from_str(&h).ok());
             if let Some(rejected) = out.reject {
                 // GW-019/AK2
+                self.analytics_record_guard(active.preset_name.clone(), "guard_reject");
+                self.analytics_record_request(RequestRecord {
+                    at_ms: req_at_ms,
+                    model_alias: requested_model,
+                    preset_id: resolved_preset_id.map(|id| id.to_string()),
+                    preset_name: resolved_preset_name,
+                    engine_kind: resolved_engine_kind,
+                    path: req_path,
+                    stream: req_stream,
+                    status: StatusCode::BAD_REQUEST.as_u16(),
+                    outcome: RequestOutcome::Rejected,
+                    queue_wait_ms,
+                    ttft_ms: None,
+                    duration_ms: u64::try_from(req_arrived.elapsed().as_millis())
+                        .unwrap_or(u64::MAX),
+                    prompt_tokens: None,
+                    completion_tokens: None,
+                    cached_tokens: None,
+                    reasoning_tokens: None,
+                    tokens_per_s: None,
+                });
                 let mut resp = error_with_param(
                     StatusCode::BAD_REQUEST,
                     "guard_rejected",
@@ -1716,15 +2079,30 @@ impl App {
                 }
                 return resp;
             }
+            if !out.effects.is_empty() {
+                self.analytics_record_guard(active.preset_name.clone(), "guard_rewrite");
+            }
             if let Some(b) = out.body {
                 body = Bytes::from(b);
             }
+        }
+        // STAT-001/AK4: Auf ausdrücklichen Wunsch des Benutzers bei gestreamten Vervollständigungen
+        // `stream_options.include_usage = true` ergänzen, sofern der Client es nicht gesetzt hat.
+        if settings.analytics_include_usage
+            && matches!(
+                req_path.as_str(),
+                "/v1/chat/completions" | "/v1/completions"
+            )
+            && let Some(patched) = inject_stream_include_usage(&body)
+        {
+            body = Bytes::from(patched);
         }
         let (abort_tx, mut abort_rx) = oneshot::channel();
         lock(&gw.aborts).insert(id, abort_tx);
         // GW-022: ohne Antwort zählt der Zeitpunkt des Weiterreichens
         let last_byte = Arc::new(AtomicU64::new(gw.now()));
         lock(&gw.open).insert(id, last_byte.clone());
+        let forwarded = Instant::now();
         let upstream = forward(&endpoint_url, parts, body, original_len);
         tokio::pin!(upstream);
         let answer = tokio::select! {
@@ -1733,6 +2111,25 @@ impl App {
                 if let Ok(kind) = r {
                     // GW-006/AK2, GW-022/AK4: vor der ersten Antwort abgebrochen
                     let (code, message) = kind.text();
+                    self.analytics_record_request(RequestRecord {
+                        at_ms: req_at_ms,
+                        model_alias: requested_model,
+                        preset_id: resolved_preset_id.map(|id| id.to_string()),
+                        preset_name: resolved_preset_name,
+                        engine_kind: resolved_engine_kind,
+                        path: req_path,
+                        stream: req_stream,
+                        status: StatusCode::SERVICE_UNAVAILABLE.as_u16(),
+                        outcome: RequestOutcome::Aborted,
+                        queue_wait_ms,
+                        ttft_ms: None,
+                        duration_ms: u64::try_from(forwarded.elapsed().as_millis()).unwrap_or(u64::MAX),
+                        prompt_tokens: None,
+                        completion_tokens: None,
+                        cached_tokens: None,
+                        reasoning_tokens: None,
+                        tokens_per_s: None,
+                    });
                     return error_response(StatusCode::SERVICE_UNAVAILABLE, code, message, true);
                 }
                 upstream.await
@@ -1740,15 +2137,41 @@ impl App {
         };
         match answer {
             Ok((resp, conn)) => {
+                let status = resp.status().as_u16();
                 let sse = resp
                     .headers()
                     .get(CONTENT_TYPE)
                     .and_then(|v| v.to_str().ok())
                     .is_some_and(|v| v.starts_with("text/event-stream"));
+                let expected_len = resp
+                    .headers()
+                    .get(CONTENT_LENGTH)
+                    .and_then(|v| v.to_str().ok())
+                    .and_then(|s| s.parse::<u64>().ok());
                 let (mut parts, inner) = resp.into_parts();
                 if let Some(h) = guard_header {
                     parts.headers.insert(GUARD_HEADER, h);
                 }
+                let tracker = Box::new(RequestTracker {
+                    app: self.clone(),
+                    at_ms: req_at_ms,
+                    forwarded,
+                    queue_wait_ms,
+                    model_alias: requested_model,
+                    preset_id: resolved_preset_id.map(|id| id.to_string()),
+                    preset_name: resolved_preset_name,
+                    engine_kind: resolved_engine_kind,
+                    path: req_path,
+                    stream: req_stream || sse,
+                    status,
+                    ttft_ms: None,
+                    expected_len,
+                    bytes_received: 0,
+                    sse_sniffer: sse.then(SseUsageSniffer::new),
+                    json_buf: Vec::new(),
+                    json_overflow: false,
+                    recorded: false,
+                });
                 let relay = Relay {
                     inner,
                     guard: Some(guard),
@@ -1760,15 +2183,37 @@ impl App {
                     fail_next: false,
                     last_byte,
                     epoch: gw.epoch,
+                    tracker: Some(tracker),
                 };
                 Response::from_parts(parts, relay.boxed_unsync())
             }
-            Err(e) => error_response(
-                StatusCode::BAD_GATEWAY,
-                "engine_unreachable",
-                &format!("Die Engine hat die Anfrage nicht beantwortet: {e}"),
-                false,
-            ),
+            Err(e) => {
+                self.analytics_record_request(RequestRecord {
+                    at_ms: req_at_ms,
+                    model_alias: requested_model,
+                    preset_id: resolved_preset_id.map(|id| id.to_string()),
+                    preset_name: resolved_preset_name,
+                    engine_kind: resolved_engine_kind,
+                    path: req_path,
+                    stream: req_stream,
+                    status: StatusCode::BAD_GATEWAY.as_u16(),
+                    outcome: RequestOutcome::Error,
+                    queue_wait_ms,
+                    ttft_ms: None,
+                    duration_ms: u64::try_from(forwarded.elapsed().as_millis()).unwrap_or(u64::MAX),
+                    prompt_tokens: None,
+                    completion_tokens: None,
+                    cached_tokens: None,
+                    reasoning_tokens: None,
+                    tokens_per_s: None,
+                });
+                error_response(
+                    StatusCode::BAD_GATEWAY,
+                    "engine_unreachable",
+                    &format!("Die Engine hat die Anfrage nicht beantwortet: {e}"),
+                    false,
+                )
+            }
         }
     }
 

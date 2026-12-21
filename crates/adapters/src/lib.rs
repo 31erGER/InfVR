@@ -17,6 +17,7 @@ pub mod overlay_file;
 pub mod ports;
 pub mod prereq_check;
 pub mod preset_store;
+pub mod proc_inspect;
 #[cfg(unix)]
 pub mod process;
 pub mod registry;

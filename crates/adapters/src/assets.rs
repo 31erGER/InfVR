@@ -15,6 +15,14 @@ pub const TEMPLATES: &[(&str, &str)] = &[
         include_str!("../assets/vorlagen/radiance-qwen38-iq5r.toml"),
     ),
     (
+        "radiance-muse-glimmer-15-iq4r.toml",
+        include_str!("../assets/vorlagen/radiance-muse-glimmer-15-iq4r.toml"),
+    ),
+    (
+        "radiance-muse-glimmer-15-u5.toml",
+        include_str!("../assets/vorlagen/radiance-muse-glimmer-15-u5.toml"),
+    ),
+    (
         "radiance-qwen4-iq4r-l.toml",
         include_str!("../assets/vorlagen/radiance-qwen4-iq4r-l.toml"),
     ),

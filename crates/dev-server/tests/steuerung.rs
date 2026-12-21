@@ -171,6 +171,16 @@ async fn ctl_001_ak1_ak2_lesende_adressen_wie_die_befehle() {
         dispatch(&app, "server.throughput", Value::Null).await
     );
     assert_eq!(metrics["throughput"]["available"], false);
+
+    // STAT-003/AK2: GET /api/analytics ruft analytics.summary auf und prüft den Zeitraum
+    let (s, analytics) = get(&router, "/api/analytics?range=24h").await;
+    assert_eq!(s, StatusCode::OK, "{analytics}");
+    assert_eq!(analytics["range"], "24h");
+    assert_eq!(analytics["overview"]["requests"], 0);
+    assert_eq!(analytics["buckets"].as_array().unwrap().len(), 24);
+    let (s_bad, bad_err) = get(&router, "/api/analytics?range=quatsch").await;
+    assert_eq!(s_bad, StatusCode::BAD_REQUEST, "{bad_err}");
+    assert_eq!(bad_err["error"]["code"], "bad_request");
 }
 
 /// CTL-001/AK1, AK2, AK4: Ändernde Adressen wirken wie die Befehle; Fehler mit Statuscode
@@ -367,6 +377,7 @@ fn ctl_001_ak1_ak3_tabelle_und_beschreibung() {
             "GET /api/logs/stream",
             "GET /api/events/stream",
             "GET /api/metrics",
+            "GET /api/analytics",
         ]
     );
     let doc =

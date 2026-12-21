@@ -5,6 +5,7 @@
   import { store } from '../lib/store.svelte';
   import { transport } from '../lib/transport';
   import type { CheckItem, SystemReport } from '../lib/types';
+  import { fullVersion } from '../lib/version';
   import Checks from '../views/Checks.svelte';
   import CopyButton from './CopyButton.svelte';
   import Icon from './Icon.svelte';
@@ -41,7 +42,7 @@
 <div class="check" data-testid="system-check">
   <p class="muted">
     Prüft GPU, Engines, Voraussetzungen, Verzeichnisse, Ports und Schlüsselbund und nennt bei einem Mangel die Abhilfe. Das Ergebnis enthält keine Geheimnisse.
-    {#if store.info}InfVR {store.info.version}, {store.info.container ? 'im Container' : { desktop: 'als Desktop-App', server: 'als Server', dev: 'in Entwicklung' }[store.info.mode]}.{/if}
+    {#if store.info?.version}{fullVersion(store.info)}.{/if}
   </p>
   <div class="bar">
     <button class="primary" onclick={check} disabled={checking}><Icon name="check" size={18} />{checking ? 'prüft …' : report ? 'Erneut prüfen' : 'Prüfen'}</button>

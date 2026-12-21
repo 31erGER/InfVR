@@ -4,9 +4,10 @@
   // Registrieren über das Programm, Voraussetzungen mit Hinweisen (ENG-005, ENG-006, ENG-015).
   // Phase 6: Updates suchen und anzeigen (ENG-018 bis ENG-020), Vorversion (ENG-021),
   // bestimmte Version (ENG-022), Aktualisieren aus dem laufenden Betrieb (ENG-024).
+  import { isActive } from '../lib/downloads';
   import { store } from '../lib/store.svelte';
   import { transport } from '../lib/transport';
-  import type { EngineInstallation, PrereqResult, RecipeDoc, RegisterResponse, UpdateSource } from '../lib/types';
+  import type { DownloadJob, EngineInstallation, PrereqResult, RecipeDoc, RegisterResponse, UpdateSource } from '../lib/types';
   import InstallDialog from './InstallDialog.svelte';
   import JobPanel from './JobPanel.svelte';
   import RecipeEditor from './RecipeEditor.svelte';
@@ -18,7 +19,10 @@
   const loadRecipes = () =>
     void transport.invoke<RecipeDoc[]>('recipes.list').then((r) => (recipes = r ?? []));
   loadRecipes();
-  let jobRunning = $derived(store.job?.state.state === 'running');
+  let jobRunning = $derived(
+    store.job?.state.state === 'running' ||
+      store.downloads.some((d) => isActive(d) && d.entry.startsWith('engine:')),
+  );
 
   const managed = (e: EngineInstallation) => (e.origin.kind === 'managed' ? e.origin : null);
   const updateOf = (e: EngineInstallation) => store.updates.find((u) => u.installation_id === e.id) ?? null;
@@ -38,7 +42,10 @@
     const params: Record<string, unknown> = { id: e.id };
     if (version) params.version = version;
     if (stopServer) params.stop_server = true;
-    await store.attempt(() => transport.invoke('engines.upgrade', params));
+    const r = await store.attempt(() => transport.invoke<DownloadJob | unknown>('engines.upgrade', params));
+    if (r && typeof r === 'object' && 'entry' in r && typeof (r as DownloadJob).entry === 'string') {
+      store.trackDownload(r as DownloadJob);
+    }
   }
 
   async function rollback(e: EngineInstallation) {

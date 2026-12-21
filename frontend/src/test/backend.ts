@@ -67,7 +67,9 @@ export function installBackend(handler: Handler, snapshot: Snapshot = idleSnapsh
   const calls: Backend['calls'] = [];
   const opened: string[] = [];
   let exited = false;
+  let resyncTimer: ReturnType<typeof setTimeout> | undefined;
   const reset = () => {
+    clearTimeout(resyncTimer);
     calls.length = 0;
     opened.length = 0;
     exited = false;
@@ -88,7 +90,8 @@ export function installBackend(handler: Handler, snapshot: Snapshot = idleSnapsh
             return r.value ?? null;
           }
           case 'resync':
-            setTimeout(() => {
+            clearTimeout(resyncTimer);
+            resyncTimer = setTimeout(() => {
               void emit('infvr-connection', true);
               void emit('infvr-event', { kind: 'resync', snapshot });
             });

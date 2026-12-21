@@ -257,6 +257,49 @@ describe('Engines beziehen', () => {
     expect(screen.getByRole('button', { name: 'Eintragen' })).toBeTruthy();
   });
 
+  it('ENG-028/AK1: Container-Bezug zeigt Fortschrittsbalken, Schichten, Erfolg und Fehler im JobPanel', async () => {
+    store.start();
+    store.downloads = [];
+    render(Engines);
+    await waitFor(() => expect(store.connected).toBe(true));
+
+    await backend.emit({
+      kind: 'download',
+      job: {
+        id: 'dl-llama',
+        entry: 'engine:llamacpp/vulkan',
+        title: 'llama.cpp – In Docker, mit Vulkan (Image)',
+        state: 'running',
+        layers_done: 3,
+        layers_total: 8,
+        message: 'Downloading layer 4',
+        command: 'docker pull ghcr.io/ggml-org/llama.cpp:server-vulkan-v1.2.0',
+        target: 'Container-Laufzeit docker',
+      },
+    });
+    const card = await waitFor(() => screen.getByTestId('engine-download-dl-llama'));
+    expect(card.textContent).toContain('llama.cpp – In Docker, mit Vulkan (Image)');
+    expect(card.textContent).toContain('3 von 8 Schichten');
+    expect(card.querySelector('progress')).toBeTruthy();
+    expect(within(card).getByRole('button', { name: 'Abbrechen' })).toBeTruthy();
+
+    await backend.emit({
+      kind: 'download',
+      job: {
+        id: 'dl-llama',
+        entry: 'engine:llamacpp/vulkan',
+        title: 'llama.cpp – In Docker, mit Vulkan (Image)',
+        state: 'failed',
+        message: 'docker endete mit Exit-Code 1: manifest unknown',
+        command: 'docker pull ghcr.io/ggml-org/llama.cpp:server-vulkan-v1.2.0',
+        target: 'Container-Laufzeit docker',
+      },
+    });
+    await waitFor(() => expect(card.textContent).toContain('Gescheitert: docker endete mit Exit-Code 1: manifest unknown'));
+    await fireEvent.click(within(card).getByRole('button', { name: 'Schließen' }));
+    await waitFor(() => expect(screen.queryByTestId('engine-download-dl-llama')).toBeNull());
+  });
+
   it('ENG-008/AK1: Aktualisieren nur für über die App bezogene Installationen', async () => {
     render(Engines);
     const buttons = await waitFor(() => screen.getAllByRole('button', { name: 'Aktualisieren' }));

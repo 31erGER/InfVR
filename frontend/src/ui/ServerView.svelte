@@ -1,8 +1,10 @@
 <script lang="ts">
   // Server (Spec v1.13 §4): Ausgabe in voller Höhe, daneben Testen, Parameter und Ereignisse.
   // Zum Beobachten und zur Fehlersuche gehört das zusammen (E-043).
+  import { formatBytes } from '../lib/format';
   import { isRunning, stateLabel, store } from '../lib/store.svelte';
   import { transport } from '../lib/transport';
+  import type { LoadedFileKind, ServerInspection } from '../lib/types';
   import ControlEvents from '../views/ControlEvents.svelte';
   import Terminal from '../views/Terminal.svelte';
   import { now } from './clock.svelte';
@@ -17,15 +19,53 @@
   const PANELS: Array<[ServerPanel, string]> = [
     ['test', 'Testen'],
     ['params', 'Parameter'],
+    ['files', 'Dateien'],
     ['events', 'Ereignisse'],
   ];
+  const FILE_KIND_LABEL: Record<LoadedFileKind, string> = {
+    model: 'Modell',
+    template: 'Vorlage',
+    config: 'Konfiguration',
+    log: 'Protokoll',
+    engine: 'Engine',
+    data: 'Statistik',
+    other: 'Datei',
+  };
   let s = $derived(store.state);
   let slot = $derived(slotState(s));
   let preset = $derived(store.findPreset(store.run?.preset_id));
   let isStandard = $derived(!!preset && store.standards.some((st) => st.preset.id === preset!.id));
   let title = $derived(slot === 'empty' && !store.run ? 'Kein Modell geladen' : (preset?.name ?? store.run?.label ?? 'Server'));
   let rate = $derived(metrics.throughput?.available ? metrics.throughput.tokens_per_s : null);
+  let inspection = $state<ServerInspection | null>(null);
+  let inspecting = $state(false);
   $effect(() => metrics.use());
+
+  async function refreshInspection() {
+    if (!store.connected) return;
+    inspecting = true;
+    try {
+      const res = await transport.invoke<ServerInspection>('server.inspect');
+      if (res) inspection = res;
+    } catch {
+      // ältere Dienste oder minimale Test-Attrappen kennen server.inspect evtl. nicht
+    } finally {
+      inspecting = false;
+    }
+  }
+
+  $effect(() => {
+    void store.state.state;
+    if (!store.connected) return;
+    void refreshInspection();
+    const timer = setInterval(() => void refreshInspection(), 5_000);
+    return () => clearInterval(timer);
+  });
+
+  function baseName(path: string): string {
+    const idx = path.lastIndexOf('/');
+    return idx >= 0 ? path.slice(idx + 1) : path;
+  }
 
   // Flags mit ihrem Wert aus der Einteilung des Befehls (FLAG-008/AK2)
   let params = $derived.by(() => {
@@ -55,7 +95,31 @@
         <div><dt>Durchsatz</dt><dd title={metrics.throughput?.note ?? metrics.throughput?.metric ?? ''}>{rate == null ? (metrics.throughput?.available === false ? 'nicht verfügbar' : 'wird gemessen …') : `${number(rate)} Token/s`}</dd></div>
       {/if}
       {#if 'started_at_ms' in s}<div><dt>Läuft seit</dt><dd>{since(s.started_at_ms, now())}</dd></div>{/if}
-      {#if 'pid' in s}<div><dt>Prozess</dt><dd class="mono">{s.pid}</dd></div>{/if}
+      {#if 'pid' in s}
+        <div>
+          <dt>Prozess</dt>
+          <dd class="mono">{inspection?.engine_process?.name ? `${inspection.engine_process.name} (${s.pid})` : s.pid}</dd>
+        </div>
+      {/if}
+      {#if inspection?.engine_process}
+        <div>
+          <dt>RAM (Engine)</dt>
+          <dd>
+            <button class="ghost ram-btn" onclick={() => (ui.server = 'files')} title="Speicher-Aufteilung und geladene Dateien anzeigen">
+              {formatBytes(inspection.engine_process.rss_bytes)}
+            </button>
+          </dd>
+        </div>
+      {:else if inspection?.infvr_process}
+        <div>
+          <dt>RAM (InfVR)</dt>
+          <dd>
+            <button class="ghost ram-btn" onclick={() => (ui.server = 'files')} title="Speicher und Dateien anzeigen">
+              {formatBytes(inspection.infvr_process.rss_bytes)}
+            </button>
+          </dd>
+        </div>
+      {/if}
     </dl>
     <div class="acts">
       {#if s.state === 'crashed' && preset}<button onclick={() => store.openTemplate(preset!.id)}><Icon name="edit" size={18} />{isStandard ? 'Template anpassen' : 'Template bearbeiten'}</button>{/if}
@@ -93,6 +157,64 @@
             {#if preset}<button onclick={() => store.openTemplate(preset!.id)}><Icon name="edit" size={18} />Template bearbeiten</button>{/if}
           </div>
         {:else}<p class="muted">Seit dem Start des Dienstes lief noch kein Server.</p>{/if}
+      {:else if ui.server === 'files'}
+        <div class="stack" data-testid="server-files">
+          <div class="row">
+            <h3 class="grow">Arbeitsspeicher (RAM)</h3>
+            <button class="ghost small-btn" onclick={() => void refreshInspection()} disabled={inspecting} aria-label="Speicher und Dateien aktualisieren">
+              <Icon name="restart" size={15} />Aktualisieren
+            </button>
+          </div>
+          {#if inspection}
+            {@const eng = inspection.engine_process}
+            {@const inf = inspection.infvr_process}
+            <dl class="flags lined">
+              {#if eng}
+                <div>
+                  <dt>Engine (<span class="mono">{eng.name}</span>, PID {eng.pid})</dt>
+                  <dd class="mono">{formatBytes(eng.rss_bytes)}</dd>
+                </div>
+                <div><dt>Puffer / Host-Pools (anonym)</dt><dd class="mono">{formatBytes(eng.anon_bytes)}</dd></div>
+                <div><dt>Eingeblendete Dateien</dt><dd class="mono">{formatBytes(eng.file_bytes)}</dd></div>
+                <div><dt>Geteilter / GPU-Speicher</dt><dd class="mono">{formatBytes(eng.shmem_bytes)}</dd></div>
+                {#if eng.locked_bytes > 0}
+                  <div><dt>Gesperrter RAM (mlock)</dt><dd class="mono">{formatBytes(eng.locked_bytes)}</dd></div>
+                {/if}
+                <div>
+                  <dt>Threads{eng.process_count > 1 ? ` (${eng.process_count} Prozesse)` : ''}</dt>
+                  <dd class="mono">{eng.threads}</dd>
+                </div>
+              {/if}
+              <div>
+                <dt>InfVR-Dienst (<span class="mono">{inf.name}</span>, PID {inf.pid})</dt>
+                <dd class="mono">{formatBytes(inf.rss_bytes)}</dd>
+              </div>
+            </dl>
+            {#if inspection.explanation}
+              <p class="muted mem-note" data-testid="memory-explanation">{inspection.explanation}</p>
+            {/if}
+            <h3>Geladene &amp; verwaltete Dateien ({inspection.files.length})</h3>
+            {#if inspection.files.length}
+              <ul class="file-list">
+                {#each inspection.files as f (f.path)}
+                  <li>
+                    <div class="file-top">
+                      <span class="file-tag">{FILE_KIND_LABEL[f.kind]}</span>
+                      <strong class="file-name">{baseName(f.path)}</strong>
+                      {#if f.size_bytes !== null}<span class="mono muted file-size">{formatBytes(f.size_bytes)}</span>{/if}
+                    </div>
+                    <p class="muted file-role">{f.source}</p>
+                    <p class="mono muted file-path">{f.path}</p>
+                  </li>
+                {/each}
+              </ul>
+            {:else}
+              <p class="muted">Keine Dateien erkannt.</p>
+            {/if}
+          {:else}
+            <p class="muted">Speicher- und Dateidaten werden geladen …</p>
+          {/if}
+        </div>
       {:else}<div class="embed"><ControlEvents /></div>{/if}
     </div>
   </section>
@@ -142,6 +264,73 @@
   .head dd :global(button.icon) {
     --control-h: 28px;
     min-height: 28px;
+  }
+  .ram-btn {
+    min-height: 28px;
+    padding: 0 6px;
+    margin-left: -6px;
+    font-weight: 700;
+    color: var(--blue-text);
+  }
+  .small-btn {
+    min-height: 32px;
+    padding: 4px 10px;
+    font-size: 12.5px;
+  }
+  .mem-note {
+    padding: 10px 12px;
+    border-radius: var(--radius-field);
+    background: var(--surface-2);
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+  .file-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 10px;
+  }
+  .file-list li {
+    padding: 10px 12px;
+    border-radius: var(--radius-field);
+    background: var(--surface-2);
+    display: grid;
+    gap: 3px;
+  }
+  .file-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .file-tag {
+    flex: 0 0 auto;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--blue-tint);
+    color: var(--blue-text);
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .file-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+  }
+  .file-size {
+    margin-left: auto;
+    flex: 0 0 auto;
+    font-size: 12px;
+  }
+  .file-role {
+    font-size: 12px;
+  }
+  .file-path {
+    font-size: 11.5px;
+    overflow-wrap: anywhere;
   }
   .acts {
     display: flex;

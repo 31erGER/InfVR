@@ -13,6 +13,9 @@ use crate::settings::{LaunchSettings, ParamPath};
 
 /// Platzhalter für den Pfad der geladenen Modelldatei.
 pub const MODEL_PATH: &str = "{model_path}";
+/// Platzhalter für den Ordner der geladenen Modelldatei (z. B. für Begleitdateien wie
+/// Chat-Templates; DL-011/AK4).
+pub const MODEL_DIR: &str = "{model_dir}";
 
 /// Bedingung einer Fassung (CMD-009/AK3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
@@ -273,15 +276,24 @@ pub fn instantiate(
     let mut notes = Vec::new();
     for (key, value) in values {
         let value = match value {
-            Value::String(s) if s.contains(MODEL_PATH) => match &facts.model_path {
-                Some(p) => Value::String(s.replace(MODEL_PATH, p)),
-                None => {
-                    notes.push(format!(
-                        "{key}: Modelldatei nicht im Katalog, Wert ungesetzt"
-                    ));
-                    continue;
+            Value::String(s) if s.contains(MODEL_PATH) || s.contains(MODEL_DIR) => {
+                match &facts.model_path {
+                    Some(p) => {
+                        let dir = std::path::Path::new(p)
+                            .parent()
+                            .map(|d| d.to_string_lossy().into_owned())
+                            .filter(|d| !d.is_empty())
+                            .unwrap_or_else(|| ".".to_string());
+                        Value::String(s.replace(MODEL_PATH, p).replace(MODEL_DIR, &dir))
+                    }
+                    None => {
+                        notes.push(format!(
+                            "{key}: Modelldatei nicht im Katalog, Wert ungesetzt"
+                        ));
+                        continue;
+                    }
                 }
-            },
+            }
             v => v,
         };
         let (path, _) = map_key(schema, &key, &model_name);

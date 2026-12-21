@@ -162,7 +162,7 @@ describe('Aufbau', () => {
     render(App);
     const nav = document.querySelector('nav')!;
     const tabs = within(nav).getAllByRole('button').map((b) => b.textContent?.trim());
-    expect(tabs).toEqual(['Start', 'Templates', 'Modelle', 'Engines', 'Einstellungen']);
+    expect(tabs).toEqual(['Start', 'Templates', 'Modelle', 'Engines', 'Statistik', 'Einstellungen']);
     await fireEvent.click(within(nav).getByRole('button', { name: 'Modelle' }));
     await fireEvent.click(await waitFor(() => screen.getByRole('button', { name: 'Marketplace' })));
     await waitFor(() => expect(screen.getByTestId('recommendations')).toBeTruthy());

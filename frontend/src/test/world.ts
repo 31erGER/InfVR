@@ -1,7 +1,7 @@
 // Kleine vollständige Welt für Tests der neuen Oberfläche (src/ui): zwei Engines, zwei Templates
 // und ein Standard-Template, ein Modell im Katalog, eingeschalteter Modell-Endpunkt. Tests
 // ändern `world` vor dem Öffnen.
-import type { AppSettings, GatewayStatus, ServerPreset, Telemetry } from '../lib/types';
+import type { AnalyticsSummary, AppSettings, GatewayStatus, RequestRecord, ServerInspection, ServerPreset, Telemetry } from '../lib/types';
 import type { Handler } from './backend';
 import { RpcFailure } from './backend';
 
@@ -73,6 +73,9 @@ export function makeWorld() {
       download_reserve_gb: 10,
       template_dir: '',
       engine_model_dirs: {},
+      recommendations_url: 'https://raw.githubusercontent.com/31erGER/InfVR/main/crates/adapters/assets/empfehlungen.toml',
+      analytics_retention_days: 90,
+      analytics_include_usage: false,
     } as unknown as AppSettings,
     presets: [preset('p1', 'Langer Kontext', 'qwen3-8b'), preset('p2', 'Viele Anfragen', 'qwen3-parallel', { engine_id: 'e2' })],
     standards: [{ preset: preset('s1', 'Qwen ausgewogen', 'qwen-standard'), model: 'Qwen3-8B', model_name: 'qwen-standard', taken_by: null, purpose: 'Für lange Gespräche.', checked: false, source: 'Vorlage', notes: [] }],
@@ -84,6 +87,115 @@ export function makeWorld() {
     saveError: null as string | null,
     /** Antwort auf `system.check`, wenn ein Test die Systemprüfung öffnet */
     systemCheck: null as unknown,
+    analyticsSummary: {
+      range: '7d',
+      model_filter: null,
+      generated_at_ms: 1_766_304_000_000,
+      available_models: ['Langer Kontext', 'Viele Anfragen'],
+      overview: {
+        requests: 12,
+        ok_requests: 11,
+        error_requests: 1,
+        aborted_requests: 0,
+        rejected_requests: 0,
+        prompt_tokens: 4800,
+        completion_tokens: 1600,
+        cached_tokens: 1200,
+        reasoning_tokens: 240,
+        cache_hit_pct: 25.0,
+        ttft_avg_ms: 210,
+        ttft_p50_ms: 190,
+        ttft_p95_ms: 380,
+        tps_avg: 64.5,
+        tps_p50: 66.0,
+        tps_p95: 79.2,
+        duration_avg_ms: 2400,
+        queue_wait_avg_ms: 15,
+        switches: 2,
+        switch_avg_ms: 4200,
+        stalls: 0,
+        stall_restarts: 0,
+        guard_triggers: 1,
+        active_runtime_s: 3600,
+        energy_wh: 185.5,
+        power_avg_w: 185.5,
+        power_max_w: 245.0,
+        vram_peak_bytes: 24 * 1024 ** 3,
+        temp_peak_c: 69,
+        gpu_util_avg_pct: 72,
+      },
+      buckets: [
+        { bucket_ms: 1_766_217_600_000, label: '2025-12-20', requests: 5, errors: 0, prompt_tokens: 2000, completion_tokens: 700, cached_tokens: 500, tps_avg: 62.0, energy_wh: 80.0, gpu_util_avg: 68 },
+        { bucket_ms: 1_766_304_000_000, label: '2025-12-21', requests: 7, errors: 1, prompt_tokens: 2800, completion_tokens: 900, cached_tokens: 700, tps_avg: 67.0, energy_wh: 105.5, gpu_util_avg: 75 },
+      ],
+      models: [
+        { preset_name: 'Langer Kontext', engine_kind: 'radiance', requests: 10, errors: 0, prompt_tokens: 4000, completion_tokens: 1400, cached_tokens: 1200, ttft_p50_ms: 180, tps_p50: 68.0, runtime_s: 3000, energy_wh: 150.0 },
+        { preset_name: 'Viele Anfragen', engine_kind: 'vllm', requests: 2, errors: 1, prompt_tokens: 800, completion_tokens: 200, cached_tokens: 0, ttft_p50_ms: 340, tps_p50: 52.0, runtime_s: 600, energy_wh: 35.5 },
+      ],
+      hardware: {
+        gpu_util_avg: 72,
+        gpu_util_max: 98,
+        vram_avg_bytes: 20 * 1024 ** 3,
+        vram_max_bytes: 24 * 1024 ** 3,
+        vram_total_bytes: 32 * 1024 ** 3,
+        temp_avg_c: 62,
+        temp_max_c: 69,
+        power_avg_w: 185.5,
+        power_max_w: 245.0,
+        energy_wh: 185.5,
+        sample_seconds: 3600,
+      },
+    } as AnalyticsSummary,
+    analyticsRecent: [
+      {
+        at_ms: 1_766_303_900_000,
+        model_alias: 'qwen3-8b',
+        preset_id: 'p1',
+        preset_name: 'Langer Kontext',
+        engine_kind: 'radiance',
+        path: '/v1/chat/completions',
+        stream: true,
+        status: 200,
+        outcome: 'ok',
+        queue_wait_ms: 12,
+        ttft_ms: 185,
+        duration_ms: 1900,
+        prompt_tokens: 420,
+        completion_tokens: 140,
+        cached_tokens: 120,
+        reasoning_tokens: 20,
+        tokens_per_s: 71.5,
+      },
+    ] as RequestRecord[],
+    serverInspection: {
+      infvr_process: {
+        pid: 1001,
+        name: 'infvr-server',
+        rss_bytes: 24 * 1024 ** 2,
+        anon_bytes: 14 * 1024 ** 2,
+        file_bytes: 10 * 1024 ** 2,
+        shmem_bytes: 0,
+        locked_bytes: 0,
+        threads: 8,
+        process_count: 1,
+      },
+      engine_process: {
+        pid: 2002,
+        name: 'InfVR',
+        rss_bytes: 12 * 1024 ** 3,
+        anon_bytes: 11.8 * 1024 ** 3,
+        file_bytes: 20 * 1024 ** 2,
+        shmem_bytes: 100 * 1024 ** 2,
+        locked_bytes: 0,
+        threads: 64,
+        process_count: 1,
+      },
+      files: [
+        { path: '/m/Qwen3-8B.rad', kind: 'model', size_bytes: 18 * 1024 ** 3, source: 'Modell-Datei (geladen)' },
+        { path: '/run/user/1000/infvr/server.yaml', kind: 'config', size_bytes: 640, source: 'Erzeugte Engine-Konfiguration' },
+      ],
+      explanation: 'InfVR selbst nutzt nur ca. 24 MiB RAM. Die 12.0 GiB belegt der laufende Engine-Prozess (größtenteils Arbeitsspeicher-Puffer wie Host-Pools, Prefix-Cache, Checkpoints, Aktivierungspuffer und GPU-Treiber).',
+    } as ServerInspection,
   };
 }
 export type World = ReturnType<typeof makeWorld>;
@@ -168,6 +280,46 @@ export function handlerFor(world: () => World): Handler {
         return { version: '0.2.0', build: '0708cdf', mode: 'server', container: false };
       case 'system.check':
         return w.systemCheck;
+      case 'analytics.summary':
+        return {
+          ...w.analyticsSummary,
+          range: params?.range ?? '7d',
+          model_filter: params?.model ?? null,
+        };
+      case 'analytics.recent':
+        return w.analyticsRecent;
+      case 'analytics.export':
+        return {
+          filename: `infvr-statistik-${params?.range ?? 'all'}.${params?.format ?? 'json'}`,
+          mime: params?.format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json;charset=utf-8',
+          content: params?.format === 'csv' ? 'at_ms,model_alias\n1,qwen3-8b\n' : '{"requests":[]}',
+        };
+      case 'analytics.reset':
+        w.analyticsSummary = {
+          ...w.analyticsSummary,
+          overview: {
+            ...w.analyticsSummary.overview,
+            requests: 0,
+            ok_requests: 0,
+            error_requests: 0,
+            aborted_requests: 0,
+            rejected_requests: 0,
+            prompt_tokens: 0,
+            completion_tokens: 0,
+            cached_tokens: 0,
+            reasoning_tokens: 0,
+            switches: 0,
+            active_runtime_s: 0,
+            energy_wh: 0,
+          },
+          buckets: [],
+          models: [],
+          hardware: { ...w.analyticsSummary.hardware, energy_wh: 0, sample_seconds: 0 },
+        };
+        w.analyticsRecent = [];
+        return true;
+      case 'server.inspect':
+        return w.serverInspection;
       default:
         return null;
     }

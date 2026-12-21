@@ -6,6 +6,11 @@ import type { ActionKind } from "./ActionKind";
  */
 export type Entry = { id: string, group: string, title: string, action: ActionKind, source_url: string, engine: string, tier?: string, why: string, image?: string, repo?: string, file?: string, 
 /**
+ * weitere Dateien desselben Repositories, die zusammen mit `file` geladen werden
+ * (etwa ein angepasstes `.jinja`-Chat-Template; DL-011/AK4)
+ */
+extra_files?: Array<string>, 
+/**
  * weitere Namen der Datei, etwa ältere; daran erkennt die Oberfläche eine selbst
  * abgelegte Datei (START-003/AK1)
  */

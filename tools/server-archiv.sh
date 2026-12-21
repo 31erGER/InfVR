@@ -4,7 +4,9 @@
 #
 #   tools/server-archiv.sh          bauen und auf debian:trixie und ubuntu:24.04 prüfen
 #   tools/server-archiv.sh bauen    nur bauen: dist/infvr-server-<Version>-x86_64-linux.tar.gz
-#                                   und dabei jeden Schritt samt Ausgabe von Docker zeigen
+#                                   (Version automatisch aus Cargo.toml, ältere Archive in dist/
+#                                   werden bereinigt und dist/infvr-server-x86_64-linux.tar.gz
+#                                   zeigt stets auf den neuesten Stand)
 #
 # Gebaut wird mit demselben Schritt wie das Container-Image (Stufe „build“ in
 # container/Dockerfile, Spec v1.8 §3). Die Prüfung im frischen Container (tools/server-frisch.sh)
@@ -16,8 +18,11 @@ set -uo pipefail
 . "$(dirname "$0")/lib.sh"
 werkzeug "$0" "$@"
 
+# Version automatisch aus dem Projektstand lesen und Einheitlichkeit prüfen (DIST-022/AK1)
+bash tools/version.sh check >"$log" 2>&1 || fehler "DIST-022/AK1: Projektversionen weichen voneinander ab (tools/version.sh check)" 20
 version=$(bash tools/release.sh version)
 archiv=dist/infvr-server-${version}-x86_64-linux.tar.gz
+aktuell=dist/infvr-server-x86_64-linux.tar.gz
 # gleichbleibender Name der Veröffentlichung (DIST-008/AK1), für die Prüfung des Schnellstarts
 download=dist/server-pruefung
 bau_image=infvr-archiv:bau
@@ -37,14 +42,14 @@ lizenz() {
 }
 
 bauen() {
-    schritt "Schritt 1/3: infvr-server $version übersetzen (Stufe „build“ in container/Dockerfile)
+    local commit
+    commit=$(bau_commit)
+    schritt "Schritt 1/3: infvr-server $version${commit:+ ($commit)} übersetzen (Stufe „build“ in container/Dockerfile)
     a) Oberfläche: npm ci und npm run build im Node-Container (frontend/ → dist/)
     b) Rust: cargo build --release für infvr-server (Dienst, Modell-Endpunkt und Oberfläche
        in einem Programm) und infvr-ctl (Befehlsprogramm); die Oberfläche wird eingebettet
     Der erste Bau lädt die Basis-Images und Pakete und dauert einige Minuten; spätere Bauten
     nutzen den Zwischenspeicher von Docker."
-    local commit
-    commit=$(git rev-parse --short HEAD 2>/dev/null || true)
     if [ "$laut" = 1 ]; then
         # ohne Git in der Werkzeug-Umgebung: keine Warnung über fehlende Angaben zum Commit
         BUILDX_GIT_INFO=false DOCKER_BUILDKIT=1 docker build --progress=plain --target build \
@@ -76,16 +81,21 @@ bauen() {
     done
     chmod 755 "$tmp/infvr-server/infvr-server" "$tmp/infvr-server/infvr-ctl"
     chmod 644 "$tmp/infvr-server/LIZENZ"
+    # Ältere Server-Archive in dist/ entfernen, damit Platzhalter (dist/infvr-server-*-x86_64-linux.tar.gz)
+    # stets eindeutig den aktuellen Stand treffen.
+    rm -f dist/infvr-server-*-x86_64-linux.tar.gz "$aktuell"
     tar -C "$tmp" --owner=0 --group=0 -czf "$archiv" infvr-server || fehler "Archiv ließ sich nicht packen"
     rm -rf "$tmp"
+    ln -sf "$(basename "$archiv")" "$aktuell"
     cp "$archiv" "$download/infvr-server-x86_64-linux.tar.gz"
-    uebergib "$archiv" "$download"
+    uebergib "$archiv" "$aktuell" "$download"
     # DIST-019/AK1, AK8: genau Programm, Befehlsprogramm, Lizenz und die vier leeren Ordner
     [ "$(tar -tzf "$archiv" | sort | paste -sd' ' -)" = "infvr-server/ infvr-server/LIZENZ infvr-server/daten/ infvr-server/infvr-ctl infvr-server/infvr-server infvr-server/konfiguration/ infvr-server/protokolle/ infvr-server/zwischenspeicher/" ] \
         || fehler "DIST-019/AK1: Inhalt des Archivs: $(tar -tzf "$archiv" | paste -sd' ' -)"
-    echo "OK: Archiv $archiv ($(( $(stat -c %s "$archiv") / 1000000 )) MB): infvr-server, infvr-ctl, LIZENZ, Ordner für Konfiguration, Daten, Zwischenspeicher, Protokolle"
+    echo "OK: Archiv $archiv${commit:+ ($commit)} ($(( $(stat -c %s "$archiv") / 1000000 )) MB): infvr-server, infvr-ctl, LIZENZ, Ordner für Konfiguration, Daten, Zwischenspeicher, Protokolle"
     if [ "$laut" = 1 ]; then
         echo "Weiter: mkdir -p ~/Programme && tar -xzf $archiv -C ~/Programme && ~/Programme/infvr-server/infvr-server"
+        echo "        (oder stets aktuell über den Verweis $aktuell)"
     fi
 }
 

@@ -8,6 +8,8 @@
   import { store } from '../lib/store.svelte';
   import { transport } from '../lib/transport';
   import type {
+    DiscoveredModel,
+    DiscoverResult,
     DownloadConfirm as Ask,
     DownloadJob,
     Entry,
@@ -33,6 +35,17 @@
   let listText = $state<string | null>(null);
   let installedOnly = $state(false);
   let installedKinds = $derived(new Set(store.engines.map((e) => e.kind)));
+  // DL-011: Fern-Aktualisierung und Zusammenführen
+  let syncing = $state(false);
+  let merging = $state(false);
+  let syncNotice = $state<string | null>(null);
+  // DL-012: Live-Entdeckung von Radiance-Modellen auf Hugging Face
+  let discoverOpen = $state(false);
+  let discoverQuery = $state('');
+  let discoverSort = $state<'lastModified' | 'likes' | 'downloads'>('lastModified');
+  let discovering = $state(false);
+  let discovered = $state<DiscoverResult | null>(null);
+  let importing = $state<string | null>(null);
 
   async function load() {
     const [r, t] = await Promise.all([
@@ -164,6 +177,80 @@
     listText = r.text;
   }
 
+  // --- Fern-Aktualisierung und Hugging-Face-Entdeckung (DL-011, DL-012) -----------------
+  function originLabel(origin: string): string {
+    if (origin === 'own') return 'eigene Fassung';
+    if (origin === 'remote') return 'aktualisiert';
+    return 'mitgelieferte Liste';
+  }
+  function formatDate(isoOrSecs: string | number | null | undefined): string {
+    if (isoOrSecs == null) return '';
+    const d = typeof isoOrSecs === 'number' ? new Date(isoOrSecs * 1000) : new Date(isoOrSecs);
+    return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('de-DE');
+  }
+  async function syncList() {
+    syncing = true;
+    syncNotice = null;
+    const r = await store.attempt(() => transport.invoke<Recommendations>('recommendations.sync'));
+    syncing = false;
+    if (r) {
+      list = r;
+      syncNotice = r.curated_updates
+        ? `Stand ${r.remote_version ?? r.version} geladen – ${r.curated_updates} neue kuratierte Einträge können übernommen werden.`
+        : `Marketplace aktualisiert (Stand ${r.version}).`;
+    }
+  }
+  async function mergeCurated() {
+    merging = true;
+    syncNotice = null;
+    const r = await store.attempt(() => transport.invoke<{ added: number; recommendations: Recommendations }>('recommendations.merge_curated'));
+    merging = false;
+    if (r) {
+      list = r.recommendations;
+      syncNotice = r.added === 1 ? '1 neuer kuratierter Eintrag übernommen.' : `${r.added} neue kuratierte Einträge übernommen.`;
+      if (listText !== null) {
+        const g = await store.attempt(() => transport.invoke<{ text: string }>('recommendations.get'));
+        if (g) listText = g.text;
+      }
+    }
+  }
+  async function runDiscover(e?: Event) {
+    e?.preventDefault();
+    discovering = true;
+    const r = await store.attempt(() =>
+      transport.invoke<DiscoverResult>('recommendations.discover', {
+        query: discoverQuery.trim(),
+        sort: discoverSort,
+        limit: 24,
+      }),
+    );
+    discovering = false;
+    if (r) discovered = r;
+  }
+  async function importFromHf(m: DiscoveredModel) {
+    const key = `${m.repo}/${m.file}`;
+    importing = key;
+    syncNotice = null;
+    const r = await store.attempt(() =>
+      transport.invoke<{ entry: Entry; recommendations: Recommendations }>('recommendations.import_hf', {
+        repo: m.repo,
+        file: m.file,
+        extra_files: m.extra_files ?? [],
+      }),
+    );
+    importing = null;
+    if (r) {
+      list = r.recommendations;
+      if (discovered) {
+        discovered = {
+          ...discovered,
+          items: discovered.items.map((x) => (x.repo === m.repo && x.file === m.file ? { ...x, in_marketplace: true } : x)),
+        };
+      }
+      syncNotice = `„${r.entry.title}“ in den Marketplace übernommen.`;
+    }
+  }
+
   function cancel(j: DownloadJob) {
     void store.attempt(() => transport.invoke('downloads.cancel', { id: j.id }));
   }
@@ -203,10 +290,81 @@
     {/if}
     <span class="grow"></span>
     {#if list}
-      <span class="muted small">{list.origin === 'own' ? 'eigene Fassung' : 'mitgelieferte Liste'} · Stand {list.version}</span>
+      <span class="muted small">
+        {originLabel(list.origin)} · Stand {list.version}{#if list.synced_at} · geprüft {formatDate(list.synced_at)}{/if}
+      </span>
+      <button data-testid="market-sync" onclick={syncList} disabled={syncing}>{syncing ? 'aktualisiert …' : 'Liste aktualisieren'}</button>
+      <button data-testid="market-discover-toggle" aria-expanded={discoverOpen} onclick={() => (discoverOpen = !discoverOpen)}>
+        {discoverOpen ? 'Entdecken schließen' : 'Auf Hugging Face entdecken'}
+      </button>
       <button onclick={toggleListEditor}>{listText === null ? 'Liste bearbeiten' : 'Bearbeiten schließen'}</button>
     {/if}
   </div>
+  {#if syncNotice}<p class="small ok-text" role="status" data-testid="market-sync-notice">{syncNotice}</p>{/if}
+  {#if list?.curated_updates}
+    <div class="card merge-bar" data-testid="market-merge">
+      <p class="small">
+        {list.curated_updates === 1 ? '1 neuer kuratierter Eintrag ist verfügbar.' : `${list.curated_updates} neue kuratierte Einträge sind verfügbar.`}
+        Eigene Einträge bleiben unverändert erhalten.
+      </p>
+      <button class="primary" onclick={mergeCurated} disabled={merging}>{merging ? 'übernimmt …' : 'In eigene Liste übernehmen'}</button>
+    </div>
+  {/if}
+  {#if discoverOpen}
+    <section class="card discover" aria-label="Radiance-Modelle auf Hugging Face entdecken" data-testid="hf-discover">
+      <div class="row">
+        <h3>Radiance-Modelle auf Hugging Face entdecken</h3>
+        <span class="grow"></span>
+        <span class="muted small">Fragt erst auf Klick ab</span>
+      </div>
+      <p class="muted small">Zeigt Community-Repositories mit <span class="mono">.rad</span>-Dateien (inkl. erkannter <span class="mono">.jinja</span>-Chat-Templates). Übernommene Einträge landen geprüft in deiner Liste.</p>
+      <form class="row discover-form" onsubmit={runDiscover}>
+        <input type="search" bind:value={discoverQuery} placeholder="Modell oder Herausgeber, z. B. muse, qwen, deepseek" aria-label="Hugging Face durchsuchen" />
+        <select bind:value={discoverSort} aria-label="Sortierung">
+          <option value="lastModified">Neueste zuerst</option>
+          <option value="likes">Beliebteste</option>
+          <option value="downloads">Meiste Downloads</option>
+        </select>
+        <button type="submit" class="primary" disabled={discovering}>{discovering ? 'ruft ab …' : 'Abrufen'}</button>
+      </form>
+      {#if discovered}
+        {#if discovered.items.length}
+          <div class="discover-list">
+            {#each discovered.items as m (`${m.repo}/${m.file}`)}
+              {@const key = `${m.repo}/${m.file}`}
+              <div class="discover-item" data-testid="hf-item-{m.file}">
+                <div class="discover-meta">
+                  <div class="row">
+                    <strong>{m.title}</strong>
+                    {#if m.extra_files?.length}<span class="badge mono">+{m.extra_files.join(', ')}</span>{/if}
+                    {#if m.gated}<span class="badge changed">Zugangstoken nötig</span>{/if}
+                  </div>
+                  <p class="mono small muted">{m.repo} · {m.file}</p>
+                  <p class="small muted">
+                    {m.likes} Likes{#if m.downloads} · {m.downloads.toLocaleString('de-DE')} Downloads{/if}{#if m.last_modified} · {formatDate(m.last_modified)}{/if}
+                  </p>
+                </div>
+                <div class="row actions">
+                  {#if safeUrl(m.source_url)}
+                    <a class="button" href={m.source_url} target="_blank" rel="noopener noreferrer">Quelle öffnen</a>
+                  {/if}
+                  {#if m.in_marketplace}
+                    <span class="badge">Im Marketplace</span>
+                  {:else}
+                    <button class="primary" onclick={() => importFromHf(m)} disabled={importing === key}>
+                      {importing === key ? 'übernimmt …' : 'In Marketplace übernehmen'}
+                    </button>
+                  {/if}
+                </div>
+              </div>
+            {/each}
+          </div>
+        {:else}
+          <p class="muted small">Keine Radiance-Repositories mit .rad-Dateien für diese Suche gefunden.</p>
+        {/if}
+      {/if}
+    </section>
+  {/if}
   {#if listText !== null && list}
     <div class="card list-editor" data-testid="list-editor">
       <p class="muted small">
@@ -254,6 +412,10 @@
             <dd>{e.vram_mib != null ? `ca. ${formatBytes(e.vram_mib * 1024 ** 2)}` : '–'}</dd>
             <dt>Größe</dt>
             <dd>{e.disk_bytes != null ? formatBytes(e.disk_bytes) : '–'}</dd>
+            {#if e.extra_files?.length}
+              <dt>Begleitdateien</dt>
+              <dd class="mono">{e.extra_files.join(', ')}</dd>
+            {/if}
           </dl>
           <p class="why small">{e.why}</p>
           {#if unchecked(e).length}<p class="unchecked" data-testid="entry-unchecked">ungeprüft: {unchecked(e).join(', ')}</p>{/if}
@@ -414,6 +576,54 @@
   }
   .created {
     padding: 16px 18px;
+  }
+  .merge-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    padding: 14px 18px;
+  }
+  .discover {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 18px;
+  }
+  .discover h3 {
+    margin: 0;
+  }
+  .discover-form {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .discover-form input[type='search'] {
+    flex: 1 1 240px;
+    min-width: 0;
+  }
+  .discover-list {
+    display: grid;
+    gap: 8px;
+  }
+  .discover-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    padding: 12px 14px;
+    border-radius: var(--radius-field);
+    background: var(--surface-2);
+  }
+  .discover-meta {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+  .discover-meta p {
+    margin: 0;
+    overflow-wrap: anywhere;
   }
   .small {
     font-size: 12px;

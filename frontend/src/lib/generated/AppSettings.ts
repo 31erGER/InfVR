@@ -134,4 +134,17 @@ template_dir: string,
 /**
  * Engine-Art → abweichender Modellordner (MDL-018/AK3)
  */
-engine_model_dirs: { [key in string]: string }, };
+engine_model_dirs: { [key in string]: string }, 
+/**
+ * Adresse einer gepflegten `empfehlungen.toml` zum Aktualisieren; leer schaltet ab (DL-011/AK1)
+ */
+recommendations_url: string, 
+/**
+ * Aufbewahrungsdauer lokaler Statistikdaten in Tagen; 0 schaltet die Aufzeichnung ab (STAT-002/AK2)
+ */
+analytics_retention_days: number, 
+/**
+ * bei gestreamten Vervollständigungen `stream_options.include_usage = true` ergänzen,
+ * wenn der Client es nicht angibt (STAT-001/AK4)
+ */
+analytics_include_usage: boolean, };

@@ -7,6 +7,7 @@
   import { store } from '../lib/store.svelte';
   import ConnectClient from '../views/ConnectClient.svelte';
   import Address from './Address.svelte';
+  import AnalyticsView from './AnalyticsView.svelte';
   import Confirm from './Confirm.svelte';
   import EnginesView from './EnginesView.svelte';
   import Icon from './Icon.svelte';
@@ -62,33 +63,48 @@
 {/snippet}
 
 <div class="shell">
-  <nav class="rail" aria-label="Ansichten">
-    <img class="logo" src="/marke.png" alt="InfVR" width="40" height="40" />
-    <div class="goals">
-      {#each VIEWS.filter((v) => v.id !== 'settings') as v (v.id)}{@render goal(v)}{/each}
+  <aside class="rail">
+    <div class="brand">
+      <img class="logo" src="/marke.png" alt="InfVR" width="40" height="40" />
+      {#if shortVersion(store.info)}
+        <button
+          class="ver mono"
+          data-testid="app-version-badge"
+          title={fullVersion(store.info)}
+          aria-label={fullVersion(store.info)}
+          onclick={() => {
+            ui.settings = 'look';
+            ui.go('settings');
+          }}
+        >
+          {shortVersion(store.info)}
+        </button>
+      {/if}
     </div>
-    <span class="space"></span>
-    {@render goal(VIEWS[VIEWS.length - 1])}
+    <nav class="goals" aria-label="Ansichten">
+      {#each VIEWS.filter((v) => v.id !== 'settings') as v (v.id)}{@render goal(v)}{/each}
+      <span class="space"></span>
+      {@render goal(VIEWS[VIEWS.length - 1])}
+    </nav>
     <div class="slot"><Slot /></div>
-    {#if shortVersion(store.info)}
-      <button
-        class="ver mono"
-        data-testid="app-version-badge"
-        title={fullVersion(store.info)}
-        aria-label={fullVersion(store.info)}
-        onclick={() => {
-          ui.settings = 'look';
-          ui.go('settings');
-        }}
-      >
-        {shortVersion(store.info)}
-      </button>
-    {/if}
-  </nav>
+  </aside>
 
   <div class="page">
     <header>
       <h1>{title}</h1>
+      {#if shortVersion(store.info)}
+        <button
+          class="head-ver mono"
+          title={fullVersion(store.info)}
+          aria-label={fullVersion(store.info)}
+          onclick={() => {
+            ui.settings = 'look';
+            ui.go('settings');
+          }}
+        >
+          {shortVersion(store.info)}
+        </button>
+      {/if}
       <Address />
       <span class="space"></span>
       <button class="find" aria-label="Suchen (Strg+K)" onclick={() => (ui.search = true)}>
@@ -113,6 +129,7 @@
       {:else if ui.view === 'templates'}<TemplatesView />
       {:else if ui.view === 'models'}<ModelsView />
       {:else if ui.view === 'engines'}<EnginesView />
+      {:else if ui.view === 'analytics'}<AnalyticsView />
       {:else}<SettingsView />{/if}
     </main>
   </div>
@@ -181,9 +198,47 @@
     color: var(--rail-text);
     scrollbar-width: none;
   }
+  .brand {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
   .logo {
     display: block;
-    margin-bottom: 16px;
+  }
+  .ver {
+    flex: 0 0 auto;
+    min-height: 24px;
+    padding: 2px 9px;
+    border: 1px solid var(--rail-line);
+    border-radius: 999px;
+    background: var(--rail-on);
+    color: var(--rail-on-text);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.4;
+  }
+  .ver:hover:not(:disabled) {
+    background: var(--rail-text);
+    color: var(--rail-bg);
+  }
+  .head-ver {
+    display: none;
+    flex: 0 0 auto;
+    min-height: 28px;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 700;
+  }
+  .head-ver:hover:not(:disabled) {
+    background: var(--control-hover);
+    color: var(--text);
   }
   .goals {
     display: contents;
@@ -223,39 +278,11 @@
   .goal[aria-current='page'] .pill {
     background: var(--rail-on);
   }
-  .goal[aria-current='page']::after {
-    content: '';
-    width: 5px;
-    height: 5px;
-    border-radius: 50%;
-    background: currentColor;
-  }
-  .goal:not([aria-current='page'])::after {
-    content: '';
-    height: 5px;
-  }
   .slot {
     width: 100%;
     margin-top: 8px;
     padding-top: 12px;
     border-top: 1px solid var(--rail-line);
-  }
-  .ver {
-    flex: 0 0 auto;
-    width: 100%;
-    min-height: 40px;
-    padding: 4px 6px;
-    border-radius: 10px;
-    background: none;
-    color: var(--rail-text);
-    font-size: 11px;
-    font-weight: 600;
-    opacity: 0.78;
-  }
-  .ver:hover:not(:disabled) {
-    background: var(--rail-on);
-    color: var(--rail-on-text);
-    opacity: 1;
   }
   .rail :global(:focus-visible) {
     outline-color: var(--rail-on-text);
@@ -379,10 +406,13 @@
       padding: 6px 4px;
       overflow: hidden;
     }
-    .logo,
-    .space,
-    .ver {
+    .brand,
+    .space {
       display: none;
+    }
+    .head-ver {
+      display: inline-flex;
+      align-items: center;
     }
     header .space {
       display: block;
@@ -394,9 +424,6 @@
       padding: 2px 0;
       font-size: 10.5px;
       letter-spacing: -0.01em;
-    }
-    .goal::after {
-      display: none;
     }
     .pill {
       width: 44px;

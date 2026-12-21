@@ -1,0 +1,22 @@
+models:
+  "muse-glimmer-1.5-30b-u5-lang":
+    checkpoint-slots: 16
+    default-max-tokens: 16384
+    draft-window: "adaptive"
+    kv-cache-dtype: "i8"
+    max-model-len: 262144
+    max-num-batched-tokens: 4096
+    max-num-seqs: 1
+    max-tokens-cap: 16384
+    mm-max-patches: 0
+    model: "/daten/modelle/Tangenius/Muse-Glimmer-1.5-30B-U5-DFlash2-Radiance/muse15-u5.rad"
+    num-speculative-tokens: 7
+    override-chat-template: "/daten/modelle/Tangenius/Muse-Glimmer-1.5-30B-U5-DFlash2-Radiance/muse15.jinja"
+    prefix-cache-mib: 8192
+    reasoning-effort: "high"
+    reasoning-effort-map: "none=low,minimal=low,max=xhigh"
+    sched-policy: "latency"
+    temp: 1.0
+    top-k: 64
+    top-p: 0.95
+    tp: 1

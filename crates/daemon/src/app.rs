@@ -28,6 +28,9 @@ use infvr_core::migration::{Resolution, check_settings, resolve};
 use infvr_core::overlay::group;
 use infvr_core::prereq::Recipe;
 use infvr_core::preset::ServerPreset;
+use infvr_core::process_info::{
+    LoadedFile, LoadedFileKind, ProcessMemory, ServerInspection, explain_memory,
+};
 use infvr_core::recipe::{
     InstallPlan, PlanValues, Purpose, Variant, is_newer, plan as plan_recipe, plan_preview,
 };
@@ -62,6 +65,7 @@ use crate::supervisor::Supervisor;
 use crate::updates::{self, UpdateState};
 use tokio::sync::watch;
 
+mod analytics;
 mod container;
 mod downloads;
 mod folders;
@@ -115,6 +119,8 @@ struct AppInner {
     downloads: Mutex<downloads::DownloadQueue>,
     /// Messpunkte des Durchsatzes (UI-008/AK4)
     throughput: Mutex<throughput::ThroughputState>,
+    /// Lokale Nutzungs- und Leistungsstatistik (STAT-001 bis STAT-003)
+    analytics: Mutex<analytics::AnalyticsStore>,
 }
 
 /// Quelle und letzter Stand der Telemetrie.
@@ -262,6 +268,10 @@ impl App {
         // RES-006/AK6: gilt auch für den Dienst ohne Oberfläche.
         supervisor.set_ring_capacity(usize::try_from(settings.ring_lines).unwrap_or(usize::MAX));
         let (dirs_config, dirs_cache) = (dirs.config.clone(), dirs.cache.clone());
+        let analytics_store = analytics::AnalyticsStore::load(
+            &dirs.data.join("analytics.jsonl"),
+            settings.analytics_retention_days,
+        );
         let supervisor_for_catalog = supervisor.clone();
         let app = App {
             inner: Arc::new(AppInner {
@@ -290,8 +300,10 @@ impl App {
                 active_guard: Mutex::new(None),
                 downloads: Mutex::new(downloads::DownloadQueue::default()),
                 throughput: Mutex::new(throughput::ThroughputState::default()),
+                analytics: Mutex::new(analytics_store),
             }),
         };
+        app.analytics_start_observer();
         // PROC-014: vor jedem Start auf freien GPU-Speicher warten
         let weak = Arc::downgrade(&app.inner);
         app.inner.supervisor.set_before_spawn(Arc::new(move || {
@@ -2418,6 +2430,11 @@ impl App {
         let p = preset.clone();
         let (plan, check_args, display, mask, (container, (pre_blockers, pre_hints))) = blocking(move || {
             let (inst, adapter) = app.install(p.engine_id)?;
+            // PROC-015/AK1: Ältere Startskripte vorgebauter Radiance-Installationen auf
+            // Prozessnamen `InfVR` statt `ld-linux-x86-64.so.2` anheben.
+            if inst.kind == "radiance" && inst.runtime.is_local() {
+                infvr_adapters::proc_inspect::upgrade_radiance_wrapper(Path::new(&inst.program));
+            }
             let schema = app.schema_of(&inst, adapter.as_ref())?;
             let deviations = check_settings(&p.settings, &schema);
             if !deviations.is_empty() {
@@ -2520,6 +2537,7 @@ impl App {
             container,
         };
         let state = self.inner.supervisor.start(req).await?;
+        self.analytics_start_observer();
         if let Ok(mut last) = self.inner.last_preset.lock() {
             *last = Some(preset);
         }
@@ -3172,6 +3190,11 @@ impl App {
             }
             // UI-008/AK4: Durchsatz aus dem Zähler, den der Adapter nennt
             "server.throughput" => to_value(self.throughput().await),
+            // PROC-015/AK2: Speicherverbrauch (InfVR vs. Engine) und geladene/verwaltete Dateien
+            "server.inspect" => {
+                let app = self.clone();
+                blocking(move || to_value(app.server_inspect())).await
+            }
             "telemetry.read" => {
                 let app = self.clone();
                 blocking(move || to_value(app.telemetry())).await
@@ -3498,10 +3521,150 @@ impl App {
                     }
                     self.apply_gateway().await;
                 }
+                if setting == Setting::AnalyticsRetentionDays {
+                    self.analytics_apply_retention(updated.analytics_retention_days);
+                }
                 to_value(settings_response(updated))
             }
 
+            m if m.starts_with("analytics.") => self.analytics_command(m, p).await,
+
             other => Err(bad(format!("unbekannte Methode {other:?}"))),
+        }
+    }
+
+    /// Arbeitsspeicher des InfVR-Dienstes und des laufenden Engine-Prozesses sowie
+    /// alle geladenen und von InfVR verwalteten Dateien (`PROC-015/AK2`).
+    fn server_inspect(&self) -> ServerInspection {
+        use std::collections::BTreeMap;
+
+        let own_pid = std::process::id();
+        let infvr_process =
+            infvr_adapters::proc_inspect::inspect_process(own_pid).unwrap_or(ProcessMemory {
+                pid: own_pid,
+                name: "infvr-server".into(),
+                process_count: 1,
+                ..Default::default()
+            });
+
+        let snap = self.inner.supervisor.snapshot();
+        let engine_pid = match snap.state {
+            ServerState::Downloading { pid, .. }
+            | ServerState::Starting { pid, .. }
+            | ServerState::Ready { pid, .. }
+            | ServerState::Stopping { pid, .. } => Some(pid),
+            ServerState::Idle | ServerState::Inspecting | ServerState::Crashed { .. } => None,
+        };
+
+        let (engine_process, proc_files) = match engine_pid {
+            Some(pid) => infvr_adapters::proc_inspect::inspect_process_group(pid),
+            None => (None, Vec::new()),
+        };
+
+        let mut by_path: BTreeMap<String, LoadedFile> = BTreeMap::new();
+        for f in proc_files {
+            by_path.insert(f.path.clone(), f);
+        }
+
+        if let Some(run) = &snap.run {
+            if let Some(settings) = &run.settings {
+                if let Some(model) = settings.model_ref.as_deref() {
+                    let p = Path::new(model);
+                    if p.is_absolute() && p.exists() {
+                        by_path.entry(model.to_string()).or_insert_with(|| {
+                            infvr_adapters::proc_inspect::file_info(
+                                p,
+                                LoadedFileKind::Model,
+                                "Modell-Datei (Template)",
+                            )
+                        });
+                    }
+                }
+                for val in settings.values.values() {
+                    if let Some(s) = val.as_str() {
+                        let p = Path::new(s);
+                        if p.is_absolute() && p.is_file() {
+                            let lower = s.to_ascii_lowercase();
+                            let (kind, source) =
+                                if lower.ends_with(".jinja") || lower.ends_with(".jinja2") {
+                                    (LoadedFileKind::Template, "Chat-Vorlage (Template)")
+                                } else if lower.ends_with(".rad")
+                                    || lower.ends_with(".gguf")
+                                    || lower.ends_with(".safetensors")
+                                {
+                                    (LoadedFileKind::Model, "Modell-Datei (Parameter)")
+                                } else {
+                                    continue;
+                                };
+                            by_path.entry(s.to_string()).or_insert_with(|| {
+                                infvr_adapters::proc_inspect::file_info(p, kind, source)
+                            });
+                        }
+                    }
+                }
+            }
+            if run.config_file.is_some() {
+                let cfg = PathBuf::from(self.config_path());
+                if cfg.is_file() {
+                    let key = cfg.display().to_string();
+                    by_path.entry(key).or_insert_with(|| {
+                        infvr_adapters::proc_inspect::file_info(
+                            &cfg,
+                            LoadedFileKind::Config,
+                            "Erzeugte Engine-Konfiguration",
+                        )
+                    });
+                }
+            }
+            if let Some(log) = &run.session_log {
+                let p = Path::new(log);
+                if p.is_file() {
+                    by_path.entry(log.clone()).or_insert_with(|| {
+                        infvr_adapters::proc_inspect::file_info(
+                            p,
+                            LoadedFileKind::Log,
+                            "Sitzungsprotokoll",
+                        )
+                    });
+                }
+            }
+        }
+
+        // Von InfVR selbst verwaltete Dateien
+        let settings_file = self.inner.dirs.config.join("settings.toml");
+        if settings_file.is_file() {
+            by_path
+                .entry(settings_file.display().to_string())
+                .or_insert_with(|| {
+                    infvr_adapters::proc_inspect::file_info(
+                        &settings_file,
+                        LoadedFileKind::Config,
+                        "InfVR-Einstellungen",
+                    )
+                });
+        }
+        let analytics_file = self.analytics_path();
+        if analytics_file.is_file() {
+            by_path
+                .entry(analytics_file.display().to_string())
+                .or_insert_with(|| {
+                    infvr_adapters::proc_inspect::file_info(
+                        &analytics_file,
+                        LoadedFileKind::Data,
+                        "InfVR-Statistik (lokal)",
+                    )
+                });
+        }
+
+        let mut files: Vec<LoadedFile> = by_path.into_values().collect();
+        files.sort_by(|a, b| a.kind.cmp(&b.kind).then_with(|| a.path.cmp(&b.path)));
+
+        let explanation = explain_memory(&infvr_process, engine_process.as_ref());
+        ServerInspection {
+            infvr_process,
+            engine_process,
+            files,
+            explanation,
         }
     }
 

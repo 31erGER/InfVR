@@ -20,3 +20,4 @@ Die Typen der Antworten stehen unter `frontend/src/lib/generated/`.
 | GET | `/api/logs/stream` | – | Terminalausgabe der Engine als Server-Sent Events | Ereignis output | `output: LogLine; luecke: StreamGap` |
 | GET | `/api/events/stream` | – | Ereignisse der Leitplanken und Wächter als Server-Sent Events | Ereignis control | `guard, stall: ControlEvent; luecke: StreamGap` |
 | GET | `/api/metrics` | – | Telemetrie der GPUs, Zustand des Servers, offene Anfragen, Durchsatz | telemetry.read, status, gateway.status, server.throughput | `ControlMetrics` |
+| GET | `/api/analytics` | – | Lokale Nutzungs-, Leistungs-, Zuverlässigkeits- und Energie-Statistik (`?range=24h|7d|30d|90d|all&model=…`) | analytics.summary | `AnalyticsSummary` |

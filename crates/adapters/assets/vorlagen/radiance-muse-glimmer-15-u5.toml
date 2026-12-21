@@ -1,0 +1,53 @@
+# Preset-Vorlage (CMD-009; E-045). Zwei Fassungen für Muse Glimmer 1.5 30B U5 (5-Bit) + DFlash2
+# (Tangenius/Muse-Glimmer-1.5-30B-U5-DFlash2-Radiance) auf einer 32-GB-Karte (RDNA4/gfx1201).
+# Bindet das mitgeladene muse15.jinja über override-chat-template ein (Metas eingebettetes
+# Template scheitert im Jinja-Parser von Radiance 2.10.1). mm-max-patches = 0 hält den
+# Vision-Tower wie in der Beispielkonfiguration des Herausgebers im Textbetrieb aus; für
+# Bilder auf 16384 stellen.
+
+id = "radiance-muse-glimmer-15-u5"
+title = "Muse Glimmer 1.5 30B U5, mehrere Agenten"
+purpose = "Höhere 5-Bit-Qualität mit DFlash2, 262k Kontext und muse15.jinja auf einer 32-GB-Karte."
+engine = "radiance"
+entry = "radiance-muse-glimmer-15-u5"
+model_name = "muse-glimmer-1.5-30b-u5"
+# E-030: Radiance ist die Vorgabe; als Ziel zählt das erste so angelegte Template
+default_target = true
+checked = false
+source = "Modellkarte Tangenius/Muse-Glimmer-1.5-30B-U5-DFlash2-Radiance (muse15.yaml), Radiance 2.10.1, Stand 21.12.2026"
+provisional = ["max-num-seqs", "max-model-len", "mm-max-patches"]
+
+[values]
+model = "{model_path}"
+override-chat-template = "{model_dir}/muse15.jinja"
+tp = 1
+max-model-len = 262144
+max-num-batched-tokens = 4096
+kv-cache-dtype = "i8"
+num-speculative-tokens = 7
+draft-window = "adaptive"
+prefix-cache-mib = 4096
+checkpoint-slots = 32
+mm-max-patches = 0
+temp = 1.0
+top-p = 0.95
+top-k = 64
+reasoning-effort = "high"
+reasoning-effort-map = "none=low,minimal=low,max=xhigh"
+default-max-tokens = 16384
+max-tokens-cap = 16384
+
+[[variants]]
+when = "display_on_gpu"
+values = { max-num-seqs = 4 }
+
+[[variants]]
+when = "gpu_headless"
+values = { max-num-seqs = 8 }
+
+[[alternatives]]
+id = "eine-sitzung"
+title = "Muse Glimmer 1.5 30B U5, eine Sitzung (262k)"
+purpose = "Einzelne lange Coding-Sitzung bis 262k Tokens mit 5-Bit-Qualität, DFlash2 und muse15.jinja."
+model_name = "muse-glimmer-1.5-30b-u5-lang"
+values = { max-num-seqs = 1, sched-policy = "latency", prefix-cache-mib = 8192, checkpoint-slots = 16 }

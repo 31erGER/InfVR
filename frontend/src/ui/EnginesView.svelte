@@ -2,9 +2,10 @@
   // Engines (Spec v1.13 §4): „Installiert“ zeigt je Installation Version, Update und die eine
   // Aktion, die ansteht (ENG-018 bis ENG-024); „Hinzufügen“ führt die beiden Wege zu einer
   // Engine (ENG-014, ENG-001).
+  import { isActive, jobOf } from '../lib/downloads';
   import { store } from '../lib/store.svelte';
   import { transport } from '../lib/transport';
-  import type { EngineInstallation, PrereqResult, RecipeDoc, RegisterResponse, UpdateSource } from '../lib/types';
+  import type { DownloadJob, EngineInstallation, PrereqResult, RecipeDoc, RegisterResponse, UpdateSource } from '../lib/types';
   import InstallDialog from '../views/InstallDialog.svelte';
   import JobPanel from '../views/JobPanel.svelte';
   import RecipeEditor from '../views/RecipeEditor.svelte';
@@ -22,7 +23,10 @@
   let editing = $state<string | null>(null);
   const loadRecipes = () => void transport.invoke<RecipeDoc[]>('recipes.list').then((r) => (recipes = r ?? []));
   loadRecipes();
-  let jobRunning = $derived(store.job?.state.state === 'running');
+  let jobRunning = $derived(
+    store.job?.state.state === 'running' ||
+      store.downloads.some((d) => isActive(d) && d.entry.startsWith('engine:')),
+  );
   // Ohne Installation gibt es unter „Installiert“ nichts zu tun.
   let tab = $derived(store.loaded && !store.engines.length ? 'add' : ui.engines);
 
@@ -57,7 +61,10 @@
     const params: Record<string, unknown> = { id: e.id };
     if (to.trim()) params.version = to.trim();
     if (stopServer) params.stop_server = true;
-    await store.attempt(() => transport.invoke('engines.upgrade', params));
+    const r = await store.attempt(() => transport.invoke<DownloadJob | unknown>('engines.upgrade', params));
+    if (r && typeof r === 'object' && 'entry' in r && typeof (r as DownloadJob).entry === 'string') {
+      store.trackDownload(r as DownloadJob);
+    }
   }
   async function rollback(e: EngineInstallation) {
     if ((await store.attempt(() => transport.invoke('engines.rollback', { id: e.id }))) === undefined) return;
@@ -260,9 +267,20 @@
           {#if r.error}<p class="error-text">Das Rezept ist ungültig: {r.error}</p>{/if}
           <ul class="lined">
             {#each r.recipe?.variants ?? [] as v (v.id)}
+              {@const pull = jobOf(store.downloads, `engine:${r.kind}/${v.id}`)}
               <li>
-                <span class="what"><strong>{v.title}</strong>{#if v.description}<span class="muted small">{v.description}</span>{/if}</span>
-                <button onclick={() => (installing = { kind: r.kind, variant: v.id })} disabled={jobRunning} aria-label="{r.title}, {v.title} installieren">Installieren</button>
+                <span class="what">
+                  <strong>
+                    {v.title}
+                    {#if pull && isActive(pull)}&nbsp;<span class="chip warn">lädt …</span>
+                    {:else if pull?.state === 'done'}&nbsp;<span class="chip ok">geladen</span>
+                    {:else if pull?.state === 'failed'}&nbsp;<span class="chip error">Fehler</span>{/if}
+                  </strong>
+                  {#if v.description}<span class="muted small">{v.description}</span>{/if}
+                </span>
+                <button onclick={() => (installing = { kind: r.kind, variant: v.id })} disabled={jobRunning} aria-label="{r.title}, {v.title} installieren">
+                  {pull && isActive(pull) ? 'Lädt …' : 'Installieren'}
+                </button>
               </li>
             {:else}
               {#if !r.error}<li class="muted">Hier gibt es keine Installation; eine vorhandene lässt sich unten eintragen.</li>{/if}
@@ -330,6 +348,10 @@
   .engines {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
+    gap: var(--gap);
+  }
+  .embed {
+    display: grid;
     gap: var(--gap);
   }
   .embed:not(:has(> :global(*))) {

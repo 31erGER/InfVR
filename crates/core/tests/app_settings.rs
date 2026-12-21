@@ -67,8 +67,16 @@ fn res_006_ak1_res_001_ak1_einstellungen_und_standard() {
             // Ordner (CMD-005/AK5, MDL-018/AK3)
             "template_dir",
             "engine_model_dirs",
+            // Marketplace-Quelle (DL-011/AK1)
+            "recommendations_url",
+            // Lokale Statistik (STAT-001/AK4, STAT-002/AK2)
+            "analytics_retention_days",
+            "analytics_include_usage",
         ]
     );
+    assert!(s.recommendations_url.starts_with("https://"));
+    assert_eq!(s.analytics_retention_days, 90);
+    assert!(!s.analytics_include_usage);
 }
 
 /// GW-016/AK1: Der feste Name ist `local-default` und ohne Ziel; GW-017/AK1: der Name für den

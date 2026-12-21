@@ -30,7 +30,7 @@ trap aufraeumen EXIT
 
 bauen() {
     local commit
-    commit=$(git rev-parse --short HEAD 2>/dev/null || true)
+    commit=$(bau_commit)
     DOCKER_BUILDKIT=1 docker build --build-arg "INFVR_BUILD_COMMIT=$commit" -t "$IMAGE" -f container/Dockerfile . >"$log" 2>&1 \
         || fehler "Image ließ sich nicht bauen" 60
 }

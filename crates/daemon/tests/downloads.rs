@@ -1245,3 +1245,280 @@ async fn mdl_018_ak3_ak4_ordner_und_downloads() {
     assert!(!env.model("pub/repo-a/a.rad").exists());
     assert!(rad.join("pub/repo-a/a.rad").is_file());
 }
+
+/// Kleiner lokaler HTTP-Antwortgeber für Offline-Tests (DL-011, DL-012/AK3).
+async fn local_http(
+    routes: Vec<(String, String)>,
+) -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let hits = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let hits_bg = hits.clone();
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            let routes = routes.clone();
+            let hits_bg = hits_bg.clone();
+            tokio::spawn(async move {
+                let mut buf = [0u8; 4096];
+                let n = stream.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let path = req
+                    .lines()
+                    .next()
+                    .and_then(|l| l.split_whitespace().nth(1))
+                    .unwrap_or("/");
+                hits_bg.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let body = routes
+                    .iter()
+                    .find(|(prefix, _)| path.starts_with(prefix))
+                    .map(|(_, b)| b.as_str());
+                let resp = match body {
+                    Some(b) => format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        b.len(),
+                        b
+                    ),
+                    None => {
+                        "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                            .to_string()
+                    }
+                };
+                let _ = stream.write_all(resp.as_bytes()).await;
+            });
+        }
+    });
+    (format!("http://{addr}"), hits)
+}
+
+/// DL-011/AK1, AK2, AK3, AK4: Fern-Aktualisierung über einstellbare Adresse, Ablehnung
+/// ungültiger Listen, Schutz eigener Fassungen samt Zusammenführen, 24h-Opt-in-Sync und
+/// Prüfung von Begleitdateien (`extra_files`).
+#[tokio::test]
+async fn dl_011_ak1_ak2_ak3_ak4_fernaktualisierung_und_begleitdateien() {
+    let remote_toml = r#"
+version = 99
+
+[actions.hf_download]
+tool = "hf"
+run = ["download", "{repo}", "{file}", "--local-dir", "{target}"]
+
+[[entries]]
+id = "remote-muse"
+group = "Für Radiance"
+title = "Muse Fern-Test"
+action = "hf_download"
+repo = "Org/Muse-Test"
+file = "muse.rad"
+extra_files = ["muse15.jinja"]
+source_url = "https://huggingface.co/Org/Muse-Test"
+engine = "radiance"
+tier = "empfohlen"
+disk_bytes = 2048
+vram_mib = 2048
+why = "Über Fern-Aktualisierung geladen."
+checked = ["repo", "file", "source_url", "engine", "disk_bytes"]
+"#;
+    let (base, hits) = local_http(vec![
+        ("/good.toml".into(), remote_toml.into()),
+        (
+            "/bad.toml".into(),
+            "version = 99\n[[entries]]\nid = \"x\"\naction = \"git_clone\"\n".into(),
+        ),
+    ])
+    .await;
+    let env = Env::new("remote-sync");
+    env.call(
+        "settings.set",
+        json!({ "key": "recommendations_url", "value": format!("{base}/good.toml") }),
+    )
+    .await
+    .unwrap();
+
+    // AK3: ohne Zustimmung keine Netzverbindung bei sync_auto
+    let auto = env
+        .call("recommendations.sync_auto", Value::Null)
+        .await
+        .unwrap();
+    assert_eq!(auto["synced"], false);
+    assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 0);
+
+    // AK1: ungültige Antwort wird abgewiesen, Stand bleibt mitgeliefert
+    env.call(
+        "settings.set",
+        json!({ "key": "recommendations_url", "value": format!("{base}/bad.toml") }),
+    )
+    .await
+    .unwrap();
+    let err = env
+        .call("recommendations.sync", Value::Null)
+        .await
+        .unwrap_err();
+    assert!(err.contains("Eintrag „x“"), "{err}");
+    assert_eq!(
+        env.call("recommendations.list", Value::Null).await.unwrap()["origin"],
+        "shipped"
+    );
+
+    // AK1, AK2: gültige Liste übernimmt origin = "remote", Version 99
+    env.call(
+        "settings.set",
+        json!({ "key": "recommendations_url", "value": format!("{base}/good.toml") }),
+    )
+    .await
+    .unwrap();
+    let synced = env.call("recommendations.sync", Value::Null).await.unwrap();
+    assert_eq!(synced["origin"], "remote");
+    assert_eq!(synced["version"], 99);
+    assert!(synced["synced_at"].as_u64().is_some());
+
+    // AK4: Begleitdatei muse15.jinja zählt zur Vollständigkeit
+    let dir = env.root.join("data/modelle/Org/Muse-Test");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("muse.rad"), b"rad").unwrap();
+    assert_eq!(
+        env.state_of("remote-muse").await["state"]["kind"],
+        "not_installed"
+    );
+    std::fs::write(dir.join("muse15.jinja"), b"jinja").unwrap();
+    assert_eq!(
+        env.state_of("remote-muse").await["state"]["kind"],
+        "installed"
+    );
+
+    // AK2: eigene Fassung bleibt vorrangig; curated_updates meldet neue Einträge; merge_curated ergänzt
+    let own_text = env.list("").replace("version = 1", "version = 2");
+    env.call("recommendations.save", json!({ "text": own_text }))
+        .await
+        .unwrap();
+    let own = env.call("recommendations.list", Value::Null).await.unwrap();
+    assert_eq!(own["origin"], "own");
+    assert_eq!(own["curated_updates"], 1);
+    let merged = env
+        .call("recommendations.merge_curated", Value::Null)
+        .await
+        .unwrap();
+    assert_eq!(merged["added"], 1);
+    assert_eq!(merged["recommendations"]["version"], 99);
+    assert!(
+        merged["recommendations"]["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["entry"]["id"] == "remote-muse")
+    );
+    assert!(
+        merged["recommendations"]["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["entry"]["id"] == "modell-a")
+    );
+
+    // AK3: nach Zustimmung ruft sync_auto genau einmal innerhalb von 24h ab
+    let _ = std::fs::remove_file(env.root.join("data/recommendations-sync.json"));
+    env.call(
+        "settings.set",
+        json!({ "key": "update_search", "value": "allowed" }),
+    )
+    .await
+    .unwrap();
+    let before = hits.load(std::sync::atomic::Ordering::SeqCst);
+    let first = env
+        .call("recommendations.sync_auto", Value::Null)
+        .await
+        .unwrap();
+    assert_eq!(first["synced"], true);
+    let after_first = hits.load(std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(after_first, before + 1);
+    let second = env
+        .call("recommendations.sync_auto", Value::Null)
+        .await
+        .unwrap();
+    assert_eq!(second["synced"], false);
+    assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), after_first);
+}
+
+/// DL-012/AK1, AK2, AK3: Hugging-Face-Entdeckung und Ein-Klick-Übernahme gegen lokalen
+/// Test-Server (`INFVR_HF_API_BASE`) ohne Internetverbindung.
+#[tokio::test]
+async fn dl_012_ak1_ak2_ak3_hf_entdecken_und_uebernehmen() {
+    let models_json = r#"[
+        {
+            "id": "Community/Live-Test-Radiance",
+            "likes": 42,
+            "downloads": 300,
+            "lastModified": "2026-12-21T06:00:00.000Z",
+            "gated": false,
+            "siblings": [
+                { "rfilename": "README.md" },
+                { "rfilename": "live-test-iq5r.rad" },
+                { "rfilename": "live.jinja" }
+            ]
+        },
+        {
+            "id": "Community/Ignore-Me",
+            "likes": 1,
+            "downloads": 1,
+            "siblings": [{ "rfilename": "weights.safetensors" }]
+        }
+    ]"#;
+    let tree_json = r#"[
+        { "path": "live-test-iq5r.rad", "size": 100, "lfs": { "size": 10737418240 } },
+        { "path": "live.jinja", "size": 4096 }
+    ]"#;
+    let (base, _hits) = local_http(vec![
+        (
+            "/api/models/Community/Live-Test-Radiance/tree/main".into(),
+            tree_json.into(),
+        ),
+        ("/api/models?".into(), models_json.into()),
+    ])
+    .await;
+    // Test läuft isoliert mit lokalem Endpunkt (DL-012/AK3)
+    unsafe {
+        std::env::set_var("INFVR_HF_API_BASE", &base);
+    }
+    let env = Env::new("hf-discover");
+    let found = env
+        .call(
+            "recommendations.discover",
+            json!({ "query": "live", "sort": "likes", "limit": 10 }),
+        )
+        .await
+        .unwrap();
+    let items = found["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["repo"], "Community/Live-Test-Radiance");
+    assert_eq!(items[0]["file"], "live-test-iq5r.rad");
+    assert_eq!(items[0]["extra_files"], json!(["live.jinja"]));
+    assert_eq!(items[0]["in_marketplace"], false);
+
+    let imported = env
+        .call(
+            "recommendations.import_hf",
+            json!({
+                "repo": "Community/Live-Test-Radiance",
+                "file": "live-test-iq5r.rad",
+                "extra_files": ["live.jinja"]
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(imported["entry"]["id"], "radiance-live-test-iq5r");
+    assert_eq!(imported["entry"]["disk_bytes"], 10_737_418_240u64 + 4096);
+    assert_eq!(imported["entry"]["extra_files"], json!(["live.jinja"]));
+    assert_eq!(imported["recommendations"]["origin"], "own");
+
+    let again = env
+        .call(
+            "recommendations.discover",
+            json!({ "query": "live", "sort": "likes" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(again["items"][0]["in_marketplace"], true);
+    unsafe {
+        std::env::remove_var("INFVR_HF_API_BASE");
+    }
+}

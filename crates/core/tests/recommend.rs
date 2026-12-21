@@ -8,7 +8,9 @@
 
 use infvr_core::recommend::{
     ActionKind, LayerProgress, RateWindow, RecommendationList, RecommendationState, Recorded,
-    SpaceVerdict, command, entry_state, local_path, space_check, target,
+    SpaceVerdict, build_hf_entry, command, entry_state, extra_paths, format_entry_toml, local_path,
+    merge_curated, missing_curated_count, parse_hf_models, parse_hf_tree_sizes, space_check,
+    target,
 };
 
 const SHIPPED: &str = include_str!("../../adapters/assets/empfehlungen.toml");
@@ -29,6 +31,8 @@ fn dl_001_ak1_ak2_ak4_ak5_mitgelieferte_liste() {
         [
             "radiance-qwen4-iq4r-v4",
             "radiance-qwen38-iq5r-v4",
+            "radiance-muse-glimmer-15-iq4r",
+            "radiance-muse-glimmer-15-u5",
             "radiance-qwen4-iq4r-l-v4",
             "radiance-qwen4-iq5r-s-v4",
             "radiance-qwen4-iq4r-rkcth",
@@ -272,4 +276,126 @@ fn dl_005_ak2_ak4_schichten_und_geschwindigkeit() {
     // älter als 10 s fällt heraus
     r.push(11_500, 3_000);
     assert_eq!(r.speed(), Some(0));
+}
+
+/// DL-011/AK2, AK4: Begleitdateien (`extra_files`) werden im `hf`-Befehl mitgegeben und als
+/// lokale Pfade aufgelöst; `merge_curated` ergänzt fehlende kuratierte Einträge ohne eigene zu
+/// überschreiben.
+#[test]
+fn dl_011_ak2_ak4_begleitdateien_und_zusammenfuehren() {
+    let list = shipped();
+    let u5 = list.entry("radiance-muse-glimmer-15-u5").unwrap();
+    assert_eq!(u5.extra_files, ["muse15.jinja"]);
+    assert_eq!(
+        extra_paths(u5, "/d/modelle"),
+        ["/d/modelle/Tangenius/Muse-Glimmer-1.5-30B-U5-DFlash2-Radiance/muse15.jinja"]
+    );
+    let c = command(&list, u5, "/d/modelle", "docker").unwrap();
+    assert_eq!(
+        c.args,
+        [
+            "download",
+            "Tangenius/Muse-Glimmer-1.5-30B-U5-DFlash2-Radiance",
+            "muse15-u5.rad",
+            "muse15.jinja",
+            "--local-dir",
+            "/d/modelle/Tangenius/Muse-Glimmer-1.5-30B-U5-DFlash2-Radiance",
+        ]
+    );
+
+    // unzulässige Begleitdateien werden abgewiesen
+    let bad_extra = BASE.replace(
+        "action = \"git_clone\"",
+        "action = \"git_clone\"\nextra_files = [\"x.jinja\"]",
+    );
+    assert!(RecommendationList::from_toml(&bad_extra, "l.toml").is_err());
+
+    // merge_curated behält eigene Anpassung und ergänzt fehlende kuratierte Einträge
+    let mut own = list.clone();
+    own.version = 2;
+    own.entries.retain(|e| e.id == "radiance-qwen4-iq4r-v4");
+    own.entries[0].title = "Mein angepasstes Qwen4".into();
+    assert!(missing_curated_count(&own, &list) >= 6);
+    let (merged, added) = merge_curated(&own, &list);
+    assert_eq!(merged.version, list.version);
+    assert_eq!(added as u64, missing_curated_count(&own, &list));
+    assert_eq!(
+        merged.entry("radiance-qwen4-iq4r-v4").unwrap().title,
+        "Mein angepasstes Qwen4"
+    );
+    assert!(merged.entry("radiance-muse-glimmer-15-iq4r").is_some());
+    assert!(merged.entry("radiance-muse-glimmer-15-u5").is_some());
+}
+
+/// DL-012/AK1, AK2: Hugging-Face-Antworten auf `.rad`-Modelle und `.jinja`-Begleitdateien
+/// prüfen, Größen aus dem Dateibaum lesen und als gültigen TOML-Eintrag erzeugen.
+#[test]
+fn dl_012_ak1_ak2_hf_entdeckung_und_eintrag() {
+    let list = shipped();
+    let api_json = r#"[
+        {
+            "id": "Danielkgr/Muse-Glimmer-1.5-30B-IQ4R-Radiance",
+            "likes": 12,
+            "downloads": 500,
+            "lastModified": "2026-12-20T19:11:13.000Z",
+            "gated": false,
+            "siblings": [
+                { "rfilename": "README.md" },
+                { "rfilename": "Muse-Glimmer-1.5-30B-IQ4R.rad" }
+            ]
+        },
+        {
+            "id": "Community/Fresh-Model-Radiance",
+            "likes": 9,
+            "downloads": 42,
+            "lastModified": "2026-12-21T05:00:00.000Z",
+            "gated": "auto",
+            "siblings": [
+                { "rfilename": "fresh-iq5r.rad" },
+                { "rfilename": "fresh.jinja" },
+                { "rfilename": "sub/ignored.jinja" }
+            ]
+        },
+        {
+            "id": "Community/No-Rad-Repo",
+            "likes": 3,
+            "downloads": 1,
+            "siblings": [{ "rfilename": "model.safetensors" }]
+        }
+    ]"#;
+    let found = parse_hf_models(api_json, &list).unwrap();
+    assert_eq!(found.len(), 2);
+    assert!(found[0].in_marketplace);
+    assert!(!found[0].gated);
+    assert_eq!(found[1].repo, "Community/Fresh-Model-Radiance");
+    assert_eq!(found[1].file, "fresh-iq5r.rad");
+    assert_eq!(found[1].extra_files, ["fresh.jinja"]);
+    assert!(found[1].gated);
+    assert!(!found[1].in_marketplace);
+
+    let tree_json = r#"[
+        { "path": "fresh-iq5r.rad", "size": 100, "lfs": { "size": 21474836480 } },
+        { "path": "fresh.jinja", "size": 15000 }
+    ]"#;
+    let (bytes, extras) =
+        parse_hf_tree_sizes(tree_json, "fresh-iq5r.rad", &["fresh.jinja".into()]).unwrap();
+    assert_eq!(bytes, 21_474_836_480 + 15_000);
+    assert_eq!(extras, ["fresh.jinja"]);
+
+    let entry = build_hf_entry(
+        "Community/Fresh-Model-Radiance",
+        "fresh-iq5r.rad",
+        &extras,
+        bytes,
+        &list,
+    )
+    .unwrap();
+    assert_eq!(entry.id, "radiance-fresh-iq5r");
+    assert_eq!(entry.extra_files, ["fresh.jinja"]);
+    assert!(entry.checked.contains(&"disk_bytes".to_string()));
+    assert!(!entry.checked.contains(&"vram_mib".to_string()));
+    let toml_block = format_entry_toml(&entry).unwrap();
+    let combined = format!("{SHIPPED}\n{toml_block}");
+    let reparsed = RecommendationList::from_toml(&combined, "empfehlungen.toml").unwrap();
+    assert!(reparsed.entry("radiance-fresh-iq5r").is_some());
 }

@@ -19,6 +19,7 @@
 
   let preview = $state<InstallPreview | null>(null);
   let error = $state<string | null>(null);
+  let starting = $state(false);
   let version = $state('');
   let inputs = $state<Record<string, string>>({});
   let checkSeq = $state(0);
@@ -61,10 +62,22 @@
   };
 
   async function start() {
-    const r = await store.attempt(() => transport.invoke<JobView | DownloadJob>('engines.install', request()));
-    if (!r) return;
-    onstarted?.(r);
-    onclose();
+    starting = true;
+    error = null;
+    try {
+      const r = await store.attempt(() => transport.invoke<JobView | DownloadJob>('engines.install', request()));
+      if (!r) {
+        if (store.error) error = store.error;
+        return;
+      }
+      if ('entry' in r && typeof r.entry === 'string') {
+        store.trackDownload(r);
+      }
+      onstarted?.(r);
+      onclose();
+    } finally {
+      starting = false;
+    }
   }
 </script>
 
@@ -128,8 +141,8 @@
       </details>
     {/if}
     <div class="actions">
-      <button onclick={onclose}>Abbrechen</button>
-      <button class="primary" disabled={!preview || blocked} onclick={start}>Installieren</button>
+      <button onclick={onclose} disabled={starting}>Abbrechen</button>
+      <button class="primary" disabled={!preview || blocked || starting} onclick={start}>{starting ? 'startet …' : 'Installieren'}</button>
     </div>
     {#if preview && blocked}<p class="error-text small">Erst die fehlenden Voraussetzungen bzw. die Container-Laufzeit beheben.</p>{/if}
   </div>

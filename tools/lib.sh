@@ -45,16 +45,53 @@ werkzeug() {
     command -v docker >/dev/null 2>&1 || { echo "FEHLER: Docker fehlt (https://docs.docker.com/engine/install/)"; exit 1; }
     docker build --quiet -t "$TOOLS_IMAGE" -f "$ROOT/container/tools.Dockerfile" "$ROOT/container" >/dev/null \
         || { echo "FEHLER: Werkzeug-Image ließ sich nicht bauen"; exit 1; }
+    local commit=${INFVR_BUILD_COMMIT:-}
+    if [ -z "$commit" ] && command -v git >/dev/null 2>&1; then
+        commit=$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || true)
+    fi
     local tty=()
     if [ -t 0 ] && [ -t 1 ]; then tty=(-t); fi
     exec docker run --rm -i "${tty[@]}" --init \
         -v /var/run/docker.sock:/var/run/docker.sock \
         -v "$ROOT:/work/src" \
         -e INFVR_WERKZEUG=1 \
+        -e "INFVR_BUILD_COMMIT=$commit" \
         "$TOOLS_IMAGE" bash "tools/$(basename "$script")" "$@"
 }
 
 log=$(mktemp)
+
+# Bau-Revision (Git-Kurz-Commit) für Container- und Archiv-Bauten (DIST-022/AK2).
+# Funktioniert auch im Werkzeug-Container ohne git-Binary durch Lesen von .git/HEAD.
+bau_commit() {
+    if [ -n "${INFVR_BUILD_COMMIT:-}" ]; then
+        printf '%s\n' "$INFVR_BUILD_COMMIT"
+        return 0
+    fi
+    if command -v git >/dev/null 2>&1; then
+        git rev-parse --short HEAD 2>/dev/null || true
+        return 0
+    fi
+    local gitdir=.git head ref sha=''
+    if [ -f .git ]; then
+        gitdir=$(sed -n 's/^gitdir: *//p' .git 2>/dev/null)
+    fi
+    [ -f "$gitdir/HEAD" ] || return 0
+    head=$(tr -d '\r\n' <"$gitdir/HEAD" 2>/dev/null)
+    case "$head" in
+        ref:\ *)
+            ref=${head#ref: }
+            if [ -f "$gitdir/$ref" ]; then
+                sha=$(tr -d '\r\n' <"$gitdir/$ref" 2>/dev/null)
+            elif [ -f "$gitdir/packed-refs" ]; then
+                sha=$(awk -v r="$ref" '$2 == r { print $1; exit }' "$gitdir/packed-refs" 2>/dev/null)
+            fi
+            ;;
+        *) sha=$head ;;
+    esac
+    [ ${#sha} -ge 7 ] && printf '%s\n' "${sha:0:7}"
+    return 0
+}
 
 # uebergib <Pfad…>: Was die Werkzeug-Umgebung (root) im Quellbaum anlegt, gehört danach dem
 # Eigentümer der Quellen. Unter Docker Desktop erscheinen eingebundene Ordner als Eigentum

@@ -15,8 +15,9 @@ set -uo pipefail
 . "$(dirname "$0")/lib.sh"
 werkzeug "$0" "$@"
 
-archiv=$(ls dist/infvr-server-*-x86_64-linux.tar.gz 2>/dev/null | head -n1)
-[ -n "$archiv" ] || fehler "Archiv des Server-Modus fehlt (tools/server-archiv.sh bauen)"
+version=$(bash tools/release.sh version)
+archiv="dist/infvr-server-${version}-x86_64-linux.tar.gz"
+[ -f "$archiv" ] || fehler "Archiv des Server-Modus für Version $version fehlt (tools/server-archiv.sh bauen)"
 mock=dist/pruefung/mock-engine
 [ -x "$mock" ] || fehler "simulierte Engine fehlt in dist/pruefung (pwsh tools/package.ps1)"
 [ -s dist/leistung.txt ] || fehler "Messwerte der Desktop-App fehlen in dist/leistung.txt (pwsh tools/package.ps1)"

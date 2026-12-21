@@ -171,7 +171,7 @@
     <div class="card" data-testid="system-check">
       <div class="row">
         <h2>Systemprüfung</h2>
-        {#if store.info}<span class="muted">InfVR {store.info.version} · {store.info.container ? 'Container' : { desktop: 'Desktop', server: 'Server', dev: 'Entwicklung' }[store.info.mode]}</span>{/if}
+        {#if store.info?.version}<span class="muted">{fullVersion(store.info)}</span>{/if}
         <span class="grow"></span>
         {#if report}<button onclick={copyReport}>{copied ? 'Kopiert' : 'Als Text kopieren'}</button>{/if}
         <button class="primary" onclick={check} disabled={checking}>{checking ? 'prüft …' : report ? 'Erneut prüfen' : 'Prüfen'}</button>
@@ -312,6 +312,20 @@
         <button onclick={() => reset('log_sessions_kept')}>Standard</button>
         {#if errors.log_sessions_kept}<p class="error-text">{errors.log_sessions_kept}</p>{/if}
       </div>
+      <div class="setting">
+        <label for="analytics-days">Statistik aufbewahren (Tage)</label>
+        <input id="analytics-days" type="number" value={current.settings.analytics_retention_days} onchange={(e) => set('analytics_retention_days', Number((e.currentTarget as HTMLInputElement).value))} />
+        <span class="muted">ältere Statistikdaten werden bereinigt; 0 schaltet die Aufzeichnung ab</span>
+        <button onclick={() => reset('analytics_retention_days')}>Standard</button>
+        {#if errors.analytics_retention_days}<p class="error-text">{errors.analytics_retention_days}</p>{/if}
+      </div>
+      <div class="setting">
+        <label for="analytics-usage">Token-Zählung bei Streams anfordern</label>
+        <input id="analytics-usage" type="checkbox" checked={current.settings.analytics_include_usage} onchange={(e) => set('analytics_include_usage', (e.currentTarget as HTMLInputElement).checked)} />
+        <span class="muted">ergänzt stream_options.include_usage bei gestreamten Anfragen, wenn der Client es nicht selbst setzt</span>
+        <button onclick={() => reset('analytics_include_usage')}>Standard</button>
+        {#if errors.analytics_include_usage}<p class="error-text">{errors.analytics_include_usage}</p>{/if}
+      </div>
     </div>
     <div class="card">
       <h2>Beenden</h2>
@@ -347,9 +361,22 @@
           }}
         />
         <span class="muted">
-          {current.settings.update_search === 'unasked' ? 'noch nicht entschieden – bis dahin wird nicht gesucht; ' : ''}höchstens einmal in 24 Stunden, nur bei geöffneter Oberfläche; installiert wird nie selbsttätig
+          {current.settings.update_search === 'unasked' ? 'noch nicht entschieden – bis dahin wird nicht gesucht; ' : ''}höchstens einmal in 24 Stunden für Engines und die Marketplace-Liste, nur bei geöffneter Oberfläche; installiert wird nie selbsttätig
         </span>
         <span>{#if errors.update_search}<span class="error-text">{errors.update_search}</span>{/if}</span>
+      </div>
+      <div class="setting">
+        <label for="reco-url">Quelle der Marketplace-Liste</label>
+        <input
+          id="reco-url"
+          class="mono"
+          placeholder="aus"
+          value={current.settings.recommendations_url}
+          onchange={(e) => set('recommendations_url', (e.currentTarget as HTMLInputElement).value)}
+        />
+        <span class="muted">HTTPS-Adresse einer gepflegten empfehlungen.toml zum Aktualisieren im Marketplace; leer schaltet die Fern-Aktualisierung ab</span>
+        <button onclick={() => reset('recommendations_url')}>Standard</button>
+        {#if errors.recommendations_url}<p class="error-text">{errors.recommendations_url}</p>{/if}
       </div>
       {#if menu?.available}
         <div class="setting" data-testid="menu-entry">

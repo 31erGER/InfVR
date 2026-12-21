@@ -4,6 +4,32 @@ Alle wesentlichen Änderungen an InfVR werden in dieser Datei dokumentiert. Das 
 
 Neue Version setzen: `bash tools/version.sh patch|minor|major|<X.Y.Z>` (hält `Cargo.toml`, `Cargo.lock`, `crates/app-tauri/tauri.conf.json`, `frontend/package.json` und `frontend/package-lock.json` synchron).
 
+## [0.4.0] — 2026-12-21
+
+### Neu
+- **Lokale Statistik & Auswertung (`STAT-001` bis `STAT-004`, `E-046`):** Dauerhafte, streng datenschutzfreundliche Speicherung (`<Datenverzeichnis>/analytics.jsonl`, Rechte `0600`, ohne Gesprächsinhalte oder Zugangsdaten) von Anfragen, Token-Zahlen, TTFT/Tempo-Perzentilen, Modellwechseln, Stillständen/Leitplanken und aktivem GPU-/Energieverbrauch (`Wh`/`kWh`); neue Ansicht **„Statistik“** in neuer und bisheriger Oberfläche mit Zeitraumwahl, Modellfilter, SVG-Diagrammen, Modell-Tabelle, JSON-/CSV-Export und Zurücksetzen, kompakte **„Heute“**-Karte auf *Start*, Einstellungen `analytics_retention_days` & `analytics_include_usage` sowie `GET /api/analytics` an der Steuerschnittstelle.
+- **Prozessname `InfVR` & Server-Speicher-/Datei-Übersicht (`PROC-015`):** Vorgebaute Radiance-Installationen starten den dynamischen Lader über einen sprechenden Link `InfVR` (`--argv0 InfVR`) statt `ld-linux-x86-64.so.2` (bestehende Startskripte werden beim nächsten Start automatisch angepasst); neuer Befehl `server.inspect` und Reiter **„Dateien“** unter *Server* zeigen die RAM-Aufteilung (InfVR-Dienst getrennt vom Engine-Prozess) sowie alle geladenen Modell-, Konfigurations-, Vorlagen-, Protokoll- und Statistikdateien.
+- **Open-Source-Datenschutzprüfung:** `.gitignore` gegen Laufzeit-, `.jsonl`- und IDE-Dateien abgesichert, Beispielpfade und Platzhalter in Dokumenten bereinigt und automatische Prüfung `tools/check-privat.sh` ergänzt.
+
+### Behoben
+- **Fortschritt und Rückmeldung bei Container-Engine-Installationen (`ENG-028`):** Installation und Aktualisierung von Container-Engines (z. B. `llama.cpp` mit Docker/Vulkan) zeigen nun sofort einen Fortschrittsbalken (inkl. unbestimmtem Balken vor den ersten Schichtdaten), Schichtzähler, Abbrechen-Knopf, ausklappbare `docker pull`-Ausgabe sowie klare Erfolgs- und Fehlermeldungen in *Engines* und im Installationsdialog.
+
+## [0.3.1] — 2026-12-21
+
+### Geändert
+- **Navigationsleiste:** Punkt unter dem aktiven Reiter entfernt (die aktive Ansicht bleibt über die hervorgehobene Pillen-Fläche und den Kontrast klar erkennbar).
+
+## [0.3.0] — 2026-12-21
+
+### Neu
+- **Muse Glimmer 1.5 30B (Radiance) im Marketplace & Standard-Templates:** Aufnahme von `Danielkgr/Muse-Glimmer-1.5-30B-IQ4R-Radiance` (eingebettetes Chat-Template) und `Tangenius/Muse-Glimmer-1.5-30B-U5-DFlash2-Radiance` (5-Bit mit Begleitdatei `muse15.jinja`), jeweils mit abgestimmten Mehr-Agenten- und Einzelsitzungs-Vorlagen (262k Kontext, DFlash2, `i8`-KV-Cache).
+- **Begleitdateien (`extra_files`) & `{model_dir}`:** `hf_download`-Einträge können Begleitdateien desselben Repositories mitladen, prüfen und bereinigen; Vorlagen lösen `{model_dir}` automatisch auf den Ordner der Modelldatei auf (etwa für `override-chat-template`).
+- **Fern-Aktualisierung des Marketplace (`DL-011`):** Abruf der gepflegten `empfehlungen.toml` über die einstellbare Quelle `recommendations_url` per „Liste aktualisieren“ sowie opt-in einmal in 24 Stunden beim Öffnen; sicheres Zusammenführen neuer kuratierter Einträge in eigene Listen ohne Überschreiben.
+- **Live-Entdeckung auf Hugging Face (`DL-012`):** Auf Klick abrufbare Suche nach neuen Radiance-Modellen (`.rad` inkl. `.jinja`-Erkennung) mit Ein-Klick-Übernahme samt geprüfter Dateigröße in den Marketplace.
+
+### Geändert
+- **Versionsanzeige und Bau-Skripte:** Versions-Pille in der neuen Oberfläche gut sichtbar oben direkt unter dem InfVR-Logo, in der Einstellungs-Seitenleiste, unter *Einstellungen → Updates* und in der *Systemprüfung*; Hinweis zum Neuladen bei neuer Server-Version nach Reconnect; Bau-Revision (`INFVR_BUILD_COMMIT`) auch im `infvr-tools`-Container zuverlässig eingebettet; `tools/server-archiv.sh` prüft die Version automatisch, entfernt ältere Server-Archive in `dist/` und legt den Verweis `dist/infvr-server-x86_64-linux.tar.gz` an.
+
 ## [0.2.0] — 2026-12-19
 
 ### Neu

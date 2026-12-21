@@ -36,7 +36,7 @@ import type {
 export const CONTROL_EVENTS = 50;
 
 /** Ansicht der Oberfläche (UI-010/AK3); „server“ gibt es nur in der neuen (UI-012/AK1) */
-export type Tab = 'start' | 'server' | 'templates' | 'models' | 'engines' | 'settings';
+export type Tab = 'start' | 'server' | 'templates' | 'models' | 'engines' | 'analytics' | 'settings';
 
 class AppStore {
   connected = $state(false);
@@ -82,6 +82,8 @@ class AppStore {
   setupGuide = $state<SetupGuide>('guide');
   /** wo und wie die Anwendung läuft (START-003/AK5, DIST-014/AK5); `null`, bis geladen */
   info = $state<SystemInfo | null>(null);
+  private loadedBuild: string | null = null;
+  private stopSub: (() => void) | null = null;
   /** Dienst einer anderen Version, den diese Oberfläche ersetzen kann (DIST-017) */
   foreignDaemon = $state<DaemonInfo | null>(null);
   /** Versionsstand je Installation (ENG-020) */
@@ -162,11 +164,20 @@ class AppStore {
         this.onTheme(this.themeCtl);
       }
     }
-    transport.subscribe(
+    let seenConnect = false;
+    let disconnected = false;
+    this.stopSub?.();
+    this.stopSub = transport.subscribe(
       (e) => this.onEvent(e),
       (c) => {
         this.connected = c;
         this.connectionKnown = true;
+        if (!c) disconnected = true;
+        else if (seenConnect && disconnected) {
+          disconnected = false;
+          void this.refreshSetup().catch(() => {});
+        }
+        if (c) seenConnect = true;
       },
     );
     void this.refreshGateway().catch(() => {});
@@ -266,10 +277,21 @@ class AppStore {
         void this.refreshTarget().catch(() => {});
         break;
       case 'download': {
+        const prev = this.downloads.find((j) => j.id === e.job.id);
         const i = this.downloads.findIndex((j) => j.id === e.job.id);
         this.downloads = i < 0 ? [...this.downloads, e.job] : this.downloads.map((j, k) => (k === i ? e.job : j));
         // Ein geladenes Image trägt der Dienst als Installation ein (ENG-028/AK1).
-        if (e.job.state === 'done') void this.refreshEngines().catch(() => {});
+        if (e.job.state === 'done' && prev?.state !== 'done') {
+          void this.refreshEngines().catch(() => {});
+          if (e.job.entry.startsWith('engine:')) {
+            void this.refreshUpdates().catch(() => {});
+            const msg = `${e.job.title}: ${e.job.message || 'fertig'}`;
+            if (!this.notices.includes(msg)) this.notices = [...this.notices.slice(-4), msg];
+          }
+        } else if (e.job.state === 'failed' && prev?.state !== 'failed' && e.job.entry.startsWith('engine:')) {
+          const msg = `${e.job.title} gescheitert: ${e.job.message}`;
+          if (!this.notices.includes(msg)) this.notices = [...this.notices.slice(-4), msg];
+        }
         break;
       }
       case 'control':
@@ -280,18 +302,32 @@ class AppStore {
 
   /** Stand der Ersteinrichtung und Auskunft über die Betriebsart laden. */
   async refreshSetup() {
-    const [settings, info] = await Promise.all([
+    const [settingsRes, infoRes] = await Promise.allSettled([
       transport.invoke<SettingsResponse | null>('settings.get'),
       transport.invoke<SystemInfo | null>('system.info'),
     ]);
-    this.setupGuide = settings?.settings?.setup_guide ?? 'guide';
-    this.updateSearch = settings?.settings?.update_search ?? 'unasked';
-    // Ein Dienst älteren Stands kennt die Einstellung nicht; dann bleibt die gemerkte Wahl.
-    const appearance = settings?.settings?.appearance;
-    if (isAppearance(appearance)) this.applyAppearance(appearance);
-    const ui = settings?.settings?.interface;
-    if (isInterface(ui)) this.applyInterface(ui);
-    this.info = info ?? null;
+    if (settingsRes.status === 'fulfilled') {
+      const settings = settingsRes.value;
+      this.setupGuide = settings?.settings?.setup_guide ?? 'guide';
+      this.updateSearch = settings?.settings?.update_search ?? 'unasked';
+      // Ein Dienst älteren Stands kennt die Einstellung nicht; dann bleibt die gemerkte Wahl.
+      const appearance = settings?.settings?.appearance;
+      if (isAppearance(appearance)) this.applyAppearance(appearance);
+      const ui = settings?.settings?.interface;
+      if (isInterface(ui)) this.applyInterface(ui);
+    }
+    if (infoRes.status === 'fulfilled') {
+      const info = infoRes.value ?? null;
+      this.info = info;
+      if (info?.version) {
+        const stamp = `${info.version}+${info.build ?? ''}`;
+        if (!this.loadedBuild) this.loadedBuild = stamp;
+        else if (this.loadedBuild !== stamp && !inDesktopApp()) {
+          const msg = `InfVR wurde aktualisiert (${info.version}) – Seite neu laden, um die neue Oberfläche zu sehen.`;
+          if (!this.notices.includes(msg)) this.notices = [...this.notices.slice(-4), msg];
+        }
+      }
+    }
   }
 
   /** Assistent von selbst zeigen (`guide`) oder nicht (`hidden`; START-003/AK3). */
@@ -333,7 +369,7 @@ class AppStore {
   /** Download-Aufträge (UI-007/AK2). */
   async refreshDownloads() {
     const list = await transport.invoke<DownloadJob[] | null>('downloads.list');
-    this.downloads = Array.isArray(list) ? list : [];
+    if (Array.isArray(list)) this.downloads = list;
   }
 
   /** Bisherige Ereignisse der Steuerungsebene (UI-008/AK2). */
@@ -386,6 +422,8 @@ class AppStore {
     if (this.updateSearch === 'allowed') {
       const r = await transport.invoke<AutoSearch>('engines.updates.auto');
       this.updates = r?.updates ?? [];
+      // DL-011/AK3: kuratierte Marketplace-Liste ebenfalls höchstens einmal in 24h prüfen
+      void transport.invoke('recommendations.sync_auto').catch(() => {});
     } else {
       await this.refreshUpdates();
     }

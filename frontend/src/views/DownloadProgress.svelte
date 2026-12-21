@@ -17,7 +17,11 @@
 </script>
 
 <div class="progress" data-testid="entry-progress">
-  {#if p}<progress value={p.value} max={p.max} aria-label="Fortschritt {title}"></progress>{/if}
+  {#if p}
+    <progress value={p.value} max={p.max} aria-label="Fortschritt {title}"></progress>
+  {:else if job.state === 'running' || job.state === 'queued'}
+    <progress aria-label="Fortschritt {title}"></progress>
+  {/if}
   <div class="row">
     <p class="small grow">{text}</p>
     {#if cancellable}

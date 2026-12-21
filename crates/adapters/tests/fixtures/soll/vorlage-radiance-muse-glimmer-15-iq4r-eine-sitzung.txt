@@ -1,0 +1,21 @@
+models:
+  "muse-glimmer-1.5-30b-lang":
+    checkpoint-slots: 16
+    default-max-tokens: 16384
+    draft-window: "adaptive"
+    kv-cache-dtype: "i8"
+    max-model-len: 262144
+    max-num-batched-tokens: 2048
+    max-num-seqs: 1
+    max-tokens-cap: 16384
+    mm-max-patches: 16384
+    model: "/daten/modelle/Danielkgr/Muse-Glimmer-1.5-30B-IQ4R-Radiance/Muse-Glimmer-1.5-30B-IQ4R.rad"
+    num-speculative-tokens: 15
+    prefix-cache-mib: 8192
+    reasoning-effort: "high"
+    reasoning-effort-map: "max=xhigh"
+    sched-policy: "latency"
+    temp: 1.0
+    top-k: 64
+    top-p: 0.95
+    tp: 1

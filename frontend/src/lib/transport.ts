@@ -63,11 +63,16 @@ export class HttpTransport implements ApiTransport {
       const url = new URL(`${this.base}/api/events`, window.location.href);
       url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
       socket = new WebSocket(url);
-      socket.onopen = () => onConnection?.(true);
-      socket.onmessage = (m) => handler(JSON.parse(m.data as string) as ServerEvent);
+      socket.onopen = () => {
+        if (!closed) onConnection?.(true);
+      };
+      socket.onmessage = (m) => {
+        if (!closed) handler(JSON.parse(m.data as string) as ServerEvent);
+      };
       socket.onclose = () => {
+        if (closed) return;
         onConnection?.(false);
-        if (!closed) retry = setTimeout(connect, 1000);
+        retry = setTimeout(connect, 1000);
       };
     };
     connect();

@@ -60,6 +60,9 @@
     {#each SETTINGS as s (s.id)}
       <button class="topic" aria-current={ui.settings === s.id ? 'page' : undefined} onclick={() => (ui.settings = s.id)}><Icon name={s.icon} />{s.label}</button>
     {/each}
+    {#if store.info?.version}
+      <p class="nav-ver mono muted" data-testid="settings-version">{fullVersion(store.info)}</p>
+    {/if}
   </nav>
 
   <section class="card body" aria-label={current.label} data-testid="settings-{ui.settings}">
@@ -148,6 +151,8 @@
           <Field key="session_logs" kind="switch" label="Vollständige Ausgabe in Dateien schreiben" hint="Je Lauf eine Datei." />
           <Field key="log_sessions_kept" label="Aufbewahrte Protokolle" hint="Ältere werden entfernt." unit="Läufe" />
           <Field key="stop_grace_ms" optional factor={1000} label="Frist beim Stoppen" placeholder="der Engine" hint="Danach wird die Engine hart beendet. Leer gilt ihre eigene Frist." unit="Sekunden" />
+          <Field key="analytics_retention_days" label="Statistik aufbewahren" hint="Ältere Statistikdaten werden bereinigt. 0 schaltet die Aufzeichnung ab." unit="Tage" />
+          <Field key="analytics_include_usage" kind="switch" label="Token-Zählung bei Streams anfordern" hint="Ergänzt stream_options.include_usage bei gestreamten Anfragen, wenn der Client das Feld nicht selbst angibt." />
         {:else if ui.settings === 'guard'}
           <Field key="stall_after_s" label="Als stehen geblieben melden nach" hint="So lange liefert die Engine auf eine laufende Anfrage nichts mehr." unit="Sekunden" />
           <Field key="stall_gpu_idle_percent" label="GPU gilt als unbeschäftigt bis" hint="Arbeitet die GPU stärker, ist die Engine nicht stehen geblieben." unit="Prozent" />
@@ -165,14 +170,24 @@
             </div>
           </div>
         {:else if ui.settings === 'updates'}
+          {#if store.info?.version}
+            <div class="setting" data-testid="app-version">
+              <div>
+                <p class="name">InfVR-Version</p>
+                <p class="hint mono">{fullVersion(store.info)}</p>
+              </div>
+              <CopyButton text={fullVersion(store.info)} label="Version kopieren" />
+            </div>
+          {/if}
           <!-- ENG-019/AK6: jederzeit umstellbar -->
           <label class="setting" data-testid="setting-update_search">
             <div>
-              <p class="name">Beim Öffnen nach Engine-Updates suchen</p>
-              <p class="hint">{v.update_search === 'unasked' ? 'Noch nicht entschieden, bis dahin wird nicht gesucht. ' : ''}Höchstens einmal in 24 Stunden. Installiert wird nie von selbst.</p>
+              <p class="name">Beim Öffnen nach Updates suchen</p>
+              <p class="hint">{v.update_search === 'unasked' ? 'Noch nicht entschieden, bis dahin wird nicht gesucht. ' : ''}Prüft Engine-Updates und die kuratierte Marketplace-Liste höchstens einmal in 24 Stunden. Installiert wird nie von selbst.</p>
             </div>
             <input type="checkbox" checked={v.update_search === 'allowed'} onchange={(e) => settings.set('update_search', e.currentTarget.checked ? 'allowed' : 'denied')} />
           </label>
+          <Field key="recommendations_url" kind="text" label="Quelle der Marketplace-Liste" placeholder="aus" hint="HTTPS-Adresse einer gepflegten empfehlungen.toml zum Aktualisieren im Marketplace. Leer schaltet die Fern-Aktualisierung ab." />
         {/if}
       </div>
     {/if}
@@ -223,6 +238,13 @@
   .topic[aria-current='page'] {
     background: var(--selected-bg);
     color: var(--selected-text);
+  }
+  .nav-ver {
+    margin-top: 8px;
+    padding: 12px 16px 4px;
+    border-top: 1px solid var(--line);
+    font-size: 12px;
+    overflow-wrap: anywhere;
   }
   .body {
     display: grid;
@@ -279,6 +301,12 @@
       min-height: 40px;
       padding: 0 14px;
       gap: 8px;
+    }
+    .nav-ver {
+      flex-basis: 100%;
+      grid-column: 1 / -1;
+      margin-top: 4px;
+      padding: 10px 14px 2px;
     }
   }
   @media (max-width: 759.98px) {

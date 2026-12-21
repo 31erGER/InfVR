@@ -87,6 +87,11 @@ pub struct Entry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub file: Option<String>,
+    /// weitere Dateien desselben Repositories, die zusammen mit `file` geladen werden
+    /// (etwa ein angepasstes `.jinja`-Chat-Template; DL-011/AK4)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub extra_files: Vec<String>,
     /// weitere Namen der Datei, etwa ältere; daran erkennt die Oberfläche eine selbst
     /// abgelegte Datei (START-003/AK1)
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -263,17 +268,41 @@ impl RecommendationList {
                 Some(_) => Ok(()),
             };
             match e.action {
-                ActionKind::DockerPull => need("image", &e.image, safe_arg)?,
                 ActionKind::HfDownload => {
                     need("repo", &e.repo, |r| {
                         safe_rel(r) && r.split('/').count() == 2
                     })?;
                     need("file", &e.file, safe_rel)?;
+                    let mut seen_extra = BTreeSet::new();
+                    for ef in &e.extra_files {
+                        if !safe_rel(ef) {
+                            return Err(fail(at, format!("extra_files „{ef}“ ist unzulässig")));
+                        }
+                        if e.file.as_deref() == Some(ef.as_str()) || !seen_extra.insert(ef.as_str())
+                        {
+                            return Err(fail(at, format!("extra_files „{ef}“ doppelt")));
+                        }
+                    }
                 }
-                ActionKind::GitClone => need("url", &e.url, |u| {
-                    safe_arg(u) && u.starts_with("https://") && repo_name(u).is_some()
-                })?,
-                ActionKind::ManualOnly => {}
+                ActionKind::GitClone => {
+                    if !e.extra_files.is_empty() {
+                        return Err(fail(at, "extra_files gilt nur für hf_download".into()));
+                    }
+                    need("url", &e.url, |u| {
+                        safe_arg(u) && u.starts_with("https://") && repo_name(u).is_some()
+                    })?;
+                }
+                ActionKind::DockerPull => {
+                    if !e.extra_files.is_empty() {
+                        return Err(fail(at, "extra_files gilt nur für hf_download".into()));
+                    }
+                    need("image", &e.image, safe_arg)?;
+                }
+                ActionKind::ManualOnly => {
+                    if !e.extra_files.is_empty() {
+                        return Err(fail(at, "extra_files gilt nur für hf_download".into()));
+                    }
+                }
             }
             if e.action != ActionKind::ManualOnly {
                 if e.disk_bytes.is_none() {
@@ -332,6 +361,21 @@ pub fn local_path(entry: &Entry, download_dir: &str) -> Option<String> {
     }
 }
 
+/// Lokale Pfade zusätzlicher Begleitdateien (`extra_files`; DL-011/AK4).
+pub fn extra_paths(entry: &Entry, download_dir: &str) -> Vec<String> {
+    if entry.action != ActionKind::HfDownload || entry.extra_files.is_empty() {
+        return Vec::new();
+    }
+    let Some(t) = target(entry, download_dir) else {
+        return Vec::new();
+    };
+    entry
+        .extra_files
+        .iter()
+        .map(|f| format!("{t}/{f}"))
+        .collect()
+}
+
 /// Ein auszuführender Befehl: Programm, Argumente und Namen der Geheimnisse je Variable.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ToolCommand {
@@ -362,15 +406,16 @@ pub fn command(
         ("{url}", entry.url.clone().unwrap_or_default()),
         ("{target}", target),
     ];
-    let args = a
-        .run
-        .iter()
-        .map(|w| {
-            values
-                .iter()
-                .fold(w.clone(), |acc, (k, v)| acc.replace(k, v))
-        })
-        .collect();
+    let mut args = Vec::with_capacity(a.run.len() + entry.extra_files.len());
+    for w in &a.run {
+        let rendered = values
+            .iter()
+            .fold(w.clone(), |acc, (k, v)| acc.replace(k, v));
+        args.push(rendered);
+        if w == "{file}" && entry.action == ActionKind::HfDownload {
+            args.extend(entry.extra_files.iter().cloned());
+        }
+    }
     let program = if a.tool == "container" {
         container_program.to_string()
     } else {
@@ -651,11 +696,340 @@ pub struct EntryView {
 #[ts(export)]
 pub struct Recommendations {
     pub entries: Vec<EntryView>,
-    /// `own` oder `shipped`
+    /// `own`, `remote` oder `shipped`
     pub origin: String,
     pub version: u64,
     /// Hinweise, etwa eine neuere mitgelieferte Fassung (DL-009/AK3) oder eine fehlerhafte
     /// eigene Fassung (DL-001/AK3)
     #[serde(default)]
     pub notes: Vec<String>,
+    /// Zeitpunkt der letzten erfolgreichen Fern-Aktualisierung, Sekunden seit 1970 (DL-011/AK1)
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub synced_at: Option<u64>,
+    /// Fassung der zuletzt aus der Ferne geladenen Liste (DL-011/AK1)
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote_version: Option<u64>,
+    /// Zahl neuer kuratierter Einträge, die in einer eigenen Fassung fehlen (DL-011/AK2)
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub curated_updates: Option<u64>,
+}
+
+/// Übernimmt fehlende Einträge einer neueren kuratierten Liste in eine eigene Fassung, ohne
+/// bestehende Einträge des Benutzers zu überschreiben (DL-011/AK2).
+pub fn merge_curated(
+    own: &RecommendationList,
+    curated: &RecommendationList,
+) -> (RecommendationList, usize) {
+    let mut merged = own.clone();
+    merged.version = own.version.max(curated.version);
+    for (k, v) in &curated.actions {
+        merged.actions.entry(k.clone()).or_insert_with(|| v.clone());
+    }
+    let mut added = 0usize;
+    for entry in &curated.entries {
+        if merged.entry(&entry.id).is_none() {
+            merged.entries.push(entry.clone());
+            added += 1;
+        }
+    }
+    (merged, added)
+}
+
+/// Zahl der Einträge in `curated`, deren Kennung in `own` fehlt.
+pub fn missing_curated_count(own: &RecommendationList, curated: &RecommendationList) -> u64 {
+    curated
+        .entries
+        .iter()
+        .filter(|e| own.entry(&e.id).is_none())
+        .count() as u64
+}
+
+/// Ein auf Hugging Face entdecktes Radiance-Modell (DL-012/AK1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct DiscoveredModel {
+    pub repo: String,
+    pub file: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub extra_files: Vec<String>,
+    pub title: String,
+    pub source_url: String,
+    pub likes: u64,
+    pub downloads: u64,
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_modified: Option<String>,
+    pub gated: bool,
+    pub in_marketplace: bool,
+}
+
+/// Antwort von `recommendations.discover` (DL-012/AK1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct DiscoverResult {
+    pub items: Vec<DiscoveredModel>,
+    pub query: String,
+    pub sort: String,
+}
+
+#[derive(Deserialize)]
+struct HfApiModel {
+    id: String,
+    #[serde(default)]
+    likes: u64,
+    #[serde(default)]
+    downloads: u64,
+    #[serde(rename = "lastModified", default)]
+    last_modified: Option<String>,
+    #[serde(default)]
+    gated: serde_json::Value,
+    #[serde(default)]
+    siblings: Vec<HfSibling>,
+}
+
+#[derive(Deserialize)]
+struct HfSibling {
+    rfilename: String,
+}
+
+#[derive(Deserialize)]
+struct HfTreeEntry {
+    path: String,
+    #[serde(default)]
+    size: Option<u64>,
+    #[serde(default)]
+    lfs: Option<HfTreeLfs>,
+}
+
+#[derive(Deserialize)]
+struct HfTreeLfs {
+    #[serde(default)]
+    size: Option<u64>,
+}
+
+fn hf_title(repo: &str, file: &str, multi: bool) -> String {
+    let base = repo
+        .split('/')
+        .nth(1)
+        .unwrap_or(repo)
+        .replace(['-', '_'], " ");
+    if !multi {
+        return base;
+    }
+    let stem = file
+        .rsplit('/')
+        .next()
+        .unwrap_or(file)
+        .strip_suffix(".rad")
+        .or_else(|| file.strip_suffix(".RAD"))
+        .unwrap_or(file);
+    format!("{base} ({stem})")
+}
+
+/// Liest die Antwort von `GET /api/models` auf Hugging Face und filtert auf Repositories mit
+/// gültigen `.rad`-Dateien (DL-012/AK1).
+pub fn parse_hf_models(
+    json: &str,
+    existing: &RecommendationList,
+) -> Result<Vec<DiscoveredModel>, String> {
+    let models: Vec<HfApiModel> = serde_json::from_str(json)
+        .map_err(|e| format!("Antwort von Hugging Face nicht lesbar: {e}"))?;
+    let mut out = Vec::new();
+    for m in models {
+        if !(safe_rel(&m.id) && m.id.split('/').count() == 2) {
+            continue;
+        }
+        let rads: Vec<String> = m
+            .siblings
+            .iter()
+            .map(|s| s.rfilename.as_str())
+            .filter(|f| {
+                safe_rel(f)
+                    && std::path::Path::new(f)
+                        .extension()
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("rad"))
+            })
+            .map(str::to_string)
+            .collect();
+        if rads.is_empty() {
+            continue;
+        }
+        // Wurzelnahe `.jinja`-Dateien als mögliche Chat-Template-Begleitdatei erkennen
+        let extra_files: Vec<String> = m
+            .siblings
+            .iter()
+            .map(|s| s.rfilename.as_str())
+            .filter(|f| {
+                safe_rel(f)
+                    && !f.contains('/')
+                    && std::path::Path::new(f)
+                        .extension()
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("jinja"))
+            })
+            .take(2)
+            .map(str::to_string)
+            .collect();
+        let gated = match &m.gated {
+            serde_json::Value::Bool(b) => *b,
+            serde_json::Value::String(s) => !s.is_empty() && s != "false",
+            _ => false,
+        };
+        let multi = rads.len() > 1;
+        let source_url = format!("https://huggingface.co/{}", m.id);
+        for file in rads {
+            let in_marketplace = existing
+                .entries
+                .iter()
+                .any(|e| e.repo.as_deref() == Some(m.id.as_str()) && e.names_file(&file));
+            out.push(DiscoveredModel {
+                title: hf_title(&m.id, &file, multi),
+                repo: m.id.clone(),
+                file,
+                extra_files: extra_files.clone(),
+                source_url: source_url.clone(),
+                likes: m.likes,
+                downloads: m.downloads,
+                last_modified: m.last_modified.clone(),
+                gated,
+                in_marketplace,
+            });
+        }
+    }
+    Ok(out)
+}
+
+/// Liest genaue Dateigrößen aus `GET /api/models/<repo>/tree/main` (DL-012/AK2).
+pub fn parse_hf_tree_sizes(
+    json: &str,
+    file: &str,
+    extra_files: &[String],
+) -> Result<(u64, Vec<String>), String> {
+    let entries: Vec<HfTreeEntry> = serde_json::from_str(json)
+        .map_err(|e| format!("Dateiliste auf Hugging Face nicht lesbar: {e}"))?;
+    let size_of = |name: &str| {
+        entries
+            .iter()
+            .find(|e| e.path == name)
+            .and_then(|e| e.lfs.as_ref().and_then(|l| l.size).or(e.size))
+    };
+    let main_bytes = size_of(file)
+        .filter(|&b| b > 0)
+        .ok_or_else(|| format!("Datei „{file}“ im Repository nicht gefunden"))?;
+    let mut total = main_bytes;
+    let mut verified_extra = Vec::new();
+    for ef in extra_files {
+        if safe_rel(ef)
+            && ef != file
+            && let Some(b) = size_of(ef)
+        {
+            total = total.saturating_add(b);
+            verified_extra.push(ef.clone());
+        }
+    }
+    Ok((total, verified_extra))
+}
+
+fn slug_for_id(raw: &str) -> String {
+    let mut out = String::new();
+    let mut prev_dash = false;
+    for c in raw.chars() {
+        let lc = c.to_ascii_lowercase();
+        if lc.is_ascii_lowercase() || lc.is_ascii_digit() || lc == '.' {
+            out.push(lc);
+            prev_dash = false;
+        } else if !prev_dash && !out.is_empty() {
+            out.push('-');
+            prev_dash = true;
+        }
+    }
+    out.trim_matches(['-', '.']).to_string()
+}
+
+/// Erzeugt einen gültigen Marketplace-Eintrag aus einem Hugging-Face-Fund (DL-012/AK2).
+pub fn build_hf_entry(
+    repo: &str,
+    file: &str,
+    extra_files: &[String],
+    disk_bytes: u64,
+    existing: &RecommendationList,
+) -> Result<Entry, String> {
+    if !(safe_rel(repo) && repo.split('/').count() == 2) {
+        return Err(format!("Repository „{repo}“ ist unzulässig"));
+    }
+    if !safe_rel(file) {
+        return Err(format!("Datei „{file}“ ist unzulässig"));
+    }
+    let stem = file
+        .rsplit('/')
+        .next()
+        .unwrap_or(file)
+        .strip_suffix(".rad")
+        .or_else(|| file.strip_suffix(".RAD"))
+        .unwrap_or(file);
+    let base_slug = slug_for_id(stem);
+    let base_id = if base_slug.is_empty() {
+        format!("radiance-{}", slug_for_id(repo))
+    } else if base_slug.starts_with("radiance-") {
+        base_slug
+    } else {
+        format!("radiance-{base_slug}")
+    };
+    let mut id = base_id.clone();
+    let mut n = 2u32;
+    while existing.entry(&id).is_some() {
+        id = format!("{base_id}-{n}");
+        n += 1;
+    }
+    let extra_clean: Vec<String> = extra_files
+        .iter()
+        .filter(|f| safe_rel(f) && f.as_str() != file)
+        .cloned()
+        .collect();
+    let extra_note = if extra_clean.is_empty() {
+        String::new()
+    } else {
+        format!(" Lädt zusätzlich {} mit.", extra_clean.join(", "))
+    };
+    let vram_mib = (disk_bytes / (1024 * 1024)).max(1);
+    Ok(Entry {
+        id,
+        group: "Für Radiance".into(),
+        title: hf_title(repo, file, false),
+        action: ActionKind::HfDownload,
+        source_url: format!("https://huggingface.co/{repo}"),
+        engine: "radiance".into(),
+        tier: "community".into(),
+        why: format!(
+            "Über Hugging Face ({repo}) in den Marketplace übernommen; GPU-Speicher entspricht der Dateigröße als grober Richtwert.{extra_note}"
+        ),
+        image: None,
+        repo: Some(repo.into()),
+        file: Some(file.into()),
+        extra_files: extra_clean,
+        other_names: Vec::new(),
+        url: None,
+        disk_bytes: Some(disk_bytes),
+        vram_mib: Some(vram_mib),
+        checked: vec![
+            "repo".into(),
+            "file".into(),
+            "source_url".into(),
+            "engine".into(),
+            "disk_bytes".into(),
+        ],
+    })
+}
+
+/// Formatiert einen einzelnen Eintrag als TOML-Abschnitt zum Anhängen an `empfehlungen.toml`.
+pub fn format_entry_toml(entry: &Entry) -> Result<String, String> {
+    #[derive(Serialize)]
+    struct Wrap<'a> {
+        entries: [&'a Entry; 1],
+    }
+    toml::to_string_pretty(&Wrap { entries: [entry] })
+        .map_err(|e| format!("Eintrag ließ sich nicht als TOML schreiben: {e}"))
 }

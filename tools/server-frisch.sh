@@ -28,9 +28,10 @@ fail() {
     exit 1
 }
 
-archiv=$(ls "$src"/dist/infvr-server-*-x86_64-linux.tar.gz 2>/dev/null | head -n1)
-[ -n "$archiv" ] && [ -f "$src/dist/server-pruefung/infvr-server-x86_64-linux.tar.gz" ] \
-    || fail "Archiv fehlt (tools/server-archiv.sh bauen)"
+version=$(bash "$src/tools/release.sh" version)
+archiv="$src/dist/infvr-server-${version}-x86_64-linux.tar.gz"
+[ -f "$archiv" ] && [ -f "$src/dist/server-pruefung/infvr-server-x86_64-linux.tar.gz" ] \
+    || fail "Archiv für Version $version fehlt (tools/server-archiv.sh bauen)"
 
 # --- AK2: unverändertes Basis-Image ---------------------------------------------------
 vorab=$(mktemp -d)

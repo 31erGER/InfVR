@@ -2,15 +2,16 @@
 // ist, welche Reiter offen sind und kurze Bestätigungen.
 import { store, type Tab } from '../lib/store.svelte';
 
-export type ServerPanel = 'test' | 'params' | 'events';
+export type ServerPanel = 'test' | 'params' | 'files' | 'events';
 export type SettingsPanel = 'look' | 'gateway' | 'folders' | 'secrets' | 'history' | 'guard' | 'updates' | 'check';
 
-export const VIEWS: Array<{ id: Tab; label: string; icon: 'start' | 'server' | 'templates' | 'models' | 'engines' | 'settings' }> = [
+export const VIEWS: Array<{ id: Tab; label: string; icon: 'start' | 'server' | 'templates' | 'models' | 'engines' | 'chart' | 'settings' }> = [
   { id: 'start', label: 'Start', icon: 'start' },
   { id: 'server', label: 'Server', icon: 'server' },
   { id: 'templates', label: 'Templates', icon: 'templates' },
   { id: 'models', label: 'Modelle', icon: 'models' },
   { id: 'engines', label: 'Engines', icon: 'engines' },
+  { id: 'analytics', label: 'Statistik', icon: 'chart' },
   { id: 'settings', label: 'Einstellungen', icon: 'settings' },
 ];
 
@@ -19,9 +20,9 @@ export const SETTINGS: Array<{ id: SettingsPanel; label: string; icon: 'palette'
   { id: 'gateway', label: 'Modell-Endpunkt', icon: 'plug', words: 'adresse port fester name local-default frist leerlauf herkunft autostart' },
   { id: 'folders', label: 'Ordner', icon: 'folder', words: 'modellordner templates downloads reserve' },
   { id: 'secrets', label: 'Zugangsdaten', icon: 'key', words: 'token schlüssel geheimnis hf_token' },
-  { id: 'history', label: 'Verlauf und Protokolle', icon: 'clock', words: 'terminal zeilen sitzungen protokoll beenden frist' },
+  { id: 'history', label: 'Verlauf und Protokolle', icon: 'clock', words: 'terminal zeilen sitzungen protokoll beenden frist statistik aufbewahrung token stream' },
   { id: 'guard', label: 'Wächter', icon: 'shield', words: 'stillstand neustart gpu speicher freigabe' },
-  { id: 'updates', label: 'Updates', icon: 'download', words: 'engine version suchen' },
+  { id: 'updates', label: 'Updates', icon: 'download', words: 'engine version suchen marketplace liste quelle' },
   { id: 'check', label: 'Systemprüfung', icon: 'check', words: 'gpu treiber mängel voraussetzungen' },
 ];
 

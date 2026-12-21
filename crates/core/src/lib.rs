@@ -7,6 +7,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod analytics;
 pub mod app_settings;
 pub mod catalog;
 pub mod cmdline;
@@ -25,6 +26,7 @@ pub mod output;
 pub mod overlay;
 pub mod prereq;
 pub mod preset;
+pub mod process_info;
 pub mod recipe;
 pub mod recommend;
 pub mod schema;

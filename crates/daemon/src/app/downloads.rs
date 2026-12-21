@@ -14,18 +14,22 @@ use infvr_adapters::assets::{RECOMMENDATIONS, TEMPLATES};
 use infvr_adapters::container::CliRuntime;
 use infvr_adapters::files::write_atomic;
 use infvr_adapters::process::{signal_group, spawn_in_pty};
+use infvr_adapters::run::run_capture;
 use infvr_adapters::syscheck::{displays, free_bytes};
+use infvr_core::app_settings::UpdateSearch;
 use infvr_core::cmdline::CommandSpec;
 use infvr_core::container::{ContainerRuntime, DEFAULT_PROGRAM};
 use infvr_core::output::strip_ansi;
 use infvr_core::recommend::{
-    ActionKind, DownloadJob, DownloadState as JobState, Entry, EntryView, LayerProgress,
-    RateWindow, RecommendationList, Recommendations, Recorded, SpaceVerdict, command, entry_state,
-    gb, local_path, space_check, target,
+    ActionKind, DiscoverResult, DownloadJob, DownloadState as JobState, Entry, EntryView,
+    LayerProgress, RateWindow, RecommendationList, Recommendations, Recorded, SpaceVerdict,
+    build_hf_entry, command, entry_state, extra_paths, format_entry_toml, gb, local_path,
+    merge_curated, missing_curated_count, parse_hf_models, parse_hf_tree_sizes, space_check,
+    target,
 };
 use infvr_core::template::{PresetTemplate, TemplateFacts};
 use nix::sys::signal::Signal;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::watch;
 use uuid::Uuid;
@@ -36,6 +40,7 @@ use super::{App, RemoteError, bad, blocking, err, io, params, to_value};
 use crate::protocol::{
     DownloadConfirm, ErrorKind, Event, TemplateInfo, TemplateList, TemplatePresetResult,
 };
+use crate::updates::{AUTO_INTERVAL_SECS, now_secs};
 
 /// Zeilen der Ausgabe je Auftrag (DL-003/AK7, RES-001)
 const LINES_KEPT: usize = 200;
@@ -143,6 +148,65 @@ fn truncate(line: &str) -> String {
     format!("{}…", line.get(..end).unwrap_or_default())
 }
 
+/// Zeitgrenze für Fern-Aktualisierung und Hugging-Face-Abfragen (DL-011, DL-012)
+const FETCH_TIMEOUT: Duration = Duration::from_secs(25);
+const DEFAULT_HF_API_BASE: &str = "https://huggingface.co";
+
+/// Stand der Fern-Aktualisierung (DL-011/AK1, AK3).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct SyncState {
+    #[serde(default)]
+    last_auto: u64,
+    #[serde(default)]
+    synced_at: Option<u64>,
+    #[serde(default)]
+    remote_version: Option<u64>,
+    #[serde(default)]
+    last_error: Option<String>,
+}
+
+fn percent_encode(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for b in input.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+fn hf_api_base() -> String {
+    std::env::var("INFVR_HF_API_BASE")
+        .ok()
+        .map(|s| s.trim().trim_end_matches('/').to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| DEFAULT_HF_API_BASE.to_string())
+}
+
+fn fetch_url(url: &str) -> Result<String, RemoteError> {
+    let out = run_capture(
+        Path::new("curl"),
+        &["-fsSL", "--max-time", "20", url],
+        &BTreeMap::new(),
+        FETCH_TIMEOUT,
+    )
+    .map_err(|e| err(ErrorKind::Io, format!("curl fehlgeschlagen: {e}")))?;
+    if !out.success() {
+        let detail = out.last_line();
+        return Err(err(
+            ErrorKind::Io,
+            if detail.is_empty() {
+                format!("Abruf von {url} gescheitert")
+            } else {
+                format!("Abruf von {url} gescheitert: {detail}")
+            },
+        ));
+    }
+    Ok(out.stdout)
+}
+
 fn empty_list() -> RecommendationList {
     RecommendationList {
         version: 0,
@@ -165,9 +229,31 @@ impl App {
         self.inner.dirs.data.join("empfehlungen.toml")
     }
 
-    /// Eigene Fassung vor der mitgelieferten (DL-009/AK1); eine fehlerhafte eigene wird
-    /// gemeldet, die übrigen Funktionen bleiben nutzbar (DL-001/AK3).
-    pub(super) fn recommendation_list(&self) -> (RecommendationList, &'static str, Vec<String>) {
+    fn remote_list_path(&self) -> PathBuf {
+        self.inner.dirs.data.join("empfehlungen-remote.toml")
+    }
+
+    fn sync_state_path(&self) -> PathBuf {
+        self.inner.dirs.data.join("recommendations-sync.json")
+    }
+
+    fn sync_state(&self) -> SyncState {
+        std::fs::read_to_string(self.sync_state_path())
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default()
+    }
+
+    fn save_sync_state(&self, state: &SyncState) {
+        if let Ok(text) = serde_json::to_string_pretty(state) {
+            let _ = std::fs::create_dir_all(&self.inner.dirs.data);
+            let _ = write_atomic(&self.sync_state_path(), text.as_bytes());
+        }
+    }
+
+    /// Neueste kuratierte Fassung: entfernte Fassung (DL-011/AK2), sofern gültig und
+    /// mindestens so neu wie die mitgelieferte; sonst die mitgelieferte.
+    fn curated_list(&self) -> (RecommendationList, &'static str, Vec<String>) {
         let mut notes = Vec::new();
         let shipped = match RecommendationList::from_toml(
             RECOMMENDATIONS,
@@ -179,15 +265,41 @@ impl App {
                 None
             }
         };
+        let remote_path = self.remote_list_path();
+        if let Ok(text) = std::fs::read_to_string(&remote_path) {
+            match RecommendationList::from_toml(&text, &remote_path.display().to_string()) {
+                Ok(remote) => {
+                    let shipped_ver = shipped.as_ref().map_or(0, |s| s.version);
+                    if remote.version >= shipped_ver {
+                        return (remote, "remote", notes);
+                    }
+                }
+                Err(e) => notes.push(format!(
+                    "{e} – aktualisierte Liste unlesbar, es gilt die mitgelieferte Fassung"
+                )),
+            }
+        }
+        (shipped.unwrap_or_else(empty_list), "shipped", notes)
+    }
+
+    /// Eigene Fassung vor der kuratierten (DL-009/AK1, DL-011/AK2); eine fehlerhafte eigene
+    /// wird gemeldet, die übrigen Funktionen bleiben nutzbar (DL-001/AK3).
+    pub(super) fn recommendation_list(&self) -> (RecommendationList, &'static str, Vec<String>) {
+        let (curated, curated_origin, mut notes) = self.curated_list();
         let path = self.own_list_path();
         if let Ok(text) = std::fs::read_to_string(&path) {
             match RecommendationList::from_toml(&text, &path.display().to_string()) {
                 Ok(own) => {
-                    // DL-009/AK3
-                    if let Some(s) = shipped.as_ref().filter(|s| s.version > own.version) {
+                    // DL-009/AK3, DL-011/AK2
+                    if curated.version > own.version {
+                        let label = if curated_origin == "remote" {
+                            "aktualisierte"
+                        } else {
+                            "mitgelieferte"
+                        };
                         notes.push(format!(
-                            "Die mitgelieferte Fassung {} ist neuer als die eigene ({}); recommendations.reset übernimmt sie.",
-                            s.version, own.version
+                            "Die {label} Fassung {} ist neuer als die eigene ({}); recommendations.reset übernimmt sie.",
+                            curated.version, own.version
                         ));
                     }
                     return (own, "own", notes);
@@ -195,7 +307,160 @@ impl App {
                 Err(e) => notes.push(format!("{e} – es gilt die mitgelieferte Fassung")),
             }
         }
-        (shipped.unwrap_or_else(empty_list), "shipped", notes)
+        (curated, curated_origin, notes)
+    }
+
+    /// Holt die gepflegte Empfehlungsliste von `recommendations_url`, prüft sie und legt sie
+    /// als `empfehlungen-remote.toml` ab (DL-011/AK1).
+    fn sync_recommendations(&self) -> Result<Recommendations, RemoteError> {
+        let url = self.settings().recommendations_url;
+        if url.trim().is_empty() {
+            return Err(bad(
+                "Keine Quelle für die Marketplace-Liste eingestellt (Einstellungen → Updates)",
+            ));
+        }
+        let body = fetch_url(&url)?;
+        let parsed = RecommendationList::from_toml(&body, &url).map_err(bad)?;
+        std::fs::create_dir_all(&self.inner.dirs.data).map_err(io)?;
+        write_atomic(&self.remote_list_path(), body.as_bytes()).map_err(io)?;
+        let mut st = self.sync_state();
+        st.synced_at = Some(now_secs());
+        st.remote_version = Some(parsed.version);
+        st.last_error = None;
+        self.save_sync_state(&st);
+        Ok(self.recommendations())
+    }
+
+    /// Selbsttätige Aktualisierung beim Öffnen: nur bei erteilter Zustimmung (`update_search`)
+    /// und höchstens einmal in 24 Stunden (DL-011/AK3).
+    fn sync_recommendations_auto(&self) -> Value {
+        let s = self.settings();
+        let mut st = self.sync_state();
+        let now = now_secs();
+        let due = now.saturating_sub(st.last_auto) >= AUTO_INTERVAL_SECS;
+        if s.update_search != UpdateSearch::Allowed
+            || s.recommendations_url.trim().is_empty()
+            || !due
+        {
+            return json!({ "synced": false, "recommendations": self.recommendations() });
+        }
+        st.last_auto = now;
+        self.save_sync_state(&st);
+        match self.sync_recommendations() {
+            Ok(recs) => json!({ "synced": true, "recommendations": recs }),
+            Err(e) => {
+                st.last_error = Some(e.message);
+                self.save_sync_state(&st);
+                json!({ "synced": false, "recommendations": self.recommendations() })
+            }
+        }
+    }
+
+    /// Ergänzt fehlende Einträge der neuesten kuratierten Liste in einer eigenen Fassung
+    /// (DL-011/AK2).
+    fn merge_curated_recommendations(&self) -> Result<Value, RemoteError> {
+        let path = self.own_list_path();
+        if !path.is_file() {
+            return Ok(json!({ "added": 0, "recommendations": self.recommendations() }));
+        }
+        let raw = std::fs::read_to_string(&path).map_err(io)?;
+        let own = RecommendationList::from_toml(&raw, &path.display().to_string()).map_err(bad)?;
+        let (curated, _, _) = self.curated_list();
+        let (merged, added) = merge_curated(&own, &curated);
+        let text = toml::to_string_pretty(&merged).map_err(|e| {
+            err(
+                ErrorKind::Io,
+                format!("TOML ließ sich nicht schreiben: {e}"),
+            )
+        })?;
+        RecommendationList::from_toml(&text, &path.display().to_string()).map_err(bad)?;
+        write_atomic(&path, text.as_bytes()).map_err(io)?;
+        Ok(json!({ "added": added, "recommendations": self.recommendations() }))
+    }
+
+    /// Fragt die Hugging-Face-API nach Radiance-Modellen (`.rad`) ab (DL-012/AK1).
+    fn discover_hf(
+        &self,
+        query: &str,
+        sort: &str,
+        limit: u64,
+    ) -> Result<DiscoverResult, RemoteError> {
+        let sort = match sort {
+            "" | "lastModified" => "lastModified",
+            "likes" => "likes",
+            "downloads" => "downloads",
+            other => {
+                return Err(bad(format!(
+                    "unbekannte Sortierung „{other}“ (erlaubt: lastModified, likes, downloads)"
+                )));
+            }
+        };
+        let limit = limit.clamp(1, 50);
+        let q = query.trim();
+        let base = hf_api_base();
+        let mut url = format!(
+            "{base}/api/models?filter=radiance&sort={sort}&direction=-1&limit={limit}&expand[]=siblings&expand[]=likes&expand[]=downloads&expand[]=lastModified&expand[]=tags&expand[]=gated"
+        );
+        if !q.is_empty() {
+            url.push_str("&search=");
+            url.push_str(&percent_encode(q));
+        }
+        let body = fetch_url(&url)?;
+        let (existing, _, _) = self.recommendation_list();
+        let items = parse_hf_models(&body, &existing).map_err(bad)?;
+        Ok(DiscoverResult {
+            items,
+            query: q.to_string(),
+            sort: sort.to_string(),
+        })
+    }
+
+    /// Übernimmt ein entdecktes Hugging-Face-Modell mit exakter Dateigröße in die eigene
+    /// Empfehlungsliste (DL-012/AK2).
+    fn import_hf_model(
+        &self,
+        repo: &str,
+        file: &str,
+        extra_files: &[String],
+    ) -> Result<Value, RemoteError> {
+        let repo = repo.trim();
+        let file = file.trim();
+        if !(repo.split('/').count() == 2
+            && !repo.starts_with('/')
+            && repo
+                .split('/')
+                .all(|s| !s.is_empty() && s != "." && s != ".." && !s.starts_with('-')))
+        {
+            return Err(bad(format!("Repository „{repo}“ ist unzulässig")));
+        }
+        let base = hf_api_base();
+        let tree_url = format!("{base}/api/models/{repo}/tree/main");
+        let tree_json = fetch_url(&tree_url)?;
+        let (disk_bytes, verified_extra) =
+            parse_hf_tree_sizes(&tree_json, file, extra_files).map_err(bad)?;
+        let (existing, origin, _) = self.recommendation_list();
+        if existing
+            .entries
+            .iter()
+            .any(|e| e.repo.as_deref() == Some(repo) && e.names_file(file))
+        {
+            return Err(bad(format!("„{repo}/{file}“ steht bereits im Marketplace")));
+        }
+        let entry =
+            build_hf_entry(repo, file, &verified_extra, disk_bytes, &existing).map_err(bad)?;
+        let block = format_entry_toml(&entry).map_err(bad)?;
+        let base_text = match origin {
+            "own" => std::fs::read_to_string(self.own_list_path()).map_err(io)?,
+            "remote" => std::fs::read_to_string(self.remote_list_path())
+                .unwrap_or_else(|_| RECOMMENDATIONS.to_string()),
+            _ => RECOMMENDATIONS.to_string(),
+        };
+        let combined = format!("{}\n\n{block}", base_text.trim_end());
+        let path = self.own_list_path();
+        RecommendationList::from_toml(&combined, &path.display().to_string()).map_err(bad)?;
+        std::fs::create_dir_all(&self.inner.dirs.data).map_err(io)?;
+        write_atomic(&path, combined.as_bytes()).map_err(io)?;
+        Ok(json!({ "entry": entry, "recommendations": self.recommendations() }))
     }
 
     /// Programm der Container-Laufzeit: das einer Container-Installation, sonst das der
@@ -278,6 +543,9 @@ impl App {
                             let p = Path::new(p);
                             if e.action == ActionKind::HfDownload {
                                 p.is_file()
+                                    && extra_paths(e, &dir_s)
+                                        .iter()
+                                        .all(|ep| Path::new(ep).is_file())
                             } else {
                                 p.is_dir()
                             }
@@ -307,11 +575,22 @@ impl App {
                 }
             })
             .collect();
+        let sync = self.sync_state();
+        let curated_updates = if origin == "own" {
+            let (curated, _, _) = self.curated_list();
+            let missing = missing_curated_count(&list, &curated);
+            (curated.version > list.version && missing > 0).then_some(missing)
+        } else {
+            None
+        };
         Recommendations {
             entries,
             origin: origin.into(),
             version: list.version,
             notes,
+            synced_at: sync.synced_at,
+            remote_version: sync.remote_version,
+            curated_updates,
         }
     }
 
@@ -832,9 +1111,15 @@ impl App {
             ActionKind::HfDownload => {
                 let t = PathBuf::from(target(&entry, &dir_s).unwrap_or_default());
                 let file = PathBuf::from(local_path(&entry, &dir_s).unwrap_or_default());
+                let extras = extra_paths(&entry, &dir_s);
                 let cache = t.join(".cache");
-                let freed = dir_size(&file) + dir_size(&cache);
+                let mut freed = dir_size(&file) + dir_size(&cache);
                 let _ = std::fs::remove_file(&file);
+                for ep in &extras {
+                    let ep = Path::new(ep);
+                    freed += dir_size(ep);
+                    let _ = std::fs::remove_file(ep);
+                }
                 let _ = std::fs::remove_dir_all(&cache);
                 (freed, format!("Teile unter {} entfernt", t.display()))
             }
@@ -899,7 +1184,9 @@ impl App {
                 ));
             }
         }
-        let size = dir_size(Path::new(&path));
+        let extras = extra_paths(&entry, &dir_s);
+        let size = dir_size(Path::new(&path))
+            + extras.iter().map(|ep| dir_size(Path::new(ep))).sum::<u64>();
         if !confirm {
             return Ok(
                 json!({ "confirm": { "path": path, "size_bytes": size, "size": gb(size) } }),
@@ -912,6 +1199,9 @@ impl App {
             std::fs::remove_file(p)
         };
         removed.map_err(io)?;
+        for ep in &extras {
+            let _ = std::fs::remove_file(ep);
+        }
         self.record(entry_id, |r| *r = Recorded::default());
         self.inner.catalog.changed();
         Ok(json!({ "freed_bytes": size, "freed": gb(size), "path": path }))
@@ -1149,11 +1439,53 @@ impl App {
                 let (list, origin, notes) = app.recommendation_list();
                 let text = match origin {
                     "own" => std::fs::read_to_string(app.own_list_path()).map_err(io)?,
+                    "remote" => std::fs::read_to_string(app.remote_list_path())
+                        .unwrap_or_else(|_| RECOMMENDATIONS.to_string()),
                     _ => RECOMMENDATIONS.to_string(),
                 };
                 Ok(json!({ "text": text, "origin": origin, "version": list.version, "notes": notes }))
             })
             .await,
+            "recommendations.sync" => {
+                blocking(move || app.sync_recommendations().and_then(to_value)).await
+            }
+            "recommendations.sync_auto" => {
+                blocking(move || Ok(app.sync_recommendations_auto())).await
+            }
+            "recommendations.merge_curated" => {
+                blocking(move || app.merge_curated_recommendations()).await
+            }
+            "recommendations.discover" => {
+                #[derive(Deserialize, Default)]
+                struct P {
+                    #[serde(default)]
+                    query: String,
+                    #[serde(default)]
+                    sort: String,
+                    #[serde(default = "default_discover_limit")]
+                    limit: u64,
+                }
+                fn default_discover_limit() -> u64 {
+                    24
+                }
+                let P { query, sort, limit } = if p.is_null() { P::default() } else { params(p)? };
+                blocking(move || app.discover_hf(&query, &sort, limit).and_then(to_value)).await
+            }
+            "recommendations.import_hf" => {
+                #[derive(Deserialize)]
+                struct P {
+                    repo: String,
+                    file: String,
+                    #[serde(default)]
+                    extra_files: Vec<String>,
+                }
+                let P {
+                    repo,
+                    file,
+                    extra_files,
+                } = params(p)?;
+                blocking(move || app.import_hf_model(&repo, &file, &extra_files)).await
+            }
             // DL-009/AK2: gespeichert wird nur eine gültige Fassung
             "recommendations.save" => {
                 #[derive(Deserialize)]
