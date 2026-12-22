@@ -11,8 +11,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use infvr_core::cmdline::ModelArg;
 use infvr_core::container::{
-    ContainerError, ContainerFacts, ContainerInstall, ContainerSpec, Runtime, capture_args,
-    plan_container_launch, wide_open,
+    ContainerError, ContainerFacts, ContainerInstall, ContainerSpec, Runtime, RuntimeEndpoint,
+    capture_args, fallback_endpoints, parse_context_meta, plan_container_launch, wide_open,
 };
 use infvr_core::engine::{AdapterProfile, Delivery, EngineInstallation, InstallOrigin};
 use infvr_core::schema::{ParamDef, ParamSchema, SchemaSource, SectionDef, ValueType};
@@ -133,6 +133,32 @@ fn plan(
         &names,
         None,
         None,
+        None,
+    )
+}
+
+/// Wie [`plan`], mit dem gewählten Endpunkt der Laufzeit (ENG-033/AK5)
+fn plan_ctx(
+    settings: &LaunchSettings,
+    spec: &ContainerSpec,
+    facts: &ContainerFacts,
+    secrets: &[&str],
+    context: Option<&str>,
+) -> Result<infvr_core::engine::LaunchPlan, ContainerError> {
+    let names: BTreeSet<String> = secrets.iter().map(|s| s.to_string()).collect();
+    plan_container_launch(
+        settings,
+        &schema(),
+        &install(),
+        &container(),
+        &profile(),
+        spec,
+        facts,
+        "example/engine@sha256:abc",
+        &names,
+        None,
+        None,
+        context,
     )
 }
 
@@ -258,6 +284,7 @@ fn eng_026_ak2_pfade_des_presets_nur_lesend() {
         "example/engine@sha256:abc",
         &BTreeSet::new(),
         Some("/var/lib/infvr/engine.yaml"),
+        None,
         None,
     )
     .unwrap();
@@ -455,4 +482,62 @@ fn eng_031_ak5_alle_teile_eingehaengt() {
         let mount = format!("/srv/g-0000{n}-of-00002.gguf:/srv/g-0000{n}-of-00002.gguf:ro");
         assert_eq!(args.iter().filter(|a| **a == mount).count(), 1, "{args:?}");
     }
+}
+
+/// ENG-033/AK1: Meta-Dateien eines Kontexts liefern den Namen; die Kandidaten enthalten
+/// den aktuellen Endpunkt nicht und keine Duplikate.
+#[test]
+fn eng_033_ak1_meta_und_kandidaten() {
+    let meta = r#"{"Name":"desktop-linux","Metadata":{},"Endpoints":{"docker":{"Host":"unix:///home/u/.docker/desktop/docker.sock","SkipTLSVerify":false}}}"#;
+    assert_eq!(
+        parse_context_meta(meta).as_ref().map(|e| e.name.as_str()),
+        Some("desktop-linux")
+    );
+    assert_eq!(parse_context_meta(r#"{"Name":""}"#), None);
+    assert_eq!(parse_context_meta("kein json"), None);
+
+    let endpoints = vec![
+        RuntimeEndpoint::default_(),
+        RuntimeEndpoint {
+            name: "desktop-linux".into(),
+        },
+        RuntimeEndpoint {
+            name: "other".into(),
+        },
+        RuntimeEndpoint {
+            name: "desktop-linux".into(),
+        },
+    ];
+    let candidates = fallback_endpoints(Some("desktop-linux"), endpoints);
+    assert_eq!(
+        candidates
+            .iter()
+            .map(|e| e.name.as_str())
+            .collect::<Vec<_>>(),
+        ["default", "other"]
+    );
+}
+
+/// ENG-033/AK2, AK4: Der gewählte Endpunkt steht vor `run` in der Befehlszeile; ohne
+/// gewählten Endpunkt bleibt die Befehlszeile wie bisher (kein `--context`).
+#[test]
+fn eng_033_ak2_ak4_befehl_mit_und_ohne_endpunkt() {
+    let s = LaunchSettings {
+        model_ref: Some("/srv/modelle/m".into()),
+        ..Default::default()
+    };
+    let ohne = plan(&s, &spec(), &facts(), &[]).unwrap();
+    let line = ohne.command.to_shell_line();
+    assert!(!line.contains("--context"), "{line}");
+
+    let mit = plan_ctx(&s, &spec(), &facts(), &[], Some("default")).unwrap();
+    let line = mit.command.to_shell_line();
+    assert!(line.starts_with("docker --context default run "), "{line}");
+    let args = mit.command.args;
+    let i = args
+        .iter()
+        .position(|a| a == "--context")
+        .expect("--context");
+    assert_eq!(args[i + 1], "default");
+    assert_eq!(args[i + 2], "run");
 }

@@ -161,6 +161,7 @@ fn paiton_line() -> String {
         &BTreeSet::new(),
         None,
         None,
+        None,
     )
     .unwrap();
     assert_eq!(plan.endpoint_url, "http://127.0.0.1:8000");
@@ -273,6 +274,7 @@ fn radiance_plans() -> (LaunchPlan, LaunchPlan) {
         &engines::image_ref(&c),
         &BTreeSet::new(),
         Some(CONFIG),
+        None,
         None,
     )
     .unwrap();
@@ -586,6 +588,7 @@ fn eng_027_ak4_gleicher_befehl_beider_laufzeiten() {
             &BTreeSet::new(),
             config,
             None,
+            None,
         )
         .unwrap();
         let args = &inside.command.args;
@@ -648,6 +651,7 @@ fn llama_plan(variant: &str, model: &str) -> LaunchPlan {
         &facts,
         &engines::image_ref(&c),
         &BTreeSet::new(),
+        None,
         None,
         None,
     )

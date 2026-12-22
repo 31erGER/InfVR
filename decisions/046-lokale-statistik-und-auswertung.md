@@ -26,3 +26,9 @@ Append-only-JSONL deckt die lokale Einzelnutzer-Last von InfVR vollständig ab, 
 
 - **SQLite / eingebettete Zeitreihendatenbank:** Zusätzliche C-/Build-Abhängigkeit ohne praktischen Vorteil bei wenigen tausend bis zehntausend Einträgen je Quartal.
 - **Erzwungenes `include_usage` in der Vorgabe:** Würde die Regel „unveränderte Durchleitung in der Vorgabe“ (`GW-007`) verletzen und einzelne strikte Engines überraschen.
+
+## Folgen
+
+- `STAT-001` bis `STAT-004` stehen in `req/18` (Phase 13) und sind mit Offline-Tests abgedeckt; die Auswertung bleibt lokal, es gibt keinen Versand nach außen (`DIST-005`, `GW-014`).
+- `AppSettings` erhält `analytics_retention_days` und `analytics_include_usage` (Vorgabe `false`); die Steuerschnittstelle führt `GET /api/analytics`, beide Oberflächen eine Ansicht „Statistik“.
+- `tools/check-privat.sh` und `.gitignore` sichern die Open-Source-Hygiene; Laufzeit-Dateien (`analytics.jsonl`, Sessions) werden nicht versioniert.

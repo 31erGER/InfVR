@@ -824,7 +824,11 @@ impl Supervisor {
             let started = Instant::now();
             let stopped = tokio::task::spawn_blocking(move || {
                 use infvr_core::container::ContainerRuntime;
-                infvr_adapters::container::CliRuntime::new(&c.program).stop(&c.name, secs)
+                infvr_adapters::container::CliRuntime::new(&c.program).stop_in(
+                    c.context.as_deref(),
+                    &c.name,
+                    secs,
+                )
             })
             .await;
             if let Ok(Err(e)) = stopped {
@@ -907,10 +911,11 @@ fn load_crash_report(path: &PathBuf) -> Option<CrashReport> {
 }
 
 /// Schreibt die erzeugte Konfigurationsdatei in das verwaltete Verzeichnis (ENG-012/AK3).
-/// Entfernt den Engine-Container, falls es ihn noch gibt (ENG-025/AK3, AK6).
+/// Entfernt den Engine-Container, falls es ihn noch gibt (ENG-025/AK3, AK6, ENG-033/AK5).
 fn remove_container(c: &ContainerControl) {
     use infvr_core::container::ContainerRuntime;
-    let _ = infvr_adapters::container::CliRuntime::new(&c.program).remove(&c.name);
+    let _ = infvr_adapters::container::CliRuntime::new(&c.program)
+        .remove_in(c.context.as_deref(), &c.name);
 }
 
 fn write_config_file(spec: Option<&ConfigFileSpec>) -> Result<(), String> {

@@ -548,6 +548,9 @@ pub struct LaunchRequest {
 pub struct ContainerControl {
     pub program: String,
     pub name: String,
+    /// gewählter Endpunkt der Laufzeit (Docker-Kontext); `None`: der aktive (ENG-033/AK5)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -684,6 +687,10 @@ pub struct StartResponse {
 pub struct RegisterResponse {
     pub installation: infvr_core::engine::EngineInstallation,
     pub prerequisites: Vec<infvr_core::prereq::PrereqResult>,
+    /// Hinweis, etwa der Endpunkt, auf dem das Image gefunden wurde (ENG-033/AK2)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub notice: Option<String>,
 }
 
 /// Ein geheimer Wert: nur Name und ob er hinterlegt ist (MDL-002).

@@ -130,6 +130,7 @@ exec '{}' "$@" --served-model-name $names
             osrelease: PathBuf::from("/nicht-vorhanden/osrelease"),
             container_programs: Vec::new(),
             terminal: Default::default(),
+            docker_contexts_meta: root.join("docker-contexts"),
         });
         Env {
             root,

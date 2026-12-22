@@ -11,8 +11,9 @@ use infvr_adapters::container::CliRuntime;
 use infvr_adapters::engines::{self, EngineAdapter};
 use infvr_adapters::runner::InImage;
 use infvr_core::container::{
-    ContainerFacts, ContainerInstall, ContainerRuntime, ContainerSpec, Runtime, container_name,
-    devices, gid_paths, path_candidates, plan_container_launch, remove_leftovers,
+    ContainerFacts, ContainerInstall, ContainerRuntime, ContainerSpec, Runtime, RuntimeEndpoint,
+    container_name, devices, fallback_endpoints, gid_paths, parse_context_meta, path_candidates,
+    plan_container_launch, remove_leftovers,
 };
 use infvr_core::engine::{AdapterProfile, EngineInstallation, InstallOrigin, LaunchPlan};
 use infvr_core::schema::ParamSchema;
@@ -156,14 +157,87 @@ impl App {
             let service = app.service_id();
             let mut removed = Vec::new();
             for program in programs {
-                if let Ok(names) = remove_leftovers(&CliRuntime::new(&program), &service) {
-                    removed.extend(names);
+                // ENG-033/AK6: alle Endpunkte, damit Reste auch auf einem anderen liegen
+                let (_, candidates) = app.endpoint_candidates(&program);
+                let mut contexts: Vec<Option<String>> = vec![None];
+                contexts.extend(candidates.iter().map(|e| Some(e.name.clone())));
+                for context in contexts {
+                    if let Ok(names) =
+                        remove_leftovers(&CliRuntime::new(&program), &service, context.as_deref())
+                    {
+                        removed.extend(names);
+                    }
                 }
             }
             Ok(removed)
         })
         .await
         .unwrap_or_default()
+    }
+
+    /// Aktueller Endpunkt und Kandidaten der Selbstheilung (ENG-033/AK1): Bei Docker der
+    /// Kontext `default` und die Kontexte aus den Meta-Dateien; der aktive Kontext ist
+    /// kein Kandidat. Andere Laufzeitprogramme haben keine Kandidaten.
+    pub(super) fn endpoint_candidates(
+        &self,
+        program: &str,
+    ) -> (Option<String>, Vec<RuntimeEndpoint>) {
+        if program.rsplit('/').next() != Some("docker") {
+            return (None, Vec::new());
+        }
+        let current = CliRuntime::new(program).active_context();
+        let mut others: Vec<RuntimeEndpoint> = Vec::new();
+        let meta = self.system_env().docker_contexts_meta;
+        if let Ok(entries) = std::fs::read_dir(&meta) {
+            for entry in entries.flatten() {
+                let path = entry.path().join("meta.json");
+                if let Ok(text) = std::fs::read_to_string(&path) {
+                    if let Some(ep) = parse_context_meta(&text) {
+                        others.push(ep);
+                    }
+                }
+            }
+        }
+        others.sort_by(|a, b| a.name.cmp(&b.name));
+        let mut all = vec![RuntimeEndpoint::default_()];
+        all.extend(others);
+        let candidates = fallback_endpoints(current.as_deref(), all);
+        (current, candidates)
+    }
+
+    /// Endpunkt der Container-Laufzeit, auf dem das Image einer Installation liegt
+    /// (ENG-033); `None`: der aktive. Für lokale Installationen immer `None`.
+    pub(super) fn image_endpoint(&self, inst: &EngineInstallation) -> Option<String> {
+        let c = inst.container.as_ref()?;
+        if inst.runtime.is_local() {
+            return None;
+        }
+        let program = c.program.clone();
+        let image = engines::image_ref(c);
+        if CliRuntime::new(&program)
+            .image(&image)
+            .is_ok_and(|i| i.is_some())
+        {
+            return None;
+        }
+        let (_, candidates) = self.endpoint_candidates(&program);
+        self.find_image_endpoint(&program, &image, &candidates)
+            .map(|e| e.name)
+    }
+
+    /// Erster Kandidatenendpunkt, auf dem das Image vorhanden ist (ENG-033/AK2); nicht
+    /// erreichbare Endpunkte werden still übersprungen.
+    fn find_image_endpoint(
+        &self,
+        program: &str,
+        image: &str,
+        candidates: &[RuntimeEndpoint],
+    ) -> Option<RuntimeEndpoint> {
+        let rt = CliRuntime::new(program);
+        candidates
+            .iter()
+            .find(|ep| matches!(rt.image_in(Some(&ep.name), image), Ok(Some(_))))
+            .cloned()
     }
 
     /// Startoptionen einer Installation: der Abschnitt `container` ihrer Rezept-Variante,
@@ -250,6 +324,8 @@ impl App {
         profile: &AdapterProfile,
         config_path: Option<&str>,
         secret_names: &BTreeSet<String>,
+        // gewählter Endpunkt der Laufzeit; `None`: der aktive (ENG-033/AK5)
+        context: Option<&str>,
     ) -> Result<LaunchPlan, RemoteError> {
         let c = inst
             .container
@@ -269,6 +345,7 @@ impl App {
             secret_names,
             config_path,
             self.settings().stop_grace_ms,
+            context,
         )
         .map_err(bad)
     }
@@ -284,9 +361,10 @@ impl App {
         let Some(c) = inst.container.as_ref().filter(|_| !inst.runtime.is_local()) else {
             return Ok(None);
         };
-        let control = ContainerControl {
+        let mut control = ContainerControl {
             program: c.program.clone(),
             name: container_name(&self.service_id()),
+            context: None,
         };
         let mut blockers = Vec::new();
         let mut warnings = Vec::new();
@@ -306,14 +384,33 @@ impl App {
         let image = engines::image_ref(c);
         match rt.image(&image) {
             Ok(Some(_)) => {}
-            Ok(None) => blockers.push(format!(
-                "das Image {} ist bei der Container-Laufzeit nicht vorhanden – zuerst unter „Engines“ oder „Modelle“ laden; von selbst lädt InfVR nichts",
-                if image == c.image {
-                    c.image.clone()
-                } else {
-                    format!("{} ({image})", c.image)
+            // ENG-033/AK2: Image liegt in einem anderen lokalen Endpunkt derselben Laufzeit
+            Ok(None) => {
+                let (current, candidates) = self.endpoint_candidates(&c.program);
+                match self.find_image_endpoint(&c.program, &image, &candidates) {
+                    Some(ep) => {
+                        control.context = Some(ep.name.clone());
+                    warnings.push(format!(
+                        "das Image {} ist im aktiven Endpunkt („{}“) der Container-Laufzeit nicht vorhanden; es wird im Endpunkt „{}“ gestartet, wo es vorhanden ist. Die Laufzeit-Konfiguration wurde nicht verändert",
+                        if image == c.image {
+                            c.image.clone()
+                        } else {
+                            format!("{} ({image})", c.image)
+                        },
+                        current.unwrap_or_else(|| "Standard".into()),
+                        ep.name
+                    ));
                 }
-            )),
+                    None => blockers.push(format!(
+                        "das Image {} ist bei der Container-Laufzeit nicht vorhanden – zuerst unter „Engines“ oder „Modelle“ laden; von selbst lädt InfVR nichts",
+                        if image == c.image {
+                            c.image.clone()
+                        } else {
+                            format!("{} ({image})", c.image)
+                        }
+                    )),
+                }
+            }
             Err(e) => blockers.push(e),
         }
         let spec = self.container_spec(adapter, c)?;
@@ -462,15 +559,46 @@ impl App {
             .unwrap_or_else(|| infvr_core::container::DEFAULT_PROGRAM.into());
         let rt = CliRuntime::new(&program);
         rt.version().map_err(|e| err(ErrorKind::NotAllowed, e))?;
-        let info = rt.image(&p.image).map_err(io)?.ok_or_else(|| {
-            err(
-                ErrorKind::NotAllowed,
-                format!(
-                    "das Image {} ist bei der Container-Laufzeit nicht vorhanden – zuerst laden; von selbst lädt InfVR nichts",
-                    p.image
-                ),
-            )
-        })?;
+        // ENG-033/AK2: das Image kann in einem anderen lokalen Endpunkt derselben
+        // Laufzeit vorhanden sein; gefunden wird es ohne Netz, gewählt wird der erste Treffer
+        let (context, notice, info) = match rt.image(&p.image) {
+            Ok(Some(info)) => (None, None, info),
+            Ok(None) => {
+                let (_, candidates) = self.endpoint_candidates(&program);
+                let ep = self
+                    .find_image_endpoint(&program, &p.image, &candidates)
+                    .ok_or_else(|| {
+                        err(
+                            ErrorKind::NotAllowed,
+                            format!(
+                                "das Image {} ist bei der Container-Laufzeit nicht vorhanden – zuerst laden; von selbst lädt InfVR nichts",
+                                p.image
+                            ),
+                        )
+                    })?;
+                let info = rt
+                    .image_in(Some(&ep.name), &p.image)
+                    .map_err(io)?
+                    .ok_or_else(|| {
+                        err(
+                            ErrorKind::NotAllowed,
+                            format!(
+                                "das Image {} ist im Endpunkt „{}“ nicht vorhanden",
+                                p.image, ep.name
+                            ),
+                        )
+                    })?;
+                (
+                    Some(ep.name.clone()),
+                    Some(format!(
+                        "das Image {} ist im aktiven Endpunkt nicht vorhanden; es wurde im Endpunkt „{}“ gefunden und wird dort verwendet. Die Laufzeit-Konfiguration wurde nicht verändert",
+                        p.image, ep.name
+                    )),
+                    info,
+                )
+            }
+            Err(e) => return Err(io(e)),
+        };
         let candidates: Vec<Box<dyn EngineAdapter>> = match p.kind.as_deref() {
             Some(k) => engines::by_kind(k).into_iter().collect(),
             None => engines::all(),
@@ -503,6 +631,7 @@ impl App {
                     .ok()
                     .and_then(|s| s.entrypoint),
                 label: p.image.clone(),
+                context: context.clone(),
             };
             match adapter.detect_in(&runner) {
                 Ok(detection) => {
@@ -527,6 +656,7 @@ impl App {
                     return to_value(RegisterResponse {
                         installation: inst,
                         prerequisites,
+                        notice,
                     });
                 }
                 Err(e) => causes.push(format!("{}: {e}", adapter.profile().title)),
@@ -797,6 +927,7 @@ impl App {
             image: digest.clone(),
             entrypoint: spec.and_then(|s| s.entrypoint),
             label: image.to_string(),
+            context: None,
         };
         let version = adapter.detect_in(&runner).map(|d| d.version).map_err(|e| {
             err(

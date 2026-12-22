@@ -26,6 +26,12 @@ Für Metas dichtes 30B-Coding- und Vision-Modell **Muse Glimmer 1.5 30B** (Apach
 
 Die Kombination aus gepflegtem Fern-Katalog und ausdrücklicher Hugging-Face-Entdeckung verbindet verlässliche, getestete Standard-Einträge (samt VRAM-Angaben und fertigen Templates) mit sofortigem Zugriff auf tagesaktuelle Community-Konvertierungen — ohne die Datenschutz- und Sicherheitsgrundsätze (`DL-008`, `ENG-019`, keine stillen Netzabfragen, keine unbestätigten Downloads) aufzuweichen.
 
+## Verworfene Alternativen
+
+- **Weiterhin eingefrorener Marketplace im Paket:** Neue Modelle erschienen erst nach einem vollständigen Neubau des Produkts; das war der Auslöser für diese Entscheidung.
+- **Stille Selbstaktualisierung der gepflegten Liste:** Würde den Grundsatz „aktualisiert wird nur auf ausdrückliche Aktion“ verletzen; deshalb nur Abruf auf Klick oder nach einmaliger, auf 24 Stunden begrenzter Zustimmung.
+- **Direkter Download von Hugging Face ohne Zwischenschritt über die gepflegte Liste:** Umgehe die Prüfungen des bestätigten Download-Wegs (DL-003 bis DL-007); deshalb nimmt die Übernahme den Eintrag erst in die eigene Liste auf.
+
 ## Folgen
 
 - `DL-011` und `DL-012` werden in `req/18` aufgenommen (Phase 13) und mit Offline-Tests in `infvr-core`, `infvr-daemon` und der Oberfläche abgedeckt.

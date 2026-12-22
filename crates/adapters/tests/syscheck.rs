@@ -142,6 +142,7 @@ fn start_003_ak5_eingehaengte_modellordner() {
         osrelease: PathBuf::from("/nicht-vorhanden/osrelease"),
         container_programs: Vec::new(),
         terminal: Default::default(),
+        docker_contexts_meta: root.join("docker-contexts"),
     };
     let mounts = model_mounts(&env);
     assert_eq!(mounts.len(), 2, "{mounts:?}");

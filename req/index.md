@@ -23,10 +23,10 @@ Erzeugt von `_tools/build-index.ps1` — nicht von Hand bearbeiten.
 | [15-runtimes-und-hardware.md](15-runtimes-und-hardware.md) | RT, HW | 6 | 4 | 3 | 13 |
 | [16-hub-und-geraeteverbund.md](16-hub-und-geraeteverbund.md) | HUB, VMOD, LINK | 0 | 0 | 17 | 17 |
 | [17-nichtfunktionale-anforderungen.md](17-nichtfunktionale-anforderungen.md) | NFR | 8 | 3 | 2 | 13 |
-| [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) | ENG, PROC, FLAG, CMD, TERM, RES, MDL, SMK, GW, START, UI, DEV, DIST, DL, CTL, STAT | 151 | 38 | 4 | 193 |
-| **Gesamt** | | **280** | **144** | **103** | **527** |
+| [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) | ENG, PROC, FLAG, CMD, TERM, RES, MDL, SMK, GW, START, UI, DEV, DIST, DL, CTL, STAT | 152 | 38 | 4 | 194 |
+| **Gesamt** | | **281** | **144** | **103** | **528** |
 
-Engine-gebunden (Engine-Bezug ungleich `neutral`): **38** von 527.
+Engine-gebunden (Engine-Bezug ungleich `neutral`): **38** von 528.
 
 ## Zielprodukt nach Phase
 
@@ -38,7 +38,7 @@ Nur Requirements mit Phase (Datei 18), ohne verworfene und zurückgestellte.
 | 10 | 15 | 2 | 0 | 17 | ENG-025, ENG-026, ENG-027, ENG-028, ENG-029, ENG-030, CMD-009, START-007, DL-001, DL-002, DL-003, DL-004, DL-005, DL-006, DL-007, DL-008, DL-009 |
 | 11 | 3 | 3 | 0 | 6 | UI-006, UI-007, UI-008, CTL-001, CTL-002, CTL-003 |
 | 12 | 2 | 1 | 0 | 3 | START-008, DIST-020, DIST-021 |
-| 13 | 9 | 9 | 0 | 18 | ENG-031, ENG-032, PROC-015, CMD-010, CMD-011, MDL-018, UI-009, UI-010, UI-011, UI-012, UI-013, DIST-022, DL-011, DL-012, STAT-001, STAT-002, STAT-003, STAT-004 |
+| 13 | 10 | 9 | 0 | 19 | ENG-031, ENG-032, ENG-033, PROC-015, CMD-010, CMD-011, MDL-018, UI-009, UI-010, UI-011, UI-012, UI-013, DIST-022, DL-011, DL-012, STAT-001, STAT-002, STAT-003, STAT-004 |
 | 2 | 35 | 6 | 0 | 41 | ENG-001, ENG-002, ENG-003, ENG-004, ENG-005, ENG-006, ENG-007, ENG-009, ENG-011, ENG-012, ENG-013, ENG-015, PROC-006, PROC-007, PROC-009, PROC-010, PROC-011, PROC-013, FLAG-001, FLAG-002, FLAG-003, FLAG-004, FLAG-006, FLAG-007, FLAG-009, FLAG-010, FLAG-013, CMD-001, CMD-002, CMD-003, CMD-004, CMD-005, TERM-001, TERM-002, TERM-003, TERM-005, RES-001, RES-002, RES-006, DEV-001, DEV-002 |
 | 3 | 15 | 2 | 1 | 18 | ENG-008, ENG-014, ENG-016, ENG-017, FLAG-011, CMD-006, CMD-007, RES-003, RES-004, MDL-001, MDL-002, SMK-001, DEV-004, DIST-001, DIST-002, DIST-003, DIST-005, DIST-006 |
 | 4 | 13 | 2 | 0 | 15 | MDL-003, MDL-004, MDL-005, MDL-006, MDL-007, MDL-008, MDL-009, MDL-010, MDL-011, MDL-012, MDL-013, MDL-014, MDL-015, MDL-016, MDL-017 |
@@ -418,6 +418,7 @@ Nur Requirements mit Phase (Datei 18), ohne verworfene und zurückgestellte.
 | ENG-030 | Prüfungen des Rechners als Rezeptdaten | MUSS | 10 | neutral | Entwurf | 8 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | ENG-031 | llama.cpp als weitere Engine | MUSS | 13 | llama.cpp | Entwurf | 7 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | ENG-032 | Radiance im Container | MUSS | 13 | Radiance | Entwurf | 6 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
+| ENG-033 | Selbstheilung des Endpunkts der Container-Laufzeit | MUSS | 13 | neutral | Entwurf | 6 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | PROC-001 | Server starten | MUSS | 1 | neutral | Entwurf | 4 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | PROC-002 | Server beenden | MUSS | 1 | neutral | Entwurf | 5 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | PROC-003 | Zustandsmodell | MUSS | 1 | neutral | Entwurf | 5 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |

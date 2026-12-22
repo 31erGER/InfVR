@@ -552,6 +552,20 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
 - **Abhängigkeiten:** ENG-023, ENG-025, ENG-026, ENG-027, ENG-028, START-007
 - **Quelle:** Auftraggeber am 16.12.2026 (`docs/Radiance-auf-Kubuntu-26-einrichten.md`) · https://codeberg.org/StillDeadcode/radiance · Spec v1.12 §6 · E-036
 
+### ENG-033 — Selbstheilung des Endpunkts der Container-Laufzeit
+- **Priorität:** MUSS  ·  **Phase:** 13  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
+- **Anforderung:** WENN ein Image einer Container-Installation im Endpunkt der Laufzeit nicht vorhanden ist, den das Kommandozeilenprogramm der Laufzeit gerade verwendet, DANN MUSS das System nach ihm in den übrigen lokalen Endpunkten derselben Laufzeit suchen und es bei gefundenem Image dort starten, ohne die Konfiguration des Benutzers zu verändern (kein anderer Endpunkt wird aktiv, keine Konfigurationsdatei wird geschrieben). Gilt für den Start, das Registrieren eines Images (ENG-025/AK1) und das Entfernen verbliebener Container (ENG-025/AK4).
+- **Akzeptanzkriterien:**
+  - AK1: Nur bei `docker` gelten Endpunkte als Kontexte: der Endpunkt `default` (Engine der Distribution) und die unter `~/.docker/contexts/meta` gespeicherten Kontexte (Name und Endpunkt aus der Meta-Datei); der gerade aktive Kontext ist kein Kandidat. Andere Laufzeitprogramme haben keine Kandidaten und werden wie bisher aufgerufen.
+  - AK2: Ist das Engine-Image im aktiven Endpunkt nicht vorhanden, fragt das System die Kandidatenendpunkte nacheinander ab (nur lokale Abfragen, ohne Netz) und wählt den ersten, auf dem das Image vorhanden ist; die Meldung des Starts (bzw. der Registrierung) nennt den verwendeten Endpunkt.
+  - AK3: Ist das Image auf keinem Endpunkt vorhanden, verweigert der Start wie bisher mit der Meldung, das Image sei nicht vorhanden (ENG-027/AK3); es wird nichts von selbst geladen.
+  - AK4: Ist das Image im aktiven Endpunkt vorhanden, werden keine weiteren Endpunkte abgefragt und es erscheint kein Endpunkt in der Befehlszeile (Verhalten wie bisher).
+  - AK5: Der Engine-Prozess und alle Steuerungen für ihn (Stopp, Entfernen, Reste beim Dienststart) verwenden denselben Endpunkt, den der Start gewählt hat; er wird nur als Parameter an das Laufzeitprogramm übergeben, nie in die Konfiguration des Benutzers geschrieben.
+  - AK6: Das Entfernen verbliebener Container beim Dienststart (ENG-025/AK4) fragt alle Endpunkte ab, damit auch Container, die auf einem anderen Endpunkt verblieben sind, entfernt werden.
+- **Details:** Anlass: Ein Rechner mit Docker Desktop wechselte nach dem Neustart den aktiven Kontext zurück auf die virtuelle Maschine, während das Engine-Image in der Engine der Distribution lag; der Start scheiterte, obwohl das Image auf dem Rechner vorhanden war. Die Systemprüfung kennt den Mangel seit E-044 und bietet die Umstellung an; dieser Punkt heilt den Betrieb zusätzlich aus, ohne etwas zu verändern. Die Kontext-Meta-Dateien werden nur gelesen. `podman` hat keine solchen Kontexte und bleibt unverändert. Ungeprüft bis zum Test auf dem Zielrechner: Verhalten von `docker context show` und der Meta-Dateien in den dort eingesetzten Versionen.
+- **Abhängigkeiten:** ENG-025, ENG-027
+- **Quelle:** Auftraggeber am 22.12.2026 (Fehlanzeige beim Start nach Neustart) · E-047
+
 ## Prozesssteuerung
 
 ### PROC-001 — Server starten

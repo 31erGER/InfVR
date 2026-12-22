@@ -5,4 +5,8 @@ import type { PrereqResult } from "./PrereqResult";
 /**
  * Antwort auf `engines.register` (ENG-006, ENG-015/AK1).
  */
-export type RegisterResponse = { installation: EngineInstallation, prerequisites: Array<PrereqResult>, };
+export type RegisterResponse = { installation: EngineInstallation, prerequisites: Array<PrereqResult>, 
+/**
+ * Hinweis, etwa der Endpunkt, auf dem das Image gefunden wurde (ENG-033/AK2)
+ */
+notice?: string, };

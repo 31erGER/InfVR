@@ -47,6 +47,23 @@ impl CliRuntime {
     }
 }
 
+impl CliRuntime {
+    /// Präfix der Aufrufe an den gewählten Endpunkt (Docker-Kontext) (ENG-033/AK5)
+    fn ctx_args(context: Option<&str>) -> Vec<String> {
+        context.map_or_else(Vec::new, |c| vec!["--context".to_string(), c.to_string()])
+    }
+
+    /// Name des aktiven Kontexts der Laufzeit (`docker context show`); bei Laufzeiten
+    /// ohne Kontexte oder ohne Antwort: `None` (ENG-033/AK1)
+    pub fn active_context(&self) -> Option<String> {
+        self.call(&["context", "show"], SHORT)
+            .ok()
+            .filter(|o| o.success())
+            .map(|o| o.stdout.trim().to_string())
+            .filter(|s| !s.is_empty())
+    }
+}
+
 impl ContainerRuntime for CliRuntime {
     fn version(&self) -> Result<String, String> {
         let out = self
@@ -77,7 +94,18 @@ impl ContainerRuntime for CliRuntime {
     }
 
     fn image(&self, image: &str) -> Result<Option<ImageInfo>, String> {
-        let out = self.call(&["image", "inspect", image], SHORT)?;
+        self.image_in(None, image)
+    }
+
+    fn image_in(&self, context: Option<&str>, image: &str) -> Result<Option<ImageInfo>, String> {
+        let mut args = Self::ctx_args(context);
+        args.extend([
+            "image".to_string(),
+            "inspect".to_string(),
+            image.to_string(),
+        ]);
+        let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+        let out = self.call(&refs, SHORT)?;
         if out.success() {
             return parse_image_inspect(&out.stdout)
                 .map(Some)
@@ -95,16 +123,27 @@ impl ContainerRuntime for CliRuntime {
     }
 
     fn stop(&self, name: &str, grace_s: u64) -> Result<(), String> {
+        self.stop_in(None, name, grace_s)
+    }
+
+    fn stop_in(&self, context: Option<&str>, name: &str, grace_s: u64) -> Result<(), String> {
         let secs = grace_s.to_string();
-        self.checked(
-            &["stop", "-t", &secs, name],
-            Duration::from_secs(grace_s + 30),
-        )
-        .map(|_| ())
+        let mut args = Self::ctx_args(context);
+        args.extend(["stop".to_string(), "-t".to_string(), secs, name.to_string()]);
+        let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+        self.checked(&refs, Duration::from_secs(grace_s + 30))
+            .map(|_| ())
     }
 
     fn remove(&self, name: &str) -> Result<bool, String> {
-        let out = self.call(&["rm", "-f", name], SHORT)?;
+        self.remove_in(None, name)
+    }
+
+    fn remove_in(&self, context: Option<&str>, name: &str) -> Result<bool, String> {
+        let mut args = Self::ctx_args(context);
+        args.extend(["rm".to_string(), "-f".to_string(), name.to_string()]);
+        let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+        let out = self.call(&refs, SHORT)?;
         if out.success() {
             return Ok(true);
         }
@@ -124,8 +163,20 @@ impl ContainerRuntime for CliRuntime {
     }
 
     fn list(&self, label: &str) -> Result<Vec<String>, String> {
+        self.list_in(None, label)
+    }
+
+    fn list_in(&self, context: Option<&str>, label: &str) -> Result<Vec<String>, String> {
         let filter = format!("label={label}");
-        let out = self.checked(&["ps", "-aq", "--filter", &filter], SHORT)?;
+        let mut args = Self::ctx_args(context);
+        args.extend([
+            "ps".to_string(),
+            "-aq".to_string(),
+            "--filter".to_string(),
+            filter,
+        ]);
+        let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+        let out = self.checked(&refs, SHORT)?;
         Ok(out
             .stdout
             .lines()

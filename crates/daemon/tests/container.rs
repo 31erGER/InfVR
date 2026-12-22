@@ -100,6 +100,7 @@ impl Env {
             osrelease: PathBuf::from("/nicht-vorhanden/osrelease"),
             container_programs: Vec::new(),
             terminal: Default::default(),
+            docker_contexts_meta: root.join("docker-contexts"),
         });
         Env {
             root,
@@ -117,6 +118,62 @@ impl Env {
     fn pull(&self, image: &str) {
         let out = self.docker(&["pull", image]);
         assert!(out.status.success(), "{out:?}");
+    }
+
+    /// Zweiter Endpunkt („default“) mit eigenem Zustand; der aktive Endpunkt heißt
+    /// `active` (ENG-033). Der Wrapper kennt dann beide Zustände.
+    fn two_endpoints(&mut self, active: &str) {
+        let default_rt = self.root.join("rt-default");
+        std::fs::create_dir_all(&default_rt).unwrap();
+        std::fs::write(self.rt.join("active"), active).unwrap();
+        std::fs::write(
+            &self.docker,
+            format!(
+                "#!/bin/sh\nexport MOCK_CONTAINER_STATE='{}'\nexport MOCK_CONTAINER_STATE_DEFAULT='{}'\nexport MOCK_CONTAINER_ENGINE='{}'\nexport MOCK_PULL_DELAY_MS=0\nexec '{}' \"$@\"\n",
+                self.rt.display(),
+                default_rt.display(),
+                sibling("mock-engine").display(),
+                sibling("mock-container").display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&self.docker, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    /// Pullt ein Image direkt in den genannten Zustandsordner
+    fn pull_into(&self, state: &Path, image: &str) {
+        let out = Command::new(sibling("mock-container"))
+            .env("MOCK_CONTAINER_STATE", state)
+            .env("MOCK_CONTAINER_ENGINE", sibling("mock-engine"))
+            .env("MOCK_PULL_DELAY_MS", "0")
+            .args(["pull", image])
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{:?}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
+    /// Aufrufe, die im Zustand des Endpunkts „default“ vermerkt sind (ENG-033)
+    fn default_calls(&self) -> Vec<Vec<String>> {
+        std::fs::read_to_string(self.root.join("rt-default/calls.log"))
+            .unwrap_or_default()
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect()
+    }
+
+    /// Container im Zustand des Endpunkts „default"
+    fn default_running(&self, name: &str) -> bool {
+        self.root.join("rt-default/containers").join(name).exists()
+    }
+
+    /// Vermerkte Aufrufe beider Endpunkte leeren (nur für die Tests, ENG-033)
+    fn clear_calls(&self) {
+        let _ = std::fs::write(self.rt.join("calls.log"), "");
+        let _ = std::fs::write(self.root.join("rt-default/calls.log"), "");
     }
 
     /// Alle Aufrufe der Laufzeit bisher
@@ -742,4 +799,266 @@ default = "Modulparameter setzen und neu starten."
     env.wait(StateKind::Ready).await;
     env.call("stop", Value::Null).await.unwrap();
     env.wait(StateKind::Idle).await;
+}
+
+/// ENG-033/AK2, AK5: Das Image liegt nur auf dem Endpunkt „default“, während die Laufzeit
+/// den Kontext „desktop“ aktiv hat. Registrierung, Start, Stopp und Entfernen laufen auf
+/// „default“, ohne dass sich der aktive Kontext ändert; Start und Registrierung nennen
+/// den Endpunkt.
+#[tokio::test]
+async fn eng_033_ak2_ak5_image_nur_auf_anderem_endpunkt() {
+    let mut env = Env::new("fallback");
+    env.two_endpoints("desktop");
+    env.pull_into(&env.root.join("rt-default"), "example/mock:1");
+
+    let v = env.register("example/mock:1", "").await.unwrap();
+    assert!(
+        v["notice"].as_str().is_some_and(|n| n.contains("default")),
+        "{v}"
+    );
+    let port = free_port();
+    let p = preset(id_of(&v), port);
+
+    let result = env
+        .call("server.start", json!({ "preset": p }))
+        .await
+        .unwrap();
+    let warnings = result["warnings"].as_array().unwrap();
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w.as_str().is_some_and(|w| w.contains("default"))),
+        "{warnings:?}"
+    );
+    env.wait(StateKind::Ready).await;
+
+    // Der Startbefehl trug den Endpunkt (nicht der Prüfaufruf der Registrierung, der kein
+    // `--name` trägt)
+    let dcalls = env.default_calls();
+    let run = dcalls
+        .iter()
+        .find(|c| {
+            body(c).first().map(String::as_str) == Some("run") && c.iter().any(|a| a == "--name")
+        })
+        .cloned()
+        .expect("run auf dem Endpunkt „default“");
+    assert_eq!(
+        &run[0..2],
+        &["--context".to_string(), "default".to_string()],
+        "{run:?}"
+    );
+    let name = name_in(&run[2..].join(" "));
+    assert!(env.default_running(&name), "Container läuft auf „default“");
+
+    // Der aktive Endpunkt wurde nicht zum Starten benutzt und nicht verändert
+    assert!(
+        env.calls()
+            .iter()
+            .all(|c| c.first().map(String::as_str) != Some("run")),
+        "{:?}",
+        env.calls()
+    );
+    let active = env.docker(&["context", "show"]);
+    assert_eq!(String::from_utf8_lossy(&active.stdout).trim(), "desktop");
+
+    // Stopp und Entfernen nutzen denselben Endpunkt
+    env.call("stop", Value::Null).await.unwrap();
+    env.wait(StateKind::Idle).await;
+    let calls = env.default_calls();
+    assert!(
+        calls
+            .iter()
+            .any(|c| body(c).first().map(String::as_str) == Some("stop")),
+        "{calls:?}"
+    );
+    assert!(
+        calls.iter().any(|c| body(c) == ["rm", "-f", name.as_str()]),
+        "{calls:?}"
+    );
+    assert!(!env.default_running(&name));
+}
+
+/// Entfernt das Präfix `--context <name>` aus einem vermerkten Aufruf: mock-container
+/// vermerkt die rohen Argumente, Aufrufe ohne Endpunkt beginnen direkt mit dem Befehl
+/// (ENG-033).
+fn body(c: &[String]) -> &[String] {
+    match c.first().map(String::as_str) {
+        Some("--context") if c.len() > 2 => &c[2..],
+        _ => c,
+    }
+}
+
+/// ENG-033/AK1: Kontexte aus den Meta-Dateien werden entdeckt; das Image liegt auf einem
+/// entdeckten Kontext, nicht auf „default“.
+#[tokio::test]
+async fn eng_033_ak1_kontexte_aus_den_meta() {
+    let mut env = Env::new("meta");
+    env.two_endpoints("desktop");
+    let other_rt = env.root.join("rt-other");
+    std::fs::create_dir_all(&other_rt).unwrap();
+    // Wrapper ergänzt um den zweiten Kandidaten
+    std::fs::write(
+        &env.docker,
+        format!(
+            "#!/bin/sh\nexport MOCK_CONTAINER_STATE='{}'\nexport MOCK_CONTAINER_STATE_DEFAULT='{}'\nexport MOCK_CONTAINER_STATE_OTHER='{}'\nexport MOCK_CONTAINER_ENGINE='{}'\nexport MOCK_PULL_DELAY_MS=0\nexec '{}' \"$@\"\n",
+            env.rt.display(),
+            env.root.join("rt-default").display(),
+            other_rt.display(),
+            sibling("mock-engine").display(),
+            sibling("mock-container").display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&env.docker, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let meta = env.root.join("docker-contexts");
+    for ctx in ["default", "desktop", "other"] {
+        let dir = meta.join(ctx);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("meta.json"),
+            format!(
+                r#"{{"Name":"{ctx}","Metadata":{{}},"Endpoints":{{"docker":{{"Host":"unix:///socket/{ctx}"}}}}}}"#
+            ),
+        )
+        .unwrap();
+    }
+    env.pull_into(&other_rt, "example/mock:1");
+
+    let v = env.register("example/mock:1", "").await.unwrap();
+    assert!(
+        v["notice"].as_str().is_some_and(|n| n.contains("other")),
+        "{v}"
+    );
+    let p = preset(id_of(&v), free_port());
+    let r = env
+        .call("server.start", json!({ "preset": p }))
+        .await
+        .unwrap();
+    assert!(r["warnings"].to_string().contains("other"), "{r}");
+    env.wait(StateKind::Ready).await;
+    env.call("stop", Value::Null).await.unwrap();
+    env.wait(StateKind::Idle).await;
+}
+
+/// ENG-033/AK3: Ist das Image auf keinem Endpunkt vorhanden, verweigert der Start mit der
+/// gewohnten Meldung; geladen wird nichts.
+#[tokio::test]
+async fn eng_033_ak3_image_uberall_fehlend() {
+    let mut env = Env::new("nowhere");
+    env.two_endpoints("desktop");
+    env.pull_into(&env.root.join("rt-default"), "example/mock:1");
+    let v = env.register("example/mock:1", "").await.unwrap();
+    // danach verschwindet das Image vom einzigen Endpunkt, auf dem es liegt
+    env.docker(&["--context", "default", "image", "rm", "example/mock:1"]);
+    env.clear_calls();
+    let p = preset(id_of(&v), free_port());
+    let e = env
+        .call("server.start", json!({ "preset": p }))
+        .await
+        .unwrap_err();
+    assert!(e.contains("nicht vorhanden") && e.contains("laden"), "{e}");
+    // Der eigentliche Start trägt `--name`; die Prüfaufrufe der Schema-Ermittlung nicht
+    let base = env.calls();
+    let other = env.default_calls();
+    let started = base
+        .iter()
+        .chain(other.iter())
+        .any(|c| c.iter().any(|a| a == "--name"));
+    assert!(
+        !started,
+        "es wurde nichts gestartet: {:?} {:?}",
+        base, other
+    );
+}
+
+/// ENG-033/AK4: Liegt das Image im aktiven Endpunkt, bleibt alles wie bisher – es wird
+/// kein Endpunkt abgefragt und keiner in die Befehlszeile geschrieben.
+#[tokio::test]
+async fn eng_033_ak4_kein_endpunkt_wenn_image_da() {
+    let mut env = Env::new("aktuell");
+    env.two_endpoints("desktop");
+    env.pull("example/mock:1");
+    let v = env.register("example/mock:1", "").await.unwrap();
+    assert!(v["notice"].is_null(), "{v}");
+    let p = preset(id_of(&v), free_port());
+    env.call("server.start", json!({ "preset": p }))
+        .await
+        .unwrap();
+    env.wait(StateKind::Ready).await;
+    let calls = env.calls();
+    let run = calls
+        .iter()
+        .find(|c| c.first().map(String::as_str) == Some("run"))
+        .cloned()
+        .expect("run im aktiven Endpunkt");
+    assert!(!run.iter().any(|a| a == "--context"), "{run:?}");
+    // Es wurde kein anderer Endpunkt abgefragt
+    assert!(
+        env.default_calls()
+            .iter()
+            .all(|c| !c.iter().any(|a| a == "inspect" || a == "pull")),
+        "Kein Endpunkt sollte abgefragt werden, {:?}",
+        env.default_calls()
+    );
+    env.call("stop", Value::Null).await.unwrap();
+    env.wait(StateKind::Idle).await;
+}
+
+/// ENG-033/AK1: Andere Laufzeitprogramme als `docker` haben keine Kandidatenendpunkte;
+/// ohne das Image im aktiven Endpunkt scheitert die Registrierung.
+#[tokio::test]
+async fn eng_033_ak1_andere_laufzeit_ohne_kandidaten() {
+    let mut env = Env::new("podman");
+    env.two_endpoints("desktop");
+    env.pull_into(&env.root.join("rt-default"), "example/mock:1");
+    // dieselbe simulierte Laufzeit, aber als `podman` benannt
+    let podman = env.root.join("podman");
+    std::fs::copy(&env.docker, &podman).unwrap();
+    std::fs::set_permissions(&podman, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let e = env
+        .call(
+            "engines.register",
+            json!({
+                "image": "example/mock:1",
+                "name": "Mock im Container",
+                "kind": "mock",
+                "container_program": podman.display().to_string(),
+                "options": ""
+            }),
+        )
+        .await
+        .unwrap_err();
+    assert!(e.contains("nicht vorhanden") && e.contains("laden"), "{e}");
+}
+
+/// ENG-033/AK6: Reste früherer Läufe werden auch von anderen Endpunkten entfernt.
+#[tokio::test]
+async fn eng_033_ak6_reste_auf_anderem_endpunkt() {
+    let mut env = Env::new("reste-ctx");
+    env.two_endpoints("desktop");
+    env.pull_into(&env.root.join("rt-default"), "example/mock:1");
+    let v = env.register("example/mock:1", "").await.unwrap();
+    let p = preset(id_of(&v), free_port());
+    let name = name_in(&preview(&env, &p, false).await);
+    let service = name.trim_start_matches("infvr-engine-").to_string();
+
+    // Rest auf dem Endpunkt „default“ mit der Marke dieses Dienstes
+    let child = Command::new("sleep")
+        .arg("300")
+        .process_group(0)
+        .spawn()
+        .unwrap();
+    let pid = child.id();
+    let dir = env.root.join("rt-default/containers");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(&name), format!("{pid}\ninfvr.dienst={service}\n")).unwrap();
+    env.children.push(child);
+
+    let removed = env.app.remove_container_leftovers().await;
+    assert!(removed.iter().any(|n| n == &name), "{removed:?}");
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+    while env.default_running(&name) && tokio::time::Instant::now() < deadline {
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert!(!env.default_running(&name), "Rest läuft noch");
 }

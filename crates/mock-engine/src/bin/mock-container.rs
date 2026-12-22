@@ -18,6 +18,13 @@
 //! simulierte Engine); `MOCK_PULL_DELAY_MS` Abstand der Zeilen von `pull` (Vorgabe 20);
 //! `MOCK_CONTAINER_VERSION` Version (Vorgabe 29.1.3).
 //!
+//! Endpunkte (Kontexte, ENG-033): `--context <name>` wählt den Endpunkt, `context show`
+//! nennt den aktiven (Datei `active` im Zustandsverzeichnis, Vorgabe `default`). Für einen
+//! Endpunkt mit eigenem Zustand steht die Umgebungsvariable `MOCK_CONTAINER_STATE_<NAME>`
+//! bereit (Name groß, Nicht-Buchstaben/Ziffern als `_`); sonst gilt der Basiszustand.
+//! Die Schalter `denied`/`unavailable` wirken je Endpunkt auch mit Präfix
+//! (`<name>-denied`, `<name>-unavailable`), wie schon `default-` für die Systemprüfung (E-044).
+//!
 //! `run` startet die Engine in eigener Prozessgruppe, wie ein Container außerhalb des Baums
 //! des Aufrufers; SIGTERM und SIGINT reicht es weiter (wie `--sig-proxy`). Wird `run` hart
 //! beendet, läuft die Engine weiter, bis `stop` oder `rm -f` sie beendet. Mit `-p A:H:C`
@@ -67,7 +74,24 @@ const WITH_VALUE: &[&str] = &[
     "-w",
 ];
 
-fn state() -> PathBuf {
+/// Zustandsverzeichnis des gewählten Endpunkts (Kontext); ohne eigene Umgebungsvariable
+/// der Basiszustand (ENG-033)
+fn state(context: Option<&str>) -> PathBuf {
+    if let Some(c) = context {
+        let key: String = c
+            .chars()
+            .map(|ch| {
+                if ch.is_ascii_alphanumeric() {
+                    ch.to_ascii_uppercase()
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        if let Some(dir) = std::env::var_os(format!("MOCK_CONTAINER_STATE_{key}")) {
+            return PathBuf::from(dir);
+        }
+    }
     match std::env::var_os("MOCK_CONTAINER_STATE") {
         Some(dir) => PathBuf::from(dir),
         None => {
@@ -127,14 +151,26 @@ fn container(dir: &Path, name: &str) -> Option<(i32, String)> {
     Some((pid, lines.next().unwrap_or_default().to_string()))
 }
 
-fn unavailable(dir: &Path) -> bool {
-    if dir.join("denied").exists() {
+/// Erreichbarkeit des Endpunkts; Schalter mit Endpunkt-Präfix gelten nur für ihn (ENG-033)
+fn unavailable(dir: &Path, context: Option<&str>) -> bool {
+    let flag = |name: &str| dir.join(name).exists();
+    let (denied, unavailable) = match context {
+        None => (flag("denied"), flag("unavailable")),
+        Some(p) => {
+            let p = p.to_ascii_lowercase();
+            (
+                flag(&format!("{p}-denied")) || flag("denied"),
+                flag(&format!("{p}-unavailable")) || flag("unavailable"),
+            )
+        }
+    };
+    if denied {
         eprintln!(
             "permission denied while trying to connect to the Docker daemon socket at unix:///var/run/docker.sock"
         );
         return true;
     }
-    if dir.join("unavailable").exists() {
+    if unavailable {
         eprintln!(
             "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?"
         );
@@ -144,25 +180,27 @@ fn unavailable(dir: &Path) -> bool {
 }
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let dir = state();
-    log_call(&dir, &args);
+    let raw: Vec<String> = std::env::args().skip(1).collect();
+    let mut args = raw.clone();
+    // `--context <name>` wählt den Endpunkt; es darf an jeder Stelle stehen (ENG-033)
+    let mut context: Option<String> = None;
+    let mut i = 0;
+    while i < args.len() {
+        if args[i] == "--context" && i + 1 < args.len() {
+            context = Some(args[i + 1].clone());
+            args.remove(i);
+            args.remove(i);
+        } else {
+            i += 1;
+        }
+    }
+    let dir = state(context.as_deref());
+    // rohe Argumente (mit `--context`), damit die Tests den Endpunkt belegen können
+    log_call(&dir, &raw);
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     match words.as_slice() {
-        ["--context", "default", "version", "--format", _] => {
-            if dir.join("default-denied").exists() {
-                eprintln!(
-                    "permission denied while trying to connect to the Docker daemon socket at unix:///var/run/docker.sock"
-                );
-                return ExitCode::from(1);
-            }
-            if dir.join("default-unavailable").exists() {
-                eprintln!(
-                    "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?"
-                );
-                return ExitCode::from(1);
-            }
-            if unavailable(&dir) {
+        ["version", "--format", _] => {
+            if unavailable(&dir, context.as_deref()) {
                 return ExitCode::from(1);
             }
             println!(
@@ -171,18 +209,17 @@ fn main() -> ExitCode {
             );
             ExitCode::SUCCESS
         }
-        ["version", "--format", _] => {
-            if unavailable(&dir) {
-                return ExitCode::from(1);
-            }
+        ["context", "show"] => {
             println!(
                 "{}",
-                std::env::var("MOCK_CONTAINER_VERSION").unwrap_or_else(|_| "29.1.3".into())
+                fs::read_to_string(dir.join("active"))
+                    .unwrap_or_else(|_| "default".into())
+                    .trim()
             );
             ExitCode::SUCCESS
         }
         ["info", "--format", format] => {
-            if unavailable(&dir) {
+            if unavailable(&dir, context.as_deref()) {
                 return ExitCode::from(1);
             }
             if format.contains("OperatingSystem") {
@@ -197,7 +234,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         ["image", "inspect", image] => {
-            if unavailable(&dir) {
+            if unavailable(&dir, context.as_deref()) {
                 return ExitCode::from(1);
             }
             match find_image(&dir, image) {
@@ -237,7 +274,7 @@ fn main() -> ExitCode {
                 }
             }
         }
-        ["pull", image] => pull(&dir, image),
+        ["pull", image] => pull(&dir, image, context.as_deref()),
         ["stop", "-t", secs, name] => stop(&dir, name, secs.parse().unwrap_or(10)),
         ["rm", "-f", name] => {
             match container(&dir, name) {
@@ -265,7 +302,7 @@ fn main() -> ExitCode {
             }
             ExitCode::SUCCESS
         }
-        ["run", ..] => run(&dir, &args[1..]),
+        ["run", ..] => run(&dir, &args[1..], context.as_deref()),
         _ => {
             eprintln!("mock-container: unbekannter Aufruf {args:?}");
             ExitCode::from(2)
@@ -285,8 +322,8 @@ fn find_image(dir: &Path, image: &str) -> Option<String> {
         .find(|text| text.contains(&format!("\"{image}\"")))
 }
 
-fn pull(dir: &Path, image: &str) -> ExitCode {
-    if unavailable(dir) {
+fn pull(dir: &Path, image: &str, context: Option<&str>) -> ExitCode {
+    if unavailable(dir, context) {
         return ExitCode::from(1);
     }
     let delay = Duration::from_millis(
@@ -446,8 +483,8 @@ fn parse_run(args: &[String]) -> Result<RunOpts, String> {
     Err("kein Image angegeben".into())
 }
 
-fn run(dir: &Path, args: &[String]) -> ExitCode {
-    if unavailable(dir) {
+fn run(dir: &Path, args: &[String], context: Option<&str>) -> ExitCode {
+    if unavailable(dir, context) {
         return ExitCode::from(125);
     }
     let o = match parse_run(args) {

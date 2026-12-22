@@ -2273,8 +2273,10 @@ impl App {
         adapter: &dyn EngineAdapter,
     ) -> Result<ParamSchema, RemoteError> {
         let fallback = self.recipe_fallback(inst, adapter);
+        // ENG-033: das Image kann auf einem anderen Endpunkt der Laufzeit liegen
+        let context = self.image_endpoint(inst);
         self.cache()
-            .get_with(adapter, inst, false, fallback)
+            .get_with(adapter, inst, false, fallback, context.as_deref())
             .map(|o| o.schema)
             .map_err(io)
     }
@@ -2358,6 +2360,8 @@ impl App {
         &self,
         preset: &ServerPreset,
         reveal: Reveal,
+        // gewählter Endpunkt der Container-Laufzeit; `None`: der aktive (ENG-033/AK5)
+        container_context: Option<&str>,
     ) -> Result<(LaunchPlan, Vec<String>, ParamSchema), RemoteError> {
         let (inst, adapter) = self.install(preset.engine_id)?;
         let schema = self.schema_of(&inst, adapter.as_ref())?;
@@ -2413,6 +2417,7 @@ impl App {
                 &profile,
                 config_path.as_deref(),
                 &secret_names,
+                container_context,
             )?
         };
         Ok((plan, secret_values, schema))
@@ -2463,9 +2468,14 @@ impl App {
             } else {
                 Vec::new()
             };
-            let (display, _, _) = app.plan(&p, Reveal::Mask)?;
-            let (plan, mask, _) = app.plan(&p, Reveal::Real)?;
+            // ENG-033/AK2, AK5: zuerst die Prüfung vor dem Start – sie kann den Endpunkt
+            // der Laufzeit wählen; die Befehle danach tragen ihn
             let container = app.container_start(&inst, adapter.as_ref(), &p.settings)?;
+            let context = container
+                .as_ref()
+                .and_then(|c| c.control.context.as_deref());
+            let (display, _, _) = app.plan(&p, Reveal::Mask, context)?;
+            let (plan, mask, _) = app.plan(&p, Reveal::Real, context)?;
             let mut prereqs = app.start_prerequisites(&inst, adapter.as_ref());
             // ENG-031/AK3
             prereqs.1.extend(adapter.start_hints(&p.settings));
@@ -3222,7 +3232,7 @@ impl App {
                 let P { preset, kind } = params(p)?;
                 let app = self.clone();
                 blocking(move || {
-                    let (plan, _, _) = app.plan(&preset, Reveal::Mask)?;
+                    let (plan, _, _) = app.plan(&preset, Reveal::Mask, None)?;
                     let config_path = app.config_path();
                     let export = match kind {
                         ExportKind::ShellScript => export_shell(&preset.name, &plan, &config_path),
@@ -3338,7 +3348,7 @@ impl App {
                 let app = self.clone();
                 blocking(move || {
                     let mode = if reveal { Reveal::Real } else { Reveal::Mask };
-                    let (plan, _, _) = app.plan(&preset, mode)?;
+                    let (plan, _, _) = app.plan(&preset, mode, None)?;
                     to_value(Preview {
                         line: plan.command.to_shell_line(),
                         segments: plan.command.segments,
@@ -3701,6 +3711,7 @@ impl App {
                     return to_value(RegisterResponse {
                         installation: inst,
                         prerequisites,
+                        notice: None,
                     });
                 }
                 Err(e) => causes.push(format!("{}: {e}", adapter.profile().title)),
@@ -3715,9 +3726,17 @@ impl App {
     fn schema(&self, id: Uuid, refresh: bool) -> Result<Value, RemoteError> {
         let (mut inst, adapter) = self.install(id)?;
         let fallback = self.recipe_fallback(&inst, adapter.as_ref());
+        // ENG-033: das Image kann auf einem anderen Endpunkt der Laufzeit liegen
+        let context = self.image_endpoint(&inst);
         let outcome = self
             .cache()
-            .get_with(adapter.as_ref(), &inst, refresh, fallback)
+            .get_with(
+                adapter.as_ref(),
+                &inst,
+                refresh,
+                fallback,
+                context.as_deref(),
+            )
             .map_err(io)?;
         if outcome.version != inst.detected_version || outcome.fingerprint != inst.fingerprint {
             inst.detected_version = outcome.version.clone();

@@ -50,6 +50,7 @@ Erzeugt von `_tools/build-index.ps1` — nicht von Hand bearbeiten. Regeln und V
 | [E-044](044-systempruefung-und-docker-bei-installation.md) | Systemprüfung entlasten, Docker Desktop bei Installation sperren | 18.12.2026 | angenommen | Auftraggeber (im Plan vom 18.12.2026 freigegeben); Einzelheiten von Claude | – |
 | [E-045](045-marketplace-aktualisierung-und-muse-glimmer.md) | Marketplace-Aktualisierung, Hugging-Face-Entdeckung und Muse Glimmer 1.5 30B | 21.12.2026 | angenommen | Auftraggeber (Rückfragen vom 21.12.2026); Einzelheiten von Antigravity | – |
 | [E-046](046-lokale-statistik-und-auswertung.md) | Lokale Statistik und Auswertung (`analytics.jsonl`, `STAT-001` bis `STAT-004`) | 21.12.2026 | angenommen | Auftraggeber (Planfreigabe am 21.12.2026); Einzelheiten von Antigravity | – |
+| [E-047](047-selfheilung-des-endpunkts-der-container-laufzeit.md) | Selbstheilung des Endpunkts der Container-Laufzeit | 22.12.2026 | vorgeschlagen | Claude (Vorschlag) | ja |
 
 ## Bestätigung des Auftraggebers offen
 
@@ -65,3 +66,4 @@ Erzeugt von `_tools/build-index.ps1` — nicht von Hand bearbeiten. Regeln und V
 - [E-035](035-begriffe-und-reiter.md) — „Template" statt „Preset", fünf Reiter
 - [E-037](037-werte-der-radiance-templates.md) — Werte der Radiance-Templates nach Modellkarte und Anleitung
 - [E-043](043-bedienkonzept-ein-steckplatz.md) — Bedienkonzept: ein Steckplatz, eine Hervorhebung
+- [E-047](047-selfheilung-des-endpunkts-der-container-laufzeit.md) — Selbstheilung des Endpunkts der Container-Laufzeit

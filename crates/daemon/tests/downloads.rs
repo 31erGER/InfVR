@@ -106,6 +106,7 @@ impl Env {
             osrelease: root.join("osrelease"),
             container_programs: vec![root.join("docker").display().to_string()],
             terminal: Default::default(),
+            docker_contexts_meta: root.join("docker-contexts"),
         });
         app
     }

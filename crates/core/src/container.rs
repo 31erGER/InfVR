@@ -235,6 +235,51 @@ pub fn missing_image(stderr: &str) -> bool {
         || s.contains("image not known")
 }
 
+/// Ein lokaler Endpunkt der Container-Laufzeit (ENG-033): Bei Docker der Name des Kontexts;
+/// `default` ist die Engine der Distribution.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RuntimeEndpoint {
+    pub name: String,
+}
+
+impl RuntimeEndpoint {
+    /// Engine der Distribution (Kontext `default`)
+    pub fn default_() -> Self {
+        Self {
+            name: "default".into(),
+        }
+    }
+}
+
+/// Liest die Meta-Datei eines Docker-Kontexts (`~/.docker/contexts/meta/*/meta.json`);
+/// für die Selbstheilung genügt der Name (ENG-033/AK1).
+pub fn parse_context_meta(text: &str) -> Option<RuntimeEndpoint> {
+    let value: serde_json::Value = serde_json::from_str(text).ok()?;
+    let name = value.get("Name")?.as_str()?.trim();
+    (!name.is_empty()).then(|| RuntimeEndpoint {
+        name: name.to_string(),
+    })
+}
+
+/// Kandidatenendpunkte der Selbstheilung (ENG-033/AK1): in der übergebenen Reihenfolge,
+/// ohne den aktuellen Endpunkt und ohne Duplikate.
+pub fn fallback_endpoints(
+    current: Option<&str>,
+    endpoints: Vec<RuntimeEndpoint>,
+) -> Vec<RuntimeEndpoint> {
+    let mut out: Vec<RuntimeEndpoint> = Vec::new();
+    for endpoint in endpoints {
+        if current.is_some_and(|c| c == endpoint.name) {
+            continue;
+        }
+        if out.iter().any(|e| e.name == endpoint.name) {
+            continue;
+        }
+        out.push(endpoint);
+    }
+    out
+}
+
 /// Schnittstelle zur Container-Laufzeit (ENG-025/AK7, Spec v1.10 §2.2). Die Umsetzung ruft
 /// das Kommandozeilenprogramm der Laufzeit auf; Tests verwenden ein simuliertes Programm.
 pub trait ContainerRuntime {
@@ -254,13 +299,38 @@ pub trait ContainerRuntime {
     fn list(&self, label: &str) -> Result<Vec<String>, String>;
     /// Image entfernen (ENG-028/AK3)
     fn remove_image(&self, image: &str) -> Result<(), String>;
+    /// Wie [`image`](Self::image), aber auf dem Endpunkt (Kontext) `context` (ENG-033/AK5)
+    fn image_in(&self, context: Option<&str>, image: &str) -> Result<Option<ImageInfo>, String> {
+        let _ = context;
+        self.image(image)
+    }
+    /// Wie [`stop`](Self::stop), aber auf dem Endpunkt (Kontext) `context` (ENG-033/AK5)
+    fn stop_in(&self, context: Option<&str>, name: &str, grace_s: u64) -> Result<(), String> {
+        let _ = context;
+        self.stop(name, grace_s)
+    }
+    /// Wie [`remove`](Self::remove), aber auf dem Endpunkt (Kontext) `context` (ENG-033/AK5)
+    fn remove_in(&self, context: Option<&str>, name: &str) -> Result<bool, String> {
+        let _ = context;
+        self.remove(name)
+    }
+    /// Wie [`list`](Self::list), aber auf dem Endpunkt (Kontext) `context` (ENG-033/AK5)
+    fn list_in(&self, context: Option<&str>, label: &str) -> Result<Vec<String>, String> {
+        let _ = context;
+        self.list(label)
+    }
 }
 
-/// Entfernt alle Container mit der Marke des Dienstes (ENG-025/AK4); Rückgabe: ihre Namen.
-pub fn remove_leftovers(rt: &dyn ContainerRuntime, service: &str) -> Result<Vec<String>, String> {
-    let names = rt.list(&label(service))?;
+/// Entfernt alle Container mit der Marke des Dienstes (ENG-025/AK4, ENG-033/AK6);
+/// Rückgabe: ihre Namen. `context`: Endpunkt der Laufzeit, `None`: der aktive.
+pub fn remove_leftovers(
+    rt: &dyn ContainerRuntime,
+    service: &str,
+    context: Option<&str>,
+) -> Result<Vec<String>, String> {
+    let names = rt.list_in(context, &label(service))?;
     for n in &names {
-        rt.remove(n)?;
+        rt.remove_in(context, n)?;
     }
     Ok(names)
 }
@@ -520,6 +590,8 @@ pub fn plan_container_launch(
     secret_names: &BTreeSet<String>,
     config_path: Option<&str>,
     stop_grace_override_ms: Option<u64>,
+    // gewählter Endpunkt der Laufzeit (Docker-Kontext); `None`: der aktive (ENG-033/AK5)
+    context: Option<&str>,
 ) -> Result<LaunchPlan, ContainerError> {
     // außen: Adresse und Port des Presets auf dem Rechner
     let outer = plan_launch(
@@ -571,6 +643,11 @@ pub fn plan_container_launch(
         kind: SegmentKind::Program,
         text: container.program.clone(),
     });
+    // ENG-033/AK5: der gewählte Endpunkt ist ein Parameter des Aufrufs, nie eine
+    // Konfigurationsänderung der Laufzeit
+    if let Some(c) = context {
+        flag(&mut seg, "--context", Some(c.to_string()));
+    }
     seg.push(Segment {
         kind: SegmentKind::Raw,
         text: "run".into(),

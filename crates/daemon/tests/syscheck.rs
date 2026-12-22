@@ -84,6 +84,7 @@ impl Env {
             osrelease: PathBuf::from("/nicht-vorhanden/osrelease"),
             container_programs: Vec::new(),
             terminal: Default::default(),
+            docker_contexts_meta: self.root.join("docker-contexts"),
         }
     }
 }

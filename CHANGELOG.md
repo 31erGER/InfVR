@@ -4,6 +4,17 @@ Alle wesentlichen Änderungen an InfVR werden in dieser Datei dokumentiert. Das 
 
 Neue Version setzen: `bash tools/version.sh patch|minor|major|<X.Y.Z>` (hält `Cargo.toml`, `Cargo.lock`, `crates/app-tauri/tauri.conf.json`, `frontend/package.json` und `frontend/package-lock.json` synchron).
 
+## [0.4.5] — 2026-12-22
+
+### Neu
+- **Selbstheilung des Endpunkts der Container-Laufzeit (`ENG-033`, `E-047`):** Ist das Image einer Container-Engine im aktiven Endpunkt der Container-Laufzeit nicht vorhanden (z. B. weil der aktive Docker-Kontext nach einem Neustart auf eine andere Engine zeigt), sucht InfVR die übrigen lokalen Endpunkte derselben Laufzeit (bei `docker` der Kontext `default` und die Kontexte aus `~/.docker/contexts/meta`) und startet die Engine dort, wo das Image vorhanden ist. Registrierung, Start, Stopp und Beseitigung von Restcontainern laufen gegen den gewählten Endpunkt; die Laufzeit-Konfiguration des Benutzers wird dabei nie verändert. Findet InfVR das Image nirgends, bleibt der bisherige Hinweis auf den Bezug unter „Engines“ oder „Modelle“ erhalten.
+
+### Geändert
+- **GPU-Belegung als Größe in der Anzeige:** Der GPU-Ring auf der Startseite zeigt neben dem Prozentsatz die belegte VRAM-Größe in gebräuchlicher Schreibweise (die Änderung stand im Vorfeld ohne Versionsbump im Commit „Release 0.4.4“).
+
+### Behoben
+- **Schema-Ermittlung im richtigen Endpunkt:** Auch die Registrierung und die Schema-/Versionsabfrage einer Container-Engine laufen, falls nötig, gegen den Endpunkt, in dem das Image vorhanden ist.
+
 ## [0.4.3] — 2026-12-21
 
 ### Geändert

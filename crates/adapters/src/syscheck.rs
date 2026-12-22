@@ -126,6 +126,9 @@ pub struct SystemEnv {
     pub container_programs: Vec<String>,
     /// Bildschirm und Terminal für Installationsbefehle (START-008/AK5)
     pub terminal: crate::terminal::TerminalEnv,
+    /// Ort der Meta-Dateien der Docker-Kontexte (`~/.docker/contexts/meta`); wird nur
+    /// gelesen, für die Endpunkt-Selbstheilung (ENG-033/AK1)
+    pub docker_contexts_meta: PathBuf,
 }
 
 /// Ort der Modellordner im Container (Spec v1.4 §4).
@@ -133,6 +136,7 @@ pub const MODEL_ROOT: &str = "/modelle";
 
 impl SystemEnv {
     pub fn detect() -> Self {
+        let home = std::env::var("HOME").unwrap_or_default();
         SystemEnv {
             container: std::env::var("INFVR_CONTAINER").is_ok_and(|v| v == "1"),
             dev_root: "/dev".into(),
@@ -142,6 +146,7 @@ impl SystemEnv {
             osrelease: "/proc/sys/kernel/osrelease".into(),
             container_programs: vec![infvr_core::container::DEFAULT_PROGRAM.into()],
             terminal: crate::terminal::TerminalEnv::detect(),
+            docker_contexts_meta: PathBuf::from(home).join(".docker/contexts/meta"),
         }
     }
 }

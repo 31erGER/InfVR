@@ -77,17 +77,20 @@ impl SchemaCache {
         inst: &EngineInstallation,
         refresh: bool,
     ) -> Result<SchemaOutcome, SchemaReadError> {
-        self.get_with(adapter, inst, refresh, None)
+        self.get_with(adapter, inst, refresh, None, None)
     }
 
     /// Wie [`SchemaCache::get`]; scheitert die Ermittlung, gilt `fallback`, etwa die
-    /// Parameterliste eines Rezepts (ENG-029/AK3).
+    /// Parameterliste eines Rezepts (ENG-029/AK3). `context` ist der Endpunkt der
+    /// Container-Laufzeit, auf dem das Image liegt; `None`: der aktive (ENG-033).
+    #[allow(clippy::too_many_arguments)]
     pub fn get_with(
         &self,
         adapter: &dyn EngineAdapter,
         inst: &EngineInstallation,
         refresh: bool,
         fallback: Option<ParamSchema>,
+        context: Option<&str>,
     ) -> Result<SchemaOutcome, SchemaReadError> {
         let fingerprint = crate::engines::install_fingerprint(adapter, inst);
         let path = self.path(inst);
@@ -108,10 +111,13 @@ impl SchemaCache {
             }
         }
 
-        let version = crate::engines::detect_install(adapter, inst)
+        let version = crate::engines::detect_install(adapter, inst, context)
             .map(|d| d.version)
             .unwrap_or_else(|_| inst.detected_version.clone());
-        let schema = match (crate::engines::read_install_schema(adapter, inst), fallback) {
+        let schema = match (
+            crate::engines::read_install_schema(adapter, inst, context),
+            fallback,
+        ) {
             (Ok(schema), _) => schema,
             (Err(_), Some(fallback)) => fallback,
             (Err(e), None) => return Err(e),

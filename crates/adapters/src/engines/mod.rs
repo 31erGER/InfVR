@@ -169,14 +169,19 @@ pub fn all() -> Vec<Box<dyn EngineAdapter>> {
 }
 
 /// Ausführung für eine Installation: lokal oder im kurzlebigen Container ihres Images,
-/// möglichst über die Kennung des Inhalts (ENG-027/AK1, ENG-028/AK4).
-pub fn runner_for(install: &EngineInstallation) -> Box<dyn Runner + '_> {
+/// möglichst über die Kennung des Inhalts (ENG-027/AK1, ENG-028/AK4). `context` ist der
+/// Endpunkt der Container-Laufzeit, auf dem das Image liegt; `None`: der aktive (ENG-033).
+pub fn runner_for<'a>(
+    install: &'a EngineInstallation,
+    context: Option<&'a str>,
+) -> Box<dyn Runner + 'a> {
     match &install.container {
         Some(c) if !install.runtime.is_local() => Box::new(InImage {
             program: c.program.clone(),
             image: image_ref(c),
             entrypoint: None,
             label: c.image.clone(),
+            context: context.map(str::to_string),
         }),
         _ => Box::new(Local(Path::new(&install.program))),
     }
@@ -222,20 +227,23 @@ pub fn install_fingerprint(adapter: &dyn EngineAdapter, install: &EngineInstalla
     }
 }
 
-/// Version einer Installation über ihre Ausführung.
+/// Version einer Installation über ihre Ausführung; `context`: Endpunkt der
+/// Container-Laufzeit, `None`: der aktive (ENG-033).
 pub fn detect_install(
     adapter: &dyn EngineAdapter,
     install: &EngineInstallation,
+    context: Option<&str>,
 ) -> Result<Detection, DetectError> {
-    adapter.detect_in(runner_for(install).as_ref())
+    adapter.detect_in(runner_for(install, context).as_ref())
 }
 
-/// Schema einer Installation über ihre Ausführung.
+/// Schema einer Installation über ihre Ausführung; `context` wie bei [`detect_install`].
 pub fn read_install_schema(
     adapter: &dyn EngineAdapter,
     install: &EngineInstallation,
+    context: Option<&str>,
 ) -> Result<ParamSchema, SchemaReadError> {
-    adapter.read_schema_in(runner_for(install).as_ref(), &install.default_env)
+    adapter.read_schema_in(runner_for(install, context).as_ref(), &install.default_env)
 }
 
 /// Adapter zu einer Kennung.

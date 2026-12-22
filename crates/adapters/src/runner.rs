@@ -76,6 +76,8 @@ pub struct InImage {
     pub entrypoint: Option<String>,
     /// Name des Images mit Marke, für Meldungen und Erkennung
     pub label: String,
+    /// gewählter Endpunkt der Laufzeit (Docker-Kontext); `None`: der aktive (ENG-033/AK5)
+    pub context: Option<String>,
 }
 
 impl InImage {
@@ -88,7 +90,10 @@ impl InImage {
     ) -> Result<Captured, RunError> {
         let names: Vec<String> = env.keys().cloned().collect();
         let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
-        let all = infvr_core::container::capture_args(&self.image, entrypoint, &names, &args);
+        let mut all = infvr_core::container::capture_args(&self.image, entrypoint, &names, &args);
+        if let Some(c) = &self.context {
+            all.splice(0..0, ["--context".to_string(), c.clone()]);
+        }
         let all: Vec<&str> = all.iter().map(String::as_str).collect();
         // Werte der Umgebung nur für das Laufzeitprogramm, nie als Argument (FLAG-011)
         let out = run_capture(Path::new(&self.program), &all, env, timeout)?;
