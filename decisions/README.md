@@ -5,7 +5,7 @@ In diesem Ordner steht jede Entscheidung zu Umfang, Architektur, Technik und Vor
 Die Liste aller Entscheidungen steht in [`index.md`](index.md). Sie wird erzeugt und nicht von Hand gepflegt:
 
 ```powershell
-pwsh decisions/_tools/build-index.ps1
+bash decisions/_tools/build-index.sh
 ```
 
 Das Skript prüft Dateinamen, Pflichtfelder, Status und Verweise und endet bei Verstößen mit Exit-Code 1.

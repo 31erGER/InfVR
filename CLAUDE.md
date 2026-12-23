@@ -29,7 +29,7 @@ Der Mehrwert liegt in der Parameter-Oberfläche: **Alle** Einstellungen der Engi
 | `REQUEST_TO_SPEC.md` | Ursprünglicher Wunsch: alle Einstellungen sichtbar. |
 | `design/` | Oberflächenentwürfe (Aufbau: Reihe D; Stil: Entwurf E1). Vorlage für Aufbau und Gestaltung, nicht maßgeblich. |
 
-Bei Widerspruch gilt `req/18`. Wer dort etwas ändert, führt danach `pwsh req/_tools/build-index.ps1` aus; das Skript prüft IDs, Pflichtfelder und Verweise und erzeugt `req/index.md`.
+Bei Widerspruch gilt `req/18`. Wer dort etwas ändert, führt danach `bash req/_tools/build-index.sh` aus; das Skript prüft IDs, Pflichtfelder und Verweise und erzeugt `req/index.md`.
 
 ## Grundsätze
 
@@ -71,7 +71,7 @@ Kein Chat (Ausnahme: Smoke-Test mit einem einzelnen Prompt), kein RAG, keine Age
 
 - **Keine Git-Worktrees.** Höchstens Feature-Branches.
 - **Subagenten nur, wenn sie das Ergebnis verbessern und dabei Tokens sparen.** Das ist eine harte Regel; im Zweifel selbst und nacheinander arbeiten.
-- **Wiederkehrende Prüfungen als Skript (empfohlen).** Was sich automatisiert prüfen lässt und häufiger ausgeführt wird, bekommt ein Skript im Projekt, statt es jedes Mal von Hand oder Schritt für Schritt zu prüfen. Das Skript gibt bei Erfolg eine knappe Zusammenfassung aus, bei Fehlern nur das Nötige und endet dann mit einem Exit-Code ungleich 0. Vorhandene Skripte zuerst nutzen (z. B. `req/_tools/build-index.ps1`).
-- **Entscheidungen festhalten.** Jede Wahl mit Folgen für Requirements, Specs oder Code bekommt eine Datei in `decisions/` nach der dortigen README; eigene Vorschläge mit Status `vorgeschlagen`. Danach `pwsh decisions/_tools/build-index.ps1` ausführen.
+- **Wiederkehrende Prüfungen als Skript (empfohlen).** Was sich automatisiert prüfen lässt und häufiger ausgeführt wird, bekommt ein Skript im Projekt, statt es jedes Mal von Hand oder Schritt für Schritt zu prüfen. Das Skript gibt bei Erfolg eine knappe Zusammenfassung aus, bei Fehlern nur das Nötige und endet dann mit einem Exit-Code ungleich 0. Vorhandene Skripte zuerst nutzen (z. B. `req/_tools/build-index.sh`).
+- **Entscheidungen festhalten.** Jede Wahl mit Folgen für Requirements, Specs oder Code bekommt eine Datei in `decisions/` nach der dortigen README; eigene Vorschläge mit Status `vorgeschlagen`. Danach `bash decisions/_tools/build-index.sh` ausführen.
 - Projektdokumente und Antworten auf Deutsch.
 - Angaben zu vLLM, Radiance, Paiton und anderen Engines nicht aus dem Gedächtnis und nicht ungeprüft aus dem Steering-Brief übernehmen, sondern an Dokumentation oder Installation prüfen und Ungeprüftes kennzeichnen; der Stand steht in `spec/infvr-v1.8-nachsteuerung.md` §6.

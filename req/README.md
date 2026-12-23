@@ -49,7 +49,7 @@ Stand: siehe [index.md](index.md).
 `index.md` wird aus den Requirement-Dateien erzeugt und nicht von Hand gepflegt:
 
 ```powershell
-pwsh req/_tools/build-index.ps1
+bash req/_tools/build-index.sh
 ```
 
 Das Skript prüft dabei: eindeutige IDs, Pflichtfelder (Priorität, Engine-Bezug, Status, Anforderungssatz, mindestens ein Akzeptanzkriterium, Quelle) und dass jede referenzierte ID existiert. Bei Verstößen endet es mit Exit-Code 1. Es ist nach jeder Änderung am Katalog auszuführen.

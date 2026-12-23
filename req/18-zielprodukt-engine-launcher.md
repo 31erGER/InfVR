@@ -2005,7 +2005,7 @@ Die folgenden Ansichten (Phase 11) entstehen erst nach der Freigabe nach DEV-006
 - **Anforderung:** Jede Entscheidung zu Umfang, Architektur, Technik oder Vorgehen MUSS im Ordner `decisions` als eigene Datei festgehalten werden.
 - **Akzeptanzkriterien:**
   - AK1: Jede Datei nennt Nummer, Titel, Datum, Status, wer entschieden hat, was sie betrifft, Anlass, Entscheidung, Begründung, verworfene Alternativen und Folgen.
-  - AK2: `pwsh decisions/_tools/build-index.ps1` prüft Dateinamen, Pflichtfelder, Status und Verweise, erzeugt `decisions/index.md` und endet bei Verstößen mit einem Exit-Code ungleich 0.
+  - AK2: `bash decisions/_tools/build-index.sh` prüft Dateinamen, Pflichtfelder, Status und Verweise, erzeugt `decisions/index.md` und endet bei Verstößen mit einem Exit-Code ungleich 0.
   - AK3: Eine überholte Entscheidung bleibt stehen und verweist auf ihre Nachfolgerin.
   - AK4: Ein Vorschlag, den der Auftraggeber noch nicht bestätigt hat, ist als solcher gekennzeichnet; Requirements und Specs, die darauf beruhen, nennen ihn.
 - **Details:** Regeln und Vorlage: `decisions/README.md`. Geführt seit dem 13.12.2026; ältere Entscheidungen stehen in den Abschnitten „Quellen und ihr Rang" und „Abweichungen, Lücken und Risiken" dieser Datei.

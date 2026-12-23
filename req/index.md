@@ -1,6 +1,6 @@
 # Index aller Requirements
 
-Erzeugt von `_tools/build-index.ps1` — nicht von Hand bearbeiten.
+Erzeugt von `_tools/build-index.sh` — nicht von Hand bearbeiten.
 
 ## Übersicht
 
