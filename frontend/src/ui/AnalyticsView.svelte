@@ -46,7 +46,8 @@
   let loading = $state(false);
   let exporting = $state<ExportFormat | null>(null);
   let confirmReset = $state(false);
-  let showRecent = $state(false);
+  // „Letzte Anfragen“ ist standardmäßig aufgeklappt; der Schalter blendet sie ein-/aus.
+  let showRecent = $state(true);
 
   // Spalten der Tabelle „Letzte Anfragen“, einzeln abschaltbar (STAT-004/AK1).
   const RECENT_COLUMNS = [

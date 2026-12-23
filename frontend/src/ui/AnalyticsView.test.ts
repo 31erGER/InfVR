@@ -90,9 +90,11 @@ describe('Statistik', () => {
     await fireEvent.change(select, { target: { value: 'Langer Kontext' } });
     await waitFor(() => expect(calls('analytics.summary').some((c) => c.params?.model === 'Langer Kontext')).toBe(true));
 
-    // Letzte Anfragen ausklappen
-    await fireEvent.click(within(screen.getByTestId('analytics-recent')).getByRole('button', { name: /Anzeigen/ }));
+    // Letzte Anfragen ist standardmäßig aufgeklappt
     expect(screen.getByTestId('analytics-recent').textContent).toContain('/v1/chat/completions');
+    await fireEvent.click(within(screen.getByTestId('analytics-recent')).getByRole('button', { name: 'Ausblenden' }));
+    expect(screen.getByTestId('analytics-recent').textContent).not.toContain('/v1/chat/completions');
+    await fireEvent.click(within(screen.getByTestId('analytics-recent')).getByRole('button', { name: /Anzeigen/ }));
     // STAT-001/AK1: Reasoning-Stufe, Absender und Anfrageart der Anfrage werden mitangezeigt
     expect(screen.getByTestId('analytics-recent').textContent).toContain('high');
     expect(screen.getByTestId('analytics-recent').textContent).toContain('Paperclip');
