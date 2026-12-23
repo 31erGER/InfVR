@@ -9,9 +9,13 @@ import {
   filterGroups,
   filterInstanceBlocks,
   groupInstanceBlock,
+  flagExampleNotes,
   flagExamples,
+  flagHelpParagraphs,
   flagInfo,
+  flagInputHint,
   flagSummary,
+  flagTypeLabel,
   humanizeFlagName,
   instanceBlocks,
   parseInput,
@@ -210,11 +214,22 @@ describe('Flag-Karten: Name, Kurzfassung, Beispiele (E-052)', () => {
       name: 'Max Model Len',
       summary: 'Höchste Kontextlänge.',
       help: 'Höchste Kontextlänge.\nMehr.',
+      typeLabel: 'Ganzzahl',
+      inputHint: 'Eine Ganzzahl eingeben; ein leeres Feld lässt den Standard der Engine gelten.',
+      helpParagraphs: ['Höchste Kontextlänge.\nMehr.'],
+      aliases: [],
+      deprecated: false,
+      changed: true,
       standard: 8192,
       hasStandard: true,
       set: true,
       current: 4096,
       examples: ['8192', '16384', '4096'],
+      exampleNotes: [
+        { value: '8192', note: 'Standard der Engine' },
+        { value: '16384', note: 'doppelt so groß wie der Standard' },
+        { value: '4096', note: 'halb so groß wie der Standard' },
+      ],
       recommendation: null,
     });
     const unset = flagInfo(def('--x', { kind: 'string' }), undefined);
@@ -222,7 +237,65 @@ describe('Flag-Karten: Name, Kurzfassung, Beispiele (E-052)', () => {
     expect(unset.standard).toBeNull();
     expect(unset.set).toBe(false);
     expect(unset.current).toBeNull();
+    expect(unset.changed).toBe(false);
     expect(unset.recommendation).toBeNull();
+  });
+});
+
+describe('Flag-Erklärung: Typ, Eingabe, Absätze, Beispielhinweise (E-053)', () => {
+  it('flagTypeLabel nennt den Werttyp auf Deutsch', () => {
+    expect(flagTypeLabel(def('--x', { kind: 'bool', negation: null }))).toBe('Ein- oder Ausschalter');
+    expect(flagTypeLabel(def('--x', { kind: 'enum', choices: ['a', 'b', 'c'] }))).toBe('Auswahl aus 3 Werten');
+    expect(flagTypeLabel(def('--x', { kind: 'enum', choices: ['a'] }))).toBe('Auswahl aus 1 Wert');
+    expect(flagTypeLabel(def('--x', { kind: 'integer' }))).toBe('Ganzzahl');
+    expect(flagTypeLabel(def('--x', { kind: 'float' }))).toBe('Dezimalzahl');
+    expect(flagTypeLabel(def('--x', { kind: 'string' }))).toBe('Text');
+    expect(flagTypeLabel(def('--x', { kind: 'string_list' }))).toBe('Liste von Textwerten');
+    expect(flagTypeLabel(def('--x', { kind: 'json_object' }))).toBe('JSON-Objekt');
+    expect(flagTypeLabel(def('--x', { kind: 'any' }))).toBe('Beliebiger Wert (Text oder JSON)');
+  });
+
+  it('flagInputHint beschreibt je Werttyp die Eingabe und das leere Feld', () => {
+    expect(flagInputHint(def('--x', { kind: 'bool', negation: null }))).toBe('Ein oder aus wählen; ein leeres Feld lässt den Standard der Engine gelten.');
+    expect(flagInputHint(def('--x', { kind: 'enum', choices: ['a'] }))).toBe('Einen der aufgeführten Werte wählen; ein leeres Feld lässt den Standard der Engine gelten.');
+    expect(flagInputHint(def('--x', { kind: 'integer' }))).toBe('Eine Ganzzahl eingeben; ein leeres Feld lässt den Standard der Engine gelten.');
+    expect(flagInputHint(def('--x', { kind: 'float' }))).toBe('Eine Dezimalzahl eingeben; ein leeres Feld lässt den Standard der Engine gelten.');
+    expect(flagInputHint(def('--x', { kind: 'string' }))).toBe('Einen Text eingeben; ein leeres Feld lässt den Standard der Engine gelten.');
+    expect(flagInputHint(def('--x', { kind: 'string_list' }))).toBe('Einen Eintrag je Zeile eingeben; ein leeres Feld lässt den Standard der Engine gelten.');
+    expect(flagInputHint(def('--x', { kind: 'json_object' }))).toBe('Ein gültiges JSON-Objekt eingeben; ein leeres Feld lässt den Standard der Engine gelten.');
+    expect(flagInputHint(def('--x', { kind: 'any' }))).toBe('Text oder JSON eingeben; ein leeres Feld lässt den Standard der Engine gelten.');
+  });
+
+  it('flagHelpParagraphs trennt Absätze, ohne den Wortlaut zu ändern', () => {
+    expect(flagHelpParagraphs(def('--x', { kind: 'integer' }, { help: 'Erster Absatz.\nZweite Zeile.' }))).toEqual(['Erster Absatz.\nZweite Zeile.']);
+    expect(flagHelpParagraphs(def('--x', { kind: 'integer' }, { help: 'Erster Absatz.\n\nZweiter Absatz.' }))).toEqual(['Erster Absatz.', 'Zweiter Absatz.']);
+    expect(flagHelpParagraphs(def('--x', { kind: 'integer' }, { help: '  \n\n  ' }))).toEqual([]);
+    expect(flagHelpParagraphs(def('--x', { kind: 'integer' }))).toEqual([]);
+  });
+
+  it('flagExampleNotes ordnet Beispiele nur dem Standard oder dem Typ zu', () => {
+    expect(flagExampleNotes(def('--x', { kind: 'integer' }, { default: 8192 }))).toEqual([
+      { value: '8192', note: 'Standard der Engine' },
+      { value: '16384', note: 'doppelt so groß wie der Standard' },
+      { value: '4096', note: 'halb so groß wie der Standard' },
+    ]);
+    expect(flagExampleNotes(def('--x', { kind: 'integer' }, { default: 0 }))).toEqual([{ value: '0', note: 'Standard der Engine' }]);
+    expect(flagExampleNotes(def('--x', { kind: 'float' }))).toEqual([
+      { value: '0.5', note: 'Beispielwert' },
+      { value: '1.0', note: 'Beispielwert' },
+    ]);
+    expect(flagExampleNotes(def('--x', { kind: 'enum', choices: ['a', 'b'] }))).toEqual([
+      { value: 'a', note: 'gültiger Auswahlwert' },
+      { value: 'b', note: 'gültiger Auswahlwert' },
+    ]);
+    expect(flagExampleNotes(def('--x', { kind: 'bool', negation: '--no-x' }))).toEqual([
+      { value: 'ein (--x)', note: 'schaltet das Flag ein' },
+      { value: 'aus (--no-x)', note: 'schaltet das Flag aus' },
+    ]);
+    expect(flagExampleNotes(def('--x', { kind: 'string' }))).toEqual([{ value: 'ein Textwert', note: 'Beispieltext' }]);
+    expect(flagExampleNotes(def('--x', { kind: 'string_list' }))).toEqual([{ value: 'ein Eintrag je Zeile', note: 'Format: ein Eintrag je Zeile' }]);
+    expect(flagExampleNotes(def('--x', { kind: 'json_object' }))).toEqual([{ value: '{"schlüssel": "wert"}', note: 'Beispiel-JSON' }]);
+    expect(flagExampleNotes(def('--x', { kind: 'any' }))).toEqual([{ value: 'Text oder JSON', note: 'Text oder JSON' }]);
   });
 });
 

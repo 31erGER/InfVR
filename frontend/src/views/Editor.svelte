@@ -557,6 +557,8 @@
                   value={values[p.key]}
                   onchange={(v) => setValue(p.key, v)}
                   onreset={() => reset(p.key)}
+                  contextTitle={g.title}
+                  contextHint={g.hint}
                 />
               {/each}
             </details>
@@ -582,6 +584,7 @@
                       value={values[p.key]}
                       onchange={(v) => setValue(p.key, v)}
                       onreset={() => reset(p.key)}
+                      contextTitle={section.key}
                     />
                   {/each}
                 </div>

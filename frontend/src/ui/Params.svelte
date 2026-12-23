@@ -137,9 +137,12 @@
           .map((b) => ({
             block: b,
             params: instanceGroups(b).flatMap((sg) => sg.params.filter((p) => currentFavorites.has(p.key))),
+            // E-053: Favoriten haben keinen echten Gebrauchsfall.
+            contextTitle: '',
+            contextHint: '',
           }))
           .filter((x) => x.params.length)
-      : selectedInstances.map((x) => ({ block: x.block, params: x.sub.params })),
+      : selectedInstances.map((x) => ({ block: x.block, params: x.sub.params, contextTitle: x.sub.title, contextHint: x.sub.hint })),
   );
 
   let visibleParamCount = $derived(
@@ -223,7 +226,7 @@
           {#if detailFlat.length}
             <div class="rows-list">
               {#each detailFlat as p (p.key)}
-                <ParamRow def={p.def} isNew={p.is_new} set={p.key in values} value={values[p.key]} favorite={currentFavorites.has(p.key)} onfavorite={() => toggleFavorite(p.key)} onchange={(v) => editor.set(p.key, v)} onreset={() => editor.reset(p.key)} />
+                <ParamRow def={p.def} isNew={p.is_new} set={p.key in values} value={values[p.key]} favorite={currentFavorites.has(p.key)} onfavorite={() => toggleFavorite(p.key)} onchange={(v) => editor.set(p.key, v)} onreset={() => editor.reset(p.key)} contextTitle={selectedFlat?.title ?? ''} contextHint={selectedFlat?.hint ?? ''} />
               {/each}
             </div>
           {/if}
@@ -238,7 +241,7 @@
               </div>
               <div class="rows-list">
                 {#each inst.params as p (p.key)}
-                  <ParamRow def={p.def} isNew={p.is_new} set={p.key in values} value={values[p.key]} favorite={currentFavorites.has(p.key)} onfavorite={() => toggleFavorite(p.key)} onchange={(v) => editor.set(p.key, v)} onreset={() => editor.reset(p.key)} />
+                  <ParamRow def={p.def} isNew={p.is_new} set={p.key in values} value={values[p.key]} favorite={currentFavorites.has(p.key)} onfavorite={() => toggleFavorite(p.key)} onchange={(v) => editor.set(p.key, v)} onreset={() => editor.reset(p.key)} contextTitle={inst.contextTitle} contextHint={inst.contextHint} />
                 {/each}
               </div>
             </div>

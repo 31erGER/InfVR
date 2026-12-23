@@ -430,6 +430,21 @@ describe('Templates', () => {
     expect(screen.queryByText('Was es bewirkt')).toBeNull();
   });
 
+  it('E-053: ?-Erklärung in der Gruppe nennt Gebrauchsfall, Eingabe und Beispielhinweise', async () => {
+    await openTemplates();
+    await fireEvent.click(screen.getByRole('tab', { name: /Parameter/ }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Erklärung zu --port' }));
+    expect(screen.getByText('Auf einen Blick')).toBeTruthy();
+    expect(screen.getByText('Gebrauchsfall')).toBeTruthy();
+    expect(screen.getAllByText('Netz').length).toBeGreaterThan(1);
+    expect(screen.getByText('Ganzzahl')).toBeTruthy();
+    expect(screen.getByText('Eine Ganzzahl eingeben; ein leeres Feld lässt den Standard der Engine gelten.')).toBeTruthy();
+    expect(screen.getByText(/doppelt so groß wie der Standard/)).toBeTruthy();
+    expect(screen.getByText(/Der aktuelle Wert weicht vom Standard ab/)).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: 'Erklärung schließen' }));
+    expect(screen.queryByText('Auf einen Blick')).toBeNull();
+  });
+
   it('Templates-Seitenleiste gliedert eigene und Standard-Templates in einklappbare Modellkarten', async () => {
     await openTemplates();
     const sidebar = within(screen.getByRole('complementary', { name: 'Templates' }));

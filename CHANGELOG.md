@@ -4,6 +4,11 @@ Alle wesentlichen Änderungen an InfVR werden in dieser Datei dokumentiert. Das 
 
 Neue Version setzen: `bash tools/version.sh patch|minor|major|<X.Y.Z>` (hält `Cargo.toml`, `Cargo.lock`, `crates/app-tauri/tauri.conf.json`, `frontend/package.json` und `frontend/package-lock.json` synchron).
 
+## [0.7.2] — 2026-12-23
+
+### Geändert
+- **Ausführlichere, strukturierte ?-Erklärung der Flag-Karten (`E-053`):** Die Erklärung beim Anklicken von `?` ist jetzt in sieben Abschnitte gegliedert: Auf einen Blick (Flag, Aliasse, Typ, Standard, aktueller Wert, Status), Gebrauchsfall der Gruppe, Wirkung (Hilftext der Engine, wörtlich), Verwendung mit Eingabehinweis und Beispielen mit Hinweisen relativ zum Standard, Vergleich von Standard und aktuellem Wert, Hinweise (veraltet, neu, geheim) und Empfehlung. Alles wird aus den Daten der Engine und der Zuordnungsdatei abgeleitet; Empfehlungen werden weiterhin nicht erfunden.
+
 ## [0.7.1] — 2026-12-23
 
 ### Geändert

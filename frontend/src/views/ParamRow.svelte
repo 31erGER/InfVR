@@ -16,9 +16,12 @@
     /** E-051: nur in der neuen Oberfläche gesetzt; ohne onfavorite kein Stern. */
     favorite?: boolean;
     onfavorite?: () => void;
+    /** E-053: Gebrauchsfall-Gruppe, in der das Flag steht; ohne Angabe entfällt der Abschnitt. */
+    contextTitle?: string;
+    contextHint?: string;
   }
 
-  let { def, isNew, set, value, onchange, onreset, favorite = false, onfavorite }: Props = $props();
+  let { def, isNew, set, value, onchange, onreset, favorite = false, onfavorite, contextTitle = '', contextHint = '' }: Props = $props();
   let widget = $derived(widgetFor(def.value_type));
   let info = $derived(flagInfo(def, value));
   // E-052: Erklärung als aufklappbares Popover (Klick, nicht Hover) – tastatur- und
@@ -119,20 +122,57 @@
   {#if open}
     <div class="popover" role="dialog" aria-label="Erklärung zu {def.name}" id={popId} bind:this={popover}>
       <div class="pop-head">
-        <h4>Was es bewirkt</h4>
+        <h4 class="pop-title">{info.name}</h4>
         <button type="button" class="pop-close" aria-label="Erklärung schließen" onclick={() => close(true)}>×</button>
       </div>
-      {#if info.help}<p class="pop-help">{info.help}</p>{:else}<p>Die Engine beschreibt dieses Flag nicht.</p>{/if}
-      <h4>Beispiele <span class="muted">(keine Empfehlung)</span></h4>
+      <h4>Auf einen Blick</h4>
+      <dl class="facts">
+        <dt>Flag</dt>
+        <dd class="mono">{def.name}</dd>
+        {#if info.aliases.length}<dt>Aliasse</dt><dd class="mono">{info.aliases.join(', ')}</dd>{/if}
+        <dt>Typ</dt>
+        <dd>{info.typeLabel}</dd>
+        <dt>Standard</dt>
+        <dd class="mono">{info.hasStandard ? text(info.standard) : 'kein Standard angegeben'}</dd>
+        <dt>Aktuell</dt>
+        <dd class="mono">{info.set ? text(info.current) : 'nicht gesetzt'}</dd>
+        <dt>Status</dt>
+        <dd>{[info.set ? (info.changed ? 'gesetzt, weicht vom Standard ab' : 'gesetzt') : 'nicht gesetzt – der Standard gilt', info.deprecated ? 'veraltet' : '', isNew ? 'neu' : ''].filter(Boolean).join(' · ')}</dd>
+      </dl>
+      {#if contextTitle || contextHint}
+        <h4>Gebrauchsfall</h4>
+        {#if contextTitle}<p><strong>{contextTitle}</strong></p>{/if}
+        {#if contextHint}<p class="muted">{contextHint}</p>{/if}
+      {/if}
+      <h4>Was es bewirkt</h4>
+      {#if info.helpParagraphs.length}
+        {#each info.helpParagraphs as para}<p class="pop-help">{para}</p>{/each}
+      {:else}
+        <p>Die Engine beschreibt dieses Flag nicht.</p>
+      {/if}
+      <h4>So wird es verwendet</h4>
+      <p>{info.inputHint}</p>
       <ul class="examples">
-        {#each info.examples as ex}<li class="mono">{ex}</li>{/each}
+        {#each info.exampleNotes as ex}<li><span class="mono">{ex.value}</span> <span class="muted">– {ex.note}</span></li>{/each}
       </ul>
+      <p class="muted">Beispiele sind keine Empfehlung: Sie zeigen nur, wie Werte aussehen.</p>
       <h4>Standard &amp; aktueller Wert</h4>
       <p>Standard: <span class="mono">{info.hasStandard ? text(info.standard) : 'kein Standard angegeben'}</span></p>
-      <p>Aktuell: <span class="mono">{info.set ? text(info.current) : 'nicht gesetzt – der Standard gilt'}</span></p>
-      <p class="muted">Leer lassen bedeutet: der Standard der Engine gilt.</p>
+      <p>Aktuell: <span class="mono">{info.set ? text(info.current) : 'nicht gesetzt'}</span></p>
+      {#if info.set && info.changed}<p>Der aktuelle Wert weicht vom Standard ab. Die Wirkung beschreibt der Hilftext oben; ob der andere Wert besser passt, sagt die Engine nicht.</p>
+      {:else if info.set}<p>Der aktuelle Wert stimmt mit dem Standard überein.</p>
+      {:else if info.hasStandard}<p>Es gilt der Standard der Engine, solange das Feld leer bleibt.</p>
+      {:else}<p>Kein Standard angegeben: Ein leeres Feld setzt das Flag nicht.</p>{/if}
+      {#if info.deprecated || isNew || secretName}
+        <h4>Hinweise</h4>
+        <ul class="examples">
+          {#if info.deprecated}<li>Dieses Flag ist veraltet (Markierung der Engine).</li>{/if}
+          {#if isNew}<li>Nicht in der Zuordnungsdatei genannt – als neu markiert.</li>{/if}
+          {#if secretName}<li>Der Wert liegt als Verweis im Schlüsselbund: <span class="mono">‹geheim:{secretName}›</span></li>{/if}
+        </ul>
+      {/if}
       <h4>Empfehlung</h4>
-      {#if info.recommendation}<p>{info.recommendation}</p>{:else}<p>Keine Empfehlung hinterlegt – der Standard der Engine gilt, solange das Feld leer ist.</p>{/if}
+      {#if info.recommendation}<p>{info.recommendation}</p>{:else}<p>Keine Empfehlung hinterlegt: InfVR gibt keine Werte vor, weil keine geprüfte Quelle vorliegt. Der Standard der Engine gilt, solange das Feld leer ist; die Beispiele oben zeigen nur mögliche Formen.</p>{/if}
     </div>
   {/if}
   <div class="control">
@@ -234,6 +274,19 @@
   }
   .pop-help {
     white-space: pre-line;
+  }
+  .facts {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 4px 12px;
+    margin: 0 0 4px;
+  }
+  .facts dt {
+    color: var(--muted);
+  }
+  .facts dd {
+    margin: 0;
+    overflow-wrap: anywhere;
   }
   .examples {
     margin: 0 0 4px;

@@ -214,15 +214,100 @@ export function flagExamples(def: ParamDef): string[] {
   }
 }
 
+/** Werttyp auf Deutsch, z. B. „Auswahl aus 3 Werten“. */
+export function flagTypeLabel(def: ParamDef): string {
+  const t = def.value_type;
+  switch (t.kind) {
+    case 'bool':
+      return 'Ein- oder Ausschalter';
+    case 'enum':
+      return t.choices.length === 1 ? 'Auswahl aus 1 Wert' : `Auswahl aus ${t.choices.length} Werten`;
+    case 'integer':
+      return 'Ganzzahl';
+    case 'float':
+      return 'Dezimalzahl';
+    case 'string':
+      return 'Text';
+    case 'string_list':
+      return 'Liste von Textwerten';
+    case 'json_object':
+      return 'JSON-Objekt';
+    default:
+      return 'Beliebiger Wert (Text oder JSON)';
+  }
+}
+
+/** Wie der Wert eingegeben wird; ein leeres Feld lässt immer den Standard gelten. */
+export function flagInputHint(def: ParamDef): string {
+  const verb: Record<ValueType['kind'], string> = {
+    bool: 'Ein oder aus wählen',
+    enum: 'Einen der aufgeführten Werte wählen',
+    integer: 'Eine Ganzzahl eingeben',
+    float: 'Eine Dezimalzahl eingeben',
+    string: 'Einen Text eingeben',
+    string_list: 'Einen Eintrag je Zeile eingeben',
+    json_object: 'Ein gültiges JSON-Objekt eingeben',
+    any: 'Text oder JSON eingeben',
+  };
+  return `${verb[def.value_type.kind]}; ein leeres Feld lässt den Standard der Engine gelten.`;
+}
+
+/** Hilftext in Absätze zerlegt; der Wortlaut jedes Absatzes bleibt unverändert. */
+export function flagHelpParagraphs(def: ParamDef): string[] {
+  return def.help
+    .trim()
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+}
+
+export interface FlagExampleNote {
+  value: string;
+  note: string;
+}
+
+/** Beispiele mit Hinweis, der sie nur dem Standard oder dem Werttyp zuordnet – nie eine Empfehlung. */
+export function flagExampleNotes(def: ParamDef): FlagExampleNote[] {
+  const t = def.value_type;
+  const values = flagExamples(def);
+  if (t.kind === 'enum') return values.map((value) => ({ value, note: 'gültiger Auswahlwert' }));
+  if (t.kind === 'bool')
+    return values.map((value, i) => ({ value, note: i === 0 ? 'schaltet das Flag ein' : 'schaltet das Flag aus' }));
+  if (t.kind === 'integer' || t.kind === 'float') {
+    if (typeof def.default === 'number' && Number.isFinite(def.default)) {
+      const d = def.default;
+      return values.map((value) => ({
+        value,
+        note: value === String(d) ? 'Standard der Engine' : value === String(d * 2) ? 'doppelt so groß wie der Standard' : 'halb so groß wie der Standard',
+      }));
+    }
+    return values.map((value) => ({ value, note: 'Beispielwert' }));
+  }
+  const note: Record<string, string> = {
+    string: 'Beispieltext',
+    string_list: 'Format: ein Eintrag je Zeile',
+    json_object: 'Beispiel-JSON',
+    any: 'Text oder JSON',
+  };
+  return values.map((value) => ({ value, note: note[t.kind] ?? 'Beispiel' }));
+}
+
 export interface FlagInfo {
   name: string;
   summary: string;
   help: string;
+  typeLabel: string;
+  inputHint: string;
+  helpParagraphs: string[];
+  aliases: string[];
+  deprecated: boolean;
+  changed: boolean;
   standard: unknown;
   hasStandard: boolean;
   set: boolean;
   current: unknown;
   examples: string[];
+  exampleNotes: FlagExampleNote[];
   recommendation: string | null;
 }
 
@@ -232,11 +317,18 @@ export function flagInfo(def: ParamDef, value: unknown): FlagInfo {
     name: humanizeFlagName(def.name),
     summary: flagSummary(def),
     help: def.help,
+    typeLabel: flagTypeLabel(def),
+    inputHint: flagInputHint(def),
+    helpParagraphs: flagHelpParagraphs(def),
+    aliases: [...def.aliases],
+    deprecated: def.deprecated,
+    changed: value !== undefined && differsFromDefault(def, value),
     standard: def.default ?? null,
     hasStandard: def.default !== null && def.default !== undefined,
     set: value !== undefined,
     current: value ?? null,
     examples: flagExamples(def),
+    exampleNotes: flagExampleNotes(def),
     recommendation: null,
   };
 }
