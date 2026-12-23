@@ -4,6 +4,14 @@ Alle wesentlichen Änderungen an InfVR werden in dieser Datei dokumentiert. Das 
 
 Neue Version setzen: `bash tools/version.sh patch|minor|major|<X.Y.Z>` (hält `Cargo.toml`, `Cargo.lock`, `crates/app-tauri/tauri.conf.json`, `frontend/package.json` und `frontend/package-lock.json` synchron).
 
+## [0.6.0] — 2026-12-23
+
+### Geändert
+- **Flag-Gruppen als Navigation im Template-Editor (`UI-012/AK8`, `E-050`):** Die einklappbaren Gruppenkarten entfallen; links stehen die Gruppen in zwei Abschnitten („Server“ und „Modell“), rechts nur die Flags der angeklickten Gruppe. Die Zähler zeigen je Gruppe die Zahl sichtbarer und geänderter Parameter, und die Suche sowie „nur geänderte“ filtern auch die Navigation. Der bisherige Editor behält die Karten.
+
+### Neu
+- **Zeitstempel an den Hinweisen der Meldungsglocke (`UI-012/AK5`):** Jeder Hinweis trägt seine Erstellungszeit — heute als Uhrzeit mit Sekunden, ältere mit Datum und Uhrzeit — auch in der Hinweisliste der Startseite.
+
 ## [0.5.1] — 2026-12-23
 
 ### Geändert

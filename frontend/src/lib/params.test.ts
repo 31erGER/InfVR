@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildGroupNav,
   differingServerSettings,
   filterGroups,
   filterInstanceBlocks,
@@ -359,5 +360,42 @@ describe('Server-Gruppe (E-049)', () => {
   it('differingServerSettings: gesetzter gegen ungesetzter Wert zählt als Abweichung', () => {
     expect(differingServerSettings(g, { 'server.port': 9931 }, {})).toEqual(['server.port']);
     expect(differingServerSettings(g, {}, {})).toEqual([]);
+  });
+});
+
+describe('buildGroupNav (E-050)', () => {
+  const g: Grouping = {
+    warnings: [],
+    groups: [
+      { id: 'server', title: 'Server', hint: 'Prozess', params: [{ key: 'server.port', section: 'server', name: 'port', priority: 10, basic: true, is_new: false }] },
+      { id: 'context', title: 'Kontext & Gedächtnis', hint: 'Kontext', params: [{ key: 'models.max-model-len', section: 'models', name: 'max-model-len', priority: 10, basic: true, is_new: false }] },
+      { id: 'answers', title: 'Antwortstil & Kreativität', hint: 'Antwort', params: [{ key: 'models.temp', section: 'models', name: 'temp', priority: 10, basic: true, is_new: false }] },
+    ],
+  };
+  const schema = {
+    source: 'introspection',
+    sections: [
+      { key: 'server', repeatable: false, params: [def('port', { kind: 'integer' })] },
+      { key: 'models', repeatable: true, params: [def('max-model-len', { kind: 'integer' }), def('temp', { kind: 'float' })] },
+    ],
+  } as unknown as ParamSchema;
+
+  it('trennt Server- und Modell-Gruppen in eigene Abschnitte', () => {
+    const values = { 'models[qwen].max-model-len': 8192, 'models[qwen].temp': 0.5 };
+    const flat = filterGroups(g, schema, {}, { query: '', changedOnly: false, expert: true });
+    const blocks = filterInstanceBlocks(schema, g, values, [], { query: '', changedOnly: false, expert: true });
+    const nav = buildGroupNav(g, flat, blocks, values);
+    expect(nav.map((s) => [s.id, s.entries.map((e) => e.id)])).toEqual([
+      ['server', ['server']],
+      ['model', ['context', 'answers']],
+    ]);
+    expect(nav[1].entries[0]).toMatchObject({ title: 'Kontext & Gedächtnis', count: 1 });
+  });
+
+  it('zählt geänderte Werte über flache und Exemplar-Parameter hinweg', () => {
+    const flat = filterGroups(g, schema, {}, { query: '', changedOnly: false, expert: true });
+    const blocks = filterInstanceBlocks(schema, g, { 'models[qwen].temp': 0.7 }, [], { query: '', changedOnly: false, expert: true });
+    const nav = buildGroupNav(g, flat, blocks, { 'models[qwen].temp': 0.7 });
+    expect(nav[1].entries.find((e) => e.id === 'answers')).toMatchObject({ count: 1, changed: 1 });
   });
 });

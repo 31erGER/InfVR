@@ -228,7 +228,7 @@ describe('Rahmen', () => {
 
   it('UI-012/AK5: Meldungen und Updates stehen mit Zähler an einer Stelle, ein Fehler lässt sich schließen', async () => {
     await open(() => {
-      store.notices = ['Der Cache wurde geleert'];
+      store.notices = [{ text: 'Der Cache wurde geleert', at: Date.parse('2026-12-20T14:30:00') }];
       store.updates = [{ installation_id: 'e1', installed: '1.0.0', available: '1.1.0', update_available: true } as any];
       store.error = 'Port 8001 ist belegt';
     });
@@ -237,6 +237,9 @@ describe('Rahmen', () => {
     const panel = screen.getByTestId('notices');
     expect(panel.textContent).toContain('Der Cache wurde geleert');
     expect(panel.textContent).toContain('1.1.0');
+    const time = panel.querySelector('time');
+    expect(time?.getAttribute('datetime')).toBe(new Date('2026-12-20T14:30:00').toISOString());
+    expect(time?.textContent).toBe(new Date('2026-12-20T14:30:00').toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }));
     await fireEvent.keyDown(panel, { key: 'Escape' });
     expect(screen.queryByTestId('notices')).toBeNull();
     expect(screen.getByTestId('error').textContent).toContain('Port 8001 ist belegt');
@@ -334,38 +337,30 @@ describe('Templates', () => {
     await waitFor(() => expect(name().value).toBe('Viele Anfragen'));
   });
 
-  it('UI-012/AK8: Parameter nach einklappbaren Gruppen mit Zahl geänderter Werte, Suche und Filter', async () => {
+  it('UI-012/AK8: Gruppen-Navigation zeigt je Gruppe nur deren Flags, mit Zahl geänderter Werte, Suche und Filter', async () => {
     await openTemplates();
     await fireEvent.click(screen.getByRole('tab', { name: /Parameter/ }));
-    const region = within(screen.getByRole('region', { name: 'Parametergruppen' }));
-    const netzBtn = region.getByRole('button', { name: /Netz/ });
-    const speicherBtn = region.getByRole('button', { name: /Speicher/ });
+    const nav = within(screen.getByRole('navigation', { name: 'Parametergruppen' }));
+    const netzBtn = nav.getByRole('button', { name: /Netz/ });
+    const speicherBtn = nav.getByRole('button', { name: /Speicher/ });
     expect(netzBtn.textContent).toContain('1 geändert');
     expect(speicherBtn.textContent).not.toContain('geändert');
-    // Gruppe mit Änderungen startet aufgeklappt, unveränderte Gruppe eingeklappt
-    expect(netzBtn.getAttribute('aria-expanded')).toBe('true');
-    expect(speicherBtn.getAttribute('aria-expanded')).toBe('false');
     const names = () => [...document.querySelectorAll('.param .name')].map((n) => n.textContent);
+    // Erste Gruppe ist gewählt: nur deren Flags stehen rechts.
+    expect(netzBtn.getAttribute('aria-current')).toBe('true');
     expect(names()).toEqual(['--port', '--host']);
 
-    // Zweite Gruppe aufklappen und erste einklappen
+    // Klick auf eine andere Gruppe ersetzt die rechte Liste.
     await fireEvent.click(speicherBtn);
-    expect(speicherBtn.getAttribute('aria-expanded')).toBe('true');
-    expect(names()).toEqual(['--port', '--host', '--max-model-len']);
-    await fireEvent.click(netzBtn);
-    expect(netzBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(speicherBtn.getAttribute('aria-current')).toBe('true');
     expect(names()).toEqual(['--max-model-len']);
+    await fireEvent.click(netzBtn);
+    expect(names()).toEqual(['--port', '--host']);
 
-    // Alle zuklappen / Alle aufklappen
-    await fireEvent.click(screen.getByRole('button', { name: 'Alle zuklappen' }));
-    expect(names()).toEqual([]);
-    await fireEvent.click(screen.getByRole('button', { name: 'Alle aufklappen' }));
-    expect(names()).toEqual(['--port', '--host', '--max-model-len']);
-
-    // die Suche geht über alle Gruppen und klappt Treffer automatisch auf
-    await fireEvent.click(screen.getByRole('button', { name: 'Alle zuklappen' }));
+    // Die Suche filtert innerhalb der gewählten Gruppe; Gruppen ohne Treffer fallen aus der Navigation.
     await fireEvent.input(screen.getByRole('searchbox', { name: 'Parameter suchen' }), { target: { value: 'adresse' } });
     expect(names()).toEqual(['--host']);
+    expect(nav.queryByRole('button', { name: /Speicher/ })).toBeNull();
     await fireEvent.input(screen.getByRole('searchbox', { name: 'Parameter suchen' }), { target: { value: '' } });
     await fireEvent.click(screen.getByRole('checkbox', { name: 'nur geänderte' }));
     expect(names()).toEqual(['--port']);

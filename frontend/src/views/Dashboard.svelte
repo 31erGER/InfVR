@@ -3,6 +3,7 @@
   // laufende Server als Kacheln im Raster (Spec v1.7 §6.2): Server, GPU-Telemetrie, Terminal,
   // Smoke-Test, aktive Parameter, Wechsel. Eine Kachel gibt es nur für eine vorhandene Funktion
   // (UI-003/AK1). Ohne Engine führt der Einrichtungsassistent (START-003).
+  import { formatNoticeTime } from '../lib/format';
   import { assistantShown } from '../lib/setup';
   import { isRunning, stateLabel, store } from '../lib/store.svelte';
   import { transport } from '../lib/transport';
@@ -138,8 +139,8 @@
           <button onclick={() => (store.navigate = { tab: 'engines' })}>Zu den Engines</button>
         </p>
       {/if}
-      {#each store.notices as n}
-        <p class="changed hint">{n}</p>
+      {#each store.notices as n (n.text)}
+        <p class="changed hint">{n.text} <time datetime={new Date(n.at).toISOString()}>{formatNoticeTime(n.at)}</time></p>
       {/each}
       <span class="grow"></span>
       <div class="row controls">

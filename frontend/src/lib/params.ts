@@ -327,3 +327,57 @@ export function groupInstanceBlock(block: FilteredInstanceBlock, grouping: Group
     .sort((a, b) => a.order - b.order)
     .map(({ id, title, hint, params }) => ({ id, title, hint, params }));
 }
+
+/** Ein Eintrag der Gruppen-Navigation: eine Gruppe mit Zählwerten für die Anzeige. */
+export interface NavEntry {
+  id: string;
+  title: string;
+  hint: string;
+  /** sichtbare Parameter (flache Gruppe plus alle Exemplare) */
+  count: number;
+  /** davon vom Standard abweichend */
+  changed: number;
+}
+
+/** Abschnitt der Navigation: Prozess-Einstellungen oder Modelleinstellungen. */
+export interface NavSection {
+  id: 'server' | 'model';
+  title: string;
+  entries: NavEntry[];
+}
+
+/**
+ * Gruppen-Navigation (E-050): die Server-Gruppe steht in einem eigenen Abschnitt,
+ * alle übrigen Gruppen (flache und Exemplar-Gruppen) im Modell-Abschnitt, in der
+ * Reihenfolge der Zuordnung. Gruppen ohne sichtbare Parameter tauchen nicht auf.
+ */
+export function buildGroupNav(
+  grouping: Grouping,
+  flat: VisibleGroup[],
+  blocks: FilteredInstanceBlock[],
+  values: Record<string, unknown>,
+): NavSection[] {
+  const countChanged = (params: { key: string; def: ParamDef }[]) =>
+    params.filter((p) => p.key in values && differsFromDefault(p.def, values[p.key])).length;
+  const byId = new Map<string, NavEntry>();
+  const order = new Map<string, number>();
+  grouping.groups.forEach((g, i) => order.set(g.id, i));
+  const add = (id: string, title: string, hint: string, params: { key: string; def: ParamDef }[]) => {
+    if (!params.length) return;
+    const entry = byId.get(id) ?? { id, title, hint, count: 0, changed: 0 };
+    entry.count += params.length;
+    entry.changed += countChanged(params);
+    byId.set(id, entry);
+  };
+  for (const g of flat) add(g.id, g.title, g.hint, g.params);
+  for (const b of blocks) {
+    for (const sg of groupInstanceBlock(b, grouping)) add(sg.id, sg.title, sg.hint, sg.params);
+  }
+  const sorted = [...byId.values()].sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+  const server = sorted.filter((e) => e.id === SERVER_GROUP_ID);
+  const model = sorted.filter((e) => e.id !== SERVER_GROUP_ID);
+  const sections: NavSection[] = [];
+  if (server.length) sections.push({ id: 'server', title: 'Server', entries: server });
+  if (model.length) sections.push({ id: 'model', title: 'Modell', entries: model });
+  return sections;
+}

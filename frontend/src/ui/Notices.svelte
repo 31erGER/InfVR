@@ -1,5 +1,6 @@
 <script lang="ts">
   // Meldungen an einer Stelle (UI-012/AK5): Hinweise des Dienstes, Engine-Updates, Absturz.
+  import { formatNoticeTime } from '../lib/format';
   import { stateLabel, store } from '../lib/store.svelte';
   import Icon from './Icon.svelte';
   import { ui } from './state.svelte';
@@ -66,7 +67,13 @@
           </li>
         {/each}
         {#each store.presetErrors as e}<li><span class="chip error">Template</span><span class="what">{e}</span></li>{/each}
-        {#each [...store.notices].reverse() as n}<li><span class="chip">Hinweis</span><span class="what">{n}</span></li>{/each}
+        {#each [...store.notices].reverse() as n (n.text)}
+          <li>
+            <span class="chip">Hinweis</span>
+            <span class="what">{n.text}</span>
+            <time class="when muted" datetime={new Date(n.at).toISOString()}>{formatNoticeTime(n.at)}</time>
+          </li>
+        {/each}
       </ul>
     </div>
   {/if}
@@ -123,5 +130,8 @@
   }
   .what {
     overflow-wrap: anywhere;
+  }
+  .when {
+    font-size: 12px;
   }
 </style>

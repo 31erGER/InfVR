@@ -35,6 +35,13 @@ import type {
 /** Ereignisse der Leitplanken und Wächter in der Liste (UI-008/AK2) */
 export const CONTROL_EVENTS = 50;
 
+/** Hinweis mit Erstellungszeit (UI-012/AK5); höchstens fünf, älteste zuerst. */
+export interface Notice {
+  text: string;
+  /** Zeitpunkt der Erstellung, Unix-Millisekunden. */
+  at: number;
+}
+
 /** Ansicht der Oberfläche (UI-010/AK3); „server“ gibt es nur in der neuen (UI-012/AK1) */
 export type Tab = 'start' | 'server' | 'templates' | 'models' | 'engines' | 'analytics' | 'settings';
 
@@ -44,7 +51,16 @@ class AppStore {
   connectionKnown = $state(false);
   state = $state<ServerState>({ state: 'idle' });
   run = $state<RunInfo | null>(null);
-  notices = $state<string[]>([]);
+  notices = $state<Notice[]>([]);
+
+  /** Hinweis mit Erstellungszeit merken; gleicher Text ersetzt den früheren und rückt nach hinten. */
+  addNotice(text: string) {
+    this.notices = [...this.notices.filter((n) => n.text !== text).slice(-4), { text, at: Date.now() }];
+  }
+
+  addNotices(texts: string[]) {
+    for (const text of texts) this.addNotice(text);
+  }
   terminal = new TerminalModel(5000);
   /** Zähler, damit die Terminalansicht neu zeichnet. */
   terminalVersion = $state(0);
@@ -267,7 +283,7 @@ class AppStore {
         break;
       case 'notice':
         // UI-009/AK7: Gewöhnliches steht im Terminal und unter „Letzte Wechsel“
-        if (!e.routine) this.notices = [...this.notices.filter((n) => n !== e.message).slice(-4), e.message];
+        if (!e.routine) this.addNotice(e.message);
         break;
       case 'foreign_daemon':
         this.foreignDaemon = e.daemon;
@@ -285,12 +301,10 @@ class AppStore {
           void this.refreshEngines().catch(() => {});
           if (e.job.entry.startsWith('engine:')) {
             void this.refreshUpdates().catch(() => {});
-            const msg = `${e.job.title}: ${e.job.message || 'fertig'}`;
-            if (!this.notices.includes(msg)) this.notices = [...this.notices.slice(-4), msg];
+            this.addNotice(`${e.job.title}: ${e.job.message || 'fertig'}`);
           }
         } else if (e.job.state === 'failed' && prev?.state !== 'failed' && e.job.entry.startsWith('engine:')) {
-          const msg = `${e.job.title} gescheitert: ${e.job.message}`;
-          if (!this.notices.includes(msg)) this.notices = [...this.notices.slice(-4), msg];
+          this.addNotice(`${e.job.title} gescheitert: ${e.job.message}`);
         }
         break;
       }
@@ -323,8 +337,7 @@ class AppStore {
         const stamp = `${info.version}+${info.build ?? ''}`;
         if (!this.loadedBuild) this.loadedBuild = stamp;
         else if (this.loadedBuild !== stamp && !inDesktopApp()) {
-          const msg = `InfVR wurde aktualisiert (${info.version}) – Seite neu laden, um die neue Oberfläche zu sehen.`;
-          if (!this.notices.includes(msg)) this.notices = [...this.notices.slice(-4), msg];
+          this.addNotice(`InfVR wurde aktualisiert (${info.version}) – Seite neu laden, um die neue Oberfläche zu sehen.`);
         }
       }
     }
@@ -499,7 +512,7 @@ class AppStore {
     const r = await this.attempt(() =>
       transport.invoke<StartResponse>(isRunning(this.state) ? 'server.restart' : 'server.start', { preset: $state.snapshot(p) }),
     );
-    if (r?.warnings.length) this.notices = [...this.notices, ...r.warnings];
+    if (r?.warnings.length) this.addNotices(r.warnings);
     return r !== undefined;
   }
 

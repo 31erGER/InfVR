@@ -10,6 +10,16 @@ export function formatBytes(bytes: number): string {
   return `${bytes} B`;
 }
 
+/** Zeitpunkt eines Hinweises: heute nur die Uhrzeit mit Sekunden, sonst Datum und Uhrzeit. */
+export function formatNoticeTime(atMs: number, nowMs: number = Date.now()): string {
+  const at = new Date(atMs);
+  const now = new Date(nowMs);
+  if (at.toDateString() === now.toDateString()) {
+    return at.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }
+  return at.toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
+}
+
 /** Ein Messwert mit Einheit; fehlt er, „nicht verfügbar“ statt Null (RES-003/AK5). */
 export function measured(value: number | null | undefined, unit: string, digits = 0): string {
   return value === null || value === undefined ? 'nicht verfügbar' : `${value.toFixed(digits)} ${unit}`;
