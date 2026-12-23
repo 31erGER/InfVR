@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  differingServerSettings,
   filterGroups,
   filterInstanceBlocks,
   groupInstanceBlock,
@@ -8,6 +9,7 @@ import {
   removeInstance,
   repeatableSections,
   sectionChangedCount,
+  serverSettingKeys,
   validInstanceId,
   widgetFor,
 } from './params';
@@ -318,5 +320,44 @@ describe('ENG-013 wiederholbare Abschnitte', () => {
       ['sampling', 'Sampling', ['temp']],
       ['uncategorized', 'Nicht zugeordnet', ['brand-new']],
     ]);
+  });
+});
+
+describe('Server-Gruppe (E-049)', () => {
+  const g: Grouping = {
+    warnings: [],
+    groups: [
+      {
+        id: 'server',
+        title: 'Server',
+        hint: '',
+        params: [
+          { key: 'server.host', section: 'server', name: 'host', priority: 10, basic: true, is_new: false },
+          { key: 'server.port', section: 'server', name: 'port', priority: 20, basic: true, is_new: false },
+          { key: 'server.api-key', section: 'server', name: 'api-key', priority: 30, basic: false, is_new: false },
+        ],
+      },
+      {
+        id: 'context',
+        title: 'Kontext & Gedächtnis',
+        hint: '',
+        params: [{ key: 'models.max-model-len', section: 'models', name: 'max-model-len', priority: 10, basic: true, is_new: false }],
+      },
+    ],
+  };
+
+  it('serverSettingKeys nennt nur die Schlüssel der Server-Gruppe', () => {
+    expect(serverSettingKeys(g)).toEqual(['server.host', 'server.port', 'server.api-key']);
+  });
+
+  it('differingServerSettings meldet nur abweichende Server-Schlüssel, keine Modell-Schlüssel', () => {
+    const running = { 'server.host': '127.0.0.1', 'server.port': 9931, 'models.max-model-len': 8192 };
+    const draft = { 'server.host': '127.0.0.1', 'server.port': 9932, 'models.max-model-len': 160000 };
+    expect(differingServerSettings(g, running, draft)).toEqual(['server.port']);
+  });
+
+  it('differingServerSettings: gesetzter gegen ungesetzter Wert zählt als Abweichung', () => {
+    expect(differingServerSettings(g, { 'server.port': 9931 }, {})).toEqual(['server.port']);
+    expect(differingServerSettings(g, {}, {})).toEqual([]);
   });
 });

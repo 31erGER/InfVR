@@ -2,9 +2,16 @@
 # Mitgelieferte Vorlage; eine Kopie unter ~/.config/infvr/overlays/vllm.toml geht vor.
 # Alle Namen geprüft an vLLM 0.34.0. Nicht genannte Flags erscheinen unter
 # „Nicht zugeordnet" und sind als neu markiert; die Datei kann nichts verbergen.
-# Kategorien sind nach dem Gebrauchsfall benannt (E-048): jede Gruppe nennt in `hint`
-# in einem Satz, welche Wirkung ihre Flags haben.
+# Kategorien sind nach dem Gebrauchsfall benannt (E-048) und die Server-Einstellungen
+# stehen in der eigenen Gruppe `server` (E-049): Sie gelten für den ganzen Prozess,
+# nicht für ein einzelnes Modell. Jede Gruppe nennt in `hint` in einem Satz,
+# welche Wirkung ihre Flags haben.
 format = 1
+
+[[categories]]
+id = "server"
+title = "Server"
+hint = "Gilt für den ganzen Prozess, nicht für ein einzelnes Modell: Erreichbarkeit, gemeinsame Budgets und Planung. Wirkt erst nach einem Neustart."
 
 [[categories]]
 id = "start"
@@ -47,18 +54,19 @@ title = "Beobachten & Fehler finden"
 hint = "Was der Server meldet, damit man Engpässe und Fehler sieht."
 
 [params]
-"--host" = { category = "start", priority = 10, basic = true }
-"--port" = { category = "start", priority = 20, basic = true }
-"--served-model-name" = { category = "start", priority = 30, basic = true }
-"--api-key" = { category = "start", priority = 40 }
-"--model" = { category = "start", priority = 50 }
-"--tokenizer" = { category = "start", priority = 60 }
-"--revision" = { category = "start", priority = 70 }
-"--trust-remote-code" = { category = "start", priority = 80 }
-"--hf-token" = { category = "start", priority = 90 }
-"--download-dir" = { category = "start", priority = 100 }
-"--load-format" = { category = "start", priority = 110 }
-"--shutdown-timeout" = { category = "start", priority = 120 }
+"--host" = { category = "server", priority = 10, basic = true }
+"--port" = { category = "server", priority = 20, basic = true }
+"--api-key" = { category = "server", priority = 30 }
+"--shutdown-timeout" = { category = "server", priority = 40 }
+
+"--served-model-name" = { category = "start", priority = 10, basic = true }
+"--model" = { category = "start", priority = 20 }
+"--tokenizer" = { category = "start", priority = 30 }
+"--revision" = { category = "start", priority = 40 }
+"--trust-remote-code" = { category = "start", priority = 50 }
+"--hf-token" = { category = "start", priority = 60 }
+"--download-dir" = { category = "start", priority = 70 }
+"--load-format" = { category = "start", priority = 80 }
 
 "--max-model-len" = { category = "context", priority = 10, basic = true }
 "--kv-cache-dtype" = { category = "context", priority = 20, basic = true }

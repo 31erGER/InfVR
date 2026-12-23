@@ -3,6 +3,7 @@
   // einstellbar; Live-Vorschau des Befehls und Bearbeitung in beide Richtungen.
   import { tick, untrack } from 'svelte';
   import {
+    differingServerSettings,
     filterGroups,
     instanceBlocks,
     removeInstance,
@@ -492,6 +493,13 @@
       {#each exportNotes as n}<p class="changed">{n}</p>{/each}
       {#if pendingRestart}
         <p class="changed">Geänderte Parameter gelten erst nach einem Neustart.</p>
+      {/if}
+      {#if schema && isRunning(store.state) && store.run?.settings && differingServerSettings(schema.grouping, store.run.settings.values, values).length}
+        <p class="changed">
+          Server-Einstellungen weichen vom laufenden Server ab: <span class="mono">{differingServerSettings(schema.grouping, store.run.settings.values, values).join(', ')}</span>.
+          Der laufende Server behält seine Einstellungen, bis er neu gestartet wird; beim Start dieses Templates
+          wird der alte Server beendet und die neuen Server-Einstellungen gelten.
+        </p>
       {/if}
       {#if schemaError}<p class="error-text">{schemaError} – Start nur über Freitext-Argumente möglich.</p>{/if}
       {#if schema?.schema.source === 'help_output_fallback'}

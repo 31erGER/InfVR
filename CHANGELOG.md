@@ -4,6 +4,14 @@ Alle wesentlichen Änderungen an InfVR werden in dieser Datei dokumentiert. Das 
 
 Neue Version setzen: `bash tools/version.sh patch|minor|major|<X.Y.Z>` (hält `Cargo.toml`, `Cargo.lock`, `crates/app-tauri/tauri.conf.json`, `frontend/package.json` und `frontend/package-lock.json` synchron).
 
+## [0.5.1] — 2026-12-23
+
+### Geändert
+- **Eigene Server-Gruppe im Template-Editor (`FLAG-012`, `E-049`):** Einstellungen des ganzen Prozesses stehen jetzt in der eigenen Gruppe „Server" statt in den Gebrauchsfall-Gruppen — bei Radiance alle `server.*`-, `memory.*`- und `scheduler.*`-Schlüssel, bei llama.cpp und vLLM Erreichbarkeit und Schlüssel. Die oberste Ebene zeigt dadurch nur noch die Server-Gruppe; die Gebrauchsfall-Gruppen erscheinen nur noch je Modell-Exemplar, die Doppelführung entfällt.
+
+### Neu
+- **Hinweis bei abweichenden Server-Einstellungen:** Ist ein Server bereits gestartet und weicht das geöffnete Template in Server-Einstellungen ab, meldet der Editor die abweichenden Schlüssel und erklärt, dass der laufende Server seine Einstellungen behält, bis er neu gestartet wird — beim Start wird der alte Server beendet und die neuen Server-Einstellungen gelten.
+
 ## [0.5.0] — 2026-12-23
 
 ### Geändert

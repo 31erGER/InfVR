@@ -4,6 +4,7 @@
   // wiederholbarer Abschnitte (z. B. Radiance `models[...]`) werden nach Kategorien gegliedert.
   import {
     differsFromDefault,
+    differingServerSettings,
     filterGroups,
     filterInstanceBlocks,
     groupInstanceBlock,
@@ -17,6 +18,7 @@
     type VisibleGroup,
   } from '../lib/params';
   import type { ParamDef } from '../lib/types';
+  import { isRunning, store } from '../lib/store.svelte';
   import ParamRow from '../views/ParamRow.svelte';
   import { editor } from './draft.svelte';
   import Icon from './Icon.svelte';
@@ -55,6 +57,12 @@
 
   let schema = $derived(editor.schema);
   let values = $derived(editor.draft?.settings.values ?? {});
+  // E-049: Server-Einstellungen des Entwurfs, die vom laufenden Server abweichen.
+  let serverDiff = $derived(
+    schema && isRunning(store.state) && store.run?.settings
+      ? differingServerSettings(schema.grouping, store.run.settings.values, values)
+      : [],
+  );
   let groups = $derived(schema ? filterGroups(schema.grouping, schema.schema, values, { query, changedOnly, expert }) : []);
   let repeated = $derived(schema ? repeatableSections(schema.schema) : []);
   let blocks = $derived(schema ? instanceBlocks(schema.schema, values, added) : []);
@@ -182,6 +190,14 @@
       {/if}
     </div>
   </div>
+
+  {#if serverDiff.length}
+    <p class="server-notice" role="status">
+      Server-Einstellungen weichen vom laufenden Server ab: <span class="mono">{serverDiff.join(', ')}</span>.
+      Der laufende Server behält seine Einstellungen, bis er neu gestartet wird; beim Start dieses Templates
+      wird der alte Server beendet und die neuen Server-Einstellungen gelten.
+    </p>
+  {/if}
 
   <div class="rows" role="region" aria-label="Parametergruppen">
     <!-- ENG-013: wiederholbare Abschnitte, je Exemplar ein eigener Block mit einklappbaren Untergruppen -->
@@ -450,6 +466,17 @@
     font-size: 12px;
     font-weight: 700;
     text-align: center;
+  }
+  .server-notice {
+    margin: 0 0 14px;
+    padding: 10px 14px;
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--amber);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--amber-text);
+    font-size: 13.5px;
+    line-height: 1.5;
   }
   .group-body {
     border-top: 1px solid var(--line);

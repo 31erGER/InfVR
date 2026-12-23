@@ -2,9 +2,16 @@
 # Mitgelieferte Vorlage; eine Kopie unter ~/.config/infvr/overlays/llamacpp.toml geht vor.
 # Alle Namen geprüft an llama-server 1.2.0. Nicht genannte Flags erscheinen unter
 # „Nicht zugeordnet" und sind als neu markiert; die Datei kann nichts verbergen.
-# Kategorien sind nach dem Gebrauchsfall benannt (E-048): jede Gruppe nennt in `hint`
-# in einem Satz, welche Wirkung ihre Flags haben.
+# Kategorien sind nach dem Gebrauchsfall benannt (E-048) und die Server-Einstellungen
+# stehen in der eigenen Gruppe `server` (E-049): Sie gelten für den ganzen Prozess,
+# nicht für ein einzelnes Modell. Jede Gruppe nennt in `hint` in einem Satz,
+# welche Wirkung ihre Flags haben.
 format = 1
+
+[[categories]]
+id = "server"
+title = "Server"
+hint = "Gilt für den ganzen Prozess, nicht für ein einzelnes Modell: Erreichbarkeit, gemeinsame Budgets und Planung. Wirkt erst nach einem Neustart."
 
 [[categories]]
 id = "start"
@@ -52,15 +59,16 @@ title = "Beobachten & Fehler finden"
 hint = "Was der Server meldet, damit man Engpässe und Fehler sieht."
 
 [params]
-"--host" = { category = "start", priority = 10, basic = true }
-"--port" = { category = "start", priority = 20, basic = true }
-"--alias" = { category = "start", priority = 30, basic = true }
-"--api-key" = { category = "start", priority = 40 }
-"--api-key-file" = { category = "start", priority = 50 }
-"--model" = { category = "start", priority = 60 }
-"--shard" = { category = "start", priority = 70 }
-"--lora" = { category = "start", priority = 80 }
-"--webui" = { category = "start", priority = 90 }
+"--host" = { category = "server", priority = 10, basic = true }
+"--port" = { category = "server", priority = 20, basic = true }
+"--api-key" = { category = "server", priority = 30 }
+"--api-key-file" = { category = "server", priority = 40 }
+
+"--alias" = { category = "start", priority = 10, basic = true }
+"--model" = { category = "start", priority = 20 }
+"--shard" = { category = "start", priority = 30 }
+"--lora" = { category = "start", priority = 40 }
+"--webui" = { category = "start", priority = 50 }
 
 "--ctx-size" = { category = "context", priority = 10, basic = true }
 "--cache-type-k" = { category = "context", priority = 20, basic = true }

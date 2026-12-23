@@ -86,6 +86,29 @@ export function filterGroups(
   return out;
 }
 
+/** Kennung der Gruppe für Einstellungen des ganzen Prozesses (E-049). */
+export const SERVER_GROUP_ID = 'server';
+
+/** Schlüssel aller Parameter der Server-Gruppe, in der Reihenfolge der Zuordnung. */
+export function serverSettingKeys(grouping: Grouping): string[] {
+  return grouping.groups.find((g) => g.id === SERVER_GROUP_ID)?.params.map((p) => p.key) ?? [];
+}
+
+/**
+ * Server-Schlüssel, deren Wert im Entwurf vom laufenden Server abweicht.
+ * Ein gesetzter gegen einen ungesetzten Wert zählt als Abweichung; Modell-Schlüssel
+ * gehören nie dazu. Leere Liste: der Entwurf ändert nichts am Server des laufenden Prozesses.
+ */
+export function differingServerSettings(
+  grouping: Grouping,
+  running: Record<string, unknown>,
+  draft: Record<string, unknown>,
+): string[] {
+  return serverSettingKeys(grouping).filter(
+    (k) => JSON.stringify(running[k] ?? null) !== JSON.stringify(draft[k] ?? null),
+  );
+}
+
 export type Widget = 'switch' | 'select' | 'number' | 'list' | 'json' | 'text';
 
 export function widgetFor(t: ValueType): Widget {

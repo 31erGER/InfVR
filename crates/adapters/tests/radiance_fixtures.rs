@@ -504,6 +504,23 @@ fn flag_012_radiance_zuordnung() {
         "unbekannte Schlüssel in radiance-overlay.toml: {:?}",
         grouped.warnings
     );
+    // E-049: Die erste Gruppe ist `server` und enthält nur Prozess-Einstellungen
+    // (`server.*`, `memory.*`, `scheduler.*`, `cards`) – keine Schlüssel eines Modells.
+    assert_eq!(grouped.groups[0].id, "server");
+    assert!(
+        grouped.groups[0]
+            .params
+            .iter()
+            .all(|p| p.section != "models"),
+        "Server-Gruppe darf keine Modell-Schlüssel enthalten: {:?}",
+        grouped.groups[0].params
+    );
+    assert!(
+        grouped.groups[0]
+            .params
+            .iter()
+            .any(|p| p.key == "server.host")
+    );
     let basic_models: Vec<&str> = grouped
         .groups
         .iter()

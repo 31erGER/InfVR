@@ -2,9 +2,16 @@
 # Mitgelieferte Vorlage; eine Kopie unter ~/.config/infvr/overlays/radiance.toml geht vor.
 # Alle Namen geprüft an Radiance 2.7.0 (crates/adapters/tests/fixtures/radiance-2.7.0-help.txt).
 # Nicht genannte Schlüssel erscheinen als neu markiert; die Datei kann keinen Parameter verbergen.
-# Kategorien sind nach dem Gebrauchsfall benannt (E-048): jede Gruppe nennt in `hint`
-# in einem Satz, welche Wirkung ihre Flags haben.
+# Kategorien sind nach dem Gebrauchsfall benannt (E-048) und die Server-Einstellungen
+# stehen in der eigenen Gruppe `server` (E-049): Sie gelten für den ganzen Prozess,
+# nicht für ein einzelnes Modell. Jede Gruppe nennt in `hint` in einem Satz,
+# welche Wirkung ihre Flags haben.
 format = 1
+
+[[categories]]
+id = "server"
+title = "Server"
+hint = "Gilt für den ganzen Prozess, nicht für ein einzelnes Modell: Erreichbarkeit, gemeinsame Budgets und Planung. Wirkt erst nach einem Neustart."
 
 [[categories]]
 id = "start"
@@ -41,46 +48,118 @@ id = "draft"
 title = "Schneller mit kleinem Entwurfsmodell"
 hint = "Ein kleines Modell schlägt Text vor, das große prüft ihn."
 
-[[categories]]
-id = "observe"
-title = "Beobachten & Fehler finden"
-hint = "Was der Server meldet, damit man Engpässe und Fehler sieht."
-
-# --- Starten & Erreichen ---
+# --- Server ---
 [params."server.host"]
-category = "start"
+category = "server"
 priority = 10
 basic = true
 
 [params."server.port"]
-category = "start"
+category = "server"
 priority = 20
 basic = true
 
 [params."server.api-key"]
-category = "start"
+category = "server"
 priority = 30
 
 [params."server.api-key-env"]
-category = "start"
+category = "server"
 priority = 40
 
 [params."server.download-dir"]
-category = "start"
+category = "server"
 priority = 50
 
 [params."server.radiance-home"]
-category = "start"
+category = "server"
 priority = 60
 
+[params."cards"]
+category = "server"
+priority = 70
+basic = true
+
+[params."memory.gpu-headroom-mib"]
+category = "server"
+priority = 80
+basic = true
+
+[params."memory.gpu-memory-mib"]
+category = "server"
+priority = 90
+
+[params."memory.host-mib"]
+category = "server"
+priority = 100
+
+[params."memory.host-headroom-mib"]
+category = "server"
+priority = 110
+
+[params."memory.queue-reserve"]
+category = "server"
+priority = 120
+
+[params."memory.disk-tier"]
+category = "server"
+priority = 130
+
+[params."server.read-timeout"]
+category = "server"
+priority = 140
+
+[params."server.write-timeout"]
+category = "server"
+priority = 150
+
+[params."scheduler.max-in-flight"]
+category = "server"
+priority = 160
+basic = true
+
+[params."scheduler.warm-up"]
+category = "server"
+priority = 170
+
+[params."scheduler.load-timeout"]
+category = "server"
+priority = 180
+
+[params."scheduler.drain-timeout"]
+category = "server"
+priority = 190
+
+[params."scheduler.stuck-exit"]
+category = "server"
+priority = 200
+
+[params."server.no-cors"]
+category = "server"
+priority = 210
+
+[params."server.max-body-mib"]
+category = "server"
+priority = 220
+
+[params."server.log"]
+category = "server"
+priority = 230
+basic = true
+
+[params."server.live"]
+category = "server"
+priority = 240
+
+# --- Starten & Erreichen ---
 [params."models.model"]
 category = "start"
-priority = 70
+priority = 10
 basic = true
 
 [params."models.aliases"]
 category = "start"
-priority = 80
+priority = 20
 basic = true
 
 # --- Kontext & Gedächtnis ---
@@ -121,115 +200,56 @@ category = "context"
 priority = 80
 
 # --- Passt es auf die GPU? ---
-[params."cards"]
-category = "fits"
-priority = 10
-basic = true
-
-[params."memory.gpu-headroom-mib"]
-category = "fits"
-priority = 20
-basic = true
-
-[params."memory.gpu-memory-mib"]
-category = "fits"
-priority = 30
-
-[params."memory.host-mib"]
-category = "fits"
-priority = 40
-
-[params."memory.host-headroom-mib"]
-category = "fits"
-priority = 50
-
-[params."memory.queue-reserve"]
-category = "fits"
-priority = 60
-
-[params."memory.disk-tier"]
-category = "fits"
-priority = 70
-
 [params."models.tp"]
 category = "fits"
-priority = 80
+priority = 10
 basic = true
 
 [params."models.cards"]
 category = "fits"
-priority = 90
+priority = 20
 
 [params."models.placement"]
 category = "fits"
-priority = 100
+priority = 30
 
 [params."models.embedding-placement"]
 category = "fits"
-priority = 110
+priority = 40
 
 [params."models.vision-tower-placement"]
 category = "fits"
-priority = 120
+priority = 50
 
 [params."models.weights-disk-tier"]
 category = "fits"
-priority = 130
+priority = 60
 
 [params."models.park"]
 category = "fits"
-priority = 140
-
-# --- Schnelligkeit & Parallelität ---
-[params."server.read-timeout"]
-category = "speed"
-priority = 10
-
-[params."server.write-timeout"]
-category = "speed"
-priority = 20
-
-[params."scheduler.max-in-flight"]
-category = "speed"
-priority = 30
-basic = true
-
-[params."scheduler.warm-up"]
-category = "speed"
-priority = 40
-
-[params."scheduler.load-timeout"]
-category = "speed"
-priority = 50
-
-[params."scheduler.drain-timeout"]
-category = "speed"
-priority = 60
-
-[params."scheduler.stuck-exit"]
-category = "speed"
 priority = 70
 
+# --- Schnelligkeit & Parallelität ---
 [params."models.max-num-seqs"]
 category = "speed"
-priority = 80
+priority = 10
 basic = true
 
 [params."models.preload"]
 category = "speed"
-priority = 90
+priority = 20
 
 [params."models.pin"]
 category = "speed"
-priority = 100
+priority = 30
 
 [params."models.max-num-batched-tokens"]
 category = "speed"
-priority = 110
+priority = 40
 
 [params."models.sched-policy"]
 category = "speed"
-priority = 120
+priority = 50
 
 # --- Antwortstil & Kreativität ---
 [params."models.temp"]
@@ -275,21 +295,13 @@ category = "answers"
 priority = 100
 
 # --- Chat, Werkzeuge & Format ---
-[params."server.no-cors"]
+[params."models.reasoning-format"]
 category = "chat"
 priority = 10
 
-[params."server.max-body-mib"]
-category = "chat"
-priority = 20
-
-[params."models.reasoning-format"]
-category = "chat"
-priority = 30
-
 [params."models.chat-template-kwargs"]
 category = "chat"
-priority = 40
+priority = 20
 
 # --- Schneller mit kleinem Entwurfsmodell ---
 [params."models.num-speculative-tokens"]
@@ -299,14 +311,4 @@ basic = true
 
 [params."models.draft-window"]
 category = "draft"
-priority = 20
-
-# --- Beobachten & Fehler finden ---
-[params."server.log"]
-category = "observe"
-priority = 10
-basic = true
-
-[params."server.live"]
-category = "observe"
 priority = 20
