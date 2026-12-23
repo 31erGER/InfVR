@@ -5,7 +5,9 @@
 use std::time::Duration;
 
 use infvr_adapters::health::fetch_text;
-use infvr_core::context::{EffectiveContext, from_slots, parse_slots_context};
+use infvr_core::context::{
+    EffectiveContext, from_values, parse_models_context, parse_slots_context,
+};
 use infvr_core::state::ServerState;
 use uuid::Uuid;
 
@@ -102,7 +104,13 @@ impl App {
             Ok((_, adapter)) => adapter,
             Err(e) => return EffectiveContext::unavailable(e.message),
         };
-        let Some(path) = adapter.context_path() else {
+        // Slot-Endpunkt vor Modell-Endpunkt: je Slot ist die kleinste Länge
+        // die konservativste Angabe, je Modell die einzige verfügbare (Radiance).
+        let Some((path, by_model)) = adapter
+            .context_path()
+            .map(|p| (p, false))
+            .or_else(|| adapter.context_models_path().map(|p| (p, true)))
+        else {
             return EffectiveContext::unavailable("Die Engine meldet keine effektive Kontextlänge");
         };
         let url = format!("{}{}", endpoint_url.trim_end_matches('/'), path);
@@ -114,11 +122,16 @@ impl App {
                 ));
             }
         };
-        match parse_slots_context(&text) {
-            Some(values) => from_slots(values, path),
-            None => EffectiveContext::unavailable(format!(
-                "unter {url} keine Kontextlängen je Slot gemeldet"
-            )),
+        let values = if by_model {
+            parse_models_context(&text)
+        } else {
+            parse_slots_context(&text)
+        };
+        match values {
+            Some(values) => from_values(values, path),
+            None => {
+                EffectiveContext::unavailable(format!("unter {url} keine Kontextlängen gemeldet"))
+            }
         }
     }
 }

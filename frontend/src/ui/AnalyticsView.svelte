@@ -58,6 +58,7 @@
     { id: 'mode', label: 'Modus' },
     { id: 'outcome', label: 'Ergebnis' },
     { id: 'effort', label: 'Denkstufe' },
+    { id: 'acceptance', label: 'Draft-Akzeptanz' },
     { id: 'ttft', label: 'TTFT', num: true },
     { id: 'duration', label: 'Dauer', num: true },
     { id: 'tps', label: 'Tempo', num: true },
@@ -329,6 +330,7 @@
           <div><dt>Eingabe / Ausgabe</dt><dd>{formatCompact(ov.prompt_tokens)} / {formatCompact(ov.completion_tokens)}</dd></div>
           <div><dt>Cache-Treffer</dt><dd>{ov.cached_tokens > 0 ? `${formatCompact(ov.cached_tokens)} (${formatPct(ov.cache_hit_pct)})` : '–'}</dd></div>
           <div><dt>Denk-Tokens</dt><dd>{ov.reasoning_tokens > 0 ? formatCompact(ov.reasoning_tokens) : '–'}</dd></div>
+          <div><dt>Draft-Akzeptanz</dt><dd>{ov.draft_acceptance_avg !== null ? `${formatPct(ov.draft_acceptance_avg * 100)} · Ø ${ov.mean_acceptance_length_avg?.toFixed(1) ?? '–'}` : '–'}</dd></div>
         </dl>
       </article>
 
@@ -692,6 +694,7 @@
                       </td>
                     {/if}
                     {#if visibleColumns.effort}<td class="mono small">{r.reasoning_effort ?? '–'}</td>{/if}
+                    {#if visibleColumns.acceptance}<td class="num">{r.draft_acceptance_rate !== null && r.draft_acceptance_rate !== undefined ? formatPct(r.draft_acceptance_rate * 100) : '–'}</td>{/if}
                     {#if visibleColumns.ttft}<td class="num">{formatMs(r.ttft_ms)}</td>{/if}
                     {#if visibleColumns.duration}<td class="num">{formatMs(r.duration_ms)}</td>{/if}
                     {#if visibleColumns.tps}<td class="num">{formatTps(r.tokens_per_s)}</td>{/if}

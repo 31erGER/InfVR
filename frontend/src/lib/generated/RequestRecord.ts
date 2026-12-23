@@ -20,4 +20,17 @@ request_kind: string | null, stream: boolean, status: number, outcome: RequestOu
  * `output_config.effort`), soweit angegeben und an die Engine weitergereicht
  * (`STAT-001/AK1`). `None` bei alten Einträgen ohne dieses Feld.
  */
-reasoning_effort: string | null, tokens_per_s: number | null, };
+reasoning_effort: string | null, 
+/**
+ * Angenommene Draft-Tokens der Anfrage (MTP/DFlash), soweit die Engine sie meldet
+ * (`STAT-001/AK1`). `None` bei alten Einträgen und ohne Spekulation.
+ */
+draft_accepted: number | null, draft_proposed: number | null, 
+/**
+ * Akzeptanzrate der Draft-Tokens, 0.0 bis 1.0 (`STAT-001/AK1`).
+ */
+draft_acceptance_rate: number | null, 
+/**
+ * Mittlere Akzeptanzlänge je Verifikationsschritt inkl. Bonus-Token (`STAT-001/AK1`).
+ */
+mean_acceptance_length: number | null, tokens_per_s: number | null, };

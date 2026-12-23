@@ -8,20 +8,17 @@
 // nicht als exakte KV-Cache-Größe ausgegeben. Passt die Summe der Dateien
 // nicht ins Belegte (Teile des Modells auf der CPU), gibt es keine Aufteilung.
 //
-// Meldet die Engine keine effektive Kontextlänge (Radiance), darf der Rest
-// trotzdem „Kontext & Puffer“ heißen, wenn das Preset eine Kontextgrenze
-// trägt (`max-model-len`): Die Bytes bleiben gemessen, nur die Grundlage
-// der Benennung ist dann das Preset – der Anteil trägt sie als `boundTokens`
-// und die Ansicht nennt sie als solche, statt sie als gemessen auszugeben.
+// Meldet die Engine den Beleg ihres KV-Caches (Radiance: `radiance:kv_cache_max_bytes`
+// unter `/metrics`), wird der Rest in KV-Cache und „Puffer & Treiber“ zerlegt; der
+// KV-Anteil ist dann die gemeldete Höchstbelegung des Caches, nicht die laufende.
+// Ohne KV-Meldung bleibt es beim Kontext-Anteil bzw. „Sonstiges belegt“.
 
-export type MemoryPartKind = 'model' | 'draft' | 'vision' | 'context' | 'other' | 'free';
+export type MemoryPartKind = 'model' | 'draft' | 'vision' | 'kv' | 'context' | 'other' | 'free';
 
 export interface MemoryPart {
   kind: MemoryPartKind;
   label: string;
   bytes: number;
-  /** Kontextgrenze aus dem Preset, nur am Kontext-Anteil ohne gemessene Länge */
-  boundTokens?: number;
 }
 
 export interface MemoryFile {
@@ -34,8 +31,8 @@ export interface MemoryBreakdownInput {
   totalBytes: number | null;
   ready: boolean;
   contextAvailable: boolean;
-  /** Kontextgrenze aus dem Preset (`max-model-len`); nur Benennungsgrundlage, nie gemessen */
-  contextBoundTokens?: number | null;
+  /** Höchstbelegung des KV-Caches, von der Engine gemeldet (`server.kv_cache`); sonst nichts */
+  kvBytes?: number | null;
   files: MemoryFile[];
   settings: { model_ref?: string | null; values: Record<string, unknown> } | null;
 }
@@ -78,19 +75,6 @@ function splitKey(key: string): { section: string; instance: string | null; leaf
   return match ? { section: match[1], instance: match[2] ?? null, leaf: match[3] } : null;
 }
 
-/** Tokenzahl aus Zahl oder Kurzform („128k“); 0 und Ungültiges liefern nichts. */
-function parseBound(value: unknown): number | null {
-  if (typeof value === 'number' && Number.isFinite(value) && value > 0) return Math.round(value);
-  if (typeof value === 'string') {
-    const match = /^(\d+(?:\.\d+)?)\s*([kmgKMG])?$/.exec(value.trim());
-    if (!match) return null;
-    const factor = { k: 1e3, K: 1024, m: 1e6, M: 1024 ** 2, g: 1e9, G: 1024 ** 3 }[match[2] ?? ''] ?? 1;
-    const n = Math.round(parseFloat(match[1]) * factor);
-    return n > 0 ? n : null;
-  }
-  return null;
-}
-
 /** Modelldateien aller benannten Orte: `model_ref`, CLI-Flag und Radiance-Instanz `models[<id>].model`. */
 function modelSize(files: MemoryFile[], settings: MemoryBreakdownInput['settings']): number {
   const paths = new Set<string>();
@@ -119,63 +103,6 @@ function modelSize(files: MemoryFile[], settings: MemoryBreakdownInput['settings
   return sum;
 }
 
-/**
- * Kontextgrenze des Presets (`max-model-len`), etwa Radiance `models[<id>].max-model-len`.
- * Vorrang hat die Instanz, deren Modelldatei geladen ist; sonst gilt eine einzige
- * Instanzgrenze, sonst eine einzige allgemeine Grenze (`defaults.` oder oberste Ebene).
- * `0` bedeutet bei Radiance den Trainingskontext und liefert keine Grenze.
- * Die Grenze ist eine Preset-Angabe, nie eine Messung.
- */
-export function configuredContextBound(
-  settings: MemoryBreakdownInput['settings'],
-  files: MemoryFile[],
-): number | null {
-  if (!settings) return null;
-  const instances = new Map<string, { model?: string; bound?: number }>();
-  const entry = (instance: string | null) => {
-    const key = instance ?? '';
-    let e = instances.get(key);
-    if (!e) instances.set(key, (e = {}));
-    return e;
-  };
-  const generic: number[] = [];
-  for (const [key, value] of Object.entries(settings.values ?? {})) {
-    const parsed = splitKey(key);
-    if (!parsed) {
-      if (key.replace(/^--+/, '') === 'max-model-len') {
-        const bound = parseBound(value);
-        if (bound !== null) generic.push(bound);
-      }
-      continue;
-    }
-    if (parsed.section === 'models' && parsed.leaf === 'model' && typeof value === 'string' && value.trim()) {
-      entry(parsed.instance).model = value;
-    } else if (parsed.leaf === 'max-model-len') {
-      const bound = parseBound(value);
-      if (bound === null) continue;
-      if (parsed.section === 'models') entry(parsed.instance).bound = bound;
-      else if (parsed.section === 'defaults') generic.push(bound);
-    }
-  }
-  const loaded = new Set(files.map((f) => shardKey(f.path) ?? f.path));
-  const preferred = [...instances.values()]
-    .filter(
-      (e) =>
-        e.bound !== undefined &&
-        e.model !== undefined &&
-        (loaded.has(shardKey(e.model) ?? e.model) || e.model === settings.model_ref),
-    )
-    .map((e) => e.bound as number);
-  if (preferred.length) return Math.max(...preferred);
-  const bounds = [...instances.values()].map((e) => e.bound).filter((b): b is number => b !== undefined);
-  if (bounds.length === 1) return bounds[0];
-  if (bounds.length === 0 && generic.length) {
-    const distinct = [...new Set(generic)];
-    if (distinct.length === 1) return distinct[0];
-  }
-  return null;
-}
-
 /** Erkennt Drafter/Vision am Dateinamen, wenn die Einstellung nicht im Lauf steht. */
 function sizeByName(files: MemoryFile[], test: (base: string) => boolean): number {
   let sum = 0;
@@ -188,7 +115,7 @@ function sizeByName(files: MemoryFile[], test: (base: string) => boolean): numbe
 }
 
 export function memoryBreakdown(input: MemoryBreakdownInput): MemoryPart[] | null {
-  const { usedBytes, totalBytes, ready, contextAvailable, contextBoundTokens, files, settings } = input;
+  const { usedBytes, totalBytes, ready, contextAvailable, kvBytes, files, settings } = input;
   if (!ready || usedBytes === null || totalBytes === null || totalBytes <= 0 || usedBytes < 0) return null;
 
   const model = modelSize(files, settings);
@@ -204,10 +131,11 @@ export function memoryBreakdown(input: MemoryBreakdownInput): MemoryPart[] | nul
   if (vision > 0) parts.push({ kind: 'vision', label: 'Vision', bytes: vision });
   const rest = usedBytes - known;
   if (rest > 0) {
-    if (contextAvailable) {
+    if (kvBytes && kvBytes > 0 && kvBytes <= rest) {
+      parts.push({ kind: 'kv', label: 'KV-Cache', bytes: kvBytes });
+      if (rest > kvBytes) parts.push({ kind: 'other', label: 'Puffer & Treiber', bytes: rest - kvBytes });
+    } else if (contextAvailable) {
       parts.push({ kind: 'context', label: 'Kontext & Puffer', bytes: rest });
-    } else if (contextBoundTokens && contextBoundTokens > 0) {
-      parts.push({ kind: 'context', label: 'Kontext & Puffer', bytes: rest, boundTokens: contextBoundTokens });
     } else {
       parts.push({ kind: 'other', label: 'Sonstiges belegt', bytes: rest });
     }

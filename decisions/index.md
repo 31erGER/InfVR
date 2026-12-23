@@ -57,9 +57,11 @@ Erzeugt von `_tools/build-index.sh` — nicht von Hand bearbeiten. Regeln und Vo
 | [E-051](051-favoriten.md) | Flags als Favoriten in der Gruppen-Navigation | 23.12.2026 | vorgeschlagen | Claude (Vorschlag, Defaults vom Auftraggeber am 23.12.2026 bestätigt) | ja |
 | [E-052](052-flag-karten.md) | Flag-Karten: kompakt, lesbar, mit ?-Erklärung | 23.12.2026 | vorgeschlagen | Claude (Vorschlag, Defaults vom Auftraggeber am 23.12.2026 bestätigt) | ja |
 | [E-053](053-flag-erklaerung.md) | ?-Erklärung: ausführlich und strukturiert | 23.12.2026 | vorgeschlagen | Claude (Vorschlag, Defaults vom Auftraggeber am 23.12.2026 bestätigt) | ja |
-| [E-054](054-radiance-gpu-aufteilung.md) | GPU-Speicher-Aufteilung bei Radiance: Preset-Grenze statt „Sonstiges belegt“ | 23.12.2026 | angenommen | Auftraggeber (Default am 23.12.2026 mit „go“ bestätigt; in Release 0.8.0, `0a01e73`, freigegeben) | ja |
+| [E-054](054-radiance-gpu-aufteilung.md) | GPU-Speicher-Aufteilung bei Radiance: Preset-Grenze statt „Sonstiges belegt“ | 23.12.2026 | ersetzt durch E-057 | Auftraggeber (Default am 23.12.2026 mit „go“ bestätigt; in Release 0.8.0, `0a01e73`, freigegeben) | ja |
 | [E-055](055-reasoning-stufe-in-der-statistik.md) | Reasoning-Stufe je Anfrage in der Statistik | 23.12.2026 | angenommen | Auftraggeber (Vorschlag von Claude; in Release 0.8.0, `0a01e73`, freigegeben) | – |
 | [E-056](056-absender-anfrageart-und-spaltenwahl.md) | Absender und Anfrageart in der Statistik, Spaltenwahl in der letzten Anfragen | 23.12.2026 | angenommen | Auftraggeber (Vorschlag von pi; in Release 0.8.0, `0a01e73`, freigegeben) | – |
+| [E-057](057-radiance-gpu-aufteilung-gemessen.md) | GPU-Speicher-Aufteilung bei Radiance: gemeldete KV-Cache-Belegung statt Preset-Grenze | 23.12.2026 | angenommen | Auftraggeber (Korrektur des Ansatzes am 23.12.2026; in Release 0.9.0 freigegeben) | ja |
+| [E-058](058-draft-akzeptanz-in-der-statistik.md) | Draft-Akzeptanz (MTP/DFlash) in der Statistik | 23.12.2026 | angenommen | Auftraggeber (Vorschlag von pi; in Release 0.9.0 freigegeben) | – |
 
 ## Bestätigung des Auftraggebers offen
 

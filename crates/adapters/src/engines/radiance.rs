@@ -15,7 +15,7 @@ use infvr_core::gateway::ModelNames;
 use infvr_core::schema::{ParamDef, ParamSchema, SchemaSource, SectionDef, ValueType};
 use infvr_core::settings::{LaunchSettings, ParamPath};
 
-use super::{DetectError, Detection, EngineAdapter, SchemaReadError};
+use super::{DetectError, Detection, EngineAdapter, KvCacheMetric, SchemaReadError};
 use crate::run::Fingerprint;
 use crate::runner::Runner;
 
@@ -180,6 +180,24 @@ impl EngineAdapter for RadianceAdapter {
             },
             hf_folder_format(),
         ]
+    }
+
+    // Belegt am Image stilldeadcode/radiance:2.10.0 (23.12.2026, Modell resident):
+    // `GET /v1/models` meldet je Eintrag `max_model_len`; es gibt keinen `/slots`.
+    fn context_models_path(&self) -> Option<&'static str> {
+        Some("/v1/models")
+    }
+
+    // Belegt am Image stilldeadcode/radiance:2.10.0 (23.12.2026, Modell resident):
+    // `GET /metrics` meldet `radiance:kv_cache_max_bytes` (Höchstbelegung, eine
+    // Karte) und `radiance:kv_cache_max_tokens`; der Endpunkt antwortet auch
+    // vom Rechner aus, anders als die loopback-only Admin-Routen.
+    fn kv_cache_metric(&self) -> Option<KvCacheMetric> {
+        Some(KvCacheMetric {
+            path: "/metrics",
+            bytes: "radiance:kv_cache_max_bytes",
+            tokens: "radiance:kv_cache_max_tokens",
+        })
     }
 }
 

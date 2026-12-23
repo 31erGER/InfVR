@@ -47,6 +47,7 @@
   --seg-model: #3355b8;
   --seg-draft: #b25e09;
   --seg-vision: #0e7a6d;
+  --seg-kv: #b3402a;
   --seg-context: #a11c8e;
   --seg-other: #6d7280;
   --amber: #946400;
@@ -140,6 +141,7 @@
   --seg-model: #7aa2f7;
   --seg-draft: #f2b544;
   --seg-vision: #4fd1c5;
+  --seg-kv: #f08a6a;
   --seg-context: #f472b6;
   --seg-other: #9aa3b2;
   --amber: #f7c948;

@@ -72,6 +72,7 @@ mod downloads;
 mod folders;
 mod gateway;
 mod guardrails;
+mod kv_cache;
 mod release;
 mod standards;
 mod throughput;
@@ -3208,6 +3209,8 @@ impl App {
             "server.throughput" => to_value(self.throughput().await),
             // UI-008/AK6: effektive Kontextlänge aus dem Endpunkt, den der Adapter nennt
             "server.context" => to_value(self.context().await),
+            // UI-013/AK7: Höchstbelegung des KV-Caches aus den Kennzahlen, die der Adapter nennt
+            "server.kv_cache" => to_value(self.kv_cache().await),
             // PROC-015/AK2: Speicherverbrauch (InfVR vs. Engine) und geladene/verwaltete Dateien
             "server.inspect" => {
                 let app = self.clone();

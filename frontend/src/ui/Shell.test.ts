@@ -652,8 +652,9 @@ describe('Gestaltung', () => {
     expect(screen.getByTestId('gpu-memory').textContent).toContain('Kontext gemessen');
   });
 
-  it('UI-013/AK7: mit Radiance zerlegt der Ring über models[<id>].model und die Preset-Grenze, ohne gemessene Länge', async () => {
-    world.context = { available: false, min_tokens: null, max_tokens: null, slots: null, source: null, note: 'Die Engine meldet keine effektive Kontextlänge' } as any;
+  it('UI-013/AK7: mit Radiance zerlegt der Ring über models[<id>].model und die gemeldete KV-Cache-Belegung', async () => {
+    world.context = { available: true, min_tokens: 81920, max_tokens: 81920, slots: 1, source: '/v1/models', note: null } as any;
+    world.kvCache = { available: true, kv_bytes: 2 * 1024 ** 3, kv_tokens: 81920, source: '/metrics', note: null } as any;
     world.serverInspection.files = [
       { path: '/m/qwen3.8-27b.rad', kind: 'model', size_bytes: 5 * 1024 ** 3, source: 'Modell-Datei (geladen)' },
     ];
@@ -663,7 +664,7 @@ describe('Gestaltung', () => {
         ...RUN,
         settings: {
           model_ref: 'owner/qwen3.8-27b',
-          values: { 'models[qwen].model': '/m/qwen3.8-27b.rad', 'models[qwen].max-model-len': 81920 },
+          values: { 'models[qwen].model': '/m/qwen3.8-27b.rad' },
           env: {},
           raw_extra: [],
           secret_env: {},
@@ -672,15 +673,15 @@ describe('Gestaltung', () => {
     });
     const breakdown = await waitFor(() => {
       const el = screen.getByTestId('gpu-breakdown');
-      expect(el.textContent).toContain('Kontext & Puffer');
+      expect(el.textContent).toContain('KV-Cache');
       return el;
     }, { timeout: 5000 });
     expect(breakdown.textContent).toContain('5.0 GiB');
-    expect(breakdown.textContent).toContain('3.0 GiB');
+    expect(breakdown.textContent).toContain('2.0 GiB');
+    expect(breakdown.textContent).toContain('Puffer & Treiber');
     expect(breakdown.textContent).toContain('Frei');
     expect(breakdown.textContent).not.toContain('Sonstiges');
-    expect(screen.getByTestId('gpu-memory').textContent).toContain('Kontext aus Preset');
-    expect(screen.getByTestId('gpu-memory').textContent).toContain('nicht gemessen');
+    expect(screen.getByTestId('gpu-memory').textContent).toContain('KV-Cache gemeldet');
   });
 
   it('UI-013/AK4: ein neuer Lauf zeigt keine Werte des vorigen', async () => {

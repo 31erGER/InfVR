@@ -4,7 +4,7 @@
 import { untrack } from 'svelte';
 import { store } from '../lib/store.svelte';
 import { transport } from '../lib/transport';
-import type { EffectiveContext, Telemetry, Throughput } from '../lib/types';
+import type { EffectiveContext, KvCache, Telemetry, Throughput } from '../lib/types';
 
 /** Zahl der gemerkten Messungen: bei einer alle 2 s die letzten 2 Minuten */
 export const HISTORY = 60;
@@ -17,6 +17,8 @@ class Metrics {
   error = $state<string | null>(null);
   /** Effektive Kontextlänge des laufenden Servers (UI-008/AK6) */
   context = $state<EffectiveContext | null>(null);
+  /** Höchstbelegung des KV-Caches des laufenden Servers (UI-013/AK7) */
+  kvCache = $state<KvCache | null>(null);
   /** Durchsatz und sein Verlauf gehören zu einem Lauf; der nächste beginnt leer. */
   private measured = $state<{ run: string; throughput: Throughput | null; rates: number[] }>({ run: '', throughput: null, rates: [] });
   /** Auslastung in Prozent je GPU-Nummer, älteste zuerst */
@@ -57,7 +59,7 @@ class Metrics {
   private async read() {
     if (this.busy || document.visibilityState === 'hidden') return;
     this.busy = true;
-    await Promise.all([this.readGpus(), this.readThroughput(), this.readContext()]);
+    await Promise.all([this.readGpus(), this.readThroughput(), this.readContext(), this.readKvCache()]);
     this.busy = false;
   }
 
@@ -86,6 +88,20 @@ class Metrics {
       this.context = c && typeof c === 'object' && 'available' in c ? c : null;
     } catch {
       this.context = null;
+    }
+  }
+
+  private async readKvCache() {
+    const s = store.state;
+    if (s.state !== 'ready') {
+      this.kvCache = null;
+      return;
+    }
+    try {
+      const k = await transport.invoke<KvCache | null>('server.kv_cache');
+      this.kvCache = k && typeof k === 'object' && 'available' in k ? k : null;
+    } catch {
+      this.kvCache = null;
     }
   }
 

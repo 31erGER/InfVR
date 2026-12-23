@@ -53,6 +53,17 @@ pub struct ThroughputMetric {
     pub counter: &'static str,
 }
 
+/// Kennzahlen der KV-Cache-Höchstbelegung einer Engine (UI-013/AK7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KvCacheMetric {
+    /// Pfad am Server, etwa `/metrics`
+    pub path: &'static str,
+    /// Kennzahl der Höchstbelegung in Bytes, wie sie in der Ausgabe steht
+    pub bytes: &'static str,
+    /// Kennzahl der Tokenzahl bei Höchstbelegung
+    pub tokens: &'static str,
+}
+
 /// Beide Wege der Schema-Ermittlung sind gescheitert (ENG-003/AK6).
 #[derive(Debug, thiserror::Error)]
 #[error("Schema nicht ermittelbar – {}", describe(.primary, .fallback))]
@@ -126,6 +137,17 @@ pub trait EngineAdapter: Send + Sync {
     /// wenn an Dokumentation oder Installation belegt. Ohne Angabe zeigt die
     /// Oberfläche „nicht verfügbar“, statt die Preset-Angabe zu wiederholen.
     fn context_path(&self) -> Option<&'static str> {
+        None
+    }
+    /// Endpunkt, unter dem die Engine die verwendete Kontextlänge je Modell
+    /// meldet (UI-008/AK6), etwa `/v1/models` mit `max_model_len` je Eintrag.
+    /// Wird nur gefragt, wenn die Engine keinen Slot-Endpunkt nennt (`context_path`).
+    fn context_models_path(&self) -> Option<&'static str> {
+        None
+    }
+    /// Kennzahlen der Höchstbelegung des KV-Caches (UI-013/AK7), gelesen im
+    /// Textformat von Prometheus; erst gemeldet, wenn an der Installation belegt.
+    fn kv_cache_metric(&self) -> Option<KvCacheMetric> {
         None
     }
     /// Vom Adapter beigesteuerte Modellorte, z. B. ein eigener Cache der Engine (MDL-005).

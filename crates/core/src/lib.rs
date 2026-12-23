@@ -22,6 +22,7 @@ pub mod gpu_release;
 pub mod guardrail;
 pub mod help_parser;
 pub mod json_edit;
+pub mod kv_cache;
 pub mod migration;
 pub mod output;
 pub mod overlay;

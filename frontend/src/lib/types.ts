@@ -166,6 +166,7 @@ export type { LogLine } from './generated/LogLine';
 export type { StreamGap } from './generated/StreamGap';
 export type { Throughput } from './generated/Throughput';
 export type { EffectiveContext } from './generated/EffectiveContext';
+export type { KvCache } from './generated/KvCache';
 export type { AnalyticsExport } from './generated/AnalyticsExport';
 export type { AnalyticsRange } from './generated/AnalyticsRange';
 export type { AnalyticsSummary } from './generated/AnalyticsSummary';

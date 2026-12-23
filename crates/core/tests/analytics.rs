@@ -206,6 +206,36 @@ fn stat_001_ak1_client_und_anfrageart_klassifikation() {
     );
 }
 
+/// STAT-001/AK1: Draft-Akzeptanz passiv aus llama.cpp-`timings` (`draft_n` /
+/// `draft_n_accepted`, MTP/DFlash) und vLLM-`metrics.speculative_decoding` lesen.
+#[test]
+fn stat_001_ak1_draft_akzeptanz_extraktion() {
+    let llama = br#"{"timings":{"prompt_n":64,"predicted_n":128,"draft_n":159,"draft_n_accepted":154,"predicted_per_second":74.5}}"#;
+    let u = extract_usage_json(llama).unwrap();
+    assert_eq!(u.draft_proposed, Some(159));
+    assert_eq!(u.draft_accepted, Some(154));
+    assert!((u.draft_acceptance_rate.unwrap() - 154.0 / 159.0).abs() < 1e-9);
+
+    let vllm = br#"{"usage":{"prompt_tokens":10,"completion_tokens":20},"metrics":{"speculative_decoding":{"mean_acceptance_length":2.5,"draft_acceptance_rate":0.75,"num_accepted_draft_tokens":30,"num_draft_tokens":40}}}"#;
+    let u2 = extract_usage_json(vllm).unwrap();
+    assert_eq!(u2.draft_accepted, Some(30));
+    assert_eq!(u2.draft_proposed, Some(40));
+    assert_eq!(u2.draft_acceptance_rate, Some(0.75));
+    assert_eq!(u2.mean_acceptance_length, Some(2.5));
+
+    // Nur Zähler ohne Rate: Rate wird aus den Zählern abgeleitet; ohne Zähler bleibt sie leer
+    let only_rate = br#"{"metrics":{"speculative_decoding":{"draft_acceptance_rate":0.5}}}"#;
+    let u3 = extract_usage_json(only_rate).unwrap();
+    assert_eq!(u3.draft_acceptance_rate, Some(0.5));
+    assert_eq!(u3.draft_proposed, None);
+
+    // Kein Draft-Daten: keine Akzeptanzwerte
+    let plain = br#"{"usage":{"prompt_tokens":1,"completion_tokens":2}}"#;
+    let u4 = extract_usage_json(plain).unwrap();
+    assert_eq!(u4.draft_acceptance_rate, None);
+    assert_eq!(u4.draft_proposed, None);
+}
+
 /// STAT-001/AK4: `inject_stream_include_usage` ergänzt `stream_options.include_usage = true`
 /// nur bei gestreamten Anfragen ohne eigene Angabe des Clients.
 #[test]
@@ -323,6 +353,10 @@ fn stat_002_ak2_ak3_stat_003_ak1_aggregation_aufbewahrung_und_csv() {
             client: Some("pi".to_string()),
             request_kind: Some("chat_tools".to_string()),
             reasoning_tokens: Some(10),
+            draft_accepted: Some(80),
+            draft_proposed: Some(100),
+            draft_acceptance_rate: Some(0.8),
+            mean_acceptance_length: Some(2.0),
             reasoning_effort: effort.map(str::to_string),
             tokens_per_s: tps,
         })
@@ -414,6 +448,10 @@ fn stat_002_ak2_ak3_stat_003_ak1_aggregation_aufbewahrung_und_csv() {
     assert_eq!(summary.overview.prompt_tokens, 2000);
     assert_eq!(summary.overview.completion_tokens, 600);
     assert_eq!(summary.overview.cached_tokens, 1000);
+    assert_eq!(summary.overview.draft_accepted, 240);
+    assert_eq!(summary.overview.draft_proposed, 300);
+    assert_eq!(summary.overview.draft_acceptance_avg, Some(0.8));
+    assert_eq!(summary.overview.mean_acceptance_length_avg, Some(2.0));
     assert!((summary.overview.cache_hit_pct.unwrap() - 50.0).abs() < 1e-6);
     assert_eq!(summary.overview.ttft_p50_ms, Some(200));
     assert_eq!(summary.overview.ttft_p95_ms, Some(400));
@@ -442,6 +480,8 @@ fn stat_002_ak2_ak3_stat_003_ak1_aggregation_aufbewahrung_und_csv() {
     assert!(lines[0].contains("request_kind"), "{}", lines[0]);
     assert!(lines[1].contains("pi"), "{}", lines[1]);
     assert!(lines[1].contains("chat_tools"), "{}", lines[1]);
+    assert!(lines[0].contains("draft_acceptance_rate"), "{}", lines[0]);
+    assert!(lines[1].contains("0.800"), "{}", lines[1]);
     assert!(lines[1].contains("Qwen3.8"));
     assert!(lines[1].contains("high"), "{}", lines[1]);
     assert!(lines[2].contains("low"), "{}", lines[2]);

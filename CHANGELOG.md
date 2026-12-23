@@ -4,6 +4,12 @@ Alle wesentlichen Änderungen an InfVR werden in dieser Datei dokumentiert. Das 
 
 Neue Version setzen: `bash tools/version.sh patch|minor|major|<X.Y.Z>` (hält `Cargo.toml`, `Cargo.lock`, `crates/app-tauri/tauri.conf.json`, `frontend/package.json` und `frontend/package-lock.json` synchron).
 
+## [0.9.0] — 2026-12-23
+
+### Neu
+- **Gemessene KV-Cache-Belegung bei Radiance (`UI-013/AK7`, `E-057`, ersetzt `E-054`):** Der GPU-Speicher-Ring zerlegt den Rest jetzt zusätzlich in KV-Cache (die von der Engine unter `/metrics` gemeldete Höchstbelegung `radiance:kv_cache_max_bytes`) und „Puffer & Treiber“; Preset-Angaben ersetzen nie eine gemessene Länge oder Belegung.
+- **Draft-Akzeptanz (MTP/DFlash) in der Statistik (`STAT-001/AK1`, `E-058`):** Jede protokollierte Anfrage nennt, soweit die Engine sie meldet, angenommene und vorgeschlagene Draft-Tokens, Akzeptanzrate und mittlere Akzeptanzlänge (passiv aus `timings.draft_n`/`draft_n_accepted` bzw. `metrics.speculative_decoding`); die Übersicht zeigt Gesamtakzeptanz und mittlere Akzeptanzlänge, die Spalte „Draft-Akzeptanz“ lässt sich über die Spaltenwahl ein- und ausblenden.
+
 ## [0.8.1] — 2026-12-23
 
 ### Geändert

@@ -84,6 +84,7 @@ export function makeWorld() {
     telemetry: { samples: 1, notes: [], gpus: [{ index: 0, vendor: 'amd', name: 'Testkarte', vram_used_bytes: 8 * 1024 ** 3, vram_total_bytes: 32 * 1024 ** 3, utilization_pct: 63, temperature_c: 52, power_w: 144 }] } as unknown as Telemetry,
     throughput: { available: true, tokens_per_s: 180, metric: 'tokens_total', note: null } as unknown,
     context: { available: true, min_tokens: 100000, max_tokens: 100000, slots: 1, source: '/slots', note: null } as unknown,
+    kvCache: { available: false, kv_bytes: null, kv_tokens: null, source: null, note: 'Die Engine meldet keine KV-Cache-Belegung' } as unknown,
     /** Antwort auf das Speichern; ein Fehler lässt die Eingaben stehen */
     saveError: null as string | null,
     /** Antwort auf `system.check`, wenn ein Test die Systemprüfung öffnet */
@@ -103,6 +104,10 @@ export function makeWorld() {
         completion_tokens: 1600,
         cached_tokens: 1200,
         reasoning_tokens: 240,
+        draft_accepted: 120,
+        draft_proposed: 160,
+        draft_acceptance_avg: 0.75,
+        mean_acceptance_length_avg: 2.0,
         cache_hit_pct: 25.0,
         ttft_avg_ms: 210,
         ttft_p50_ms: 190,
@@ -168,6 +173,10 @@ export function makeWorld() {
         cached_tokens: 120,
         reasoning_tokens: 20,
         reasoning_effort: 'high',
+        draft_accepted: 8,
+        draft_proposed: 10,
+        draft_acceptance_rate: 0.8,
+        mean_acceptance_length: 2.0,
         tokens_per_s: 71.5,
       },
     ] as RequestRecord[],
@@ -256,6 +265,8 @@ export function handlerFor(world: () => World): Handler {
         return w.throughput;
       case 'server.context':
         return w.context;
+      case 'server.kv_cache':
+        return w.kvCache;
       case 'catalog.list':
         return {
           items: [

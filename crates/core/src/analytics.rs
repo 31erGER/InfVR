@@ -169,6 +169,18 @@ pub struct RequestRecord {
     /// (`STAT-001/AK1`). `None` bei alten Einträgen ohne dieses Feld.
     #[serde(default)]
     pub reasoning_effort: Option<String>,
+    /// Angenommene Draft-Tokens der Anfrage (MTP/DFlash), soweit die Engine sie meldet
+    /// (`STAT-001/AK1`). `None` bei alten Einträgen und ohne Spekulation.
+    #[serde(default)]
+    pub draft_accepted: Option<u64>,
+    #[serde(default)]
+    pub draft_proposed: Option<u64>,
+    /// Akzeptanzrate der Draft-Tokens, 0.0 bis 1.0 (`STAT-001/AK1`).
+    #[serde(default)]
+    pub draft_acceptance_rate: Option<f64>,
+    /// Mittlere Akzeptanzlänge je Verifikationsschritt inkl. Bonus-Token (`STAT-001/AK1`).
+    #[serde(default)]
+    pub mean_acceptance_length: Option<f64>,
     pub tokens_per_s: Option<f64>,
 }
 
@@ -223,6 +235,9 @@ pub struct HardwareRollup {
 }
 
 /// Eine Zeile in `<Datenverzeichnis>/analytics.jsonl` (`STAT-002/AK1`).
+/// `RequestRecord` trägt bewusst alle Kennzahlen je Anfrage; die Varianten-Größe ist
+/// hier kein Speicherproblem, da Datensätze zeilenweise geschrieben werden.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum AnalyticsRecord {
@@ -284,6 +299,10 @@ pub struct TokenUsage {
     pub completion_tokens: Option<u64>,
     pub cached_tokens: Option<u64>,
     pub reasoning_tokens: Option<u64>,
+    pub draft_accepted: Option<u64>,
+    pub draft_proposed: Option<u64>,
+    pub draft_acceptance_rate: Option<f64>,
+    pub mean_acceptance_length: Option<f64>,
     pub tokens_per_s: Option<f64>,
 }
 
@@ -293,6 +312,10 @@ impl TokenUsage {
             && self.completion_tokens.is_none()
             && self.cached_tokens.is_none()
             && self.reasoning_tokens.is_none()
+            && self.draft_accepted.is_none()
+            && self.draft_proposed.is_none()
+            && self.draft_acceptance_rate.is_none()
+            && self.mean_acceptance_length.is_none()
             && self.tokens_per_s.is_none()
     }
 
@@ -309,6 +332,18 @@ impl TokenUsage {
         if other.reasoning_tokens.is_some() {
             self.reasoning_tokens = other.reasoning_tokens;
         }
+        if other.draft_accepted.is_some() {
+            self.draft_accepted = other.draft_accepted;
+        }
+        if other.draft_proposed.is_some() {
+            self.draft_proposed = other.draft_proposed;
+        }
+        if other.draft_acceptance_rate.is_some() {
+            self.draft_acceptance_rate = other.draft_acceptance_rate;
+        }
+        if other.mean_acceptance_length.is_some() {
+            self.mean_acceptance_length = other.mean_acceptance_length;
+        }
         if other.tokens_per_s.is_some() {
             self.tokens_per_s = other.tokens_per_s;
         }
@@ -319,7 +354,11 @@ impl TokenUsage {
 /// Speichert niemals Textinhalte.
 pub fn extract_usage_json(bytes: &[u8]) -> Option<TokenUsage> {
     let text = std::str::from_utf8(bytes).ok()?;
-    if !text.contains("usage") && !text.contains("timings") {
+    if !text.contains("usage")
+        && !text.contains("timings")
+        && !text.contains("speculative_decoding")
+        && !text.contains("draft_n")
+    {
         return None;
     }
     let val: Value = serde_json::from_str(text).ok()?;
@@ -372,6 +411,40 @@ fn extract_usage_value(val: &Value) -> Option<TokenUsage> {
         {
             out.tokens_per_s = Some(tps);
         }
+        out.draft_proposed = t.get("draft_n").and_then(Value::as_u64);
+        out.draft_accepted = t.get("draft_n_accepted").and_then(Value::as_u64);
+    }
+    if let Some(m) = val
+        .get("metrics")
+        .and_then(|m| m.get("speculative_decoding"))
+        .and_then(Value::as_object)
+    {
+        out.draft_accepted = out
+            .draft_accepted
+            .or_else(|| m.get("num_accepted_draft_tokens").and_then(Value::as_u64));
+        out.draft_proposed = out
+            .draft_proposed
+            .or_else(|| m.get("num_draft_tokens").and_then(Value::as_u64));
+        if let Some(rate) = m
+            .get("draft_acceptance_rate")
+            .and_then(Value::as_f64)
+            .filter(|v| v.is_finite() && (0.0..=1.0).contains(v))
+        {
+            out.draft_acceptance_rate = Some(rate);
+        }
+        if let Some(len) = m
+            .get("mean_acceptance_length")
+            .and_then(Value::as_f64)
+            .filter(|v| v.is_finite() && *v > 0.0)
+        {
+            out.mean_acceptance_length = Some(len);
+        }
+    }
+    if out.draft_acceptance_rate.is_none()
+        && let (Some(acc), Some(prop)) = (out.draft_accepted, out.draft_proposed)
+        && prop > 0
+    {
+        out.draft_acceptance_rate = Some(acc as f64 / prop as f64);
     }
     if out.is_empty() { None } else { Some(out) }
 }
@@ -526,7 +599,10 @@ impl SseUsageSniffer {
         if payload.is_empty() || payload == "[DONE]" {
             return false;
         }
-        if (payload.contains("usage") || payload.contains("timings"))
+        if (payload.contains("usage")
+            || payload.contains("timings")
+            || payload.contains("speculative_decoding")
+            || payload.contains("draft_n"))
             && let Some(u) = extract_usage_json(payload.as_bytes())
         {
             self.usage.merge(u);
@@ -786,6 +862,10 @@ pub struct OverviewStats {
     pub completion_tokens: u64,
     pub cached_tokens: u64,
     pub reasoning_tokens: u64,
+    pub draft_accepted: u64,
+    pub draft_proposed: u64,
+    pub draft_acceptance_avg: Option<f64>,
+    pub mean_acceptance_length_avg: Option<f64>,
     pub cache_hit_pct: Option<f64>,
     pub ttft_avg_ms: Option<f64>,
     pub ttft_p50_ms: Option<u64>,
@@ -922,6 +1002,8 @@ pub fn aggregate(
     let mut overview = OverviewStats::default();
     let mut ttfts: Vec<u64> = Vec::new();
     let mut tps_vals: Vec<f64> = Vec::new();
+    let mut mal_sum = 0.0f64;
+    let mut mal_cnt: u64 = 0;
     let mut duration_sum: u128 = 0;
     let mut queue_sum: u128 = 0;
     let mut switch_dur_sum: u128 = 0;
@@ -964,6 +1046,16 @@ pub fn aggregate(
                 let c_tok = req.completion_tokens.unwrap_or(0);
                 let cache_tok = req.cached_tokens.unwrap_or(0);
                 let reason_tok = req.reasoning_tokens.unwrap_or(0);
+                overview.draft_accepted = overview
+                    .draft_accepted
+                    .saturating_add(req.draft_accepted.unwrap_or(0));
+                overview.draft_proposed = overview
+                    .draft_proposed
+                    .saturating_add(req.draft_proposed.unwrap_or(0));
+                if let Some(v) = req.mean_acceptance_length.filter(|v| v.is_finite()) {
+                    mal_sum += v;
+                    mal_cnt += 1;
+                }
                 overview.prompt_tokens = overview.prompt_tokens.saturating_add(p_tok);
                 overview.completion_tokens = overview.completion_tokens.saturating_add(c_tok);
                 overview.cached_tokens = overview.cached_tokens.saturating_add(cache_tok);
@@ -1115,6 +1207,13 @@ pub fn aggregate(
         overview.tps_p50 = percentile_f64(&mut tps_vals, 50.0);
         overview.tps_p95 = percentile_f64(&mut tps_vals, 95.0);
     }
+    if overview.draft_proposed > 0 {
+        overview.draft_acceptance_avg =
+            Some(overview.draft_accepted as f64 / overview.draft_proposed as f64);
+    }
+    if mal_cnt > 0 {
+        overview.mean_acceptance_length_avg = Some(mal_sum / mal_cnt as f64);
+    }
     if overview.requests > 0 {
         overview.duration_avg_ms = Some(duration_sum as f64 / overview.requests as f64);
         overview.queue_wait_avg_ms = Some(queue_sum as f64 / overview.requests as f64);
@@ -1210,7 +1309,7 @@ pub fn export_csv(
     let filter = model_filter.map(str::trim).filter(|s| !s.is_empty());
     let since_ms = range.window_ms().map_or(0, |w| now_ms.saturating_sub(w));
     let mut out = String::from(
-        "at_ms,model_alias,preset_name,engine_kind,path,client,request_kind,stream,status,outcome,queue_wait_ms,ttft_ms,duration_ms,prompt_tokens,completion_tokens,cached_tokens,reasoning_tokens,reasoning_effort,tokens_per_s\n",
+        "at_ms,model_alias,preset_name,engine_kind,path,client,request_kind,stream,status,outcome,queue_wait_ms,ttft_ms,duration_ms,prompt_tokens,completion_tokens,cached_tokens,reasoning_tokens,reasoning_effort,draft_accepted,draft_proposed,draft_acceptance_rate,mean_acceptance_length,tokens_per_s\n",
     );
     for r in records {
         let AnalyticsRecord::Request(req) = r else {
@@ -1274,6 +1373,22 @@ pub fn export_csv(
         out.push(',');
         if let Some(v) = &req.reasoning_effort {
             push_csv_cell(&mut out, v);
+        }
+        out.push(',');
+        if let Some(v) = req.draft_accepted {
+            out.push_str(&v.to_string());
+        }
+        out.push(',');
+        if let Some(v) = req.draft_proposed {
+            out.push_str(&v.to_string());
+        }
+        out.push(',');
+        if let Some(v) = req.draft_acceptance_rate {
+            out.push_str(&format!("{v:.3}"));
+        }
+        out.push(',');
+        if let Some(v) = req.mean_acceptance_length {
+            out.push_str(&format!("{v:.2}"));
         }
         out.push(',');
         if let Some(v) = req.tokens_per_s {

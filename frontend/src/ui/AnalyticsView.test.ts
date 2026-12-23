@@ -97,6 +97,9 @@ describe('Statistik', () => {
     expect(screen.getByTestId('analytics-recent').textContent).toContain('high');
     expect(screen.getByTestId('analytics-recent').textContent).toContain('Paperclip');
     expect(screen.getByTestId('analytics-recent').textContent).toContain('Chat · Werkzeuge');
+    // Draft-Akzeptanz (MTP/DFlash) wird je Anfrage und in der Übersicht gezeigt
+    expect(screen.getByTestId('analytics-recent').textContent).toContain('80,0 %');
+    expect(screen.getByTestId('analytics-kpis').textContent).toContain('75,0 %');
 
     // Spalten lassen sich über die Auswahl mit Häkchen ein- und ausblenden
     await fireEvent.click(within(screen.getByTestId('analytics-recent')).getByRole('button', { name: 'Spalten anzeigen' }));

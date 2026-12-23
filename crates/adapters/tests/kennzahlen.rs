@@ -1,7 +1,7 @@
 //! Zähler für den Durchsatz je Adapter (UI-008/AK4).
 #![allow(clippy::unwrap_used)]
 
-use infvr_adapters::engines::{ThroughputMetric, by_kind};
+use infvr_adapters::engines::{KvCacheMetric, ThroughputMetric, by_kind};
 
 fn metric(kind: &str) -> Option<ThroughputMetric> {
     by_kind(kind).unwrap().throughput_metric()
@@ -41,4 +41,35 @@ fn ui_008_ak6_kontext_endpunkt_nur_wo_belegt() {
     assert_eq!(path("mock"), None);
     assert_eq!(path("radiance"), None);
     assert_eq!(path("paiton"), None);
+}
+
+/// Modell-Endpunkt der effektiven Kontextlänge je Adapter (UI-008/AK6): Radiance
+/// meldet sie je Modell unter `/v1/models` (am Image 2.10.0 erhoben, 23.12.2026).
+#[test]
+fn ui_008_ak6_kontext_modell_endpunkt_nur_wo_belegt() {
+    let path = |kind: &str| by_kind(kind).unwrap().context_models_path();
+    assert_eq!(path("radiance"), Some("/v1/models"));
+    assert_eq!(path("llamacpp"), None);
+    assert_eq!(path("vllm"), None);
+    assert_eq!(path("mock"), None);
+    assert_eq!(path("paiton"), None);
+}
+
+/// Kennzahlen der KV-Cache-Höchstbelegung je Adapter (UI-013/AK7): nur Radiance
+/// meldet sie unter `/metrics` (am Image 2.10.0 erhoben, 23.12.2026).
+#[test]
+fn ui_013_ak7_kv_kennzahlen_nur_wo_belegt() {
+    let metric = |kind: &str| by_kind(kind).unwrap().kv_cache_metric();
+    assert_eq!(
+        metric("radiance"),
+        Some(KvCacheMetric {
+            path: "/metrics",
+            bytes: "radiance:kv_cache_max_bytes",
+            tokens: "radiance:kv_cache_max_tokens",
+        })
+    );
+    assert_eq!(metric("llamacpp"), None);
+    assert_eq!(metric("vllm"), None);
+    assert_eq!(metric("mock"), None);
+    assert_eq!(metric("paiton"), None);
 }

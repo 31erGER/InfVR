@@ -40,8 +40,8 @@ impl EffectiveContext {
     }
 }
 
-/// Kontextlängen aus den Slot-Einträgen einer Engine, die sie je Slot meldet.
-pub fn from_slots(values: Vec<u64>, source: &str) -> EffectiveContext {
+/// Kontextlängen aus den Meldungen einer Engine, je Slot oder je Modell.
+pub fn from_values(values: Vec<u64>, source: &str) -> EffectiveContext {
     let Some((min_tokens, max_tokens)) = values.iter().min().zip(values.iter().max()) else {
         return EffectiveContext::unavailable("keine Slots gemeldet");
     };
@@ -65,6 +65,27 @@ pub fn parse_slots_context(text: &str) -> Option<Vec<u64>> {
     slots
         .iter()
         .map(|slot| slot.get("n_ctx").and_then(serde_json::Value::as_u64))
+        .collect::<Option<Vec<u64>>>()
+        .filter(|values| values.iter().all(|n| *n > 0))
+}
+
+/// `max_model_len` je Modell aus einer JSON-Antwort der Form
+/// `{ "data": [{ "id": "…", "max_model_len": 4096 }, …] }`, wie Radiance sie unter
+/// `GET /v1/models` meldet (am Image 2.10.0 erhoben, 23.12.2026).
+/// `None`, wenn die Antwort keine vollständige Liste positiver Längen ist.
+pub fn parse_models_context(text: &str) -> Option<Vec<u64>> {
+    let root: serde_json::Value = serde_json::from_str(text).ok()?;
+    let models = root.get("data").and_then(serde_json::Value::as_array)?;
+    if models.is_empty() {
+        return None;
+    }
+    models
+        .iter()
+        .map(|model| {
+            model
+                .get("max_model_len")
+                .and_then(serde_json::Value::as_u64)
+        })
         .collect::<Option<Vec<u64>>>()
         .filter(|values| values.iter().all(|n| *n > 0))
 }

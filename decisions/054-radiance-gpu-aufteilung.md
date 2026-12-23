@@ -1,7 +1,7 @@
 # E-054 — GPU-Speicher-Aufteilung bei Radiance: Preset-Grenze statt „Sonstiges belegt“
 
 - **Datum:** 23.12.2026
-- **Status:** angenommen
+- **Status:** ersetzt durch E-057
 - **Entschieden von:** Auftraggeber (Default am 23.12.2026 mit „go“ bestätigt; in Release 0.8.0, `0a01e73`, freigegeben)
 - **Betrifft:** `frontend/src/ui/memory.ts`, `frontend/src/ui/Ring.svelte`, `frontend/src/ui/memory.test.ts`, `frontend/src/ui/Shell.test.ts`, `req/18-zielprodukt-engine-launcher.md` (UI-013/AK7)
 

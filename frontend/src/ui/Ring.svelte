@@ -10,7 +10,7 @@
   import { contextText, number } from './format';
   import { metrics } from './metrics.svelte';
   import { chosenGpu, gpuChoice } from './gpu.svelte';
-  import { configuredContextBound, memoryBreakdown } from './memory';
+  import { memoryBreakdown } from './memory';
 
   const R = 70;
   const LEN = 2 * Math.PI * R;
@@ -53,14 +53,13 @@
           totalBytes: gpu.vram_total_bytes,
           ready: loaded,
           contextAvailable: metrics.context?.available ?? false,
-          contextBoundTokens: configuredContextBound(store.run?.settings ?? null, inspection?.files ?? []),
+          kvBytes: metrics.kvCache?.available ? metrics.kvCache.kv_bytes : null,
           files: inspection?.files ?? [],
           settings: store.run?.settings ?? null,
         })
       : null,
   );
-  /** Kontext-Anteil, dessen Benennung nur aus der Preset-Grenze kommt (Radiance) */
-  let boundPart = $derived(parts?.find((p) => p.kind === 'context' && p.boundTokens) ?? null);
+
   // Segmente ohne „Frei“: die Spur zeigt den freien Rest bereits.
   let segments = $derived.by(() => {
     const total = gpu?.vram_total_bytes;
@@ -120,8 +119,8 @@
             </div>
           {/each}
         </dl>
-        {#if metrics.context?.available}<p class="muted note">Kontext gemessen: {contextText(metrics.context)}</p>
-        {:else if boundPart}<p class="muted note">Kontext aus Preset: bis zu {number(boundPart.boundTokens as number)} Token (nicht gemessen)</p>{/if}
+        {#if metrics.context?.available}<p class="muted note">Kontext gemessen: {contextText(metrics.context)}</p>{/if}
+        {#if metrics.kvCache?.available && metrics.kvCache.kv_tokens}<p class="muted note">KV-Cache gemeldet: bis zu {number(metrics.kvCache.kv_tokens)} Token (Höchstbelegung)</p>{/if}
         <p class="muted note">Anteile aus Dateigrößen und gemessenem Belegtem; der Kontext-Anteil ist der Rest (KV-Cache, Puffer, Treiber).</p>
       {:else}
         <dl>
@@ -207,6 +206,9 @@
   .seg-vision {
     stroke: var(--seg-vision);
   }
+  .seg-kv {
+    stroke: var(--seg-kv);
+  }
   .seg-context {
     stroke: var(--seg-context);
   }
@@ -279,6 +281,9 @@
   }
   .key.seg-vision {
     background: var(--seg-vision);
+  }
+  .key.seg-kv {
+    background: var(--seg-kv);
   }
   .key.seg-context {
     background: var(--seg-context);
