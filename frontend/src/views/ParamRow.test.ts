@@ -21,9 +21,44 @@ function setup(set = true) {
 }
 
 describe('Parameterzeile', () => {
-  it('FLAG-004/AK1: Hilfetext der Engine erscheint wörtlich', () => {
+  it('FLAG-004/AK1: Hilfetext der Engine erscheint wörtlich – im ?-Popover', async () => {
     setup();
+    expect(screen.queryByText(def.help, { normalizer: (s) => s })).toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: 'Erklärung zu --max-model-len' }));
     expect(screen.getByText(def.help, { normalizer: (s) => s })).toBeTruthy();
+  });
+
+  it('E-052: kompakte Karte mit lesbarem Namen, Original-Flag und Ein-Satz-Zusammenfassung', () => {
+    setup();
+    expect(screen.getByText('Max Model Len')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '--max-model-len' })).toBeTruthy();
+    expect(screen.getByText('Höchste Kontextlänge (Tokens).')).toBeTruthy();
+  });
+
+  it('E-052: Popover nennt Beispiele, Standard und aktuellen Wert, keine erfundene Empfehlung', async () => {
+    setup();
+    await fireEvent.click(screen.getByRole('button', { name: 'Erklärung zu --max-model-len' }));
+    expect(screen.getByText('Was es bewirkt')).toBeTruthy();
+    expect(screen.getByText('16384')).toBeTruthy();
+    expect(screen.getByText(/Keine Empfehlung hinterlegt/)).toBeTruthy();
+    expect(screen.queryByText(/empfohlen:/i)).toBeNull();
+  });
+
+  it('E-052: Popover schließt über ×, Esc und Klick von außen; aria-expanded wechselt', async () => {
+    setup();
+    const btn = screen.getByRole('button', { name: 'Erklärung zu --max-model-len' });
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
+    await fireEvent.click(btn);
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+    await fireEvent.click(screen.getByRole('button', { name: 'Erklärung schließen' }));
+    expect(screen.queryByText('Was es bewirkt')).toBeNull();
+    await fireEvent.click(btn);
+    await fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByText('Was es bewirkt')).toBeNull();
+    await fireEvent.click(btn);
+    await fireEvent.mouseDown(document.body);
+    await fireEvent.click(document.body);
+    expect(screen.queryByText('Was es bewirkt')).toBeNull();
   });
 
   it('FLAG-004/AK2: exakter Flag-Name sichtbar und kopierbar', async () => {

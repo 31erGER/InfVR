@@ -9,6 +9,10 @@ import {
   filterGroups,
   filterInstanceBlocks,
   groupInstanceBlock,
+  flagExamples,
+  flagInfo,
+  flagSummary,
+  humanizeFlagName,
   instanceBlocks,
   parseInput,
   removeInstance,
@@ -161,6 +165,64 @@ describe('FLAG-002 typgerechte Bedienelemente', () => {
     expect(parseInput({ kind: 'any' }, 'all')).toEqual({ ok: true, value: 'all' });
     expect(parseInput({ kind: 'any' }, '2')).toEqual({ ok: true, value: 2 });
     expect(parseInput({ kind: 'any' }, 'null').ok).toBe(false);
+  });
+});
+
+describe('Flag-Karten: Name, Kurzfassung, Beispiele (E-052)', () => {
+  it('humanizeFlagName macht aus dem Flag-Token einen lesbaren Namen', () => {
+    expect(humanizeFlagName('--max-model-len')).toBe('Max Model Len');
+    expect(humanizeFlagName('--n-gpu-layers')).toBe('N Gpu Layers');
+    expect(humanizeFlagName('port')).toBe('Port');
+    expect(humanizeFlagName('-mml')).toBe('Mml');
+    expect(humanizeFlagName('')).toBe('');
+  });
+
+  it('flagSummary nimmt den ersten Satz des Hilftexts', () => {
+    expect(flagSummary(def('--x', { kind: 'integer' }, { help: 'Höchste Kontextlänge (Tokens).\nMehr dazu.' }))).toBe('Höchste Kontextlänge (Tokens).');
+    expect(flagSummary(def('--x', { kind: 'integer' }, { help: 'Ein Satz ohne Punkt' }))).toBe('Ein Satz ohne Punkt');
+    expect(flagSummary(def('--x', { kind: 'integer' }, { help: 'Erste Zeile\nZweite Zeile.' }))).toBe('Erste Zeile');
+  });
+
+  it('flagSummary fällt ohne Hilftext auf eine typbezogene Angabe zurück', () => {
+    expect(flagSummary(def('--x', { kind: 'bool', negation: null }))).toBe('Die Engine beschreibt dieses Flag nicht. Ein- oder Ausschalter.');
+    expect(flagSummary(def('--x', { kind: 'enum', choices: ['a'] }))).toBe('Die Engine beschreibt dieses Flag nicht. Auswahl aus festen Werten.');
+    expect(flagSummary(def('--x', { kind: 'integer' }, { help: '   ' }))).toBe('Die Engine beschreibt dieses Flag nicht. Ganzzahl.');
+  });
+
+  it('flagExamples leitet Beispiele aus Typ und Standard ab, nie Empfehlungen', () => {
+    expect(flagExamples(def('--x', { kind: 'enum', choices: ['a', 'b'] }))).toEqual(['a', 'b']);
+    expect(flagExamples(def('--x', { kind: 'bool', negation: '--no-x' }))).toEqual(['ein (--x)', 'aus (--no-x)']);
+    expect(flagExamples(def('--x', { kind: 'bool', negation: null }))).toEqual(['ein', 'aus']);
+    expect(flagExamples(def('--x', { kind: 'integer' }, { default: 8192 }))).toEqual(['8192', '16384', '4096']);
+    expect(flagExamples(def('--x', { kind: 'integer' }))).toEqual(['1', '10']);
+    expect(flagExamples(def('--x', { kind: 'float' }, { default: 0.7 }))).toEqual(['0.7', '1.4', '0.35']);
+    expect(flagExamples(def('--x', { kind: 'float' }))).toEqual(['0.5', '1.0']);
+    expect(flagExamples(def('--x', { kind: 'integer' }, { default: 0 }))).toEqual(['0']);
+    expect(flagExamples(def('--x', { kind: 'string' }))).toEqual(['ein Textwert']);
+    expect(flagExamples(def('--x', { kind: 'string_list' }))).toEqual(['ein Eintrag je Zeile']);
+    expect(flagExamples(def('--x', { kind: 'json_object' }))).toEqual(['{"schlüssel": "wert"}']);
+    expect(flagExamples(def('--x', { kind: 'any' }))).toEqual(['Text oder JSON']);
+  });
+
+  it('flagInfo bündelt Standard, aktuellen Wert und Beispiele ohne erfundene Empfehlung', () => {
+    const info = flagInfo(def('--max-model-len', { kind: 'integer' }, { default: 8192, help: 'Höchste Kontextlänge.\nMehr.' }), 4096);
+    expect(info).toEqual({
+      name: 'Max Model Len',
+      summary: 'Höchste Kontextlänge.',
+      help: 'Höchste Kontextlänge.\nMehr.',
+      standard: 8192,
+      hasStandard: true,
+      set: true,
+      current: 4096,
+      examples: ['8192', '16384', '4096'],
+      recommendation: null,
+    });
+    const unset = flagInfo(def('--x', { kind: 'string' }), undefined);
+    expect(unset.hasStandard).toBe(false);
+    expect(unset.standard).toBeNull();
+    expect(unset.set).toBe(false);
+    expect(unset.current).toBeNull();
+    expect(unset.recommendation).toBeNull();
   });
 });
 

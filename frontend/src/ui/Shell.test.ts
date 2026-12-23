@@ -415,6 +415,21 @@ describe('Templates', () => {
     expect(localStorage.getItem('infvr.favorites')).toBe('[]');
   });
 
+  it('E-052: Flag-Karte zeigt lesbaren Namen und Ein-Satz-Zusammenfassung; die ?-Erklärung öffnet sich in der Gruppe', async () => {
+    await openTemplates();
+    await fireEvent.click(screen.getByRole('tab', { name: /Parameter/ }));
+    expect(screen.getByText('Port')).toBeTruthy();
+    expect(screen.getByText('Port des Servers.')).toBeTruthy();
+    expect(screen.getByText('Host')).toBeTruthy();
+    expect(screen.getByText('Adresse.')).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: 'Erklärung zu --port' }));
+    expect(screen.getByText('Was es bewirkt')).toBeTruthy();
+    expect(screen.getByText('16000')).toBeTruthy();
+    expect(screen.getByText(/Keine Empfehlung hinterlegt/)).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: 'Erklärung schließen' }));
+    expect(screen.queryByText('Was es bewirkt')).toBeNull();
+  });
+
   it('Templates-Seitenleiste gliedert eigene und Standard-Templates in einklappbare Modellkarten', async () => {
     await openTemplates();
     const sidebar = within(screen.getByRole('complementary', { name: 'Templates' }));

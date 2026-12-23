@@ -55,6 +55,7 @@ Erzeugt von `_tools/build-index.sh` — nicht von Hand bearbeiten. Regeln und Vo
 | [E-049](049-server-gruppe-und-hinweis.md) | Eigene Server-Gruppe und Hinweis auf abweichende Server-Einstellungen | 23.12.2026 | vorgeschlagen | Claude (Vorschlag) | ja |
 | [E-050](050-gruppen-navigation.md) | Gruppen als Navigation mit Filterwirkung | 23.12.2026 | vorgeschlagen | Claude (Vorschlag) | ja |
 | [E-051](051-favoriten.md) | Flags als Favoriten in der Gruppen-Navigation | 23.12.2026 | vorgeschlagen | Claude (Vorschlag, Defaults vom Auftraggeber am 23.12.2026 bestätigt) | ja |
+| [E-052](052-flag-karten.md) | Flag-Karten: kompakt, lesbar, mit ?-Erklärung | 23.12.2026 | vorgeschlagen | Claude (Vorschlag, Defaults vom Auftraggeber am 23.12.2026 bestätigt) | ja |
 
 ## Bestätigung des Auftraggebers offen
 
@@ -75,3 +76,4 @@ Erzeugt von `_tools/build-index.sh` — nicht von Hand bearbeiten. Regeln und Vo
 - [E-049](049-server-gruppe-und-hinweis.md) — Eigene Server-Gruppe und Hinweis auf abweichende Server-Einstellungen
 - [E-050](050-gruppen-navigation.md) — Gruppen als Navigation mit Filterwirkung
 - [E-051](051-favoriten.md) — Flags als Favoriten in der Gruppen-Navigation
+- [E-052](052-flag-karten.md) — Flag-Karten: kompakt, lesbar, mit ?-Erklärung

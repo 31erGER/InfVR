@@ -155,6 +155,92 @@ export function widgetFor(t: ValueType): Widget {
   }
 }
 
+// --- Flag-Karten (E-052): lesbarer Name, Ein-Satz-Zusammenfassung, Beispiele ---
+// Alles wird nur aus dem ParamDef der Engine abgeleitet (Name, Werttyp, Standard,
+// Hilftext); nichts wird erfunden. Empfehlungen gibt es ohne geprüfte Quelle nicht:
+// `recommendation` ist daher immer null und die Karte nennt den Standard statt einer Empfehlung.
+
+/** Lesbarer Name aus dem Flag-Token: `--max-model-len` wird zu „Max Model Len“. */
+export function humanizeFlagName(name: string): string {
+  const tokens = name.replace(/^-+/, '').split(/[-_]+/).filter(Boolean);
+  if (!tokens.length) return name;
+  return tokens.map((t) => t.charAt(0).toUpperCase() + t.slice(1)).join(' ');
+}
+
+const TYPE_SUMMARY: Record<ValueType['kind'], string> = {
+  bool: 'Ein- oder Ausschalter.',
+  enum: 'Auswahl aus festen Werten.',
+  integer: 'Ganzzahl.',
+  float: 'Dezimalzahl.',
+  string: 'Textwert.',
+  string_list: 'Liste von Textwerten.',
+  json_object: 'JSON-Objekt.',
+  any: 'Beliebiger Wert.',
+};
+
+/** Erster Satz des Hilftexts; ohne Hilftext eine typbezogene Angabe. */
+export function flagSummary(def: ParamDef): string {
+  const help = def.help.trim();
+  if (!help) return `Die Engine beschreibt dieses Flag nicht. ${TYPE_SUMMARY[def.value_type.kind]}`;
+  const match = help.match(/^[^.!?\n]*[.!?](?=\s|$)|^[^\n]*/);
+  const first = (match?.[0] ?? help).trim();
+  return first || help.split('\n')[0].trim();
+}
+
+/** Beispiele aus Werttyp und Standard – ausdrücklich keine Empfehlungen. */
+export function flagExamples(def: ParamDef): string[] {
+  const t = def.value_type;
+  switch (t.kind) {
+    case 'enum':
+      return [...t.choices];
+    case 'bool':
+      return t.negation ? [`ein (${def.name})`, `aus (${t.negation})`] : ['ein', 'aus'];
+    case 'integer':
+    case 'float': {
+      if (typeof def.default === 'number' && Number.isFinite(def.default)) {
+        if (def.default === 0) return ['0'];
+        return [...new Set([def.default, def.default * 2, def.default / 2].map((n) => String(n)))];
+      }
+      return t.kind === 'integer' ? ['1', '10'] : ['0.5', '1.0'];
+    }
+    case 'string':
+      return ['ein Textwert'];
+    case 'string_list':
+      return ['ein Eintrag je Zeile'];
+    case 'json_object':
+      return ['{"schlüssel": "wert"}'];
+    default:
+      return ['Text oder JSON'];
+  }
+}
+
+export interface FlagInfo {
+  name: string;
+  summary: string;
+  help: string;
+  standard: unknown;
+  hasStandard: boolean;
+  set: boolean;
+  current: unknown;
+  examples: string[];
+  recommendation: string | null;
+}
+
+/** Alles, was die Flag-Karte und ihr Popover zeigen: aus dem ParamDef abgeleitet. */
+export function flagInfo(def: ParamDef, value: unknown): FlagInfo {
+  return {
+    name: humanizeFlagName(def.name),
+    summary: flagSummary(def),
+    help: def.help,
+    standard: def.default ?? null,
+    hasStandard: def.default !== null && def.default !== undefined,
+    set: value !== undefined,
+    current: value ?? null,
+    examples: flagExamples(def),
+    recommendation: null,
+  };
+}
+
 export type Parsed = { ok: true; value: unknown } | { ok: false; error: string };
 
 /** Prüft eine Eingabe gegen den Werttyp; Fehlerhaftes wird nicht übernommen (FLAG-002/AK2). */
