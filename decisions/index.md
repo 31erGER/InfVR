@@ -57,9 +57,9 @@ Erzeugt von `_tools/build-index.sh` — nicht von Hand bearbeiten. Regeln und Vo
 | [E-051](051-favoriten.md) | Flags als Favoriten in der Gruppen-Navigation | 23.12.2026 | vorgeschlagen | Claude (Vorschlag, Defaults vom Auftraggeber am 23.12.2026 bestätigt) | ja |
 | [E-052](052-flag-karten.md) | Flag-Karten: kompakt, lesbar, mit ?-Erklärung | 23.12.2026 | vorgeschlagen | Claude (Vorschlag, Defaults vom Auftraggeber am 23.12.2026 bestätigt) | ja |
 | [E-053](053-flag-erklaerung.md) | ?-Erklärung: ausführlich und strukturiert | 23.12.2026 | vorgeschlagen | Claude (Vorschlag, Defaults vom Auftraggeber am 23.12.2026 bestätigt) | ja |
-| [E-054](054-radiance-gpu-aufteilung.md) | GPU-Speicher-Aufteilung bei Radiance: Preset-Grenze statt „Sonstiges belegt“ | 23.12.2026 | vorgeschlagen | Claude (Vorschlag; Default vom Auftraggeber am 23.12.2026 mit „go“ bestätigt) | ja |
-| [E-055](055-reasoning-stufe-in-der-statistik.md) | Reasoning-Stufe je Anfrage in der Statistik | 23.12.2026 | vorgeschlagen | Claude (Vorschlag) | – |
-| [E-056](056-absender-anfrageart-und-spaltenwahl.md) | Absender und Anfrageart in der Statistik, Spaltenwahl in der letzten Anfragen | 23.12.2026 | vorgeschlagen | pi (Vorschlag) | – |
+| [E-054](054-radiance-gpu-aufteilung.md) | GPU-Speicher-Aufteilung bei Radiance: Preset-Grenze statt „Sonstiges belegt“ | 23.12.2026 | angenommen | Auftraggeber (Default am 23.12.2026 mit „go“ bestätigt; in Release 0.8.0, `0a01e73`, freigegeben) | ja |
+| [E-055](055-reasoning-stufe-in-der-statistik.md) | Reasoning-Stufe je Anfrage in der Statistik | 23.12.2026 | angenommen | Auftraggeber (Vorschlag von Claude; in Release 0.8.0, `0a01e73`, freigegeben) | – |
+| [E-056](056-absender-anfrageart-und-spaltenwahl.md) | Absender und Anfrageart in der Statistik, Spaltenwahl in der letzten Anfragen | 23.12.2026 | angenommen | Auftraggeber (Vorschlag von pi; in Release 0.8.0, `0a01e73`, freigegeben) | – |
 
 ## Bestätigung des Auftraggebers offen
 
@@ -82,6 +82,3 @@ Erzeugt von `_tools/build-index.sh` — nicht von Hand bearbeiten. Regeln und Vo
 - [E-051](051-favoriten.md) — Flags als Favoriten in der Gruppen-Navigation
 - [E-052](052-flag-karten.md) — Flag-Karten: kompakt, lesbar, mit ?-Erklärung
 - [E-053](053-flag-erklaerung.md) — ?-Erklärung: ausführlich und strukturiert
-- [E-054](054-radiance-gpu-aufteilung.md) — GPU-Speicher-Aufteilung bei Radiance: Preset-Grenze statt „Sonstiges belegt“
-- [E-055](055-reasoning-stufe-in-der-statistik.md) — Reasoning-Stufe je Anfrage in der Statistik
-- [E-056](056-absender-anfrageart-und-spaltenwahl.md) — Absender und Anfrageart in der Statistik, Spaltenwahl in der letzten Anfragen

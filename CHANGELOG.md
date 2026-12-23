@@ -4,6 +4,11 @@ Alle wesentlichen Änderungen an InfVR werden in dieser Datei dokumentiert. Das 
 
 Neue Version setzen: `bash tools/version.sh patch|minor|major|<X.Y.Z>` (hält `Cargo.toml`, `Cargo.lock`, `crates/app-tauri/tauri.conf.json`, `frontend/package.json` und `frontend/package-lock.json` synchron).
 
+## [0.8.1] — 2026-12-23
+
+### Geändert
+- **Entscheidungen E-054, E-055 und E-056 als angenommen vermerkt:** Die in 0.8.0 freigegebenen Entscheidungen (GPU-Speicher-Aufteilung bei Radiance, Reasoning-Stufe je Anfrage, Absender und Anfrageart mit Spaltenwahl) tragen nun den Status `angenommen` statt `vorgeschlagen`; der Inhalt und das Verhalten ändern sich nicht.
+
 ## [0.8.0] — 2026-12-23
 
 ### Neu

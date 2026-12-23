@@ -1,8 +1,8 @@
 # E-056 — Absender und Anfrageart in der Statistik, Spaltenwahl in der letzten Anfragen
 
 - **Datum:** 23.12.2026
-- **Status:** vorgeschlagen
-- **Entschieden von:** pi (Vorschlag)
+- **Status:** angenommen
+- **Entschieden von:** Auftraggeber (Vorschlag von pi; in Release 0.8.0, `0a01e73`, freigegeben)
 - **Betrifft:** STAT-001/AK1, STAT-004/AK1, `RequestRecord`, `crates/core/src/analytics.rs`, `crates/daemon/src/app/gateway.rs`, Ansicht „Statistik“
 
 ## Anlass

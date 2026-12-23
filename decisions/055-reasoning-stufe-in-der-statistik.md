@@ -1,8 +1,8 @@
 # E-055 — Reasoning-Stufe je Anfrage in der Statistik
 
 - **Datum:** 23.12.2026
-- **Status:** vorgeschlagen
-- **Entschieden von:** Claude (Vorschlag)
+- **Status:** angenommen
+- **Entschieden von:** Auftraggeber (Vorschlag von Claude; in Release 0.8.0, `0a01e73`, freigegeben)
 - **Betrifft:** STAT-001/AK1, `RequestRecord`, `crates/core/src/analytics.rs`, `crates/daemon/src/app/gateway.rs`, Ansicht „Statistik“
 
 ## Anlass
