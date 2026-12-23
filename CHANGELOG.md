@@ -4,6 +4,11 @@ Alle wesentlichen Änderungen an InfVR werden in dieser Datei dokumentiert. Das 
 
 Neue Version setzen: `bash tools/version.sh patch|minor|major|<X.Y.Z>` (hält `Cargo.toml`, `Cargo.lock`, `crates/app-tauri/tauri.conf.json`, `frontend/package.json` und `frontend/package-lock.json` synchron).
 
+## [0.5.0] — 2026-12-23
+
+### Geändert
+- **Flag-Gruppen im Template-Editor nach dem Gebrauchsfall und der Wirkung (`FLAG-012`, `E-048`):** Die Gruppen folgen nicht mehr dem inneren Aufbau der Engines (`Wesentliches`, `Speicher und KV-Cache`, `GPU …`), sondern einem gemeinsamen Vokabular für alle Engines: „Starten & Erreichen“, „Kontext & Gedächtnis“, „Passt es auf die GPU?“, „Schnelligkeit & Parallelität“, „Antwortstil & Kreativität“, „Chat, Werkzeuge & Format“, „Schneller mit kleinem Entwurfsmodell“, „Bilder & Ton“ und „Beobachten & Fehler finden“. Jede Gruppe nennt in einem Satz, welche Wirkung ihre Flags haben (optionaler `hint` in der Zuordnungsdatei; ohne `hint` bleibt die Kategorie gültig). Kein Flag wurde entfernt, umbenannt oder in der `basic`-Einstufung verändert.
+
 ## [0.4.5] — 2026-12-22
 
 ### Neu

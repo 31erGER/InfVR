@@ -20,6 +20,10 @@ pub const OVERLAY_FORMAT: u64 = 1;
 pub struct CategoryDef {
     pub id: String,
     pub title: String,
+    /// Ein Satz zur Wirkung der Kategorie (z. B. „Passt es auf die GPU?"),
+    /// wird unter dem Gruppennamen gezeigt. Fehlt er, bleibt die Gruppe gültig.
+    #[serde(default)]
+    pub hint: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -89,6 +93,8 @@ pub struct GroupedParam {
 pub struct Group {
     pub id: String,
     pub title: String,
+    /// Wirkung der Gruppe in einem Satz; leer, wenn die Zuordnung keinen Hinweis nennt.
+    pub hint: String,
     pub params: Vec<GroupedParam>,
 }
 
@@ -111,6 +117,7 @@ pub fn group(schema: &ParamSchema, overlay: Option<&Overlay>) -> Grouping {
                 buckets.push(Group {
                     id: cat.id.clone(),
                     title: cat.title.clone(),
+                    hint: cat.hint.clone(),
                     params: Vec::new(),
                 });
             } else {
@@ -121,6 +128,7 @@ pub fn group(schema: &ParamSchema, overlay: Option<&Overlay>) -> Grouping {
     let mut rest = Group {
         id: UNCATEGORIZED_ID.into(),
         title: UNCATEGORIZED_TITLE.into(),
+        hint: String::new(),
         params: Vec::new(),
     };
 

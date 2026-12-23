@@ -44,10 +44,12 @@ format = 1
 [[categories]]
 id = "essential"
 title = "Wesentliches"
+hint = "Womit der Server läuft."
 
 [[categories]]
 id = "memory"
 title = "Speicher und KV-Cache"
+hint = "Wie viel Text im Blick bleibt."
 
 [params."--host"]
 category = "essential"
@@ -91,6 +93,10 @@ fn flag_012_ak1_kategorie_und_prioritaet() {
     let ids: Vec<&str> = grouping.groups.iter().map(|g| g.id.as_str()).collect();
     assert_eq!(ids, vec!["essential", "memory", UNCATEGORIZED_ID]);
     assert_eq!(grouping.groups[0].title, "Wesentliches");
+    // Die Wirkung der Kategorie (hint) wird an die Gruppe durchgereicht.
+    assert_eq!(grouping.groups[0].hint, "Womit der Server läuft.");
+    assert_eq!(grouping.groups[1].hint, "Wie viel Text im Blick bleibt.");
+    assert_eq!(grouping.groups[2].hint, "");
     assert_eq!(
         names(&grouping.groups[0]),
         vec!["models.path", "--port", "--host"]
@@ -106,6 +112,17 @@ fn flag_012_ak1_kategorie_und_prioritaet() {
             .all(|p| p.basic && !p.is_new)
     );
     assert!(!grouping.groups[1].params[1].basic);
+}
+
+/// FLAG-012: Eine Kategorie ohne hint bleibt gültig (alte Zuordnungsdateien) und
+/// liefert einen leeren Hinweis statt eines Fehlers.
+#[test]
+fn flag_012_hint_ist_optional() {
+    let text = "format = 1\n[[categories]]\nid = \"x\"\ntitle = \"X\"\n[params.\"--port\"]\ncategory = \"x\"\n";
+    let overlay = Overlay::from_toml(text).unwrap();
+    let grouping = group(&schema(), Some(&overlay));
+    assert_eq!(grouping.groups[0].hint, "");
+    assert!(grouping.warnings.is_empty());
 }
 
 /// FLAG-012/AK2: Nicht genannte Flags stehen in „Nicht zugeordnet" und sind als NEU markiert.

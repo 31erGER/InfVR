@@ -86,7 +86,10 @@ fn flag_012_ak1_ak4_zuordnung_passt_zu_vllm() {
     assert!(grouping.warnings.is_empty(), "{:?}", grouping.warnings);
     let total: usize = grouping.groups.iter().map(|g| g.params.len()).sum();
     assert_eq!(total, s.param_count());
-    assert_eq!(grouping.groups[0].title, "Wesentliches");
+    // Gruppen sind nach dem Gebrauchsfall benannt: die erste ist der Start.
+    assert_eq!(grouping.groups[0].id, "start");
+    assert_eq!(grouping.groups[0].title, "Starten & Erreichen");
+    assert!(!grouping.groups[0].hint.is_empty());
     assert_eq!(grouping.groups[0].params[0].name, "--host");
     assert_eq!(grouping.groups.last().unwrap().id, UNCATEGORIZED_ID);
 }

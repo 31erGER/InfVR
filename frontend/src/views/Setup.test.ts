@@ -114,7 +114,7 @@ const schema = {
     sections: [{ key: '', repeatable: false, params: [{ name: '--port', aliases: [], value_type: { kind: 'integer' }, default: 8000, help: 'Port.', deprecated: false }] }],
   },
   from_cache: true, version: '1.0.0', changes: null,
-  grouping: { warnings: [], groups: [{ id: 'essential', title: 'Wesentliches', params: [{ key: '--port', section: '', name: '--port', priority: 1, basic: true, is_new: false }] }] },
+  grouping: { warnings: [], groups: [{ id: 'essential', title: 'Wesentliches', hint: '', params: [{ key: '--port', section: '', name: '--port', priority: 1, basic: true, is_new: false }] }] },
 };
 
 interface Params {

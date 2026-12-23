@@ -55,7 +55,7 @@ const backend = installBackend((method, params: { preset?: ServerPreset }) => {
       return {
         schema: { source: 'help_output', sections: [{ key: '', repeatable: false, params: [{ name: '--port', aliases: [], value_type: { kind: 'integer' }, default: 8000, help: 'Port.', deprecated: false }] }] },
         from_cache: true, version: '2.7.0', changes: null, own_model_switching: false,
-        grouping: { warnings: [], groups: [{ id: 'essential', title: 'Wesentliches', params: [{ key: '--port', section: '', name: '--port', priority: 1, basic: true, is_new: false }] }] },
+        grouping: { warnings: [], groups: [{ id: 'essential', title: 'Wesentliches', hint: '', params: [{ key: '--port', section: '', name: '--port', priority: 1, basic: true, is_new: false }] }] },
       };
     case 'command.preview': return { line: 'radiance serve', segments: [], config_file: null, endpoint_url: 'http://127.0.0.1:8000' };
     case 'presets.check': return [];

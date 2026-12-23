@@ -45,6 +45,7 @@ installBackend((method: string, params: { preset: ServerPreset }) => {
                 {
                   id: 'essential',
                   title: 'Wesentliches',
+                  hint: '',
                   params: [
                     { key: '--port', section: '', name: '--port', priority: 1, basic: true, is_new: false },
                     { key: '--host', section: '', name: '--host', priority: 2, basic: true, is_new: false },

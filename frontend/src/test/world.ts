@@ -35,8 +35,8 @@ export const schema = {
   grouping: {
     warnings: [],
     groups: [
-      { id: 'network', title: 'Netz', params: [entry('--port'), entry('--host')] },
-      { id: 'memory', title: 'Speicher', params: [entry('--max-model-len')] },
+      { id: 'network', title: 'Netz', hint: '', params: [entry('--port'), entry('--host')] },
+      { id: 'memory', title: 'Speicher', hint: '', params: [entry('--max-model-len')] },
     ],
   },
 };

@@ -73,7 +73,7 @@
     params.filter((p) => p.key in values && differsFromDefault(p.def, values[p.key])).length;
 
   const instanceGroups = (block: FilteredInstanceBlock): FilteredInstanceGroup[] =>
-    schema ? groupInstanceBlock(block, schema.grouping) : [{ id: 'all', title: block.section, params: block.params }];
+    schema ? groupInstanceBlock(block, schema.grouping) : [{ id: 'all', title: block.section, hint: '', params: block.params }];
 
   let anyFlatGroupChanged = $derived(groups.some((g) => countChanges(g.params) > 0));
 
@@ -215,7 +215,7 @@
                     <section class="param-group nested" class:open={subOpen} aria-label="{b.instance} · {sg.title}">
                       <button type="button" class="group-head" aria-expanded={subOpen} onclick={() => toggle(subKey, subOpen)}>
                         <span class="chev" aria-hidden="true"><Icon name="right" size={15} /></span>
-                        <span class="group-title">{sg.title}</span>
+                        <span class="group-title-wrap"><span class="group-title">{sg.title}</span>{#if sg.hint}<span class="group-hint">{sg.hint}</span>{/if}</span>
                         <span class="grow"></span>
                         {#if subChanges > 0}<span class="chip warn">{subChanges} geändert</span>{/if}
                         <span class="count-pill">{sg.params.length}</span>
@@ -260,7 +260,7 @@
           <section class="param-group" class:open aria-label={g.title}>
             <button type="button" class="group-head" aria-expanded={open} onclick={() => toggle(key, open)}>
               <span class="chev" aria-hidden="true"><Icon name="right" size={16} /></span>
-              <span class="group-title">{g.title}</span>
+              <span class="group-title-wrap"><span class="group-title">{g.title}</span>{#if g.hint}<span class="group-hint">{g.hint}</span>{/if}</span>
               <span class="grow"></span>
               {#if n > 0}<span class="chip warn">{n} geändert</span>{/if}
               <span class="count-pill">{g.params.length}</span>
@@ -408,9 +408,20 @@
     padding: 8px 14px;
   }
   .group-title {
+    display: block;
     font-size: 14.5px;
     font-weight: 700;
     letter-spacing: -0.005em;
+  }
+  .group-title-wrap {
+    display: block;
+    min-width: 0;
+  }
+  .group-hint {
+    display: block;
+    font-size: 12.5px;
+    font-weight: 400;
+    color: var(--muted);
   }
   .param-group.nested .group-title {
     font-size: 13.5px;

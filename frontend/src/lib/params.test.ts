@@ -45,11 +45,13 @@ const grouping: Grouping = {
     {
       id: 'essential',
       title: 'Wesentliches',
+      hint: '',
       params: [{ key: '--port', section: '', name: '--port', priority: 1, basic: true, is_new: false }],
     },
     {
       id: 'memory',
       title: 'Speicher',
+      hint: '',
       params: [
         { key: '--kv-cache-dtype', section: '', name: '--kv-cache-dtype', priority: 1, basic: false, is_new: false },
         { key: '--enforce-eager', section: '', name: '--enforce-eager', priority: 2, basic: false, is_new: false },
@@ -58,6 +60,7 @@ const grouping: Grouping = {
     {
       id: 'uncategorized',
       title: 'Nicht zugeordnet',
+      hint: '',
       params: [{ key: '--rare', section: '', name: '--rare', priority: null, basic: false, is_new: true }],
     },
   ],
@@ -103,7 +106,7 @@ describe('FLAG-003 Suche und Filter, FLAG-013 gestufte Anzeige', () => {
     };
     const big: Grouping = {
       warnings: [],
-      groups: [{ id: 'uncategorized', title: 'x', params: many.sections[0].params.map((p) => ({ key: p.name, section: '', name: p.name, priority: null, basic: false, is_new: true })) }],
+      groups: [{ id: 'uncategorized', title: 'x', hint: '', params: many.sections[0].params.map((p) => ({ key: p.name, section: '', name: p.name, priority: null, basic: false, is_new: true })) }],
     };
     filterGroups(big, many, {}, { query: 'flag-3', changedOnly: false, expert: true });
     // Jede einzelne Eingabe zählt, nicht der Durchschnitt.
@@ -188,6 +191,7 @@ describe('ENG-013 wiederholbare Abschnitte', () => {
       {
         id: 'uncategorized',
         title: 'Nicht zugeordnet',
+        hint: '',
         params: [
           { key: 'server.port', section: 'server', name: 'port', priority: null, basic: false, is_new: true },
           { key: 'models.path', section: 'models', name: 'path', priority: null, basic: false, is_new: true },
@@ -245,6 +249,7 @@ describe('ENG-013 wiederholbare Abschnitte', () => {
         {
           id: 'memory',
           title: 'Speicher',
+          hint: '',
           params: [
             { key: 'models.kv-cache-dtype', section: 'models', name: 'kv-cache-dtype', priority: 20, basic: true, is_new: false },
             { key: 'models.max-model-len', section: 'models', name: 'max-model-len', priority: 10, basic: true, is_new: false },
@@ -295,11 +300,13 @@ describe('ENG-013 wiederholbare Abschnitte', () => {
         {
           id: 'memory',
           title: 'Speicher und KV-Cache',
+          hint: '',
           params: [{ key: 'models.max-model-len', section: 'models', name: 'max-model-len', priority: 10, basic: true, is_new: false }],
         },
         {
           id: 'sampling',
           title: 'Sampling',
+          hint: '',
           params: [{ key: 'models.temp', section: 'models', name: 'temp', priority: 10, basic: true, is_new: false }],
         },
       ],

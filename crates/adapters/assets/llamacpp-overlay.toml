@@ -2,124 +2,135 @@
 # Mitgelieferte Vorlage; eine Kopie unter ~/.config/infvr/overlays/llamacpp.toml geht vor.
 # Alle Namen geprüft an llama-server 1.2.0. Nicht genannte Flags erscheinen unter
 # „Nicht zugeordnet" und sind als neu markiert; die Datei kann nichts verbergen.
+# Kategorien sind nach dem Gebrauchsfall benannt (E-048): jede Gruppe nennt in `hint`
+# in einem Satz, welche Wirkung ihre Flags haben.
 format = 1
 
 [[categories]]
-id = "essential"
-title = "Wesentliches"
+id = "start"
+title = "Starten & Erreichen"
+hint = "Womit der Server läuft und wo Clients ihn finden."
 
 [[categories]]
-id = "memory"
-title = "Speicher und KV-Cache"
+id = "context"
+title = "Kontext & Gedächtnis"
+hint = "Wie viel Text das Modell gleichzeitig im Blick behält und was wiederverwendet wird."
 
 [[categories]]
-id = "gpu"
-title = "GPU und Auslagerung"
+id = "fits"
+title = "Passt es auf die GPU?"
+hint = "Ob Modell und Cache in den Videospeicher passen – sonst auslagern oder kleiner rechnen."
 
 [[categories]]
-id = "performance"
-title = "Leistung und Batching"
+id = "speed"
+title = "Schnelligkeit & Parallelität"
+hint = "Wie schnell Antworten kommen und wie viele Anfragen gleichzeitig bedient werden."
 
 [[categories]]
-id = "sampling"
-title = "Sampling"
+id = "answers"
+title = "Antwortstil & Kreativität"
+hint = "Wie sicher, zufällig oder ausführlich das Modell antwortet."
 
 [[categories]]
-id = "speculative"
-title = "Spekulatives Decoding"
+id = "chat"
+title = "Chat, Werkzeuge & Format"
+hint = "Wie Antworten an Clients, Werkzeuge und Denkspuren übergeben werden."
 
 [[categories]]
-id = "multimodal"
-title = "Bilder und Ton"
+id = "draft"
+title = "Schneller mit kleinem Entwurfsmodell"
+hint = "Ein kleines Modell schlägt Text vor, das große prüft ihn."
 
 [[categories]]
-id = "api"
-title = "API und Fähigkeiten"
+id = "media"
+title = "Bilder & Ton"
+hint = "Wie Bilder und Ton an das Modell gelangen und wie viel sie kosten."
 
 [[categories]]
-id = "logging"
-title = "Protokollierung und Fehlersuche"
+id = "observe"
+title = "Beobachten & Fehler finden"
+hint = "Was der Server meldet, damit man Engpässe und Fehler sieht."
 
 [params]
-"--host" = { category = "essential", priority = 10, basic = true }
-"--port" = { category = "essential", priority = 20, basic = true }
-"--alias" = { category = "essential", priority = 30, basic = true }
-"--api-key" = { category = "essential", priority = 40 }
-"--api-key-file" = { category = "essential", priority = 50 }
-"--model" = { category = "essential", priority = 60 }
-"--shard" = { category = "essential", priority = 70 }
-"--lora" = { category = "essential", priority = 80 }
+"--host" = { category = "start", priority = 10, basic = true }
+"--port" = { category = "start", priority = 20, basic = true }
+"--alias" = { category = "start", priority = 30, basic = true }
+"--api-key" = { category = "start", priority = 40 }
+"--api-key-file" = { category = "start", priority = 50 }
+"--model" = { category = "start", priority = 60 }
+"--shard" = { category = "start", priority = 70 }
+"--lora" = { category = "start", priority = 80 }
+"--webui" = { category = "start", priority = 90 }
 
-"--ctx-size" = { category = "memory", priority = 10, basic = true }
-"--cache-type-k" = { category = "memory", priority = 20, basic = true }
-"--cache-type-v" = { category = "memory", priority = 30, basic = true }
-"--flash-attn" = { category = "memory", priority = 40, basic = true }
-"--fit" = { category = "memory", priority = 50 }
-"--fit-ctx" = { category = "memory", priority = 60 }
-"--fit-target" = { category = "memory", priority = 70 }
-"--kv-unified" = { category = "memory", priority = 80 }
-"--cache-ram" = { category = "memory", priority = 90 }
-"--load-mode" = { category = "memory", priority = 100 }
-"--swa-full" = { category = "memory", priority = 110 }
+"--ctx-size" = { category = "context", priority = 10, basic = true }
+"--cache-type-k" = { category = "context", priority = 20, basic = true }
+"--cache-type-v" = { category = "context", priority = 30, basic = true }
+"--kv-unified" = { category = "context", priority = 40 }
+"--cache-ram" = { category = "context", priority = 50 }
+"--swa-full" = { category = "context", priority = 60 }
+"--cache-prompt" = { category = "context", priority = 70 }
+"--cache-reuse" = { category = "context", priority = 80 }
+"--context-shift" = { category = "context", priority = 90 }
 
-"--n-gpu-layers" = { category = "gpu", priority = 10, basic = true }
-"--device" = { category = "gpu", priority = 20 }
-"--split-mode" = { category = "gpu", priority = 30 }
-"--tensor-split" = { category = "gpu", priority = 40 }
-"--main-gpu" = { category = "gpu", priority = 50 }
-"--kv-offload" = { category = "gpu", priority = 60 }
-"--op-offload" = { category = "gpu", priority = 70 }
-"--cpu-moe" = { category = "gpu", priority = 80 }
-"--n-cpu-moe" = { category = "gpu", priority = 90 }
-"--n-cpu-ffn" = { category = "gpu", priority = 100 }
-"--override-tensor" = { category = "gpu", priority = 110 }
+"--fit" = { category = "fits", priority = 10 }
+"--fit-ctx" = { category = "fits", priority = 20 }
+"--fit-target" = { category = "fits", priority = 30 }
+"--load-mode" = { category = "fits", priority = 40 }
+"--n-gpu-layers" = { category = "fits", priority = 50, basic = true }
+"--device" = { category = "fits", priority = 60 }
+"--split-mode" = { category = "fits", priority = 70 }
+"--tensor-split" = { category = "fits", priority = 80 }
+"--main-gpu" = { category = "fits", priority = 90 }
+"--kv-offload" = { category = "fits", priority = 100 }
+"--op-offload" = { category = "fits", priority = 110 }
+"--cpu-moe" = { category = "fits", priority = 120 }
+"--n-cpu-moe" = { category = "fits", priority = 130 }
+"--n-cpu-ffn" = { category = "fits", priority = 140 }
+"--override-tensor" = { category = "fits", priority = 150 }
 
-"--parallel" = { category = "performance", priority = 10, basic = true }
-"--batch-size" = { category = "performance", priority = 20 }
-"--ubatch-size" = { category = "performance", priority = 30 }
-"--cont-batching" = { category = "performance", priority = 40 }
-"--cache-prompt" = { category = "performance", priority = 50 }
-"--cache-reuse" = { category = "performance", priority = 60 }
-"--threads" = { category = "performance", priority = 70 }
-"--threads-batch" = { category = "performance", priority = 80 }
-"--context-shift" = { category = "performance", priority = 90 }
+"--flash-attn" = { category = "speed", priority = 10, basic = true }
+"--parallel" = { category = "speed", priority = 20, basic = true }
+"--batch-size" = { category = "speed", priority = 30 }
+"--ubatch-size" = { category = "speed", priority = 40 }
+"--cont-batching" = { category = "speed", priority = 50 }
+"--threads" = { category = "speed", priority = 60 }
+"--threads-batch" = { category = "speed", priority = 70 }
 
-"--temperature" = { category = "sampling", priority = 10, basic = true }
-"--top-k" = { category = "sampling", priority = 20 }
-"--top-p" = { category = "sampling", priority = 30, basic = true }
-"--min-p" = { category = "sampling", priority = 40 }
-"--repeat-penalty" = { category = "sampling", priority = 50 }
-"--presence-penalty" = { category = "sampling", priority = 60 }
-"--frequency-penalty" = { category = "sampling", priority = 70 }
-"--seed" = { category = "sampling", priority = 80 }
-"--n-predict" = { category = "sampling", priority = 90 }
+"--temperature" = { category = "answers", priority = 10, basic = true }
+"--top-k" = { category = "answers", priority = 20 }
+"--top-p" = { category = "answers", priority = 30, basic = true }
+"--min-p" = { category = "answers", priority = 40 }
+"--repeat-penalty" = { category = "answers", priority = 50 }
+"--presence-penalty" = { category = "answers", priority = 60 }
+"--frequency-penalty" = { category = "answers", priority = 70 }
+"--seed" = { category = "answers", priority = 80 }
+"--n-predict" = { category = "answers", priority = 90 }
+"--reasoning-effort" = { category = "answers", priority = 100 }
+"--reasoning-budget" = { category = "answers", priority = 110 }
 
-"--spec-type" = { category = "speculative", priority = 10 }
-"--model-draft" = { category = "speculative", priority = 20 }
-"--spec-draft-n-max" = { category = "speculative", priority = 30 }
-"--spec-draft-n-min" = { category = "speculative", priority = 40 }
-"--n-gpu-layers-draft" = { category = "speculative", priority = 50 }
+"--jinja" = { category = "chat", priority = 10 }
+"--chat-template" = { category = "chat", priority = 20 }
+"--chat-template-file" = { category = "chat", priority = 30 }
+"--chat-template-kwargs" = { category = "chat", priority = 40 }
+"--reasoning" = { category = "chat", priority = 50 }
+"--reasoning-format" = { category = "chat", priority = 60 }
+"--embeddings" = { category = "chat", priority = 70 }
+"--reranking" = { category = "chat", priority = 80 }
 
-"--mmproj" = { category = "multimodal", priority = 10 }
-"--mmproj-offload" = { category = "multimodal", priority = 20 }
-"--image-min-tokens" = { category = "multimodal", priority = 30 }
-"--image-max-tokens" = { category = "multimodal", priority = 40 }
+"--spec-type" = { category = "draft", priority = 10 }
+"--model-draft" = { category = "draft", priority = 20 }
+"--spec-draft-n-max" = { category = "draft", priority = 30 }
+"--spec-draft-n-min" = { category = "draft", priority = 40 }
+"--n-gpu-layers-draft" = { category = "draft", priority = 50 }
 
-"--jinja" = { category = "api", priority = 10 }
-"--chat-template" = { category = "api", priority = 20 }
-"--chat-template-file" = { category = "api", priority = 30 }
-"--chat-template-kwargs" = { category = "api", priority = 40 }
-"--reasoning" = { category = "api", priority = 50 }
-"--reasoning-format" = { category = "api", priority = 60 }
-"--reasoning-effort" = { category = "api", priority = 70 }
-"--reasoning-budget" = { category = "api", priority = 80 }
-"--embeddings" = { category = "api", priority = 90 }
-"--reranking" = { category = "api", priority = 100 }
-"--webui" = { category = "api", priority = 110 }
+"--mmproj" = { category = "media", priority = 10 }
+"--mmproj-offload" = { category = "media", priority = 20 }
+"--image-min-tokens" = { category = "media", priority = 30 }
+"--image-max-tokens" = { category = "media", priority = 40 }
 
-"--metrics" = { category = "logging", priority = 10, basic = true }
-"--slots" = { category = "logging", priority = 20 }
-"--props" = { category = "logging", priority = 30 }
-"--log-verbosity" = { category = "logging", priority = 40 }
-"--log-file" = { category = "logging", priority = 50 }
-"--log-timestamps" = { category = "logging", priority = 60 }
+"--metrics" = { category = "observe", priority = 10, basic = true }
+"--slots" = { category = "observe", priority = 20 }
+"--props" = { category = "observe", priority = 30 }
+"--log-verbosity" = { category = "observe", priority = 40 }
+"--log-file" = { category = "observe", priority = 50 }
+"--log-timestamps" = { category = "observe", priority = 60 }

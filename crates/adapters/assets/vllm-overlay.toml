@@ -2,79 +2,94 @@
 # Mitgelieferte Vorlage; eine Kopie unter ~/.config/infvr/overlays/vllm.toml geht vor.
 # Alle Namen geprüft an vLLM 0.34.0. Nicht genannte Flags erscheinen unter
 # „Nicht zugeordnet" und sind als neu markiert; die Datei kann nichts verbergen.
+# Kategorien sind nach dem Gebrauchsfall benannt (E-048): jede Gruppe nennt in `hint`
+# in einem Satz, welche Wirkung ihre Flags haben.
 format = 1
 
 [[categories]]
-id = "essential"
-title = "Wesentliches"
+id = "start"
+title = "Starten & Erreichen"
+hint = "Womit der Server läuft und wo Clients ihn finden."
 
 [[categories]]
-id = "memory"
-title = "Speicher und KV-Cache"
+id = "context"
+title = "Kontext & Gedächtnis"
+hint = "Wie viel Text das Modell gleichzeitig im Blick behält und was wiederverwendet wird."
 
 [[categories]]
-id = "precision"
-title = "Quantisierung und Genauigkeit"
+id = "fits"
+title = "Passt es auf die GPU?"
+hint = "Ob Modell und Cache in den Videospeicher passen – sonst auslagern oder kleiner rechnen."
 
 [[categories]]
-id = "parallel"
-title = "Parallelität und Hardware"
+id = "speed"
+title = "Schnelligkeit & Parallelität"
+hint = "Wie schnell Antworten kommen und wie viele Anfragen gleichzeitig bedient werden."
 
 [[categories]]
-id = "performance"
-title = "Leistung und Batching"
+id = "answers"
+title = "Antwortstil & Kreativität"
+hint = "Wie sicher, zufällig oder ausführlich das Modell antwortet."
 
 [[categories]]
-id = "api"
-title = "API und Fähigkeiten"
+id = "chat"
+title = "Chat, Werkzeuge & Format"
+hint = "Wie Antworten an Clients, Werkzeuge und Denkspuren übergeben werden."
 
 [[categories]]
-id = "logging"
-title = "Protokollierung und Fehlersuche"
+id = "media"
+title = "Bilder & Ton"
+hint = "Wie Bilder und Ton an das Modell gelangen und wie viel sie kosten."
+
+[[categories]]
+id = "observe"
+title = "Beobachten & Fehler finden"
+hint = "Was der Server meldet, damit man Engpässe und Fehler sieht."
 
 [params]
-"--host" = { category = "essential", priority = 10, basic = true }
-"--port" = { category = "essential", priority = 20, basic = true }
-"--served-model-name" = { category = "essential", priority = 30, basic = true }
-"--api-key" = { category = "essential", priority = 40 }
-"--model" = { category = "essential", priority = 50 }
-"--tokenizer" = { category = "essential", priority = 60 }
-"--revision" = { category = "essential", priority = 70 }
-"--trust-remote-code" = { category = "essential", priority = 80 }
-"--hf-token" = { category = "essential", priority = 90 }
-"--download-dir" = { category = "essential", priority = 100 }
-"--load-format" = { category = "essential", priority = 110 }
-"--generation-config" = { category = "essential", priority = 120 }
-"--seed" = { category = "essential", priority = 130 }
-"--shutdown-timeout" = { category = "essential", priority = 140 }
+"--host" = { category = "start", priority = 10, basic = true }
+"--port" = { category = "start", priority = 20, basic = true }
+"--served-model-name" = { category = "start", priority = 30, basic = true }
+"--api-key" = { category = "start", priority = 40 }
+"--model" = { category = "start", priority = 50 }
+"--tokenizer" = { category = "start", priority = 60 }
+"--revision" = { category = "start", priority = 70 }
+"--trust-remote-code" = { category = "start", priority = 80 }
+"--hf-token" = { category = "start", priority = 90 }
+"--download-dir" = { category = "start", priority = 100 }
+"--load-format" = { category = "start", priority = 110 }
+"--shutdown-timeout" = { category = "start", priority = 120 }
 
-"--max-model-len" = { category = "memory", priority = 10, basic = true }
-"--gpu-memory-utilization" = { category = "memory", priority = 20, basic = true }
-"--kv-cache-dtype" = { category = "memory", priority = 30, basic = true }
-"--enable-prefix-caching" = { category = "memory", priority = 40, basic = true }
-"--block-size" = { category = "memory", priority = 50 }
-"--cpu-offload-gb" = { category = "memory", priority = 60 }
+"--max-model-len" = { category = "context", priority = 10, basic = true }
+"--kv-cache-dtype" = { category = "context", priority = 20, basic = true }
+"--enable-prefix-caching" = { category = "context", priority = 30, basic = true }
+"--block-size" = { category = "context", priority = 40 }
 
-"--dtype" = { category = "precision", priority = 10, basic = true }
-"--quantization" = { category = "precision", priority = 20, basic = true }
+"--gpu-memory-utilization" = { category = "fits", priority = 10, basic = true }
+"--cpu-offload-gb" = { category = "fits", priority = 20 }
+"--dtype" = { category = "fits", priority = 30, basic = true }
+"--quantization" = { category = "fits", priority = 40, basic = true }
 
-"--tensor-parallel-size" = { category = "parallel", priority = 10, basic = true }
-"--pipeline-parallel-size" = { category = "parallel", priority = 20 }
-"--data-parallel-size" = { category = "parallel", priority = 30 }
-"--enforce-eager" = { category = "parallel", priority = 40, basic = true }
+"--tensor-parallel-size" = { category = "speed", priority = 10, basic = true }
+"--pipeline-parallel-size" = { category = "speed", priority = 20 }
+"--data-parallel-size" = { category = "speed", priority = 30 }
+"--enforce-eager" = { category = "speed", priority = 40, basic = true }
+"--max-num-seqs" = { category = "speed", priority = 50, basic = true }
+"--max-num-batched-tokens" = { category = "speed", priority = 60 }
+"--enable-chunked-prefill" = { category = "speed", priority = 70 }
 
-"--max-num-seqs" = { category = "performance", priority = 10, basic = true }
-"--max-num-batched-tokens" = { category = "performance", priority = 20 }
-"--enable-chunked-prefill" = { category = "performance", priority = 30 }
+"--generation-config" = { category = "answers", priority = 10 }
+"--seed" = { category = "answers", priority = 20 }
+"--override-generation-config" = { category = "answers", priority = 30 }
 
-"--chat-template" = { category = "api", priority = 10 }
-"--tool-call-parser" = { category = "api", priority = 20 }
-"--enable-auto-tool-choice" = { category = "api", priority = 30 }
-"--reasoning-parser" = { category = "api", priority = 40 }
-"--override-generation-config" = { category = "api", priority = 50 }
-"--max-logprobs" = { category = "api", priority = 60 }
-"--limit-mm-per-prompt" = { category = "api", priority = 70 }
+"--chat-template" = { category = "chat", priority = 10 }
+"--tool-call-parser" = { category = "chat", priority = 20 }
+"--enable-auto-tool-choice" = { category = "chat", priority = 30 }
+"--reasoning-parser" = { category = "chat", priority = 40 }
+"--max-logprobs" = { category = "chat", priority = 50 }
 
-"--uvicorn-log-level" = { category = "logging", priority = 10 }
-"--disable-log-stats" = { category = "logging", priority = 20 }
-"--enable-log-requests" = { category = "logging", priority = 30 }
+"--limit-mm-per-prompt" = { category = "media", priority = 10 }
+
+"--uvicorn-log-level" = { category = "observe", priority = 10 }
+"--disable-log-stats" = { category = "observe", priority = 20 }
+"--enable-log-requests" = { category = "observe", priority = 30 }

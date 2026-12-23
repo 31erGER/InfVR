@@ -855,7 +855,7 @@ Solange die Spec v1.0 nicht angepasst ist, widerspricht sie an diesen Stellen de
   - AK3: Die Datei beeinflusst nur Darstellung und Reihenfolge; sie kann kein Flag verbergen, umbenennen oder dessen Typ ändern.
   - AK4: FALLS die Datei fehlt, fehlerhaft ist oder Flags nennt, die das Schema nicht kennt, DANN bleibt jedes Flag des Schemas bedienbar.
   - AK5: Die Datei ist ohne Neubau des Produkts änderbar.
-- **Details:** Kategorien der Spec: Wesentliches; Speicher und KV-Cache; Quantisierung und Genauigkeit; Parallelität und Hardware; Leistung und Batching; API und Fähigkeiten; Protokollierung und Fehlersuche; Nicht zugeordnet. Siehe „Abweichungen" Nr. 2.
+- **Details:** Kategorien nach dem Gebrauchsfall und der Wirkung (E-048, 23.12.2026): Starten & Erreichen; Kontext & Gedächtnis; Passt es auf die GPU?; Schnelligkeit & Parallelität; Antwortstil & Kreativität; Chat, Werkzeuge & Format; Schneller mit kleinem Entwurfsmodell; Bilder & Ton; Beobachten & Fehler finden; Nicht zugeordnet. Jede Kategorie nennt in der Zuordnungsdatei einen `hint` in einem Satz zur Wirkung ihrer Flags; ohne `hint` bleibt die Kategorie gültig. Siehe „Abweichungen" Nr. 2.
 - **Quelle:** Spec FR-04, §3.2
 
 ### FLAG-013 — Gestufte Anzeige

@@ -540,7 +540,7 @@
           </p>
           {#each groups as g (g.id)}
             <details open>
-              <summary><h3>{g.title}</h3> <span class="muted">{g.params.length}</span></summary>
+              <summary><h3>{g.title}</h3> {#if g.hint}<span class="muted">{g.hint}</span>{/if} <span class="muted">{g.params.length}</span></summary>
               {#each g.params as p (p.key)}
                 <ParamRow
                   def={p.def}

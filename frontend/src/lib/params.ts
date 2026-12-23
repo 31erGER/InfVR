@@ -15,6 +15,8 @@ export interface VisibleParam extends GroupedParam {
 export interface VisibleGroup {
   id: string;
   title: string;
+  /** Wirkung der Gruppe in einem Satz; leer, wenn die Zuordnung keinen Hinweis nennt. */
+  hint: string;
   params: VisibleParam[];
 }
 
@@ -79,7 +81,7 @@ export function filterGroups(
       if (!query && staged && !p.basic && !set) continue;
       params.push({ ...p, def });
     }
-    if (params.length) out.push({ id: g.id, title: g.title, params });
+    if (params.length) out.push({ id: g.id, title: g.title, hint: g.hint, params });
   }
   return out;
 }
@@ -170,6 +172,7 @@ export interface FilteredInstanceBlock extends InstanceRef {
 export interface FilteredInstanceGroup {
   id: string;
   title: string;
+  hint: string;
   params: FilteredInstanceParam[];
 }
 
@@ -280,16 +283,16 @@ export function removeInstance(values: Record<string, unknown>, section: string,
 
 /** Gliedert die gefilterten Parameter eines Exemplars nach den Gruppen der Zuordnung. */
 export function groupInstanceBlock(block: FilteredInstanceBlock, grouping: Grouping): FilteredInstanceGroup[] {
-  const groupOf = new Map<string, { id: string; title: string; order: number }>();
+  const groupOf = new Map<string, { id: string; title: string; hint: string; order: number }>();
   grouping.groups.forEach((g, order) => {
     for (const p of g.params) {
-      groupOf.set(p.key, { id: g.id, title: g.title, order });
+      groupOf.set(p.key, { id: g.id, title: g.title, hint: g.hint, order });
     }
   });
-  const buckets = new Map<string, { id: string; title: string; order: number; params: FilteredInstanceParam[] }>();
+  const buckets = new Map<string, { id: string; title: string; hint: string; order: number; params: FilteredInstanceParam[] }>();
   for (const p of block.params) {
     const schemaKey = pathKey(block.section, p.def.name);
-    const info = groupOf.get(schemaKey) ?? { id: 'uncategorized', title: 'Nicht zugeordnet', order: grouping.groups.length };
+    const info = groupOf.get(schemaKey) ?? { id: 'uncategorized', title: 'Nicht zugeordnet', hint: '', order: grouping.groups.length };
     let bucket = buckets.get(info.id);
     if (!bucket) {
       bucket = { ...info, params: [] };
@@ -299,5 +302,5 @@ export function groupInstanceBlock(block: FilteredInstanceBlock, grouping: Group
   }
   return [...buckets.values()]
     .sort((a, b) => a.order - b.order)
-    .map(({ id, title, params }) => ({ id, title, params }));
+    .map(({ id, title, hint, params }) => ({ id, title, hint, params }));
 }

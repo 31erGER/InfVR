@@ -2,107 +2,311 @@
 # Mitgelieferte Vorlage; eine Kopie unter ~/.config/infvr/overlays/radiance.toml geht vor.
 # Alle Namen geprüft an Radiance 2.7.0 (crates/adapters/tests/fixtures/radiance-2.7.0-help.txt).
 # Nicht genannte Schlüssel erscheinen als neu markiert; die Datei kann keinen Parameter verbergen.
+# Kategorien sind nach dem Gebrauchsfall benannt (E-048): jede Gruppe nennt in `hint`
+# in einem Satz, welche Wirkung ihre Flags haben.
 format = 1
 
 [[categories]]
-id = "essential"
-title = "Wesentliches"
+id = "start"
+title = "Starten & Erreichen"
+hint = "Womit der Server läuft und wo Clients ihn finden."
 
 [[categories]]
-id = "memory"
-title = "Speicher und KV-Cache"
+id = "context"
+title = "Kontext & Gedächtnis"
+hint = "Wie viel Text das Modell gleichzeitig im Blick behält und was wiederverwendet wird."
 
 [[categories]]
-id = "gpu"
-title = "GPU und Parallelität"
+id = "fits"
+title = "Passt es auf die GPU?"
+hint = "Ob Modell und Cache in den Videospeicher passen – sonst auslagern oder kleiner rechnen."
 
 [[categories]]
-id = "performance"
-title = "Leistung und Planung"
+id = "speed"
+title = "Schnelligkeit & Parallelität"
+hint = "Wie schnell Antworten kommen und wie viele Anfragen gleichzeitig bedient werden."
 
 [[categories]]
-id = "sampling"
-title = "Sampling"
+id = "answers"
+title = "Antwortstil & Kreativität"
+hint = "Wie sicher, zufällig oder ausführlich das Modell antwortet."
 
 [[categories]]
-id = "speculative"
-title = "Spekulatives Decoding"
+id = "chat"
+title = "Chat, Werkzeuge & Format"
+hint = "Wie Antworten an Clients, Werkzeuge und Denkspuren übergeben werden."
 
 [[categories]]
-id = "api"
-title = "API und Vorlagen"
+id = "draft"
+title = "Schneller mit kleinem Entwurfsmodell"
+hint = "Ein kleines Modell schlägt Text vor, das große prüft ihn."
 
 [[categories]]
-id = "logging"
-title = "Protokollierung und Fehlersuche"
+id = "observe"
+title = "Beobachten & Fehler finden"
+hint = "Was der Server meldet, damit man Engpässe und Fehler sieht."
 
-[params]
-# --- Server ---
-"server.host" = { category = "essential", priority = 10, basic = true }
-"server.port" = { category = "essential", priority = 20, basic = true }
-"server.api-key" = { category = "essential", priority = 30 }
-"server.api-key-env" = { category = "essential", priority = 40 }
-"server.download-dir" = { category = "essential", priority = 50 }
-"server.radiance-home" = { category = "essential", priority = 60 }
-"server.log" = { category = "logging", priority = 10, basic = true }
-"server.live" = { category = "logging", priority = 20 }
-"server.no-cors" = { category = "api", priority = 10 }
-"server.max-body-mib" = { category = "api", priority = 20 }
-"server.read-timeout" = { category = "api", priority = 30 }
-"server.write-timeout" = { category = "api", priority = 40 }
+# --- Starten & Erreichen ---
+[params."server.host"]
+category = "start"
+priority = 10
+basic = true
 
-# --- Top-level ---
-"cards" = { category = "gpu", priority = 10, basic = true }
+[params."server.port"]
+category = "start"
+priority = 20
+basic = true
 
-# --- Speicher ---
-"memory.gpu-headroom-mib" = { category = "memory", priority = 10, basic = true }
-"memory.gpu-memory-mib" = { category = "memory", priority = 20 }
-"memory.host-mib" = { category = "memory", priority = 30 }
-"memory.host-headroom-mib" = { category = "memory", priority = 40 }
-"memory.queue-reserve" = { category = "memory", priority = 50 }
-"memory.disk-tier" = { category = "memory", priority = 60 }
+[params."server.api-key"]
+category = "start"
+priority = 30
 
-# --- Planung ---
-"scheduler.max-in-flight" = { category = "performance", priority = 10, basic = true }
-"scheduler.warm-up" = { category = "performance", priority = 20 }
-"scheduler.load-timeout" = { category = "performance", priority = 30 }
-"scheduler.drain-timeout" = { category = "performance", priority = 40 }
-"scheduler.stuck-exit" = { category = "performance", priority = 50 }
+[params."server.api-key-env"]
+category = "start"
+priority = 40
 
-# --- Modelle (wiederholbarer Abschnitt `models.<id>`) ---
-"models.model" = { category = "essential", priority = 10, basic = true }
-"models.aliases" = { category = "essential", priority = 20, basic = true }
-"models.tp" = { category = "gpu", priority = 30, basic = true }
-"models.cards" = { category = "gpu", priority = 40 }
-"models.placement" = { category = "gpu", priority = 50 }
-"models.max-model-len" = { category = "memory", priority = 70, basic = true }
-"models.max-num-seqs" = { category = "memory", priority = 80, basic = true }
-"models.kv-cache-dtype" = { category = "memory", priority = 90, basic = true }
-"models.state-cache-dtype" = { category = "memory", priority = 100 }
-"models.ngram-placement" = { category = "memory", priority = 110, basic = true }
-"models.checkpoint-slots" = { category = "memory", priority = 120, basic = true }
-"models.prefix-cache-mib" = { category = "memory", priority = 130 }
-"models.host-pool-mib" = { category = "memory", priority = 140 }
-"models.embedding-placement" = { category = "memory", priority = 150 }
-"models.vision-tower-placement" = { category = "memory", priority = 160 }
-"models.weights-disk-tier" = { category = "memory", priority = 170 }
-"models.rope-scaling" = { category = "memory", priority = 180 }
-"models.park" = { category = "memory", priority = 190 }
-"models.preload" = { category = "performance", priority = 60 }
-"models.pin" = { category = "performance", priority = 70 }
-"models.max-num-batched-tokens" = { category = "performance", priority = 80 }
-"models.sched-policy" = { category = "performance", priority = 90 }
-"models.num-speculative-tokens" = { category = "speculative", priority = 10, basic = true }
-"models.draft-window" = { category = "speculative", priority = 20 }
-"models.temp" = { category = "sampling", priority = 10, basic = true }
-"models.top-p" = { category = "sampling", priority = 20, basic = true }
-"models.top-k" = { category = "sampling", priority = 30 }
-"models.min-p" = { category = "sampling", priority = 40 }
-"models.presence-penalty" = { category = "sampling", priority = 50 }
-"models.frequency-penalty" = { category = "sampling", priority = 60 }
-"models.repeat-last-n" = { category = "sampling", priority = 70 }
-"models.max-tokens-cap" = { category = "sampling", priority = 80 }
-"models.reasoning-effort" = { category = "api", priority = 50 }
-"models.reasoning-effort-map" = { category = "api", priority = 55 }
-"models.reasoning-format" = { category = "api", priority = 60 }
-"models.chat-template-kwargs" = { category = "api", priority = 70 }
+[params."server.download-dir"]
+category = "start"
+priority = 50
+
+[params."server.radiance-home"]
+category = "start"
+priority = 60
+
+[params."models.model"]
+category = "start"
+priority = 70
+basic = true
+
+[params."models.aliases"]
+category = "start"
+priority = 80
+basic = true
+
+# --- Kontext & Gedächtnis ---
+[params."models.max-model-len"]
+category = "context"
+priority = 10
+basic = true
+
+[params."models.kv-cache-dtype"]
+category = "context"
+priority = 20
+basic = true
+
+[params."models.state-cache-dtype"]
+category = "context"
+priority = 30
+
+[params."models.ngram-placement"]
+category = "context"
+priority = 40
+basic = true
+
+[params."models.checkpoint-slots"]
+category = "context"
+priority = 50
+basic = true
+
+[params."models.prefix-cache-mib"]
+category = "context"
+priority = 60
+
+[params."models.host-pool-mib"]
+category = "context"
+priority = 70
+
+[params."models.rope-scaling"]
+category = "context"
+priority = 80
+
+# --- Passt es auf die GPU? ---
+[params."cards"]
+category = "fits"
+priority = 10
+basic = true
+
+[params."memory.gpu-headroom-mib"]
+category = "fits"
+priority = 20
+basic = true
+
+[params."memory.gpu-memory-mib"]
+category = "fits"
+priority = 30
+
+[params."memory.host-mib"]
+category = "fits"
+priority = 40
+
+[params."memory.host-headroom-mib"]
+category = "fits"
+priority = 50
+
+[params."memory.queue-reserve"]
+category = "fits"
+priority = 60
+
+[params."memory.disk-tier"]
+category = "fits"
+priority = 70
+
+[params."models.tp"]
+category = "fits"
+priority = 80
+basic = true
+
+[params."models.cards"]
+category = "fits"
+priority = 90
+
+[params."models.placement"]
+category = "fits"
+priority = 100
+
+[params."models.embedding-placement"]
+category = "fits"
+priority = 110
+
+[params."models.vision-tower-placement"]
+category = "fits"
+priority = 120
+
+[params."models.weights-disk-tier"]
+category = "fits"
+priority = 130
+
+[params."models.park"]
+category = "fits"
+priority = 140
+
+# --- Schnelligkeit & Parallelität ---
+[params."server.read-timeout"]
+category = "speed"
+priority = 10
+
+[params."server.write-timeout"]
+category = "speed"
+priority = 20
+
+[params."scheduler.max-in-flight"]
+category = "speed"
+priority = 30
+basic = true
+
+[params."scheduler.warm-up"]
+category = "speed"
+priority = 40
+
+[params."scheduler.load-timeout"]
+category = "speed"
+priority = 50
+
+[params."scheduler.drain-timeout"]
+category = "speed"
+priority = 60
+
+[params."scheduler.stuck-exit"]
+category = "speed"
+priority = 70
+
+[params."models.max-num-seqs"]
+category = "speed"
+priority = 80
+basic = true
+
+[params."models.preload"]
+category = "speed"
+priority = 90
+
+[params."models.pin"]
+category = "speed"
+priority = 100
+
+[params."models.max-num-batched-tokens"]
+category = "speed"
+priority = 110
+
+[params."models.sched-policy"]
+category = "speed"
+priority = 120
+
+# --- Antwortstil & Kreativität ---
+[params."models.temp"]
+category = "answers"
+priority = 10
+basic = true
+
+[params."models.top-p"]
+category = "answers"
+priority = 20
+basic = true
+
+[params."models.top-k"]
+category = "answers"
+priority = 30
+
+[params."models.min-p"]
+category = "answers"
+priority = 40
+
+[params."models.presence-penalty"]
+category = "answers"
+priority = 50
+
+[params."models.frequency-penalty"]
+category = "answers"
+priority = 60
+
+[params."models.repeat-last-n"]
+category = "answers"
+priority = 70
+
+[params."models.max-tokens-cap"]
+category = "answers"
+priority = 80
+
+[params."models.reasoning-effort"]
+category = "answers"
+priority = 90
+
+[params."models.reasoning-effort-map"]
+category = "answers"
+priority = 100
+
+# --- Chat, Werkzeuge & Format ---
+[params."server.no-cors"]
+category = "chat"
+priority = 10
+
+[params."server.max-body-mib"]
+category = "chat"
+priority = 20
+
+[params."models.reasoning-format"]
+category = "chat"
+priority = 30
+
+[params."models.chat-template-kwargs"]
+category = "chat"
+priority = 40
+
+# --- Schneller mit kleinem Entwurfsmodell ---
+[params."models.num-speculative-tokens"]
+category = "draft"
+priority = 10
+basic = true
+
+[params."models.draft-window"]
+category = "draft"
+priority = 20
+
+# --- Beobachten & Fehler finden ---
+[params."server.log"]
+category = "observe"
+priority = 10
+basic = true
+
+[params."server.live"]
+category = "observe"
+priority = 20
