@@ -3,11 +3,16 @@
 # Distributionen prüfen. Teil der Gesamtprüfung (tools/test.sh); braucht nur Docker.
 #
 #   tools/server-archiv.sh          bauen und auf debian:trixie und ubuntu:24.04 prüfen
-#   tools/server-archiv.sh bauen    nur bauen: dist/infvr-server-<Version>-x86_64-linux.tar.gz
-#                                   (Version automatisch aus Cargo.toml, vorhandene Archive in
-#                                   dist/ werden vor dem Packen nach dist-backup/ verschoben und
-#                                   dort je Version aufbewahrt; dist/infvr-server-x86_64-linux.tar.gz
-#                                   zeigt stets auf den neuesten Stand)
+#   tools/server-archiv.sh bauen    nur bauen: das Archiv ohne Versionsnummer als echte Datei
+#                                   dist/infvr-server-x86_64-linux.tar.gz und dieselbe Datei
+#                                   mit Versionsnummer dist/infvr-server-<Version>-x86_64-linux.tar.gz
+#                                   (DIST-019/AK10, beide echte Dateien, keine Verknüpfung),
+#                                   dazu die Begleit-Notiz dist/infvr-server-<Version>-x86_64-linux.md
+#                                   (DIST-019/AK9; die Notiz liegt als RELEASE-<Version>.md auch
+#                                   im Archiv). Version automatisch aus Cargo.toml, vorhandene
+#                                   versionierte Archive und Notizen in dist/ werden vor dem
+#                                   Packen nach dist-backup/ verschoben und dort je Version
+#                                   aufbewahrt; das Archiv ohne Versionsnummer wird neu gepackt
 #
 # Gebaut wird mit demselben Schritt wie das Container-Image (Stufe „build“ in
 # container/Dockerfile, Spec v1.8 §3). Die Prüfung im frischen Container (tools/server-frisch.sh)
@@ -23,6 +28,7 @@ werkzeug "$0" "$@"
 bash tools/version.sh check >"$log" 2>&1 || fehler "DIST-022/AK1: Projektversionen weichen voneinander ab (tools/version.sh check)" 20
 version=$(bash tools/release.sh version)
 archiv=dist/infvr-server-${version}-x86_64-linux.tar.gz
+notiz=dist/infvr-server-${version}-x86_64-linux.md
 aktuell=dist/infvr-server-x86_64-linux.tar.gz
 backup=dist-backup
 # gleichbleibender Name der Veröffentlichung (DIST-008/AK1), für die Prüfung des Schnellstarts
@@ -37,29 +43,35 @@ schritt() {
     return 0
 }
 
-# Vorhandene Server-Archive aus dist/ nach dist-backup/ verschieben, statt sie zu
-# löschen: dist/ enthält danach nur den aktuellen Stand, alle früheren Versionen
-# bleiben erhalten. Bei gleicher Versionsnummer (z. B. erneuter Bau derselben
-# Version) wird ein Zeitstempel angehängt, damit kein vorhandenes Backup
-# überschrieben wird. Der Verweis $aktuell ist nur ein Link und wird neu angelegt.
+# Vorhandene versionierte Server-Archive und ihre Begleit-Notizen (DIST-019/AK9)
+# aus dist/ nach dist-backup/ verschieben, statt sie zu löschen: dist/ enthält
+# danach nur den aktuellen Stand, alle früheren Versionen bleiben erhalten.
+# Bei gleicher Versionsnummer (z. B. erneuter Bau derselben Version) wird ein
+# Zeitstempel angehängt, damit kein vorhandenes Backup überschrieben wird.
+# Das Archiv ohne Versionsnummer ($aktuell) ist eine echte Datei und wird beim
+# Packen neu geschrieben; hier wird nur eine vorhandene entfernt.
 sichern_altarchive() {
-    local datei ziel name stempel n
+    local datei ziel name stempel n muster endung basis
     mkdir -p "$backup" || fehler "dist-backup/ ließ sich nicht anlegen"
-    for datei in dist/infvr-server-*-x86_64-linux.tar.gz; do
-        [ -f "$datei" ] && [ ! -L "$datei" ] || continue
-        name=$(basename "$datei")
-        ziel="$backup/$name"
-        if [ -e "$ziel" ] || [ -L "$ziel" ]; then
-            stempel=$(date +%Y%m%d-%H%M%S)
-            ziel="$backup/${name%.tar.gz}.$stempel.tar.gz"
-            n=1
-            while [ -e "$ziel" ] || [ -L "$ziel" ]; do
-                ziel="$backup/${name%.tar.gz}.$stempel-$n.tar.gz"
-                n=$((n + 1))
-            done
-        fi
-        mv "$datei" "$ziel" || fehler "Altes Archiv $datei ließ sich nicht nach $ziel verschieben"
-        [ "$laut" = 1 ] && echo "Altes Archiv nach $ziel verschoben"
+    for muster in 'dist/infvr-server-*-x86_64-linux.tar.gz' 'dist/infvr-server-*-x86_64-linux.md'; do
+        case "$muster" in *.tar.gz) endung=.tar.gz ;; *) endung=.md ;; esac
+        for datei in $muster; do
+            [ -f "$datei" ] && [ ! -L "$datei" ] || continue
+            name=$(basename "$datei")
+            ziel="$backup/$name"
+            if [ -e "$ziel" ] || [ -L "$ziel" ]; then
+                stempel=$(date +%Y%m%d-%H%M%S)
+                basis=${name%$endung}
+                ziel="$backup/${basis}.$stempel$endung"
+                n=1
+                while [ -e "$ziel" ] || [ -L "$ziel" ]; do
+                    ziel="$backup/${basis}.$stempel-$n$endung"
+                    n=$((n + 1))
+                done
+            fi
+            mv "$datei" "$ziel" || fehler "Altes Archiv $datei ließ sich nicht nach $ziel verschieben"
+            [ "$laut" = 1 ] && echo "Altes Archiv nach $ziel verschoben"
+        done
     done
     rm -f "$aktuell"
     uebergib "$backup"
@@ -69,6 +81,30 @@ lizenz() {
     local spdx
     spdx=$(awk -F'"' '/^\[workspace\.package\]/ { drin = 1 } drin && /^license *=/ { print $2; exit }' Cargo.toml)
     printf 'InfVR %s\n\nLizenz: %s (nach Wahl des Empfängers), siehe Cargo.toml des Quellstands.\nQuellen: https://github.com/31erGER/InfVR\n' "$version" "$spdx"
+}
+
+# DIST-019/AK9: Freigabenotiz prüfen – Titel mit der Versionsnummer und die
+# Pflichtangaben (Version, Bau-Revision, Erstellungszeit, Lizenz, Archiv,
+# Inhalt, Änderungen); die Begleitdatei zusätzlich mit Größe und einer
+# Prüfsumme, die zum Archiv passt.
+pruefe_notiz() {
+    local datei=$1 mit_archivdaten=$2 soll
+    [ -s "$datei" ] || fehler "DIST-019/AK9: Freigabenotiz $datei fehlt oder ist leer"
+    [ "$(head -n 1 "$datei")" = "# InfVR ${version} — Server-Modus für Linux (x86_64)" ] \
+        || fehler "DIST-019/AK9: Freigabenotiz $datei nennt die Version nicht im Titel"
+    grep -qxF -- "- **Version:** ${version}" "$datei" \
+        && grep -qF -- "- **Bau-Revision:** " "$datei" \
+        && grep -qF -- "- **Erstellt:** " "$datei" \
+        && grep -qF -- "- **Lizenz:** " "$datei" \
+        && grep -qxF -- "- **Archiv:** infvr-server-x86_64-linux.tar.gz" "$datei" \
+        && grep -q '^## Inhalt$' "$datei" && grep -q '^## Änderungen$' "$datei" \
+        || fehler "DIST-019/AK9: Freigabenotiz $datei: Versions- oder Metadaten fehlen"
+    if [ "$mit_archivdaten" = 1 ]; then
+        soll=$(sha256sum "$aktuell" | awk '{ print $1 }')
+        grep -qF -- "- **Archivgröße:** " "$datei" \
+            && grep -qxF -- "- **SHA-256 des Archivs:** ${soll}" "$datei" \
+            || fehler "DIST-019/AK9: Begleit-Notiz $datei: Größe oder Prüfsumme passt nicht zum Archiv"
+    fi
 }
 
 bauen() {
@@ -101,31 +137,48 @@ bauen() {
     local kopiert=$?
     docker rm "$id" >/dev/null 2>&1
     [ "$kopiert" = 0 ] || fehler "Programme ließen sich nicht aus dem Bau-Image holen"
-    schritt "Schritt 3/3: Archiv packen: Programm, Befehlsprogramm, Lizenz und die Ordner
-    konfiguration/, daten/, zwischenspeicher/, protokolle/ (DIST-019/AK8)"
+    schritt "Schritt 3/3: Archiv packen: Programm, Befehlsprogramm, Lizenz, Freigabenotiz
+    und die Ordner konfiguration/, daten/, zwischenspeicher/, protokolle/ (DIST-019/AK8, AK9)"
+    local bau_zeit
+    bau_zeit=$(date -u +%Y-%m-%dT%H:%M:%SZ)
     lizenz >"$tmp/infvr-server/LIZENZ"
+    # DIST-019/AK9: Notiz im Archiv (ohne Archivgröße und -Prüfsumme, die erst
+    # nach dem Packen feststehen); die Begleitdatei neben dem Archiv folgt danach.
+    bash tools/freigabe-notiz.sh "$version" "$tmp/infvr-server/RELEASE-${version}.md" \
+        --revision "$commit" --zeit "$bau_zeit" >"$log" 2>&1 \
+        || fehler "DIST-019/AK9: Freigabenotiz für das Archiv ließ sich nicht erzeugen" 20
+    pruefe_notiz "$tmp/infvr-server/RELEASE-${version}.md" 0
     # DIST-019/AK8: liegt daten/ neben dem Programm, bleibt alles im Programmordner
     local ordner
     for ordner in konfiguration daten zwischenspeicher protokolle; do
         mkdir -m 700 "$tmp/infvr-server/$ordner"
     done
     chmod 755 "$tmp/infvr-server/infvr-server" "$tmp/infvr-server/infvr-ctl"
-    chmod 644 "$tmp/infvr-server/LIZENZ"
-    # Vorhandene Server-Archive nach dist-backup/ verschieben, damit Platzhalter
-    # (dist/infvr-server-*-x86_64-linux.tar.gz) stets eindeutig den aktuellen Stand treffen.
+    chmod 644 "$tmp/infvr-server/LIZENZ" "$tmp/infvr-server/RELEASE-${version}.md"
+    # Vorhandene versionierte Archive nach dist-backup/ verschieben, damit dist/
+    # nur den aktuellen Stand enthält; das Archiv ohne Versionsnummer wird neu gepackt.
     sichern_altarchive
-    tar -C "$tmp" --owner=0 --group=0 -czf "$archiv" infvr-server || fehler "Archiv ließ sich nicht packen"
+    # DIST-019/AK10: Das Bau-Artefakt ist das Archiv ohne Versionsnummer als
+    # echte Datei; dieselbe Datei wird zusätzlich mit Versionsnummer in dist/ erzeugt.
+    tar -C "$tmp" --owner=0 --group=0 -czf "$aktuell" infvr-server || fehler "Archiv ließ sich nicht packen"
     rm -rf "$tmp"
-    ln -sf "$(basename "$archiv")" "$aktuell"
-    cp "$archiv" "$download/infvr-server-x86_64-linux.tar.gz"
-    uebergib "$archiv" "$aktuell" "$download"
-    # DIST-019/AK1, AK8: genau Programm, Befehlsprogramm, Lizenz und die vier leeren Ordner
-    [ "$(tar -tzf "$archiv" | sort | paste -sd' ' -)" = "infvr-server/ infvr-server/LIZENZ infvr-server/daten/ infvr-server/infvr-ctl infvr-server/infvr-server infvr-server/konfiguration/ infvr-server/protokolle/ infvr-server/zwischenspeicher/" ] \
-        || fehler "DIST-019/AK1: Inhalt des Archivs: $(tar -tzf "$archiv" | paste -sd' ' -)"
-    echo "OK: Archiv $archiv${commit:+ ($commit)} ($(( $(stat -c %s "$archiv") / 1000000 )) MB): infvr-server, infvr-ctl, LIZENZ, Ordner für Konfiguration, Daten, Zwischenspeicher, Protokolle"
+    cp "$aktuell" "$archiv" || fehler "Archiv mit Versionsnummer $archiv ließ sich nicht erzeugen"
+    cmp -s "$aktuell" "$archiv" || fehler "DIST-019/AK10: Archiv ohne und mit Versionsnummer unterscheiden sich"
+    # DIST-019/AK9: Begleit-Notiz neben dem Archiv, mit Größe und Prüfsumme des Archivs.
+    bash tools/freigabe-notiz.sh "$version" "$notiz" --archiv "$aktuell" \
+        --revision "$commit" --zeit "$bau_zeit" >"$log" 2>&1 \
+        || fehler "DIST-019/AK9: Begleit-Notiz $notiz ließ sich nicht erzeugen" 20
+    pruefe_notiz "$notiz" 1
+    cp "$aktuell" "$download/infvr-server-x86_64-linux.tar.gz"
+    uebergib "$aktuell" "$archiv" "$download" "$notiz"
+    # DIST-019/AK1, AK8, AK9: Programm, Befehlsprogramm, Lizenz, Freigabenotiz
+    # und die vier leeren Ordner – nichts sonst.
+    [ "$(tar -tzf "$aktuell" | sort | paste -sd' ' -)" = "infvr-server/ infvr-server/LIZENZ infvr-server/RELEASE-${version}.md infvr-server/daten/ infvr-server/infvr-ctl infvr-server/infvr-server infvr-server/konfiguration/ infvr-server/protokolle/ infvr-server/zwischenspeicher/" ] \
+        || fehler "DIST-019/AK1: Inhalt des Archivs: $(tar -tzf "$aktuell" | paste -sd' ' -)"
+    echo "OK: Archiv $aktuell${commit:+ ($commit)} ($(( $(stat -c %s "$aktuell") / 1000000 )) MB), Kopie $archiv und Notiz $notiz: infvr-server, infvr-ctl, LIZENZ, RELEASE-${version}.md, Ordner für Konfiguration, Daten, Zwischenspeicher, Protokolle"
     if [ "$laut" = 1 ]; then
-        echo "Weiter: mkdir -p ~/Programme && tar -xzf $archiv -C ~/Programme && ~/Programme/infvr-server/infvr-server"
-        echo "        (oder stets aktuell über den Verweis $aktuell)"
+        echo "Weiter: mkdir -p ~/Programme && tar -xzf $aktuell -C ~/Programme && ~/Programme/infvr-server/infvr-server"
+        echo "        (oder mit Versionsnummer über $archiv)"
     fi
 }
 

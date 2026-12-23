@@ -4,6 +4,12 @@ Alle wesentlichen Änderungen an InfVR werden in dieser Datei dokumentiert. Das 
 
 Neue Version setzen: `bash tools/version.sh patch|minor|major|<X.Y.Z>` (hält `Cargo.toml`, `Cargo.lock`, `crates/app-tauri/tauri.conf.json`, `frontend/package.json` und `frontend/package-lock.json` synchron).
 
+## [0.9.1] — 2026-12-23
+
+### Neu
+- **Freigabenotiz beim Server-Archiv (`DIST-019/AK9`):** `tools/server-archiv.sh bauen` erzeugt neben `dist/infvr-server-<Version>-x86_64-linux.tar.gz` die Begleitdatei `dist/infvr-server-<Version>-x86_64-linux.md` und legt dieselbe Notiz als `infvr-server/RELEASE-<Version>.md` ins Archiv. Sie trägt die Versionsnummer im Titel, Versions- und Bau-Metadaten (Bau-Revision, Erstellungszeit, Lizenz, Plattform, Inhalt, Start), den Abschnitt der Version aus diesem Protokoll und — in der Begleitdatei — Größe und SHA-256 des Archivs; ältere Notizen werden wie die Archive nach `dist-backup/` verschoben.
+- **Archiv ohne Versionsnummer als Bau-Artefakt (`DIST-019/AK10`):** `tools/server-archiv.sh bauen` packt das Archiv jetzt ohne Versionsnummer als echte Datei `dist/infvr-server-x86_64-linux.tar.gz` (keine Verknüpfung) und erzeugt dieselbe Datei zusätzlich mit Versionsnummer `dist/infvr-server-<Version>-x86_64-linux.tar.gz`; beide sind bytegleich. Ältere versionierte Archive werden wie bisher nach `dist-backup/` verschoben.
+
 ## [0.9.0] — 2026-12-23
 
 ### Neu
