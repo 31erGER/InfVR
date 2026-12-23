@@ -221,6 +221,14 @@ impl App {
         self.inner.dirs.data.join("analytics.jsonl")
     }
 
+    /// Aktuelle Größe der Statistikdatei auf dem Datenträger in Bytes (STAT-004/AK3);
+    /// 0, wenn noch keine Datei vorhanden ist.
+    pub(super) fn analytics_storage_bytes(&self) -> u64 {
+        std::fs::metadata(self.analytics_path())
+            .map(|m| m.len())
+            .unwrap_or(0)
+    }
+
     /// Überschreibt das Messintervall der aktiven GPU-Energieerfassung (für Tests).
     pub fn set_analytics_hw_interval(&self, ms: u64) {
         lock(&self.inner.analytics).hw_interval_ms = ms.clamp(25, 60_000);

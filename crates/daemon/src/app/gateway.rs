@@ -25,14 +25,15 @@ use hyper::header::{
     ACCESS_CONTROL_ALLOW_HEADERS, ACCESS_CONTROL_ALLOW_METHODS, ACCESS_CONTROL_ALLOW_ORIGIN,
     ACCESS_CONTROL_MAX_AGE, ACCESS_CONTROL_REQUEST_HEADERS, ACCESS_CONTROL_REQUEST_METHOD,
     AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE, HOST, HeaderMap, HeaderValue, ORIGIN, RETRY_AFTER,
-    TRANSFER_ENCODING, VARY,
+    TRANSFER_ENCODING, USER_AGENT, VARY,
 };
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use infvr_adapters::files::now_rfc3339;
 use infvr_core::analytics::{
     MAX_NON_STREAM_SNIFF_BYTES, RequestOutcome, RequestRecord, SseUsageSniffer, SwitchEventRecord,
-    compute_tokens_per_s, extract_usage_json, inject_stream_include_usage,
+    classify_request_kind, client_from_headers, compute_tokens_per_s, extract_reasoning_effort,
+    extract_usage_json, inject_stream_include_usage,
 };
 use infvr_core::app_settings::AppSettings;
 use infvr_core::gateway::access::{AccessRules, RequestMeta};
@@ -336,8 +337,11 @@ struct RequestTracker {
     preset_name: String,
     engine_kind: String,
     path: String,
+    client: Option<String>,
+    request_kind: Option<String>,
     stream: bool,
     status: u16,
+    reasoning_effort: Option<String>,
     ttft_ms: Option<u64>,
     expected_len: Option<u64>,
     bytes_received: u64,
@@ -410,6 +414,9 @@ impl RequestTracker {
             completion_tokens: usage.completion_tokens,
             cached_tokens: usage.cached_tokens,
             reasoning_tokens: usage.reasoning_tokens,
+            client: self.client.take(),
+            request_kind: self.request_kind.take(),
+            reasoning_effort: self.reasoning_effort.take(),
             tokens_per_s,
         });
     }
@@ -1821,7 +1828,16 @@ impl App {
         let req_at_ms = super::analytics::now_ms();
         let req_arrived = Instant::now();
         let req_path = parts.uri.path().to_string();
+        let req_client = client_from_headers(
+            parts.headers.get(USER_AGENT).and_then(|v| v.to_str().ok()),
+            parts
+                .headers
+                .get("x-infvr-client")
+                .and_then(|v| v.to_str().ok()),
+        );
         let req_stream = read_stream_flag(&body);
+        let req_request_kind = classify_request_kind(&req_path, &body);
+        let req_reasoning_effort = extract_reasoning_effort(&body);
         let mut requested_model = String::new();
         let mut active = false;
         let (target, rewrite) = match read_model(&body) {
@@ -1866,6 +1882,9 @@ impl App {
                             completion_tokens: None,
                             cached_tokens: None,
                             reasoning_tokens: None,
+                            client: req_client.clone(),
+                            request_kind: req_request_kind.clone(),
+                            reasoning_effort: req_reasoning_effort.clone(),
                             tokens_per_s: None,
                         });
                         return error_response(
@@ -1917,6 +1936,9 @@ impl App {
                             completion_tokens: None,
                             cached_tokens: None,
                             reasoning_tokens: None,
+                            client: req_client.clone(),
+                            request_kind: req_request_kind.clone(),
+                            reasoning_effort: req_reasoning_effort.clone(),
                             tokens_per_s: None,
                         });
                         return error_response(
@@ -1971,6 +1993,9 @@ impl App {
                     completion_tokens: None,
                     cached_tokens: None,
                     reasoning_tokens: None,
+                    client: req_client.clone(),
+                    request_kind: req_request_kind.clone(),
+                    reasoning_effort: req_reasoning_effort.clone(),
                     tokens_per_s: None,
                 });
                 return self.rejection(why, target);
@@ -1998,6 +2023,9 @@ impl App {
                     completion_tokens: None,
                     cached_tokens: None,
                     reasoning_tokens: None,
+                    client: req_client.clone(),
+                    request_kind: req_request_kind.clone(),
+                    reasoning_effort: req_reasoning_effort.clone(),
                     tokens_per_s: None,
                 });
                 return error_response(
@@ -2031,6 +2059,9 @@ impl App {
                 completion_tokens: None,
                 cached_tokens: None,
                 reasoning_tokens: None,
+                client: req_client.clone(),
+                request_kind: req_request_kind.clone(),
+                reasoning_effort: req_reasoning_effort.clone(),
                 tokens_per_s: None,
             });
             return error_response(
@@ -2105,6 +2136,9 @@ impl App {
                     completion_tokens: None,
                     cached_tokens: None,
                     reasoning_tokens: None,
+                    client: req_client.clone(),
+                    request_kind: req_request_kind.clone(),
+                    reasoning_effort: req_reasoning_effort.clone(),
                     tokens_per_s: None,
                 });
                 let mut resp = error_with_param(
@@ -2137,6 +2171,10 @@ impl App {
         {
             body = Bytes::from(patched);
         }
+        // STAT-001/AK1: wirksame Reasoning-Stufe und Anfrageart des weitergereichten
+        // Körpers (Leitplanken können sie geändert oder entfernt haben).
+        let reasoning_effort = extract_reasoning_effort(&body);
+        let request_kind = classify_request_kind(&req_path, &body);
         let (abort_tx, mut abort_rx) = oneshot::channel();
         lock(&gw.aborts).insert(id, abort_tx);
         // GW-022: ohne Antwort zählt der Zeitpunkt des Weiterreichens
@@ -2168,6 +2206,9 @@ impl App {
                         completion_tokens: None,
                         cached_tokens: None,
                         reasoning_tokens: None,
+                        client: req_client.clone(),
+                        request_kind: request_kind.clone(),
+                        reasoning_effort: reasoning_effort.clone(),
                         tokens_per_s: None,
                     });
                     return error_response(StatusCode::SERVICE_UNAVAILABLE, code, message, true);
@@ -2202,8 +2243,11 @@ impl App {
                     preset_name: resolved_preset_name,
                     engine_kind: resolved_engine_kind,
                     path: req_path,
+                    client: req_client,
+                    request_kind,
                     stream: req_stream || sse,
                     status,
+                    reasoning_effort,
                     ttft_ms: None,
                     expected_len,
                     bytes_received: 0,
@@ -2245,6 +2289,9 @@ impl App {
                     completion_tokens: None,
                     cached_tokens: None,
                     reasoning_tokens: None,
+                    client: req_client.clone(),
+                    request_kind: request_kind.clone(),
+                    reasoning_effort: reasoning_effort.clone(),
                     tokens_per_s: None,
                 });
                 error_response(

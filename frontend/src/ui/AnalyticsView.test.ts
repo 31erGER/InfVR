@@ -93,6 +93,19 @@ describe('Statistik', () => {
     // Letzte Anfragen ausklappen
     await fireEvent.click(within(screen.getByTestId('analytics-recent')).getByRole('button', { name: /Anzeigen/ }));
     expect(screen.getByTestId('analytics-recent').textContent).toContain('/v1/chat/completions');
+    // STAT-001/AK1: Reasoning-Stufe, Absender und Anfrageart der Anfrage werden mitangezeigt
+    expect(screen.getByTestId('analytics-recent').textContent).toContain('high');
+    expect(screen.getByTestId('analytics-recent').textContent).toContain('Paperclip');
+    expect(screen.getByTestId('analytics-recent').textContent).toContain('Chat · Werkzeuge');
+
+    // Spalten lassen sich über die Auswahl mit Häkchen ein- und ausblenden
+    await fireEvent.click(within(screen.getByTestId('analytics-recent')).getByRole('button', { name: 'Spalten anzeigen' }));
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Tokens' }));
+    expect(screen.getByTestId('analytics-recent').querySelector('thead')?.textContent).not.toContain('Tokens');
+    expect(screen.getByTestId('analytics-recent').textContent).not.toContain('420 / 140');
+    expect(localStorageStub.getItem('infvr.analytics.recent-columns')).not.toContain('tokens');
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Tokens' }));
+    expect(screen.getByTestId('analytics-recent').textContent).toContain('420 / 140');
 
     // Export (JSON & CSV)
     await fireEvent.click(screen.getByRole('button', { name: 'JSON' }));
@@ -130,6 +143,14 @@ describe('Statistik', () => {
     const includeSwitch = within(screen.getByTestId('setting-analytics_include_usage')).getByRole('checkbox');
     await fireEvent.click(includeSwitch);
     await waitFor(() => expect(calls('settings.set').some((c) => c.params?.key === 'analytics_include_usage' && c.params?.value === true)).toBe(true));
+  });
+
+  it('STAT-004/AK3: an der Aufbewahrungsfrist steht die aktuell belegte Speichergröße der Statistik', async () => {
+    await open();
+    await go('Einstellungen');
+    await fireEvent.click(within(screen.getByRole('navigation', { name: 'Themen der Einstellungen' })).getByRole('button', { name: 'Verlauf und Protokolle' }));
+    const field = await waitFor(() => screen.getByTestId('setting-analytics_retention_days'));
+    expect(field.textContent).toContain('Derzeit belegt: 2 KiB');
   });
 
   it('PROC-015/AK3: Ansicht Server zeigt RAM-Aufteilung (InfVR vs. Engine) und geladene Dateien', async () => {

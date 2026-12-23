@@ -11,8 +11,8 @@ use std::collections::VecDeque;
 use infvr_core::analytics::{
     AnalyticsRange, AnalyticsRecord, GuardEventRecord, HardwareAccumulator, RequestOutcome,
     RequestRecord, RunEndReason, RunRecord, SseUsageSniffer, SwitchEventRecord, aggregate,
-    compute_tokens_per_s, export_csv, extract_usage_json, inject_stream_include_usage,
-    prune_records,
+    classify_request_kind, client_from_headers, compute_tokens_per_s, export_csv,
+    extract_reasoning_effort, extract_usage_json, inject_stream_include_usage, prune_records,
 };
 use infvr_core::telemetry::{GpuSample, GpuVendor};
 
@@ -59,6 +59,151 @@ fn stat_001_ak1_usage_und_sse_extraktion() {
     // Dekodier-Tempo aus Token-Zahl und (Dauer - TTFT)
     let tps = compute_tokens_per_s(Some(100), 2500, Some(500), None).unwrap();
     assert!((tps - 50.0).abs() < 1e-6);
+}
+
+/// STAT-001/AK1: Reasoning-Stufe aus dem Anfragekörper (`reasoning_effort`, `reasoning.effort`,
+/// `output_config.effort`) ohne Inhalte zu speichern; nur oberflächennah, nur plausible Werte.
+#[test]
+fn stat_001_ak1_reasoning_effort_extraktion() {
+    assert_eq!(
+        extract_reasoning_effort(br#"{"model":"qwen","reasoning_effort":"high","messages":[]}"#),
+        Some("high".to_string())
+    );
+    assert_eq!(
+        extract_reasoning_effort(br#"{"reasoning":{"effort":"xhigh"}}"#),
+        Some("xhigh".to_string())
+    );
+    assert_eq!(
+        extract_reasoning_effort(br#"{"output_config":{"effort":"low"}}"#),
+        Some("low".to_string())
+    );
+    // Oberflächenfeld gewinnt vor den verschachtelten Formen
+    assert_eq!(
+        extract_reasoning_effort(
+            br#"{"reasoning_effort":"medium","reasoning":{"effort":"high"},"output_config":{"effort":"low"}}"#
+        ),
+        Some("medium".to_string())
+    );
+    // Keine Angabe, falscher Typ, Leerwert, zu lang oder mit Leerzeichen -> None
+    assert_eq!(extract_reasoning_effort(br#"{"model":"qwen"}"#), None);
+    assert_eq!(extract_reasoning_effort(br#"{"reasoning_effort":3}"#), None);
+    assert_eq!(
+        extract_reasoning_effort(br#"{"reasoning_effort":""}"#),
+        None
+    );
+    assert_eq!(
+        extract_reasoning_effort(br#"{"reasoning_effort":"high bitte"}"#),
+        None
+    );
+    assert_eq!(
+        extract_reasoning_effort(br#"{"reasoning_effort":"123456789012345678901234567890123"}"#),
+        None
+    );
+    // Verschachtelte Vorkommen (z. B. in Nachrichten) zählen nicht
+    assert_eq!(
+        extract_reasoning_effort(
+            br#"{"messages":[{"role":"user","content":"reasoning_effort: high"}]}"#
+        ),
+        None
+    );
+    assert_eq!(extract_reasoning_effort(b"[1,2]"), None);
+    assert_eq!(extract_reasoning_effort(b"kaputt"), None);
+    // Alte JSONL-Zeilen ohne das Feld laden weiterhin (Rückwärtskompatibilität)
+    let old = r#"{"kind":"request","at_ms":1,"model_alias":"a","preset_id":null,"preset_name":"A","engine_kind":"mock","path":"/v1/chat/completions","stream":false,"status":200,"outcome":"ok","queue_wait_ms":0,"ttft_ms":null,"duration_ms":1,"prompt_tokens":null,"completion_tokens":null,"cached_tokens":null,"reasoning_tokens":null,"tokens_per_s":null}"#;
+    match serde_json::from_str::<AnalyticsRecord>(old).unwrap() {
+        AnalyticsRecord::Request(r) => {
+            assert_eq!(r.reasoning_effort, None);
+            assert_eq!(r.client, None);
+            assert_eq!(r.request_kind, None);
+        }
+        _ => panic!("erwarteter Request-Datensatz"),
+    }
+}
+
+/// STAT-001/AK1: Absender (nur geschlossene Kennung aus `X-InfVR-Client` bzw. `User-Agent`)
+/// und Anfrageart (Pfad plus Strukturfelder `tools`/`response_format`) ohne Inhalte.
+#[test]
+fn stat_001_ak1_client_und_anfrageart_klassifikation() {
+    // Explizite Markierung gewinnt vor dem User-Agent; nur bekannte Werte zählen
+    assert_eq!(
+        client_from_headers(Some("pi/1.9.0 (linux; node/v22; x64)"), Some("paperclip")),
+        Some("paperclip".to_string())
+    );
+    assert_eq!(
+        client_from_headers(Some("curl/8.0"), Some("Beliebig")),
+        Some("curl".to_string())
+    );
+    assert_eq!(
+        client_from_headers(Some("pi"), None),
+        Some("pi".to_string())
+    );
+    assert_eq!(
+        client_from_headers(Some("pi/1.9.0 (linux; node/v22; x64)"), None),
+        Some("pi".to_string())
+    );
+    assert_eq!(
+        client_from_headers(Some("curl/8.12.1"), None),
+        Some("curl".to_string())
+    );
+    // Unbekannte Absender bleiben unbekannt; der Roh-Header wird nie gespeichert
+    assert_eq!(client_from_headers(Some("Mozilla/5.0"), None), None);
+    assert_eq!(client_from_headers(None, None), None);
+
+    assert_eq!(
+        classify_request_kind("/v1/chat/completions", br#"{"model":"q"}"#),
+        Some("chat".to_string())
+    );
+    assert_eq!(
+        classify_request_kind(
+            "/v1/chat/completions",
+            br#"{"tools":[{"type":"function"}]}"#
+        ),
+        Some("chat_tools".to_string())
+    );
+    assert_eq!(
+        classify_request_kind("/v1/chat/completions", br#"{"tools":[]}"#),
+        Some("chat".to_string())
+    );
+    assert_eq!(
+        classify_request_kind(
+            "/v1/chat/completions",
+            br#"{"response_format":{"type":"json_object"}}"#
+        ),
+        Some("structured".to_string())
+    );
+    // Werkzeuge gewinnen vor strukturierter Ausgabe
+    assert_eq!(
+        classify_request_kind(
+            "/v1/chat/completions",
+            br#"{"tools":[1],"response_format":{"type":"json_object"}}"#
+        ),
+        Some("chat_tools".to_string())
+    );
+    assert_eq!(
+        classify_request_kind("/v1/responses", br#"{"tools":[1]}"#),
+        Some("responses_tools".to_string())
+    );
+    assert_eq!(
+        classify_request_kind("/v1/messages", br#"{"tools":[1]}"#),
+        Some("messages_tools".to_string())
+    );
+    assert_eq!(
+        classify_request_kind("/v1/completions", br#"{"prompt":"x"}"#),
+        Some("completion".to_string())
+    );
+    assert_eq!(
+        classify_request_kind("/v1/embeddings", br#"{"input":"x"}"#),
+        Some("embeddings".to_string())
+    );
+    assert_eq!(
+        classify_request_kind("/v1/unbekannt", br#"{}"#),
+        Some("other".to_string())
+    );
+    // Nicht-JSON-Körper: nur der Pfad zählt
+    assert_eq!(
+        classify_request_kind("/v1/chat/completions", b"[1,2]"),
+        Some("chat".to_string())
+    );
 }
 
 /// STAT-001/AK4: `inject_stream_include_usage` ergänzt `stream_options.include_usage = true`
@@ -153,7 +298,8 @@ fn stat_002_ak2_ak3_stat_003_ak1_aggregation_aufbewahrung_und_csv() {
                   tps: Option<f64>,
                   pt: u64,
                   ct: u64,
-                  cache: u64| {
+                  cache: u64,
+                  effort: Option<&str>| {
         AnalyticsRecord::Request(RequestRecord {
             at_ms,
             model_alias: preset.to_lowercase(),
@@ -174,7 +320,10 @@ fn stat_002_ak2_ak3_stat_003_ak1_aggregation_aufbewahrung_und_csv() {
             prompt_tokens: Some(pt),
             completion_tokens: Some(ct),
             cached_tokens: Some(cache),
+            client: Some("pi".to_string()),
+            request_kind: Some("chat_tools".to_string()),
             reasoning_tokens: Some(10),
+            reasoning_effort: effort.map(str::to_string),
             tokens_per_s: tps,
         })
     };
@@ -190,6 +339,7 @@ fn stat_002_ak2_ak3_stat_003_ak1_aggregation_aufbewahrung_und_csv() {
             100,
             50,
             0,
+            None,
         ),
         // Innerhalb 24 h
         mk_req(
@@ -201,6 +351,7 @@ fn stat_002_ak2_ak3_stat_003_ak1_aggregation_aufbewahrung_und_csv() {
             1000,
             200,
             500,
+            Some("high"),
         ),
         mk_req(
             now - 1_800_000,
@@ -211,6 +362,7 @@ fn stat_002_ak2_ak3_stat_003_ak1_aggregation_aufbewahrung_und_csv() {
             1000,
             400,
             500,
+            Some("low"),
         ),
         mk_req(
             now - 900_000,
@@ -221,6 +373,7 @@ fn stat_002_ak2_ak3_stat_003_ak1_aggregation_aufbewahrung_und_csv() {
             0,
             0,
             0,
+            None,
         ),
         AnalyticsRecord::Run(RunRecord {
             started_at_ms: now - 3_600_000,
@@ -284,5 +437,12 @@ fn stat_002_ak2_ak3_stat_003_ak1_aggregation_aufbewahrung_und_csv() {
     let lines: Vec<&str> = csv.lines().collect();
     assert_eq!(lines.len(), 3);
     assert!(lines[0].starts_with("at_ms,model_alias,preset_name"));
+    assert!(lines[0].contains("reasoning_effort"), "{}", lines[0]);
+    assert!(lines[0].contains("client"), "{}", lines[0]);
+    assert!(lines[0].contains("request_kind"), "{}", lines[0]);
+    assert!(lines[1].contains("pi"), "{}", lines[1]);
+    assert!(lines[1].contains("chat_tools"), "{}", lines[1]);
     assert!(lines[1].contains("Qwen3.8"));
+    assert!(lines[1].contains("high"), "{}", lines[1]);
+    assert!(lines[2].contains("low"), "{}", lines[2]);
 }

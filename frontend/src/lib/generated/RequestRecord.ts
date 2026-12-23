@@ -4,4 +4,20 @@ import type { RequestOutcome } from "./RequestOutcome";
 /**
  * Metadaten einer einzelnen Anfrage am Modell-Endpunkt — keinerlei Inhalte (`STAT-001/AK1`).
  */
-export type RequestRecord = { at_ms: number, model_alias: string, preset_id: string | null, preset_name: string, engine_kind: string, path: string, stream: boolean, status: number, outcome: RequestOutcome, queue_wait_ms: number, ttft_ms: number | null, duration_ms: number, prompt_tokens: number | null, completion_tokens: number | null, cached_tokens: number | null, reasoning_tokens: number | null, tokens_per_s: number | null, };
+export type RequestRecord = { at_ms: number, model_alias: string, preset_id: string | null, preset_name: string, engine_kind: string, path: string, 
+/**
+ * Absender-Kennung aus `X-InfVR-Client` bzw. `User-Agent` (nur geschlossene
+ * Werte wie `pi` oder `paperclip`, niemals der Roh-Header) (`STAT-001/AK1`).
+ */
+client: string | null, 
+/**
+ * Anfrageart aus Pfad und Strukturfeldern, z. B. `chat_tools` oder `structured`
+ * (`STAT-001/AK1`). `None` bei alten Einträgen ohne dieses Feld.
+ */
+request_kind: string | null, stream: boolean, status: number, outcome: RequestOutcome, queue_wait_ms: number, ttft_ms: number | null, duration_ms: number, prompt_tokens: number | null, completion_tokens: number | null, cached_tokens: number | null, reasoning_tokens: number | null, 
+/**
+ * Reasoning-Stufe der Anfrage (`reasoning_effort` bzw. `reasoning.effort` /
+ * `output_config.effort`), soweit angegeben und an die Engine weitergereicht
+ * (`STAT-001/AK1`). `None` bei alten Einträgen ohne dieses Feld.
+ */
+reasoning_effort: string | null, tokens_per_s: number | null, };

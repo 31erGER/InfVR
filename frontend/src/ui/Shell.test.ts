@@ -652,6 +652,37 @@ describe('Gestaltung', () => {
     expect(screen.getByTestId('gpu-memory').textContent).toContain('Kontext gemessen');
   });
 
+  it('UI-013/AK7: mit Radiance zerlegt der Ring über models[<id>].model und die Preset-Grenze, ohne gemessene Länge', async () => {
+    world.context = { available: false, min_tokens: null, max_tokens: null, slots: null, source: null, note: 'Die Engine meldet keine effektive Kontextlänge' } as any;
+    world.serverInspection.files = [
+      { path: '/m/qwen3.8-27b.rad', kind: 'model', size_bytes: 5 * 1024 ** 3, source: 'Modell-Datei (geladen)' },
+    ];
+    await open(() => {
+      store.state = READY;
+      store.run = {
+        ...RUN,
+        settings: {
+          model_ref: 'owner/qwen3.8-27b',
+          values: { 'models[qwen].model': '/m/qwen3.8-27b.rad', 'models[qwen].max-model-len': 81920 },
+          env: {},
+          raw_extra: [],
+          secret_env: {},
+        },
+      };
+    });
+    const breakdown = await waitFor(() => {
+      const el = screen.getByTestId('gpu-breakdown');
+      expect(el.textContent).toContain('Kontext & Puffer');
+      return el;
+    }, { timeout: 5000 });
+    expect(breakdown.textContent).toContain('5.0 GiB');
+    expect(breakdown.textContent).toContain('3.0 GiB');
+    expect(breakdown.textContent).toContain('Frei');
+    expect(breakdown.textContent).not.toContain('Sonstiges');
+    expect(screen.getByTestId('gpu-memory').textContent).toContain('Kontext aus Preset');
+    expect(screen.getByTestId('gpu-memory').textContent).toContain('nicht gemessen');
+  });
+
   it('UI-013/AK4: ein neuer Lauf zeigt keine Werte des vorigen', async () => {
     await open(() => {
       store.state = READY;

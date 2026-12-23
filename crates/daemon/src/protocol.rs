@@ -670,6 +670,8 @@ pub struct SettingsResponse {
     pub settings: infvr_core::app_settings::AppSettings,
     pub estimate: infvr_core::app_settings::Estimate,
     pub describe_ring: String,
+    /// Aktuelle Größe von `analytics.jsonl` in Bytes (STAT-004/AK3); 0 ohne Datei.
+    pub analytics_storage_bytes: u64,
 }
 
 /// Antwort auf `server.start` und `server.restart`.

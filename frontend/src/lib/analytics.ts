@@ -85,6 +85,52 @@ export function outcomeLabel(outcome: RequestOutcome): string {
   }
 }
 
+/** Anzeige für die protokollierte Absender-Kennung (`RequestRecord.client`, STAT-001/AK1). */
+export function clientLabel(client: string | null | undefined): string {
+  switch (client) {
+    case 'pi':
+      return 'pi';
+    case 'paperclip':
+      return 'Paperclip';
+    case 'curl':
+      return 'curl';
+    case 'openai':
+      return 'OpenAI';
+    case 'anthropic':
+      return 'Anthropic';
+    case 'other':
+      return 'Sonstiger';
+    default:
+      return '–';
+  }
+}
+
+/** Anzeige für die protokollierte Anfrageart (`RequestRecord.request_kind`, STAT-001/AK1). */
+export function requestKindLabel(kind: string | null | undefined): string {
+  switch (kind) {
+    case 'chat':
+      return 'Chat';
+    case 'chat_tools':
+      return 'Chat · Werkzeuge';
+    case 'structured':
+      return 'Strukturiert';
+    case 'completion':
+      return 'Vervollständigung';
+    case 'responses':
+      return 'Antworten';
+    case 'responses_tools':
+      return 'Antworten · Werkzeuge';
+    case 'messages':
+      return 'Nachrichten';
+    case 'messages_tools':
+      return 'Nachrichten · Werkzeuge';
+    case 'embeddings':
+      return 'Einbettung';
+    default:
+      return '–';
+  }
+}
+
 /** Lädt einen lokal erzeugten JSON- oder CSV-Export ohne Netzverbindung herunter. */
 export function downloadExport(exp: AnalyticsExport): void {
   const blob = new Blob([exp.content], { type: exp.mime });

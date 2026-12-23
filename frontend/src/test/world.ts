@@ -155,6 +155,8 @@ export function makeWorld() {
         preset_name: 'Langer Kontext',
         engine_kind: 'radiance',
         path: '/v1/chat/completions',
+        client: 'paperclip',
+        request_kind: 'chat_tools',
         stream: true,
         status: 200,
         outcome: 'ok',
@@ -165,6 +167,7 @@ export function makeWorld() {
         completion_tokens: 140,
         cached_tokens: 120,
         reasoning_tokens: 20,
+        reasoning_effort: 'high',
         tokens_per_s: 71.5,
       },
     ] as RequestRecord[],
@@ -204,7 +207,7 @@ export type World = ReturnType<typeof makeWorld>;
 export function handlerFor(world: () => World): Handler {
   return (method, params) => {
     const w = world();
-    const settings = () => ({ settings: { ...w.settings }, estimate: null, describe_ring: 'etwa 1 MB' });
+    const settings = () => ({ settings: { ...w.settings }, estimate: null, describe_ring: 'etwa 1 MB', analytics_storage_bytes: 2048 });
     switch (method) {
       case 'settings.get':
         return settings();

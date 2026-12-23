@@ -579,4 +579,4 @@ Nur Requirements mit Phase (Datei 18), ohne verworfene und zurückgestellte.
 | STAT-001 | Lokale Nutzungs- und Leistungsstatistik | SOLL | 13 | neutral | Entwurf | 4 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | STAT-002 | Dauerhafte lokale Ablage, Aufbewahrung, Export und Zurücksetzen | SOLL | 13 | neutral | Entwurf | 3 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
 | STAT-003 | Auswertung nach Zeitraum und Modell | SOLL | 13 | neutral | Entwurf | 2 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
-| STAT-004 | Ansicht „Statistik“ und Tagesüberblick auf Start | SOLL | 13 | neutral | Entwurf | 2 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |
+| STAT-004 | Ansicht „Statistik“ und Tagesüberblick auf Start | SOLL | 13 | neutral | Entwurf | 3 | [18-zielprodukt-engine-launcher.md](18-zielprodukt-engine-launcher.md) |

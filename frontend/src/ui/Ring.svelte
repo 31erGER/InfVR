@@ -7,10 +7,10 @@
   import { store } from '../lib/store.svelte';
   import { transport } from '../lib/transport';
   import type { GpuSample, ServerInspection } from '../lib/types';
-  import { contextText } from './format';
+  import { contextText, number } from './format';
   import { metrics } from './metrics.svelte';
   import { chosenGpu, gpuChoice } from './gpu.svelte';
-  import { memoryBreakdown } from './memory';
+  import { configuredContextBound, memoryBreakdown } from './memory';
 
   const R = 70;
   const LEN = 2 * Math.PI * R;
@@ -53,11 +53,14 @@
           totalBytes: gpu.vram_total_bytes,
           ready: loaded,
           contextAvailable: metrics.context?.available ?? false,
+          contextBoundTokens: configuredContextBound(store.run?.settings ?? null, inspection?.files ?? []),
           files: inspection?.files ?? [],
           settings: store.run?.settings ?? null,
         })
       : null,
   );
+  /** Kontext-Anteil, dessen Benennung nur aus der Preset-Grenze kommt (Radiance) */
+  let boundPart = $derived(parts?.find((p) => p.kind === 'context' && p.boundTokens) ?? null);
   // Segmente ohne „Frei“: die Spur zeigt den freien Rest bereits.
   let segments = $derived.by(() => {
     const total = gpu?.vram_total_bytes;
@@ -117,7 +120,8 @@
             </div>
           {/each}
         </dl>
-        {#if metrics.context?.available}<p class="muted note">Kontext gemessen: {contextText(metrics.context)}</p>{/if}
+        {#if metrics.context?.available}<p class="muted note">Kontext gemessen: {contextText(metrics.context)}</p>
+        {:else if boundPart}<p class="muted note">Kontext aus Preset: bis zu {number(boundPart.boundTokens as number)} Token (nicht gemessen)</p>{/if}
         <p class="muted note">Anteile aus Dateigrößen und gemessenem Belegtem; der Kontext-Anteil ist der Rest (KV-Cache, Puffer, Treiber).</p>
       {:else}
         <dl>

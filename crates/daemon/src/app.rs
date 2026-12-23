@@ -3463,7 +3463,7 @@ impl App {
                 blocking(move || to_value(app.system_fix(&engine, &prereq)?)).await
             }
 
-            "settings.get" => to_value(settings_response(self.settings())),
+            "settings.get" => to_value(self.settings_response()),
             "settings.set" | "settings.reset" => {
                 let SettingParams { key, value } = params(p)?;
                 let setting = Setting::from_key(&key)
@@ -3542,7 +3542,7 @@ impl App {
                 if setting == Setting::AnalyticsRetentionDays {
                     self.analytics_apply_retention(updated.analytics_retention_days);
                 }
-                to_value(settings_response(updated))
+                to_value(self.settings_response())
             }
 
             m if m.starts_with("analytics.") => self.analytics_command(m, p).await,
@@ -3763,12 +3763,16 @@ impl App {
     }
 }
 
-fn settings_response(settings: AppSettings) -> SettingsResponse {
-    let estimate = settings.estimate();
-    SettingsResponse {
-        describe_ring: estimate.describe_ring(),
-        estimate,
-        settings,
+impl App {
+    fn settings_response(&self) -> SettingsResponse {
+        let settings = self.settings();
+        let estimate = settings.estimate();
+        SettingsResponse {
+            describe_ring: estimate.describe_ring(),
+            estimate,
+            settings,
+            analytics_storage_bytes: self.analytics_storage_bytes(),
+        }
     }
 }
 

@@ -146,6 +146,14 @@ pub struct RequestRecord {
     pub preset_name: String,
     pub engine_kind: String,
     pub path: String,
+    /// Absender-Kennung aus `X-InfVR-Client` bzw. `User-Agent` (nur geschlossene
+    /// Werte wie `pi` oder `paperclip`, niemals der Roh-Header) (`STAT-001/AK1`).
+    #[serde(default)]
+    pub client: Option<String>,
+    /// Anfrageart aus Pfad und Strukturfeldern, z. B. `chat_tools` oder `structured`
+    /// (`STAT-001/AK1`). `None` bei alten Einträgen ohne dieses Feld.
+    #[serde(default)]
+    pub request_kind: Option<String>,
     pub stream: bool,
     pub status: u16,
     pub outcome: RequestOutcome,
@@ -156,6 +164,11 @@ pub struct RequestRecord {
     pub completion_tokens: Option<u64>,
     pub cached_tokens: Option<u64>,
     pub reasoning_tokens: Option<u64>,
+    /// Reasoning-Stufe der Anfrage (`reasoning_effort` bzw. `reasoning.effort` /
+    /// `output_config.effort`), soweit angegeben und an die Engine weitergereicht
+    /// (`STAT-001/AK1`). `None` bei alten Einträgen ohne dieses Feld.
+    #[serde(default)]
+    pub reasoning_effort: Option<String>,
     pub tokens_per_s: Option<f64>,
 }
 
@@ -361,6 +374,96 @@ fn extract_usage_value(val: &Value) -> Option<TokenUsage> {
         }
     }
     if out.is_empty() { None } else { Some(out) }
+}
+
+/// Liest die Reasoning-Stufe aus einem JSON-Anfragekörper (`STAT-001/AK1`): oberflächennah
+/// `reasoning_effort` (OpenAI-, vLLM-, llama.cpp- und Radiance-Anfragen), sonst
+/// `reasoning.effort` oder `output_config.effort` (Anthropic-Form). Speichert niemals
+/// Inhalte; nur kurze, plausible Stufe-Bezeichner werden übernommen, alles andere gilt als
+/// nicht angegeben. Der Aufrufer gibt den Körper an, der an die Engine weitergereicht wird,
+/// sodass eine durch Leitplanken geänderte Stufe so protokolliert wird, wie sie wirkt.
+pub fn extract_reasoning_effort(body: &[u8]) -> Option<String> {
+    let val: Value = serde_json::from_slice(body).ok()?;
+    let raw = val
+        .get("reasoning_effort")
+        .and_then(Value::as_str)
+        .or_else(|| {
+            val.get("reasoning")
+                .and_then(|r| r.get("effort"))
+                .and_then(Value::as_str)
+        })
+        .or_else(|| {
+            val.get("output_config")
+                .and_then(|o| o.get("effort"))
+                .and_then(Value::as_str)
+        })?;
+    if raw.is_empty()
+        || raw.len() > 32
+        || !raw
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+    {
+        return None;
+    }
+    Some(raw.to_string())
+}
+
+/// Ordnet eine Anfrage einem Absender zu (`STAT-001/AK1`): zuerst die ausdrückliche
+/// Markierung `X-InfVR-Client`, sonst der `User-Agent`. Nur geschlossene Werte werden
+/// übernommen; der Roh-Header wird niemals gespeichert. Paperclip startet pi als
+/// Unterprozess, seine Anfragen tragen daher die Kennung `pi`, sofern die
+/// Anbieterkonfiguration keine Markierung `paperclip` vorgibt.
+pub fn client_from_headers(user_agent: Option<&str>, marker: Option<&str>) -> Option<String> {
+    if let Some(m) = marker.map(str::trim).map(str::to_ascii_lowercase) {
+        if matches!(
+            m.as_str(),
+            "pi" | "paperclip" | "curl" | "openai" | "anthropic" | "other"
+        ) {
+            return Some(m);
+        }
+    }
+    let ua = user_agent?.trim();
+    if ua == "pi" || ua.starts_with("pi/") {
+        Some("pi".to_string())
+    } else if ua.starts_with("curl/") {
+        Some("curl".to_string())
+    } else {
+        None
+    }
+}
+
+/// Ordnet eine Anfrage ihrer Art zu (`STAT-001/AK1`) aus Pfad und oberflächennahen
+/// Strukturfeldern (`tools`, `response_format`, `text.format`) — ohne Inhalte zu lesen.
+/// Werkzeuglisten gewinnen vor strukturierter Ausgabe; ohne JSON-Körper zählt nur der Pfad.
+pub fn classify_request_kind(path: &str, body: &[u8]) -> Option<String> {
+    let base = match path {
+        "/v1/chat/completions" => "chat",
+        "/v1/completions" => "completion",
+        "/v1/responses" => "responses",
+        "/v1/messages" => "messages",
+        "/v1/embeddings" => "embeddings",
+        _ => "other",
+    };
+    let Ok(val) = serde_json::from_slice::<Value>(body) else {
+        return Some(base.to_string());
+    };
+    let Some(obj) = val.as_object() else {
+        return Some(base.to_string());
+    };
+    let has_tools = obj
+        .get("tools")
+        .and_then(Value::as_array)
+        .is_some_and(|a| !a.is_empty());
+    if has_tools && base != "embeddings" && base != "other" {
+        return Some(format!("{base}_tools"));
+    }
+    if base == "chat"
+        && (obj.contains_key("response_format")
+            || obj.get("text").is_some_and(|t| t.get("format").is_some()))
+    {
+        return Some("structured".to_string());
+    }
+    Some(base.to_string())
 }
 
 /// Zustandsautomat zum passiven Lesen von TTFT-Signal und `usage`/`timings` aus SSE-Blöcken.
@@ -1107,7 +1210,7 @@ pub fn export_csv(
     let filter = model_filter.map(str::trim).filter(|s| !s.is_empty());
     let since_ms = range.window_ms().map_or(0, |w| now_ms.saturating_sub(w));
     let mut out = String::from(
-        "at_ms,model_alias,preset_name,engine_kind,path,stream,status,outcome,queue_wait_ms,ttft_ms,duration_ms,prompt_tokens,completion_tokens,cached_tokens,reasoning_tokens,tokens_per_s\n",
+        "at_ms,model_alias,preset_name,engine_kind,path,client,request_kind,stream,status,outcome,queue_wait_ms,ttft_ms,duration_ms,prompt_tokens,completion_tokens,cached_tokens,reasoning_tokens,reasoning_effort,tokens_per_s\n",
     );
     for r in records {
         let AnalyticsRecord::Request(req) = r else {
@@ -1130,6 +1233,14 @@ pub fn export_csv(
         push_csv_cell(&mut out, &req.engine_kind);
         out.push(',');
         push_csv_cell(&mut out, &req.path);
+        out.push(',');
+        if let Some(v) = &req.client {
+            push_csv_cell(&mut out, v);
+        }
+        out.push(',');
+        if let Some(v) = &req.request_kind {
+            push_csv_cell(&mut out, v);
+        }
         out.push(',');
         out.push_str(if req.stream { "true" } else { "false" });
         out.push(',');
@@ -1159,6 +1270,10 @@ pub fn export_csv(
         out.push(',');
         if let Some(v) = req.reasoning_tokens {
             out.push_str(&v.to_string());
+        }
+        out.push(',');
+        if let Some(v) = &req.reasoning_effort {
+            push_csv_cell(&mut out, v);
         }
         out.push(',');
         if let Some(v) = req.tokens_per_s {

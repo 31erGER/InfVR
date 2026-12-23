@@ -186,6 +186,104 @@ async fn post_chat(port: u16, body: &Value, auth: Option<&str>) -> (u16, String)
     (status, text)
 }
 
+async fn post_chat_headers(port: u16, body: &Value, headers: &[(&str, &str)]) -> (u16, String) {
+    let payload = serde_json::to_string(body).unwrap();
+    let mut req = format!(
+        "POST /v1/chat/completions HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n",
+        payload.len()
+    );
+    for (name, value) in headers {
+        req.push_str(&format!("{name}: {value}\r\n"));
+    }
+    req.push_str("\r\n");
+    req.push_str(&payload);
+    let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port))
+        .await
+        .unwrap();
+    stream.write_all(req.as_bytes()).await.unwrap();
+    let mut resp = Vec::new();
+    stream.read_to_end(&mut resp).await.unwrap();
+    let text = String::from_utf8_lossy(&resp).into_owned();
+    let status = text
+        .lines()
+        .next()
+        .and_then(|l| l.split_whitespace().nth(1))
+        .and_then(|s| s.parse::<u16>().ok())
+        .unwrap_or(0);
+    (status, text)
+}
+
+/// STAT-001/AK1: Absender und Anfrageart werden je Anfrage mitprotokolliert: `pi` aus dem
+/// User-Agent, `paperclip` nur über die ausdrückliche Markierung, `chat_tools` bei Werkzeugen.
+#[tokio::test]
+async fn stat_001_ak1_client_und_anfrageart_wird_mitprotokolliert() {
+    let mut env = Env::new("absender");
+    env.extra = vec!["--telemetry".into(), "none".into()];
+    let mut c = env.client().await;
+    let engine = register_mock(&mut c).await;
+    let alpha = make_preset(engine, "Alpha", "alpha");
+    let _: Value = c
+        .call("presets.save", json!({ "preset": alpha }))
+        .await
+        .unwrap();
+    let port = enable_gateway(&mut c).await;
+
+    let (s1, _) = post_chat_headers(
+        port,
+        &json!({
+            "model": "alpha",
+            "stream": false,
+            "tools": [{"type": "function", "function": {"name": "read"}}],
+            "messages": [{"role": "user", "content": "Mit Werkzeugen"}]
+        }),
+        &[("User-Agent", "pi/1.9.0 (linux; node/v22; x64)")],
+    )
+    .await;
+    assert_eq!(s1, 200);
+    let (s2, _) = post_chat_headers(
+        port,
+        &json!({
+            "model": "alpha",
+            "stream": false,
+            "messages": [{"role": "user", "content": "Markiert"}]
+        }),
+        &[
+            ("User-Agent", "pi/1.9.0 (linux; node/v22; x64)"),
+            ("X-InfVR-Client", "paperclip"),
+        ],
+    )
+    .await;
+    assert_eq!(s2, 200);
+    let (s3, _) = post_chat_headers(
+        port,
+        &json!({
+            "model": "alpha",
+            "stream": false,
+            "response_format": {"type": "json_object"},
+            "messages": [{"role": "user", "content": "Strukturiert"}]
+        }),
+        &[],
+    )
+    .await;
+    assert_eq!(s3, 200);
+
+    let recent: Value = c
+        .call("analytics.recent", json!({ "limit": 10 }))
+        .await
+        .unwrap();
+    let list = recent.as_array().unwrap();
+    assert_eq!(list.len(), 3, "{recent}");
+    assert_eq!(list[0]["client"], Value::Null);
+    assert_eq!(list[0]["request_kind"], json!("structured"));
+    assert_eq!(list[1]["client"], json!("paperclip"));
+    assert_eq!(list[1]["request_kind"], json!("chat"));
+    assert_eq!(list[2]["client"], json!("pi"));
+    assert_eq!(list[2]["request_kind"], json!("chat_tools"));
+    // Der Roh-User-Agent landet nicht in der Statistikdatei
+    let raw = std::fs::read_to_string(env.analytics_file()).unwrap();
+    assert!(!raw.contains("node/v22"), "{raw}");
+}
+
 /// STAT-001/AK1, AK2, AK4 und STAT-002/AK1, AK2, AK3 und STAT-003/AK1:
 /// Vollständiger Durchlauf über den Modell-Endpunkt: passive Erfassung, opt-in `include_usage`,
 /// Datenschutz (`GW-014`), `0600`-Dateirechte, Modellwechsel, Neustart-Beständigkeit,
@@ -405,6 +503,89 @@ async fn stat_001_002_003_endpunkt_datenschutz_neustart_export_reset() {
     assert_eq!(empty["overview"]["requests"], 0);
 }
 
+/// STAT-001/AK1: Die Reasoning-Stufe wird je Anfrage mitprotokolliert (`reasoning_effort` und
+/// `reasoning.effort`), ohne Angabe bleibt sie `null`; sie erscheint in `analytics.recent`
+/// und im CSV-Export.
+#[tokio::test]
+async fn stat_001_ak1_reasoning_effort_wird_mitprotokolliert() {
+    let mut env = Env::new("denkstufen");
+    env.extra = vec!["--telemetry".into(), "none".into()];
+    let mut c = env.client().await;
+    let engine = register_mock(&mut c).await;
+    let alpha = make_preset(engine, "Alpha", "alpha");
+    let _: Value = c
+        .call("presets.save", json!({ "preset": alpha }))
+        .await
+        .unwrap();
+    let port = enable_gateway(&mut c).await;
+
+    let (s1, _) = post_chat(
+        port,
+        &json!({
+            "model": "alpha",
+            "stream": false,
+            "reasoning_effort": "high",
+            "messages": [{"role": "user", "content": "Stufe"}]
+        }),
+        None,
+    )
+    .await;
+    assert_eq!(s1, 200);
+    let (s2, _) = post_chat(
+        port,
+        &json!({
+            "model": "alpha",
+            "stream": false,
+            "reasoning": { "effort": "low" },
+            "messages": [{"role": "user", "content": "Stufe"}]
+        }),
+        None,
+    )
+    .await;
+    assert_eq!(s2, 200);
+    let (s3, _) = post_chat(
+        port,
+        &json!({
+            "model": "alpha",
+            "stream": false,
+            "messages": [{"role": "user", "content": "Ohne Stufe"}]
+        }),
+        None,
+    )
+    .await;
+    assert_eq!(s3, 200);
+
+    let recent: Value = c
+        .call("analytics.recent", json!({ "limit": 10 }))
+        .await
+        .unwrap();
+    let list = recent.as_array().unwrap();
+    assert_eq!(list.len(), 3, "{recent}");
+    assert!(list[0]["reasoning_effort"].is_null(), "{recent}");
+    assert_eq!(list[1]["reasoning_effort"], json!("low"));
+    assert_eq!(list[2]["reasoning_effort"], json!("high"));
+
+    let raw = std::fs::read_to_string(env.analytics_file()).unwrap();
+    assert!(raw.contains("\"reasoning_effort\":\"high\""), "{raw}");
+
+    let exp_csv: Value = c
+        .call(
+            "analytics.export",
+            json!({ "format": "csv", "range": "24h" }),
+        )
+        .await
+        .unwrap();
+    let csv_text = exp_csv["content"].as_str().unwrap();
+    assert!(
+        csv_text
+            .lines()
+            .next()
+            .unwrap()
+            .contains("reasoning_effort")
+    );
+    assert!(csv_text.contains("high"));
+}
+
 /// STAT-001/AK3 und RES-003/AK7: GPU- und Energie-Sammler läuft nur bei bereitem Server,
 /// niemals im Leerlauf; bei aktivem Server werden Auslastung, VRAM und Energie (Wh) erfasst.
 #[tokio::test]
@@ -580,4 +761,70 @@ async fn proc_015_ak2_server_inspect_speicher_und_dateien() {
 
     app.dispatch("stop", Value::Null).await.unwrap();
     let _ = std::fs::remove_dir_all(&root);
+}
+
+/// STAT-004/AK3: `settings.get`/`settings.set` melden die aktuelle Größe von
+/// `analytics.jsonl` an der Aufbewahrungsfrist; ohne Datei ist sie 0.
+#[tokio::test]
+async fn stat_004_ak3_speicherbelegung_an_der_aufbewahrungsfrist() {
+    // Ohne jede Statistik: 0, keine Datei
+    let mut leer = Env::new("belegung-leer");
+    leer.extra = vec!["--telemetry".into(), "none".into()];
+    let mut c = leer.client().await;
+    let resp: Value = c.call("settings.get", Value::Null).await.unwrap();
+    assert_eq!(resp["analytics_storage_bytes"], json!(0));
+    assert!(!leer.analytics_file().exists());
+    drop(c);
+    leer.stop_daemon();
+
+    // Nach einer Anfrage: die gemeldete Größe ist die tatsächliche Dateigröße
+    let mut env = Env::new("belegung");
+    env.extra = vec!["--telemetry".into(), "none".into()];
+    let mut c = env.client().await;
+    let engine = register_mock(&mut c).await;
+    let alpha = make_preset(engine, "Alpha", "alpha");
+    let _: Value = c
+        .call("presets.save", json!({ "preset": alpha }))
+        .await
+        .unwrap();
+    let port = enable_gateway(&mut c).await;
+    let (status, _) = post_chat(
+        port,
+        &json!({
+            "model": "alpha",
+            "stream": false,
+            "messages": [{ "role": "user", "content": "Hallo" }]
+        }),
+        None,
+    )
+    .await;
+    assert_eq!(status, 200);
+
+    let file = env.analytics_file();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while std::fs::metadata(&file).map(|m| m.len()).unwrap_or(0) == 0 {
+        assert!(Instant::now() < deadline, "Statistikdatei bleibt leer");
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    let resp: Value = c.call("settings.get", Value::Null).await.unwrap();
+    assert_eq!(
+        resp["analytics_storage_bytes"],
+        json!(std::fs::metadata(&file).unwrap().len()),
+        "gemeldete Größe muss der Dateigröße entsprechen"
+    );
+    assert!(resp["analytics_storage_bytes"].as_u64().unwrap() > 0);
+
+    // Auch nach Änderung der Frist trägt die Antwort die aktuelle Größe
+    let resp: Value = c
+        .call(
+            "settings.set",
+            json!({ "key": "analytics_retention_days", "value": 30 }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp["settings"]["analytics_retention_days"], json!(30));
+    assert_eq!(
+        resp["analytics_storage_bytes"],
+        json!(std::fs::metadata(&file).unwrap().len())
+    );
 }

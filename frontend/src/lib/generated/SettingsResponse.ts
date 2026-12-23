@@ -5,4 +5,8 @@ import type { Estimate } from "./Estimate";
 /**
  * Antwort auf `settings.get`, `settings.set`, `settings.reset` (RES-006).
  */
-export type SettingsResponse = { settings: AppSettings, estimate: Estimate, describe_ring: string, };
+export type SettingsResponse = { settings: AppSettings, estimate: Estimate, describe_ring: string, 
+/**
+ * Aktuelle Größe von `analytics.jsonl` in Bytes (STAT-004/AK3); 0 ohne Datei.
+ */
+analytics_storage_bytes: number, };

@@ -3,6 +3,7 @@
   // Einstellung einzeln zurücksetzbar; Bereichsfehler nennen den Bereich (RES-006).
   // Dazu die Systemprüfung (START-005), die Zugangsdaten (MDL-002, DIST-014) und – nur im
   // AppImage – der Eintrag im Anwendungsmenü (DIST-010/AK4). Ordner: SettingsFolders.
+  import { formatBytes } from '../lib/format';
   import { checkStatus } from '../lib/remedy';
   import { store } from '../lib/store.svelte';
   import { inDesktopApp, transport } from '../lib/transport';
@@ -315,7 +316,7 @@
       <div class="setting">
         <label for="analytics-days">Statistik aufbewahren (Tage)</label>
         <input id="analytics-days" type="number" value={current.settings.analytics_retention_days} onchange={(e) => set('analytics_retention_days', Number((e.currentTarget as HTMLInputElement).value))} />
-        <span class="muted">ältere Statistikdaten werden bereinigt; 0 schaltet die Aufzeichnung ab</span>
+        <span class="muted">ältere Statistikdaten werden bereinigt; 0 schaltet die Aufzeichnung ab · derzeit belegt: {formatBytes(current.analytics_storage_bytes)}</span>
         <button onclick={() => reset('analytics_retention_days')}>Standard</button>
         {#if errors.analytics_retention_days}<p class="error-text">{errors.analytics_retention_days}</p>{/if}
       </div>

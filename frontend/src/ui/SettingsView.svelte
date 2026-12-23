@@ -3,6 +3,7 @@
   // gilt sofort. Auch was bisher nur `infvr-ctl` setzen konnte, steht hier.
   import { store } from '../lib/store.svelte';
   import { inDesktopApp, transport } from '../lib/transport';
+  import { formatBytes } from '../lib/format';
   import type { Appearance, MenuStatus, ReleaseTimeout } from '../lib/types';
   import { fullVersion } from '../lib/version';
   import SettingsFolders from '../views/SettingsFolders.svelte';
@@ -19,6 +20,8 @@
   void settings.load();
   let v = $derived(settings.values);
   let current = $derived(SETTINGS.find((s) => s.id === ui.settings)!);
+  // STAT-004/AK3: aktuelle Speicherbelegung der Statistik direkt an der Aufbewahrungsfrist
+  let analyticsUsage = $derived(settings.current ? `Derzeit belegt: ${formatBytes(settings.current.analytics_storage_bytes)}` : '');
 
   const LOOKS: Array<[Appearance, string]> = [
     ['system', 'System'],
@@ -151,7 +154,7 @@
           <Field key="session_logs" kind="switch" label="Vollständige Ausgabe in Dateien schreiben" hint="Je Lauf eine Datei." />
           <Field key="log_sessions_kept" label="Aufbewahrte Protokolle" hint="Ältere werden entfernt." unit="Läufe" />
           <Field key="stop_grace_ms" optional factor={1000} label="Frist beim Stoppen" placeholder="der Engine" hint="Danach wird die Engine hart beendet. Leer gilt ihre eigene Frist." unit="Sekunden" />
-          <Field key="analytics_retention_days" label="Statistik aufbewahren" hint="Ältere Statistikdaten werden bereinigt. 0 schaltet die Aufzeichnung ab." unit="Tage" />
+          <Field key="analytics_retention_days" label="Statistik aufbewahren" hint={`Ältere Statistikdaten werden bereinigt. 0 schaltet die Aufzeichnung ab.${analyticsUsage ? ` ${analyticsUsage}` : ''}`} unit="Tage" />
           <Field key="analytics_include_usage" kind="switch" label="Token-Zählung bei Streams anfordern" hint="Ergänzt stream_options.include_usage bei gestreamten Anfragen, wenn der Client das Feld nicht selbst angibt." />
         {:else if ui.settings === 'guard'}
           <Field key="stall_after_s" label="Als stehen geblieben melden nach" hint="So lange liefert die Engine auf eine laufende Anfrage nichts mehr." unit="Sekunden" />

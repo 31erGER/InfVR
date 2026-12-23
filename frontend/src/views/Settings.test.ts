@@ -60,10 +60,12 @@ const backend = installBackend((method, params: { key?: string; value?: unknown 
           ring_lines: 5000,
           session_logs: false,
           log_sessions_kept: 20,
+          analytics_retention_days: 90,
           setup_guide: params?.key === 'setup_guide' ? params.value : 'guide',
           appearance: params?.key === 'appearance' ? params.value : 'system',
         },
         describe_ring: 'etwa 1,0 MB',
+        analytics_storage_bytes: 2048,
         estimate: { ring_typical_bytes: 1, ring_max_bytes: 2 },
       };
     case 'secrets.list':
@@ -257,6 +259,13 @@ describe('Einstellungen', () => {
     expect(card.textContent).toContain('meldet kein Farbschema');
     await fireEvent.click(within(card).getByRole('button', { name: 'Hell' }));
     expect(card.textContent).not.toContain('meldet kein Farbschema');
+  });
+
+  it('STAT-004/AK3: an der Aufbewahrungsfrist steht die aktuell belegte Speichergröße der Statistik', async () => {
+    render(Settings);
+    await waitFor(() => expect(screen.getByLabelText('Statistik aufbewahren (Tage)')).toBeTruthy());
+    expect(screen.getByText(/derzeit belegt/)).toBeTruthy();
+    expect(screen.getByText(/derzeit belegt/).textContent).toContain('2 KiB');
   });
 
   it('DIST-010/AK4: ohne AppImage gibt es keinen Menüeintrag zu wählen', async () => {

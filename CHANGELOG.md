@@ -4,6 +4,17 @@ Alle wesentlichen Änderungen an InfVR werden in dieser Datei dokumentiert. Das 
 
 Neue Version setzen: `bash tools/version.sh patch|minor|major|<X.Y.Z>` (hält `Cargo.toml`, `Cargo.lock`, `crates/app-tauri/tauri.conf.json`, `frontend/package.json` und `frontend/package-lock.json` synchron).
 
+## [0.8.0] — 2026-12-23
+
+### Neu
+- **Reasoning-Stufe je Anfrage in der Statistik (`STAT-001/AK1`, `E-055`):** Jede protokollierte Anfrage nennt die wirksame Reasoning-Stufe (`reasoning_effort` bzw. `reasoning.effort` oder `output_config.effort`), also die Stufe des Körpers, der an die Engine ging — nach Leitplanken-Umschreibung oder -Entfernung. Sie erscheint als Spalte „Denkstufe“ in der Liste der letzten Anfragen und im CSV-Export.
+- **Absender und Anfrageart je Anfrage (`STAT-001/AK1`, `E-056`):** Die Statistik protokolliert zusätzlich, von wem eine Anfrage kam (Markierung `X-InfVR-Client`, sonst `User-Agent`; nur geschlossene Kennungen wie `pi`, `paperclip`, `curl`, `openai`, `anthropic`, `other` — der Roh-Header wird nie gespeichert) und was sie wollte (aus Pfad und Strukturfeldern: `chat`, `completion`, `responses`, `messages`, `embeddings`, mit `_tools`-Endung bei Werkzeugen, `structured` bei strukturierter Ausgabe).
+- **Spaltenwahl in „Letzte Anfragen“ (`STAT-004/AK1`, `E-056`):** Alle Spalten der Tabelle lassen sich über eine Auswahl mit Häkchen einzeln ein- und ausblenden (die letzte sichtbare Spalte bleibt gesperrt); die Wahl wird lokal im Browser gespeichert und beim nächsten Öffnen wiederhergestellt.
+
+### Geändert
+- **GPU-Speicher-Aufteilung bei Radiance (`UI-013/AK7`, `E-054`):** Fehlt eine gemessene effektive Kontextlänge, benennt der GPU-Speicher-Ring den Rest jetzt auch bei Radiance „Kontext & Puffer“, wenn das Preset eine Kontextgrenze trägt (`max-model-len`, bei Radiance `models[<id>].max-model-len`); die Ansicht nennt die Grenze ausdrücklich als aus dem Preset und nicht gemessen. Instanzpfade `models[<id>].model` werden beim Modellanteil erkannt.
+- **Speicherbelegung der Statistik in den Einstellungen (`STAT-004/AK3`):** Direkt an der Aufbewahrungsfrist `analytics_retention_days` steht in beiden Oberflächen die aktuell von `analytics.jsonl` belegte Speichergröße („Derzeit belegt: …“, 0 ohne Datei) und folgt jeder Änderung der Einstellung.
+
 ## [0.7.2] — 2026-12-23
 
 ### Geändert

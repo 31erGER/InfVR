@@ -2,6 +2,7 @@
   // Lokale Nutzungs-, Leistungs-, Zuverlässigkeits- und Energie-Statistik (STAT-004/AK1).
   // Zeigt ausschließlich aggregierte Zahlen und Metadaten, niemals Gesprächsinhalte (GW-014).
   import {
+    clientLabel,
     downloadExport,
     formatBucketTime,
     formatClock,
@@ -13,6 +14,7 @@
     formatRuntime,
     formatTps,
     outcomeLabel,
+    requestKindLabel,
   } from '../lib/analytics';
   import { formatBytes, measured } from '../lib/format';
   import { store } from '../lib/store.svelte';
@@ -45,6 +47,80 @@
   let exporting = $state<ExportFormat | null>(null);
   let confirmReset = $state(false);
   let showRecent = $state(false);
+
+  // Spalten der Tabelle „Letzte Anfragen“, einzeln abschaltbar (STAT-004/AK1).
+  const RECENT_COLUMNS = [
+    { id: 'time', label: 'Zeit' },
+    { id: 'model', label: 'Template / Modell' },
+    { id: 'client', label: 'Client' },
+    { id: 'path', label: 'Pfad' },
+    { id: 'kind', label: 'Art' },
+    { id: 'mode', label: 'Modus' },
+    { id: 'outcome', label: 'Ergebnis' },
+    { id: 'effort', label: 'Denkstufe' },
+    { id: 'ttft', label: 'TTFT', num: true },
+    { id: 'duration', label: 'Dauer', num: true },
+    { id: 'tps', label: 'Tempo', num: true },
+    { id: 'tokens', label: 'Tokens', num: true },
+  ] as const;
+  type RecentColumnId = (typeof RECENT_COLUMNS)[number]['id'];
+  const COLUMNS_KEY = 'infvr.analytics.recent-columns';
+
+  function loadVisibleColumns(): Record<RecentColumnId, boolean> {
+    const all = Object.fromEntries(RECENT_COLUMNS.map((c) => [c.id, true])) as Record<RecentColumnId, boolean>;
+    try {
+      const stored = window.localStorage?.getItem(COLUMNS_KEY);
+      if (!stored) return all;
+      const ids = JSON.parse(stored) as unknown;
+      if (!Array.isArray(ids)) return all;
+      const known = new Set<string>(RECENT_COLUMNS.map((c) => c.id));
+      const visible = ids.filter((id): id is RecentColumnId => typeof id === 'string' && known.has(id));
+      if (visible.length === 0) return all;
+      return Object.fromEntries(RECENT_COLUMNS.map((c) => [c.id, visible.includes(c.id)])) as Record<RecentColumnId, boolean>;
+    } catch {
+      return all;
+    }
+  }
+
+  let visibleColumns = $state<Record<RecentColumnId, boolean>>(loadVisibleColumns());
+  let columnsOpen = $state(false);
+  let columnsWrap: HTMLDivElement | undefined = $state();
+  let columnsButton: HTMLButtonElement | undefined = $state();
+
+  let visibleColumnCount = $derived(RECENT_COLUMNS.filter((c) => visibleColumns[c.id]).length);
+
+  function toggleColumn(id: RecentColumnId) {
+    if (visibleColumns[id] && visibleColumnCount <= 1) return;
+    visibleColumns = { ...visibleColumns, [id]: !visibleColumns[id] };
+    try {
+      window.localStorage?.setItem(
+        COLUMNS_KEY,
+        JSON.stringify(RECENT_COLUMNS.filter((c) => visibleColumns[c.id]).map((c) => c.id)),
+      );
+    } catch {
+      /* Sichtbarkeit bleibt für diese Ansicht erhalten */
+    }
+  }
+
+  $effect(() => {
+    if (!columnsOpen) return;
+    const outside = (e: Event) => {
+      const t = e.target as Node;
+      if (!columnsWrap?.contains(t)) columnsOpen = false;
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        columnsOpen = false;
+        columnsButton?.focus();
+      }
+    };
+    window.addEventListener('pointerdown', outside, true);
+    window.addEventListener('keydown', key, true);
+    return () => {
+      window.removeEventListener('pointerdown', outside, true);
+      window.removeEventListener('keydown', key, true);
+    };
+  });
 
   let activityMode = $state<'tokens' | 'requests'>('tokens');
   let perfMode = $state<'tps' | 'energy' | 'gpu'>('tps');
@@ -556,9 +632,37 @@
           <h2>Letzte Anfragen</h2>
           <p class="muted small">Nur Kennzahlen und Struktur-Metadaten – keine Gesprächsinhalte, Antworten oder Zugangsdaten.</p>
         </div>
-        <button onclick={() => (showRecent = !showRecent)} aria-expanded={showRecent}>
-          {showRecent ? 'Ausblenden' : `Anzeigen (${recent.length})`}
-        </button>
+        <div class="actions">
+          <button onclick={() => (showRecent = !showRecent)} aria-expanded={showRecent}>
+            {showRecent ? 'Ausblenden' : `Anzeigen (${recent.length})`}
+          </button>
+          <div class="columns-menu" bind:this={columnsWrap}>
+            <button
+              bind:this={columnsButton}
+              aria-haspopup="true"
+              aria-expanded={columnsOpen}
+              aria-label="Spalten anzeigen"
+              onclick={() => (columnsOpen = !columnsOpen)}
+            >
+              Spalten
+            </button>
+            {#if columnsOpen}
+              <div class="columns-panel" role="group" aria-label="Spalten anzeigen">
+                {#each RECENT_COLUMNS as col (col.id)}
+                  <label class="column-option">
+                    <input
+                      type="checkbox"
+                      checked={visibleColumns[col.id]}
+                      disabled={visibleColumns[col.id] && visibleColumnCount <= 1}
+                      onchange={() => toggleColumn(col.id)}
+                    />
+                    {col.label}
+                  </label>
+                {/each}
+              </div>
+            {/if}
+          </div>
+        </div>
       </div>
       {#if showRecent}
         {#if recent.length > 0}
@@ -566,37 +670,38 @@
             <table>
               <thead>
                 <tr>
-                  <th>Zeit</th>
-                  <th>Template / Modell</th>
-                  <th>Pfad</th>
-                  <th>Modus</th>
-                  <th>Ergebnis</th>
-                  <th class="num">TTFT</th>
-                  <th class="num">Dauer</th>
-                  <th class="num">Tempo</th>
-                  <th class="num">Tokens</th>
+                  {#each RECENT_COLUMNS as col (col.id)}
+                    {#if visibleColumns[col.id]}<th class:num={'num' in col && col.num}>{col.label}</th>{/if}
+                  {/each}
                 </tr>
               </thead>
               <tbody>
                 {#each recent as r, i (`${r.at_ms}-${i}`)}
                   <tr>
-                    <td class="mono small">{formatClock(r.at_ms)}</td>
-                    <td>{r.preset_name || r.model_alias || '–'}</td>
-                    <td class="mono small muted">{r.path}</td>
-                    <td><span class="badge">{r.stream ? 'Stream' : 'JSON'}</span></td>
-                    <td>
-                      <span class="outcome" class:ok={r.outcome === 'ok'} class:bad={r.outcome !== 'ok'}>
-                        {outcomeLabel(r.outcome)} ({r.status})
-                      </span>
-                    </td>
-                    <td class="num">{formatMs(r.ttft_ms)}</td>
-                    <td class="num">{formatMs(r.duration_ms)}</td>
-                    <td class="num">{formatTps(r.tokens_per_s)}</td>
-                    <td class="num mono small">
-                      {r.prompt_tokens !== null || r.completion_tokens !== null
-                        ? `${formatInt(r.prompt_tokens)} / ${formatInt(r.completion_tokens)}`
-                        : '–'}
-                    </td>
+                    {#if visibleColumns.time}<td class="mono small">{formatClock(r.at_ms)}</td>{/if}
+                    {#if visibleColumns.model}<td>{r.preset_name || r.model_alias || '–'}</td>{/if}
+                    {#if visibleColumns.client}<td>{clientLabel(r.client)}</td>{/if}
+                    {#if visibleColumns.path}<td class="mono small muted">{r.path}</td>{/if}
+                    {#if visibleColumns.kind}<td>{requestKindLabel(r.request_kind)}</td>{/if}
+                    {#if visibleColumns.mode}<td><span class="badge">{r.stream ? 'Stream' : 'JSON'}</span></td>{/if}
+                    {#if visibleColumns.outcome}
+                      <td>
+                        <span class="outcome" class:ok={r.outcome === 'ok'} class:bad={r.outcome !== 'ok'}>
+                          {outcomeLabel(r.outcome)} ({r.status})
+                        </span>
+                      </td>
+                    {/if}
+                    {#if visibleColumns.effort}<td class="mono small">{r.reasoning_effort ?? '–'}</td>{/if}
+                    {#if visibleColumns.ttft}<td class="num">{formatMs(r.ttft_ms)}</td>{/if}
+                    {#if visibleColumns.duration}<td class="num">{formatMs(r.duration_ms)}</td>{/if}
+                    {#if visibleColumns.tps}<td class="num">{formatTps(r.tokens_per_s)}</td>{/if}
+                    {#if visibleColumns.tokens}
+                      <td class="num mono small">
+                        {r.prompt_tokens !== null || r.completion_tokens !== null
+                          ? `${formatInt(r.prompt_tokens)} / ${formatInt(r.completion_tokens)}`
+                          : '–'}
+                      </td>
+                    {/if}
                   </tr>
                 {/each}
               </tbody>
@@ -805,6 +910,34 @@
     justify-content: space-between;
     gap: 8px 16px;
     margin-bottom: 12px;
+  }
+  .columns-menu {
+    position: relative;
+  }
+  .columns-panel {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 6px);
+    z-index: 20;
+    display: grid;
+    gap: 4px;
+    min-width: 210px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-float);
+    background: var(--surface);
+  }
+  .column-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 2px;
+    font-size: 13.5px;
+    cursor: pointer;
+  }
+  .column-option:has(input:disabled) {
+    color: var(--muted);
+    cursor: default;
   }
   .table-wrap {
     overflow-x: auto;

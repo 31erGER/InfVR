@@ -2317,6 +2317,14 @@ async fn gw_018_ak1_ak3_ak4_ak5_ak7_leitplanken_im_endpunkt() {
         .replace("\"medium\"", "\"high\"")
         .replace("\"high\"\n}", "\"high\",\"temperature\":1.0\n}");
     assert_eq!(recorded(&record).last().unwrap(), &expected);
+    // STAT-001/AK1: protokolliert wird die wirksame Stufe (high), nicht die angefragte (medium)
+    let recent: Value = c
+        .call("analytics.recent", json!({ "limit": 10 }))
+        .await
+        .unwrap();
+    let list = recent.as_array().unwrap();
+    assert_eq!(list[0]["reasoning_effort"], json!("high"), "{recent}");
+    assert_eq!(list[1]["reasoning_effort"], json!("medium"), "{recent}");
     // AK5: Ereignisse ohne Inhalte
     let events: Value = c.call("guards.events", Value::Null).await.unwrap();
     let list = events.as_array().unwrap();
