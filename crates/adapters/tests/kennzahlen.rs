@@ -7,8 +7,9 @@ fn metric(kind: &str) -> Option<ThroughputMetric> {
     by_kind(kind).unwrap().throughput_metric()
 }
 
-/// Nur belegte Zähler: vLLM (an 0.34.0 belegt), die simulierte Engine. Radiance und Paiton
-/// melden keinen; die Oberfläche zeigt dort „nicht verfügbar“.
+/// Nur belegte Zähler: vLLM (an 0.34.0 belegt), Radiance (an 2.10.0 belegt: je
+/// Schritt gezählt, Codeberg-Issue #376), die simulierte Engine. Paiton meldet
+/// keinen; die Oberfläche zeigt dort „nicht verfügbar“.
 #[test]
 fn ui_008_ak4_zaehler_nur_wo_belegt() {
     assert_eq!(
@@ -27,7 +28,13 @@ fn ui_008_ak4_zaehler_nur_wo_belegt() {
         metric("llamacpp").unwrap().counter,
         "llamacpp:tokens_predicted_total"
     );
-    assert_eq!(metric("radiance"), None);
+    assert_eq!(
+        metric("radiance"),
+        Some(ThroughputMetric {
+            path: "/metrics",
+            counter: "radiance:decode_tokens_total",
+        })
+    );
     assert_eq!(metric("paiton"), None);
 }
 

@@ -15,7 +15,7 @@ use infvr_core::gateway::ModelNames;
 use infvr_core::schema::{ParamDef, ParamSchema, SchemaSource, SectionDef, ValueType};
 use infvr_core::settings::{LaunchSettings, ParamPath};
 
-use super::{DetectError, Detection, EngineAdapter, KvCacheMetric, SchemaReadError};
+use super::{DetectError, Detection, EngineAdapter, KvCacheMetric, SchemaReadError, ThroughputMetric};
 use crate::run::Fingerprint;
 use crate::runner::Runner;
 
@@ -186,6 +186,17 @@ impl EngineAdapter for RadianceAdapter {
     // `GET /v1/models` meldet je Eintrag `max_model_len`; es gibt keinen `/slots`.
     fn context_models_path(&self) -> Option<&'static str> {
         Some("/v1/models")
+    }
+
+    // Belegt (Codeberg-Issue #376, 03.11.2026; Zähler im Image 2.10.0 enthalten):
+    // `GET /metrics` meldet `radiance:decode_tokens_total`, die je Schritt erzeugten
+    // Tokens – der Dienst bildet daraus die Rate. Der vLLM-artige
+    // `vllm:generation_tokens_total` zählt erst beim Beenden einer Anfrage.
+    fn throughput_metric(&self) -> Option<ThroughputMetric> {
+        Some(ThroughputMetric {
+            path: "/metrics",
+            counter: "radiance:decode_tokens_total",
+        })
     }
 
     // Belegt am Image stilldeadcode/radiance:2.10.0 (23.12.2026, Modell resident):

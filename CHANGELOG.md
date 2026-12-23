@@ -4,6 +4,11 @@ Alle wesentlichen Änderungen an InfVR werden in dieser Datei dokumentiert. Das 
 
 Neue Version setzen: `bash tools/version.sh patch|minor|major|<X.Y.Z>` (hält `Cargo.toml`, `Cargo.lock`, `crates/app-tauri/tauri.conf.json`, `frontend/package.json` und `frontend/package-lock.json` synchron).
 
+## [0.9.2] — 2026-12-23
+
+### Behoben
+- **Token-Geschwindigkeit bei Radiance (`UI-008/AK4`):** Der Adapter meldet jetzt den Zähler `radiance:decode_tokens_total` unter `/metrics` (je Schritt gezählt, Codeberg-Issue #376), sodass die Startseite den Durchsatz und seinen Verlauf zeigt statt „nicht verfügbar“. Die Statistik über die Anfrage-Timings war davon unberührt.
+
 ## [0.9.1] — 2026-12-23
 
 ### Neu
