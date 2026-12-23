@@ -366,6 +366,55 @@ describe('Templates', () => {
     expect(names()).toEqual(['--port']);
   });
 
+  it('E-051: Favoriten stehen als Duplikat ganz oben in der Navigation und gelten über Templates hinweg', async () => {
+    localStorage.removeItem('infvr.favorites');
+    await openTemplates();
+    await fireEvent.click(screen.getByRole('tab', { name: /Parameter/ }));
+    const nav = within(screen.getByRole('navigation', { name: 'Parametergruppen' }));
+    const names = () => [...document.querySelectorAll('.param .name')].map((n) => n.textContent);
+    expect(nav.queryByRole('button', { name: /Favoriten/ })).toBeNull();
+    expect(names()).toEqual(['--port', '--host']);
+
+    // Erstes Flag (Port) markieren: Favoriten erscheinen ganz oben, die Kopfzahl zählt nicht doppelt.
+    await fireEvent.click(screen.getAllByRole('button', { name: 'Als Favorit markieren' })[0]);
+    await waitFor(() => expect(nav.getByRole('button', { name: /Favoriten/ })).toBeTruthy());
+    expect(nav.getAllByRole('button').map((b) => b.textContent)).toHaveLength(3);
+    expect(nav.getAllByRole('button')[0].textContent).toContain('Favoriten');
+    expect(document.querySelector('.meta-bar')?.textContent).toContain('1 geändert');
+    expect(localStorage.getItem('infvr.favorites')).toBe(JSON.stringify(['e1::--port']));
+
+    // Favoriten zeigen nur das markierte Flag; eine Änderung dort gilt im Original.
+    await fireEvent.click(nav.getByRole('button', { name: /Favoriten/ }));
+    expect(names()).toEqual(['--port']);
+    const input = await waitFor(() => screen.getByDisplayValue('8001'));
+    await fireEvent.input(input, { target: { value: '9001' } });
+    await fireEvent.change(input);
+    await waitFor(() => expect(editor.draft?.settings.values['--port']).toBe(9001));
+    await fireEvent.click(nav.getByRole('button', { name: /Netz/ }));
+    expect(screen.getByDisplayValue('9001')).toBeTruthy();
+
+    // Wechsel ins Template der anderen Engine: die Markierung gilt nur für ihre Engine.
+    const other = () => within(screen.getByRole('complementary', { name: 'Templates' })).getByRole('button', { name: /Viele Anfragen/ });
+    await fireEvent.click(other());
+    await fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Verwerfen' }));
+    await waitFor(() => expect(editor.draft?.id).toBe('p2'));
+    await fireEvent.click(screen.getByRole('tab', { name: /Parameter/ }));
+    await waitFor(() => expect(nav.queryByRole('button', { name: /Favoriten/ })).toBeNull());
+    // Zurück zum Template der ersten Engine: die Markierung ist wieder da (geteilte Favoriten).
+    await fireEvent.click(within(screen.getByRole('complementary', { name: 'Templates' })).getByRole('button', { name: /Langer Kontext/ }));
+    await waitFor(() => expect(editor.draft?.id).toBe('p1'));
+    await fireEvent.click(screen.getByRole('tab', { name: /Parameter/ }));
+    await waitFor(() => expect(nav.getByRole('button', { name: /Favoriten/ })).toBeTruthy());
+    await fireEvent.click(nav.getByRole('button', { name: /Favoriten/ }));
+    expect(names()).toEqual(['--port']);
+    expect(screen.getByRole('button', { name: 'Favorit entfernen' })).toBeTruthy();
+
+    // Entfernen lässt den Abschnitt verschwinden.
+    await fireEvent.click(screen.getByRole('button', { name: 'Favorit entfernen' }));
+    await waitFor(() => expect(nav.queryByRole('button', { name: /Favoriten/ })).toBeNull());
+    expect(localStorage.getItem('infvr.favorites')).toBe('[]');
+  });
+
   it('Templates-Seitenleiste gliedert eigene und Standard-Templates in einklappbare Modellkarten', async () => {
     await openTemplates();
     const sidebar = within(screen.getByRole('complementary', { name: 'Templates' }));

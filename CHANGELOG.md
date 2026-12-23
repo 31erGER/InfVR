@@ -4,6 +4,11 @@ Alle wesentlichen Änderungen an InfVR werden in dieser Datei dokumentiert. Das 
 
 Neue Version setzen: `bash tools/version.sh patch|minor|major|<X.Y.Z>` (hält `Cargo.toml`, `Cargo.lock`, `crates/app-tauri/tauri.conf.json`, `frontend/package.json` und `frontend/package-lock.json` synchron).
 
+## [0.7.0] — 2026-12-23
+
+### Neu
+- **Flags als Favoriten im Template-Editor (`E-051`):** Jedes Flag in der neuen Oberfläche lässt sich mit einem Stern als Favorit markieren. Die markierten Flags stehen als eigener Abschnitt „Favoriten“ ganz oben in der Gruppen-Navigation — als Duplikat der bestehenden Gruppen, mit denselben Werten und denselben Filtern (Suche, „nur geänderte“, „alle“). Die Markierungen gelten browserweit über alle Templates, getrennt je Engine und Exemplar, und werden im Browser gespeichert statt im Preset.
+
 ## [0.6.0] — 2026-12-23
 
 ### Geändert

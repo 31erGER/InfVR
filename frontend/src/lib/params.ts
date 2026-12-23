@@ -89,6 +89,32 @@ export function filterGroups(
 /** Kennung der Gruppe für Einstellungen des ganzen Prozesses (E-049). */
 export const SERVER_GROUP_ID = 'server';
 
+/** Kennung der synthetischen Favoriten-Gruppe in der Navigation (E-051). */
+export const FAVORITES_GROUP_ID = 'favorites';
+
+/** Speicher-Schlüssel einer Favoriten-Markierung: Engine und voller Flag-Schlüssel. */
+export function favoriteKey(engineId: string, key: string): string {
+  return `${engineId}::${key}`;
+}
+
+/** Gespeicherte Favoriten parsen; beschädigter Speicher gilt als keine Markierungen. */
+export function parseFavorites(raw: string | null): string[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((x): x is string => typeof x === 'string');
+  } catch {
+    return [];
+  }
+}
+
+/** Markierung setzen oder entfernen; gibt eine neue Liste zurück. */
+export function toggleFavoriteKey(stored: string[], engineId: string, key: string): string[] {
+  const entry = favoriteKey(engineId, key);
+  return stored.includes(entry) ? stored.filter((x) => x !== entry) : [...stored, entry];
+}
+
 /** Schlüssel aller Parameter der Server-Gruppe, in der Reihenfolge der Zuordnung. */
 export function serverSettingKeys(grouping: Grouping): string[] {
   return grouping.groups.find((g) => g.id === SERVER_GROUP_ID)?.params.map((p) => p.key) ?? [];
@@ -339,9 +365,9 @@ export interface NavEntry {
   changed: number;
 }
 
-/** Abschnitt der Navigation: Prozess-Einstellungen oder Modelleinstellungen. */
+/** Abschnitt der Navigation: Favoriten, Prozess-Einstellungen oder Modelleinstellungen. */
 export interface NavSection {
-  id: 'server' | 'model';
+  id: 'favorites' | 'server' | 'model';
   title: string;
   entries: NavEntry[];
 }
@@ -356,6 +382,8 @@ export function buildGroupNav(
   flat: VisibleGroup[],
   blocks: FilteredInstanceBlock[],
   values: Record<string, unknown>,
+  /** Markierte Flag-Schlüssel der aktuellen Engine; aus den bereits gefilterten Eingaben abgeleitet. */
+  favorites: ReadonlySet<string> = new Set(),
 ): NavSection[] {
   const countChanged = (params: { key: string; def: ParamDef }[]) =>
     params.filter((p) => p.key in values && differsFromDefault(p.def, values[p.key])).length;
@@ -377,6 +405,28 @@ export function buildGroupNav(
   const server = sorted.filter((e) => e.id === SERVER_GROUP_ID);
   const model = sorted.filter((e) => e.id !== SERVER_GROUP_ID);
   const sections: NavSection[] = [];
+  // Favoriten (E-051): Duplikat der markierten, sichtbaren Flags als eigener Abschnitt ganz oben;
+  // ohne sichtbare Markierung taucht der Abschnitt nicht auf.
+  const favParams: { key: string; def: ParamDef }[] = [];
+  for (const g of flat) for (const p of g.params) if (favorites.has(p.key)) favParams.push(p);
+  for (const b of blocks) {
+    for (const sg of groupInstanceBlock(b, grouping)) for (const p of sg.params) if (favorites.has(p.key)) favParams.push(p);
+  }
+  if (favParams.length) {
+    sections.push({
+      id: 'favorites',
+      title: 'Favoriten',
+      entries: [
+        {
+          id: FAVORITES_GROUP_ID,
+          title: 'Favoriten',
+          hint: 'Von dir markierte Flags – Duplikat der Gruppen unten.',
+          count: favParams.length,
+          changed: countChanged(favParams),
+        },
+      ],
+    });
+  }
   if (server.length) sections.push({ id: 'server', title: 'Server', entries: server });
   if (model.length) sections.push({ id: 'model', title: 'Modell', entries: model });
   return sections;

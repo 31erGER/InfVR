@@ -11,9 +11,12 @@
     value: unknown;
     onchange: (value: unknown) => void;
     onreset: () => void;
+    /** E-051: nur in der neuen Oberfläche gesetzt; ohne onfavorite kein Stern. */
+    favorite?: boolean;
+    onfavorite?: () => void;
   }
 
-  let { def, isNew, set, value, onchange, onreset }: Props = $props();
+  let { def, isNew, set, value, onchange, onreset, favorite = false, onfavorite }: Props = $props();
   let widget = $derived(widgetFor(def.value_type));
   // FLAG-011: Verweis auf einen geheimen Wert statt Klartext
   let secretName = $derived(
@@ -72,6 +75,15 @@
     {#if set && differsFromDefault(def, value)}<span class="badge changed">geändert</span>{/if}
     <span class="grow"></span>
     <span class="muted default">Standard: <span class="mono">{def.default === null || def.default === undefined ? '–' : text(def.default)}</span></span>
+    {#if onfavorite}
+      <button
+        class="fav"
+        class:marked={favorite}
+        aria-pressed={favorite}
+        aria-label={favorite ? 'Favorit entfernen' : 'Als Favorit markieren'}
+        title={favorite ? 'Favorit entfernen' : 'Als Favorit markieren'}
+        onclick={onfavorite}>{favorite ? '★' : '☆'}</button>
+    {/if}
     <button class="reset" disabled={!set} onclick={onreset} title="auf Standard zurücksetzen" aria-label="auf Standard zurücksetzen">↺</button>
   </div>
   {#if def.help}<p class="help">{def.help}</p>{/if}
@@ -148,6 +160,13 @@
   .reset {
     min-width: 40px;
     padding: 0 10px;
+  }
+  .fav {
+    min-width: 40px;
+    padding: 0 10px;
+  }
+  .fav.marked {
+    color: var(--amber-text);
   }
   .control {
     display: flex;

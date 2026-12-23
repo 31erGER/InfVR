@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   buildGroupNav,
   differingServerSettings,
+  FAVORITES_GROUP_ID,
+  favoriteKey,
+  parseFavorites,
+  toggleFavoriteKey,
   filterGroups,
   filterInstanceBlocks,
   groupInstanceBlock,
@@ -397,5 +401,58 @@ describe('buildGroupNav (E-050)', () => {
     const blocks = filterInstanceBlocks(schema, g, { 'models[qwen].temp': 0.7 }, [], { query: '', changedOnly: false, expert: true });
     const nav = buildGroupNav(g, flat, blocks, { 'models[qwen].temp': 0.7 });
     expect(nav[1].entries.find((e) => e.id === 'answers')).toMatchObject({ count: 1, changed: 1 });
+  });
+
+  it('setzt Favoriten als ersten Abschnitt, sobald ein sichtbares Flag markiert ist', () => {
+    const values = { 'models[qwen].temp': 0.7 };
+    const flat = filterGroups(g, schema, {}, { query: '', changedOnly: false, expert: true });
+    const blocks = filterInstanceBlocks(schema, g, values, [], { query: '', changedOnly: false, expert: true });
+    const nav = buildGroupNav(g, flat, blocks, values, new Set(['server.port', 'models[qwen].temp']));
+    expect(nav.map((s) => [s.id, s.entries.map((e) => e.id)])).toEqual([
+      ['favorites', ['favorites']],
+      ['server', ['server']],
+      ['model', ['context', 'answers']],
+    ]);
+    expect(nav[0]).toMatchObject({ id: 'favorites', title: 'Favoriten' });
+    expect(nav[0].entries[0]).toMatchObject({ id: FAVORITES_GROUP_ID, title: 'Favoriten', count: 2, changed: 1 });
+    // Duplikat: die Originalgruppen behalten ihre Zähler.
+    expect(nav[1].entries[0]).toMatchObject({ id: 'server', count: 1 });
+    expect(nav[2].entries.find((e) => e.id === 'answers')).toMatchObject({ count: 1, changed: 1 });
+  });
+
+  it('zeigt Favoriten ohne Markierung nicht und zählt Exemplar-Favoriten', () => {
+    const values = { 'models[qwen].temp': 0.7 };
+    const flat = filterGroups(g, schema, {}, { query: '', changedOnly: false, expert: true });
+    const blocks = filterInstanceBlocks(schema, g, values, [], { query: '', changedOnly: false, expert: true });
+    expect(buildGroupNav(g, flat, blocks, values).map((s) => s.id)).toEqual(['server', 'model']);
+    expect(buildGroupNav(g, flat, blocks, values, new Set()).map((s) => s.id)).toEqual(['server', 'model']);
+    const nav = buildGroupNav(g, flat, blocks, values, new Set(['models[qwen].temp']));
+    expect(nav[0].entries[0]).toMatchObject({ count: 1, changed: 1 });
+  });
+
+  it('versteckt Favoriten, wenn das markierte Flag durch den Filter ausfällt', () => {
+    const values = { 'models[qwen].max-model-len': 8192, 'models[qwen].temp': 0.5 };
+    const flat = filterGroups(g, schema, values, { query: 'max', changedOnly: false, expert: true });
+    const blocks = filterInstanceBlocks(schema, g, values, [], { query: 'max', changedOnly: false, expert: true });
+    const nav = buildGroupNav(g, flat, blocks, values, new Set(['models[qwen].temp']));
+    expect(nav.map((s) => s.id)).not.toContain('favorites');
+  });
+});
+
+describe('Favoriten (localStorage)', () => {
+  it('schlüsselt nach Engine und Flag und parst beschädigten Speicher als leer', () => {
+    expect(favoriteKey('e1', 'server.port')).toBe('e1::server.port');
+    expect(parseFavorites(null)).toEqual([]);
+    expect(parseFavorites('kein json')).toEqual([]);
+    expect(parseFavorites('{"a":1}')).toEqual([]);
+    expect(parseFavorites('["e1::a", 42, "e1::b"]')).toEqual(['e1::a', 'e1::b']);
+  });
+
+  it('setzt und entfernt eine Markierung ohne andere Einträge zu berühren', () => {
+    const added = toggleFavoriteKey([], 'e1', 'server.port');
+    expect(added).toEqual(['e1::server.port']);
+    expect(toggleFavoriteKey(added, 'e1', 'server.port')).toEqual([]);
+    expect(toggleFavoriteKey(['e2::server.port'], 'e1', 'server.port')).toEqual(['e2::server.port', 'e1::server.port']);
+    expect(added).toEqual(['e1::server.port']); // Eingabe unverändert
   });
 });

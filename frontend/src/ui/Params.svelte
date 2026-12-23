@@ -5,12 +5,16 @@
   import {
     buildGroupNav,
     differingServerSettings,
+    FAVORITES_GROUP_ID,
+    favoriteKey,
     filterGroups,
     filterInstanceBlocks,
     groupInstanceBlock,
     instanceBlocks,
+    parseFavorites,
     removeInstance,
     repeatableSections,
+    toggleFavoriteKey,
     validInstanceId,
     type FilteredInstanceBlock,
     type InstanceRef,
@@ -21,9 +25,33 @@
   import { editor } from './draft.svelte';
 
   const EXPERT_KEY = 'infvr.expert';
+  const FAVORITES_KEY = 'infvr.favorites';
   let query = $state('');
   let changedOnly = $state(false);
   let expert = $state(read());
+  // E-051: Favoriten sind browserweit über alle Templates und Engines geteilt (localStorage),
+  // gespeichert als `engineId::flagSchlüssel`; bewusst nicht beim Template-Wechsel zurückgesetzt.
+  let favorites = $state<string[]>(readFavorites());
+
+  function readFavorites(): string[] {
+    try {
+      return parseFavorites(localStorage.getItem(FAVORITES_KEY));
+    } catch {
+      return [];
+    }
+  }
+  $effect(() => {
+    try {
+      localStorage.setItem(FAVORITES_KEY, JSON.stringify(favorites));
+    } catch {
+      /* Speicher nicht verfügbar: Markierungen gelten nur für diese Sitzung */
+    }
+  });
+  function toggleFavorite(key: string) {
+    const engineId = editor.draft?.engine_id;
+    if (!engineId) return;
+    favorites = toggleFavoriteKey(favorites, engineId, key);
+  }
   let added = $state<InstanceRef[]>([]);
   let newInstance = $state<Record<string, string>>({});
   let selectedId = $state<string | null>(null);
@@ -70,9 +98,28 @@
   const instanceGroups = (block: FilteredInstanceBlock) =>
     schema ? groupInstanceBlock(block, schema.grouping) : [{ id: 'all', title: block.section, hint: '', params: block.params }];
 
+  // E-051: Markierungen der aktuellen Engine als nackte Flag-Schlüssel.
+  let currentFavorites = $derived(
+    editor.draft?.engine_id
+      ? new Set(
+          favorites
+            .filter((f) => f.startsWith(`${editor.draft!.engine_id}::`))
+            .map((f) => f.slice(favoriteKey(editor.draft!.engine_id, '').length)),
+        )
+      : new Set<string>(),
+  );
   // E-050: Gruppen-Navigation links, Flags der gewählten Gruppe rechts.
-  let navSections = $derived(schema ? buildGroupNav(schema.grouping, groups, filteredBlocks, values) : []);
-  let selectedEntry = $derived(navSections.flatMap((s) => s.entries).find((e) => e.id === selectedId) ?? navSections.flatMap((s) => s.entries)[0] ?? null);
+  let navSections = $derived(schema ? buildGroupNav(schema.grouping, groups, filteredBlocks, values, currentFavorites) : []);
+  let selectedEntry = $derived(
+    navSections
+      .flatMap((s) => s.entries)
+      .find((e) => e.id === selectedId) ??
+      // Favoriten stehen oben, übernehmen aber beim Öffnen nicht die Auswahl.
+      navSections.flatMap((s) => s.entries).find((e) => e.id !== FAVORITES_GROUP_ID) ??
+      navSections.flatMap((s) => s.entries)[0] ??
+      null,
+  );
+  let isFavorites = $derived(selectedEntry?.id === FAVORITES_GROUP_ID);
   let selectedFlat = $derived(selectedEntry ? groups.find((g) => g.id === selectedEntry.id) : undefined);
   let selectedInstances = $derived(
     selectedEntry
@@ -81,12 +128,28 @@
           .filter((x): x is { block: FilteredInstanceBlock; sub: NonNullable<typeof x.sub> } => !!x.sub)
       : [],
   );
+  let detailFlat = $derived(
+    isFavorites ? groups.flatMap((g) => g.params.filter((p) => currentFavorites.has(p.key))) : (selectedFlat?.params ?? []),
+  );
+  let detailInstances = $derived(
+    isFavorites
+      ? filteredBlocks
+          .map((b) => ({
+            block: b,
+            params: instanceGroups(b).flatMap((sg) => sg.params.filter((p) => currentFavorites.has(p.key))),
+          }))
+          .filter((x) => x.params.length)
+      : selectedInstances.map((x) => ({ block: x.block, params: x.sub.params })),
+  );
 
   let visibleParamCount = $derived(
     groups.reduce((n, g) => n + g.params.length, 0) +
       filteredBlocks.reduce((n, b) => n + b.params.length, 0),
   );
-  let totalChanged = $derived(navSections.reduce((n, s) => n + s.entries.reduce((m, e) => m + e.changed, 0), 0));
+  // E-051: Favoriten sind ein Duplikat; ihre Zähler würden sonst doppelt zählen.
+  let totalChanged = $derived(
+    navSections.filter((s) => s.id !== 'favorites').reduce((n, s) => n + s.entries.reduce((m, e) => m + e.changed, 0), 0),
+  );
 
   function add(section: string) {
     const instance = (newInstance[section] ?? '').trim();
@@ -157,30 +220,30 @@
               {selectedEntry.count} Parameter{#if selectedEntry.changed} · {selectedEntry.changed} geändert{/if}
             </p>
           </header>
-          {#if selectedFlat?.params.length}
+          {#if detailFlat.length}
             <div class="rows-list">
-              {#each selectedFlat.params as p (p.key)}
-                <ParamRow def={p.def} isNew={p.is_new} set={p.key in values} value={values[p.key]} onchange={(v) => editor.set(p.key, v)} onreset={() => editor.reset(p.key)} />
+              {#each detailFlat as p (p.key)}
+                <ParamRow def={p.def} isNew={p.is_new} set={p.key in values} value={values[p.key]} favorite={currentFavorites.has(p.key)} onfavorite={() => toggleFavorite(p.key)} onchange={(v) => editor.set(p.key, v)} onreset={() => editor.reset(p.key)} />
               {/each}
             </div>
           {/if}
-          {#each selectedInstances as inst (inst.block.section + ':' + inst.block.instance)}
+          {#each detailInstances as inst (inst.block.section + ':' + inst.block.instance)}
             <div class="instance-block">
               <div class="instance-head">
                 <span class="section-tag">{inst.block.section}</span>
                 <strong class="mono instance-name">{inst.block.instance}</strong>
                 <span class="grow"></span>
-                <span class="count-pill">{inst.sub.params.length}</span>
+                <span class="count-pill">{inst.params.length}</span>
                 <button type="button" class="ghost remove-btn" onclick={() => remove(inst.block.section, inst.block.instance)}>Entfernen</button>
               </div>
               <div class="rows-list">
-                {#each inst.sub.params as p (p.key)}
-                  <ParamRow def={p.def} isNew={p.is_new} set={p.key in values} value={values[p.key]} onchange={(v) => editor.set(p.key, v)} onreset={() => editor.reset(p.key)} />
+                {#each inst.params as p (p.key)}
+                  <ParamRow def={p.def} isNew={p.is_new} set={p.key in values} value={values[p.key]} favorite={currentFavorites.has(p.key)} onfavorite={() => toggleFavorite(p.key)} onchange={(v) => editor.set(p.key, v)} onreset={() => editor.reset(p.key)} />
                 {/each}
               </div>
             </div>
           {/each}
-          {#if !selectedFlat?.params.length && !selectedInstances.length}
+          {#if !detailFlat.length && !detailInstances.length}
             <p class="muted">Keine Parameter in dieser Gruppe für die aktuelle Suche.</p>
           {/if}
         {:else}
