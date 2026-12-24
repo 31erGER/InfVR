@@ -154,8 +154,8 @@ describe('Umschalter', () => {
 describe('Rahmen', () => {
   it('UI-012/AK1: die Leiste führt zu jeder Ansicht und markiert die aktuelle', async () => {
     await open();
-    expect(within(nav()).getAllByRole('button').map((b) => b.textContent!.trim()).slice(0, 7)).toEqual(['Start', 'Server', 'Templates', 'Modelle', 'Engines', 'Statistik', 'Einstellungen']);
-    for (const name of ['Server', 'Templates', 'Modelle', 'Engines', 'Statistik', 'Einstellungen', 'Start']) {
+    expect(within(nav()).getAllByRole('button').map((b) => b.textContent!.trim())).toEqual(['Start', 'Server', 'Templates', 'Modelle', 'Engines', 'Einstellungen']);
+    for (const name of ['Server', 'Templates', 'Modelle', 'Engines', 'Einstellungen', 'Start']) {
       await go(name);
       expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(name);
       const marked = within(nav()).getAllByRole('button').filter((b) => b.getAttribute('aria-current') === 'page');
@@ -189,7 +189,7 @@ describe('Rahmen', () => {
 
   it('UI-012/AK3: die Adresse steht in jeder Ansicht, ist kopierbar und sagt, ob sie eingeschaltet ist', async () => {
     await open();
-    for (const name of ['Server', 'Templates', 'Modelle', 'Engines', 'Statistik', 'Einstellungen', 'Start']) {
+    for (const name of ['Server', 'Templates', 'Modelle', 'Engines', 'Einstellungen', 'Start']) {
       await go(name);
       expect(screen.getByTestId('address').textContent).toBe('http://127.0.0.1:8788/v1');
     }
