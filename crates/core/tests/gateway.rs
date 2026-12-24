@@ -768,21 +768,27 @@ fn gw_006_ak1_abarbeiten_vor_dem_wechsel() {
     assert!(!has(&acts, |a| matches!(a, Action::Abort(_))));
 }
 
-/// GW-006/AK2: Läuft eine Anfrage bei Ablauf der Frist noch, wird sie abgebrochen und
-/// gewechselt.
+/// GW-006/AK2: Der Wechsel wartet, bis die laufenden Anfragen zu Ende sind; eine
+/// Abarbeitungsfrist gibt es nicht und nichts wird abgebrochen.
 #[test]
-fn gw_006_ak2_frist_abgelaufen() {
+fn gw_006_ak2_warten_bis_zum_ende() {
     let (a, b) = (id(), id());
     let mut s = serving(a, cfg());
     s.request(1, Some(a), 0);
-    s.request(2, Some(b), 100);
-    assert!(!has(&s.tick(1_099), is_stop));
-    let acts = s.tick(1_100);
-    assert!(has(&acts, |x| *x == Action::Abort(1)), "{acts:?}");
-    assert!(has(&acts, is_stop));
-    assert_eq!(s.view().running, 0);
-    // die Meldung über das Ende der abgebrochenen Anfrage ändert nichts mehr
-    assert!(s.finished(1, 1_200).is_empty());
+    let acts = s.request(2, Some(b), 100);
+    assert!(!has(&acts, is_stop), "während 1 läuft, wird nicht beendet");
+    assert_eq!(s.view().waiting, 1);
+    // weit über die frühere Frist: nichts ändert sich, die Anfrage läuft weiter
+    assert!(!has(&s.tick(1_100), is_stop));
+    assert!(!has(&s.tick(1_200), |a| matches!(a, Action::Abort(_))));
+    assert!(!has(&s.tick(100_000), is_stop));
+    assert_eq!(s.view().running, 1);
+    assert_eq!(s.view().waiting, 1);
+    // erst nach dem Ende der Anfrage beginnt der Wechsel; genau ein Stop
+    let acts = s.finished(1, 100_100);
+    assert_eq!(acts.iter().filter(|a| is_stop(a)).count(), 1, "{acts:?}");
+    let acts = complete_switch(&mut s, b, 100_200);
+    assert_eq!(forwarded(&acts), vec![2]);
 }
 
 /// GW-006/AK4: Anfragen ohne Modellangabe während eines Wechsels werden sofort mit 503
