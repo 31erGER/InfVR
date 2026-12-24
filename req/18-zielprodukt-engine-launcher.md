@@ -2493,12 +2493,12 @@ Lokale, datenschutzfreundliche Erfassung von Nutzungs-, Leistungs-, Zuverlässig
 - **Abhängigkeiten:** STAT-001, STAT-002, CTL-001, CTL-003
 - **Quelle:** Auftraggeber vom 21.12.2026 · E-046
 
-### STAT-004 — Ansicht „Statistik“ und Tagesüberblick auf Start
+### STAT-004 — Statistik auf Start (neue Oberfläche) und Ansicht „Statistik“ (bisherige)
 - **Priorität:** SOLL  ·  **Phase:** 13  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
-- **Anforderung:** Neue und bisherige Oberfläche MÜSSEN eine eigene Ansicht „Statistik“ mit Zeitraumwahl, Kennzahlen, SVG-Diagrammen, Modell-Tabelle, Export und Zurücksetzen anbieten; die Startseite zeigt eine kompakte Tagesübersicht.
+- **Anforderung:** Die neue Oberfläche MÜSSE die Statistik (Zeitraumwahl, Kennzahlen, SVG-Diagrammen, Modell-Tabelle, Export und Zurücksetzen) ohne eigenen Eintrag in der Navigation auf der Startseite anbieten; die bisherige Oberfläche behält ihre eigene Ansicht „Statistik“ in der Navigation bei. Die Startseite zeigt eine kompakte Tagesübersicht.
 - **Akzeptanzkriterien:**
-  - AK1: Die Ansicht „Statistik“ ist über die Navigation beider Oberflächen erreichbar (UI-012) und bietet Zeitraumwahl (`24 h`, `7 Tage`, `30 Tage`, `90 Tage`, `Gesamt`), Modellfilter, Kennzahl-Kacheln, interaktive SVG-Diagramme ohne feste Farbwerte (UI-013), Modell-Aufschlüsselung, Liste der letzten Anfragen (nur Metadaten) mit einzeln abschaltbaren Spalten über eine Auswahl mit Häkchen, JSON-/CSV-Export sowie Zurücksetzen mit Rückfrage.
-  - AK2: Die Startseite (`Start`) zeigt eine kompakte „Heute“-Karte (Anfragen, Tokens, mittleres Tempo, Energie) mit direktem Sprung in die Ansicht „Statistik“; beide neuen Einstellungen (`analytics_retention_days`, `analytics_include_usage`) sind in beiden Oberflächen unter „Einstellungen“ erreichbar.
+  - AK1: In der neuen Oberfläche bietet die Startseite unterhalb der laufenden Zone die Statistik an: Zeitraumwahl (`24 h`, `7 Tage`, `30 Tage`, `90 Tage`, `Gesamt`), Modellfilter, Kennzahl-Kacheln, interaktive SVG-Diagramme ohne feste Farbwerte (UI-013), Modell-Aufschlüsselung, Liste der letzten Anfragen (nur Metadaten) mit einzeln abschaltbaren Spalten über eine Auswahl mit Häkchen, JSON-/CSV-Export sowie Zurücksetzen mit Rückfrage; die Navigation (UI-012) führt keinen eigenen Eintrag „Statistik“. Die bisherige Oberfläche behält die eigene Ansicht „Statistik“ über die Navigation mit denselben Funktionen bei (E-060).
+  - AK2: Die Startseite (`Start`) zeigt eine kompakte „Heute“-Karte (Anfragen, Tokens, mittleres Tempo, Energie); ihr Sprung führt in der neuen Oberfläche innerhalb derselben Seite zur Statistik (Anker) und in der bisherigen zur Ansicht „Statistik“. Beide neuen Einstellungen (`analytics_retention_days`, `analytics_include_usage`) sind in beiden Oberflächen unter „Einstellungen“ erreichbar.
   - AK3: Die Einstellungen zeigen direkt an der Aufbewahrungsfrist `analytics_retention_days` in beiden Oberflächen die aktuell von der Statistikdatei belegte Speichergröße an (0, wenn noch keine Statistikdatei vorhanden ist); die Angabe folgt jeder Änderung der Einstellung, ohne dass die Ansicht neu geladen werden muss.
 - **Abhängigkeiten:** STAT-002, STAT-003, UI-012, UI-013
-- **Quelle:** Auftraggeber vom 21.12.2026 · E-046; Speicherbelegung am 23.12.2026
+- **Quelle:** Auftraggeber vom 21.12.2026 · E-046; Speicherbelegung am 23.12.2026; Zusammenlegung auf Start (neue Oberfläche) am 24.12.2026 · E-060
