@@ -39,7 +39,9 @@ gateway_enabled: boolean,
  */
 gateway_port: number, 
 /**
- * Abarbeitungsfrist laufender Anfragen vor einem Wechsel (GW-006/AK3)
+ * Veraltet (E-061): wird gespeichert und gelesen, aber in der Oberfläche nicht mehr
+ * angeboten und vom Vermittler nicht beachtet; der Wechsel wartet unbegrenzt auf
+ * laufende Anfragen (GW-006/AK3).
  */
 gateway_drain_s: number, 
 /**
