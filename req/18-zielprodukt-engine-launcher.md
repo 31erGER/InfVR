@@ -1424,13 +1424,13 @@ Ablauf, Begriffe und Begründung stehen in [`spec/infvr-v1.6-modellwechsel.md`](
 
 ### GW-006 — Laufende Anfragen vor einem Wechsel
 - **Priorität:** MUSS  ·  **Phase:** 7  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
-- **Anforderung:** WENN ein Wechsel ansteht, MUSS das System laufende Anfragen bis zu einer einstellbaren Frist zu Ende antworten lassen, bevor es den Server beendet.
+- **Anforderung:** WENN ein Wechsel ansteht, MUSS das System laufende Anfragen zu Ende antworten lassen, bevor es den Server beendet; eine Abarbeitungsfrist gibt es nicht.
 - **Akzeptanzkriterien:**
-  - AK1: GEGEBEN eine laufende Anfrage, die innerhalb der Abarbeitungsfrist endet, DANN erhält ihr Client die vollständige Antwort und der Wechsel beginnt danach.
-  - AK2: FALLS eine Anfrage bei Ablauf der Frist noch läuft, DANN wird gewechselt und ihr Client erhält einen Fehler, der den Wechsel als Grund nennt.
-  - AK3: Die Frist ist einstellbar; Vorgabe 60 s.
+  - AK1: GEGEBEN eine laufende Anfrage, DANN erhält ihr Client die vollständige Antwort und der Wechsel beginnt danach.
+  - AK2: SOLANGE eine Anfrage läuft, DANN wartet der Wechsel, bis sie beendet ist; sie wird nicht abgebrochen und ihr Client erhält keinen Fehler (E-061).
+  - AK3: Die frühere Abarbeitungsfrist `gateway_drain_s` wird weiterhin gelesen und gespeichert, aber in der Oberfläche nicht mehr angeboten und vom Vermittler nicht beachtet (veraltet, E-061).
   - AK4: Anfragen ohne Modellangabe, die während eines Wechsels eintreffen, erhalten sofort 503 mit `Retry-After`; sie verlängern die Abarbeitung nicht, sodass ein Client, der laufend etwa `/health` abfragt, keinen Wechsel aufhält.
-- **Quelle:** Spec v1.6
+- **Quelle:** Spec v1.6 · E-061
 
 ### GW-007 — Unveränderte Durchleitung
 - **Priorität:** MUSS  ·  **Phase:** 7  ·  **Engine-Bezug:** neutral  ·  **Status:** Entwurf
@@ -1491,7 +1491,7 @@ Ablauf, Begriffe und Begründung stehen in [`spec/infvr-v1.6-modellwechsel.md`](
 - **Akzeptanzkriterien:**
   - AK1: Sichtbar sind: ein/aus, Adresse zum Kopieren, Zustand (aus, bereit mit Modell, wechselt mit Stufe, gesperrt), Zahl laufender und wartender Anfragen.
   - AK2: Die letzten Wechsel sind mit Zeitpunkt, Auslöser, Dauer und Ergebnis aufgeführt.
-  - AK3: Einstellbar sind Port, Abarbeitungsfrist, Ladefrist, Mindesthaltezeit, Leerlaufzeit, Verhalten während des Wechsels, der Start mit der Anmeldung und die erlaubten Herkünfte (GW-015); jede Einstellung ist einzeln zurücksetzbar.
+  - AK3: Einstellbar sind Port, Ladefrist, Mindesthaltezeit, Leerlaufzeit, Verhalten während des Wechsels, der Start mit der Anmeldung und die erlaubten Herkünfte (GW-015); jede Einstellung ist einzeln zurücksetzbar.
   - AK4: Im Terminal ist ein Wechsel als abgesetzte Zeile zwischen den Ausgaben der beiden Server erkennbar.
   - AK5: Der Smoke-Test kann wahlweise über den Modell-Endpunkt laufen.
 - **Abhängigkeiten:** RES-006, SMK-001

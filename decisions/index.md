@@ -62,6 +62,8 @@ Erzeugt von `_tools/build-index.sh` — nicht von Hand bearbeiten. Regeln und Vo
 | [E-056](056-absender-anfrageart-und-spaltenwahl.md) | Absender und Anfrageart in der Statistik, Spaltenwahl in der letzten Anfragen | 23.12.2026 | angenommen | Auftraggeber (Vorschlag von pi; in Release 0.8.0, `0a01e73`, freigegeben) | – |
 | [E-057](057-radiance-gpu-aufteilung-gemessen.md) | GPU-Speicher-Aufteilung bei Radiance: gemeldete KV-Cache-Belegung statt Preset-Grenze | 23.12.2026 | angenommen | Auftraggeber (Korrektur des Ansatzes am 23.12.2026; in Release 0.9.0 freigegeben) | ja |
 | [E-058](058-draft-akzeptanz-in-der-statistik.md) | Draft-Akzeptanz (MTP/DFlash) in der Statistik | 23.12.2026 | angenommen | Auftraggeber (Vorschlag von pi; in Release 0.9.0 freigegeben) | – |
+| [E-059](059-anfrageart-genauer-und-tagesnavigation.md) | Anfrageart genauer und Tagesnavigation im Zeitverlauf | 23.12.2026 | vorgeschlagen | pi (Vorschlag) | – |
+| [E-061](061-kein-abbrechen-laufender-anfragen.md) | Kein Abbrechen laufender Anfragen vor einem Wechsel | 24.12.2026 | vorgeschlagen | pi (Vorschlag) | – |
 
 ## Bestätigung des Auftraggebers offen
 
@@ -84,3 +86,5 @@ Erzeugt von `_tools/build-index.sh` — nicht von Hand bearbeiten. Regeln und Vo
 - [E-051](051-favoriten.md) — Flags als Favoriten in der Gruppen-Navigation
 - [E-052](052-flag-karten.md) — Flag-Karten: kompakt, lesbar, mit ?-Erklärung
 - [E-053](053-flag-erklaerung.md) — ?-Erklärung: ausführlich und strukturiert
+- [E-059](059-anfrageart-genauer-und-tagesnavigation.md) — Anfrageart genauer und Tagesnavigation im Zeitverlauf
+- [E-061](061-kein-abbrechen-laufender-anfragen.md) — Kein Abbrechen laufender Anfragen vor einem Wechsel
