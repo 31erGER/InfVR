@@ -235,7 +235,6 @@ fn gw_022_einstellungen_und_regelsatz() {
 
 fn sched(idle_ms: Option<u64>) -> Scheduler {
     Scheduler::new(SchedConfig {
-        drain_ms: 1_000,
         load_ms: 60_000,
         min_hold_ms: 0,
         idle_ms,

@@ -678,7 +678,6 @@ pub type ReqId = u64;
 /// Fristen in Millisekunden.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SchedConfig {
-    pub drain_ms: u64,
     pub load_ms: u64,
     pub min_hold_ms: u64,
     pub idle_ms: Option<u64>,
@@ -689,7 +688,6 @@ pub struct SchedConfig {
 impl SchedConfig {
     pub fn from_settings(s: &AppSettings) -> SchedConfig {
         SchedConfig {
-            drain_ms: s.gateway_drain_s.saturating_mul(1_000),
             load_ms: s.gateway_load_s.saturating_mul(1_000),
             min_hold_ms: s.gateway_min_hold_s.saturating_mul(1_000),
             idle_ms: s.gateway_idle_s.map(|i| i.saturating_mul(1_000)),
@@ -741,8 +739,6 @@ pub enum Action {
     /// Anfrage an die Engine weitergeben
     Forward(ReqId),
     Reject(ReqId, Rejection),
-    /// laufende Anfrage abbrechen, weil gewechselt wird (GW-006/AK2)
-    Abort(ReqId),
     /// laufende Anfrage abbrechen, weil die Engine stillsteht (GW-022/AK4)
     Stalled(ReqId),
     Stop(StopReason),
@@ -775,6 +771,8 @@ pub enum Stage {
 struct Switch {
     to: Uuid,
     stage: Stage,
+    /// Frist, nur während des Ladens (GW-008/AK2); beim Abarbeiten wartet der Wechsel
+    /// unbegrenzt, bis keine Anfrage mehr läuft (GW-006/AK2)
     deadline: Option<u64>,
     /// Prozess des Ziels gesehen (danach gilt „aus“ als Fehlschlag)
     saw_up: bool,
@@ -1004,32 +1002,22 @@ impl Scheduler {
         acts
     }
 
-    /// Fristen prüfen.
+    /// Ladefrist prüfen (GW-008/AK2) und Leerlauf (GW-009/AK2).
     pub fn tick(&mut self, now: u64) -> Vec<Action> {
         let mut acts = Vec::new();
         if let Some(sw) = &self.switch
+            && sw.stage == Stage::Starting
             && let Some(deadline) = sw.deadline
             && now >= deadline
         {
-            match sw.stage {
-                Stage::Draining => {
-                    // GW-006/AK2: Frist abgelaufen, noch laufende Anfragen abbrechen
-                    for id in std::mem::take(&mut self.inflight) {
-                        acts.push(Action::Abort(id));
-                    }
-                }
-                Stage::Starting => {
-                    // GW-008/AK2: Ladefrist abgelaufen
-                    let to = sw.to;
-                    self.switch = None;
-                    self.fail_waiting(to, Rejection::LoadTimeout, &mut acts);
-                    acts.push(Action::SwitchEnded {
-                        to,
-                        error: Some("nicht innerhalb der Ladefrist bereit".into()),
-                    });
-                }
-                Stage::Stopping => {}
-            }
+            // GW-008/AK2: Ladefrist abgelaufen
+            let to = sw.to;
+            self.switch = None;
+            self.fail_waiting(to, Rejection::LoadTimeout, &mut acts);
+            acts.push(Action::SwitchEnded {
+                to,
+                error: Some("nicht innerhalb der Ladefrist bereit".into()),
+            });
         }
         self.pump(now, &mut acts);
         self.check_idle(now, &mut acts);
@@ -1163,7 +1151,7 @@ impl Scheduler {
         self.switch = Some(Switch {
             to: front.target,
             stage,
-            deadline: (stage == Stage::Draining).then(|| now.saturating_add(self.config.drain_ms)),
+            deadline: None,
             saw_up: false,
         });
         true

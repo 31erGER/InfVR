@@ -562,7 +562,6 @@ fn gw_006_ak3_vorgaben_und_bereiche() {
     assert!(s.set(Setting::GatewayPort, &json!(80)).is_err());
     assert_eq!(s.gateway_port, 9000);
     let c = SchedConfig::from_settings(&s);
-    assert_eq!(c.drain_ms, 5_000);
     assert_eq!(c.idle_ms, Some(30_000));
     s.set(Setting::GatewayIdleS, &serde_json::Value::Null)
         .unwrap();
@@ -597,7 +596,6 @@ fn gw_006_ak3_vorgaben_und_bereiche() {
 
 fn cfg() -> SchedConfig {
     SchedConfig {
-        drain_ms: 1_000,
         load_ms: 10_000,
         min_hold_ms: 0,
         idle_ms: None,
@@ -765,7 +763,6 @@ fn gw_006_ak1_abarbeiten_vor_dem_wechsel() {
     assert!(!has(&s.finished(1, 600), is_stop));
     let acts = s.finished(2, 700);
     assert_eq!(acts.iter().filter(|a| is_stop(a)).count(), 1, "{acts:?}");
-    assert!(!has(&acts, |a| matches!(a, Action::Abort(_))));
 }
 
 /// GW-006/AK2: Der Wechsel wartet, bis die laufenden Anfragen zu Ende sind; eine
@@ -780,7 +777,7 @@ fn gw_006_ak2_warten_bis_zum_ende() {
     assert_eq!(s.view().waiting, 1);
     // weit über die frühere Frist: nichts ändert sich, die Anfrage läuft weiter
     assert!(!has(&s.tick(1_100), is_stop));
-    assert!(!has(&s.tick(1_200), |a| matches!(a, Action::Abort(_))));
+    assert!(!has(&s.tick(1_200), is_stop));
     assert!(!has(&s.tick(100_000), is_stop));
     assert_eq!(s.view().running, 1);
     assert_eq!(s.view().waiting, 1);
@@ -1047,7 +1044,7 @@ impl Sim {
                     self.inflight.insert(id, self.now + 30);
                 }
                 Action::Reject(id, _) => self.rejected.push(id),
-                Action::Abort(id) | Action::Stalled(id) => {
+                Action::Stalled(id) => {
                     self.inflight.remove(&id);
                     self.rejected.push(id);
                 }
@@ -1128,7 +1125,6 @@ proptest! {
     ) {
         let models = [id(), id(), id()];
         let mut sim = Sim::new(SchedConfig {
-            drain_ms: 100,
             load_ms: 1_000,
             min_hold_ms: hold,
             ..cfg()
