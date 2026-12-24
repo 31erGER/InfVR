@@ -122,14 +122,14 @@ describe('Modell-Endpunkt in der Oberfläche', () => {
     store.info = { version: '1', mode: 'desktop', container: false } as never;
     render(Settings);
     const card = await waitFor(() => screen.getByTestId('gateway-settings'));
-    for (const label of ['Port', 'Abarbeitungsfrist', 'Ladefrist', 'Mindesthaltezeit', 'Leerlaufzeit', 'Während des Wechsels sofort ablehnen', 'Mit der Anmeldung starten']) {
+    for (const label of ['Port', 'Ladefrist', 'Mindesthaltezeit', 'Leerlaufzeit', 'Während des Wechsels sofort ablehnen', 'Mit der Anmeldung starten']) {
       expect(within(card).getByLabelText(new RegExp(label))).toBeTruthy();
     }
     const resets = within(card).getAllByRole('button', { name: 'Standard' });
-    expect(resets.length).toBe(9);
+    expect(resets.length).toBe(8);
     await fireEvent.click(resets[1]);
     await waitFor(() => expect(called('settings.reset').length).toBe(1));
-    expect(called('settings.reset')[0].params).toEqual({ key: 'gateway_drain_s' });
+    expect(called('settings.reset')[0].params).toEqual({ key: 'gateway_load_s' });
     const idle = within(card).getByLabelText(/Leerlaufzeit/) as HTMLInputElement;
     expect(idle.value).toBe('');
     idle.value = '900';

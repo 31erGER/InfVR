@@ -126,7 +126,6 @@
   }
   // GW-012/AK3: Fristen des Modell-Endpunkts in Sekunden; je Einstellung zurücksetzbar
   const gatewayTimes = [
-    { key: 'gateway_drain_s', label: 'Abarbeitungsfrist vor einem Wechsel', hint: 'so lange laufen begonnene Anfragen weiter; 0 bricht sofort ab' },
     { key: 'gateway_load_s', label: 'Ladefrist', hint: 'so lange warten Anfragen, bis das neue Modell bereit ist' },
     { key: 'gateway_min_hold_s', label: 'Mindesthaltezeit', hint: 'so lange bleibt ein geladenes Modell mindestens, bevor gewechselt wird' },
   ] as const;

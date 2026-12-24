@@ -42,7 +42,9 @@ pub struct AppSettings {
     pub gateway_enabled: bool,
     /// Port des Modell-Endpunkts an 127.0.0.1 (GW-001/AK2)
     pub gateway_port: u16,
-    /// Abarbeitungsfrist laufender Anfragen vor einem Wechsel (GW-006/AK3)
+    /// Veraltet (E-061): wird gespeichert und gelesen, aber in der Oberfläche nicht mehr
+    /// angeboten und vom Vermittler nicht beachtet; der Wechsel wartet unbegrenzt auf
+    /// laufende Anfragen (GW-006/AK3).
     pub gateway_drain_s: u64,
     /// Ladefrist des angefragten Modells (GW-008/AK2)
     pub gateway_load_s: u64,

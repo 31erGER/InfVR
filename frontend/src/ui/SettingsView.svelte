@@ -141,7 +141,6 @@
           <Field key="gateway_port" label="Port" />
           <Field key="gateway_fixed_name" kind="text" label="Fester Modellname" placeholder="aus" hint="Clients mit diesem Namen bekommen das Template, das auf „Start“ als Ziel gesetzt ist. Leer schaltet ihn ab." />
           <Field key="gateway_active_name" kind="text" label="Name für das gerade geladene Modell" placeholder="aus" hint="Anfragen mit diesem Namen lösen nie einen Wechsel aus. Leer schaltet ihn ab." />
-          <Field key="gateway_drain_s" label="Vor einem Wechsel auf laufende Anfragen warten" hint="0 bricht sie sofort ab." unit="Sekunden" />
           <Field key="gateway_load_s" label="Höchstens auf das neue Modell warten" hint="Danach bekommt die Anfrage einen Fehler." unit="Sekunden" />
           <Field key="gateway_min_hold_s" label="Geladenes Modell mindestens behalten" hint="Verhindert schnelles Hin und Her zwischen zwei Clients." unit="Sekunden" />
           <Field key="gateway_idle_s" optional label="Bei Leerlauf entladen nach" placeholder="nie" hint="Gilt nur für Modelle, die eine Anfrage geladen hat." unit="Sekunden" />

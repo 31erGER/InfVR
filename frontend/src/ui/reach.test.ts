@@ -59,8 +59,10 @@ describe('Umfang der neuen Oberfläche', () => {
       interface: 'setInterface',
       gateway_fixed_target: 'setTarget',
     };
+    // veraltet: wird gespeichert, aber nicht angeboten (E-061, GW-006/AK3)
+    const deprecated = new Set(['gateway_drain_s']);
     const text = reachable('ui/Shell.svelte').map(read).join('\n');
-    expect(keys.filter((k) => !text.includes(own[k] ?? k))).toEqual([]);
+    expect(keys.filter((k) => !deprecated.has(k) && !text.includes(own[k] ?? k))).toEqual([]);
   });
 
   it('UI-012/AK10: die Spec führt für jede bisherige Ansicht auf, wo ihre Funktionen stehen', () => {
