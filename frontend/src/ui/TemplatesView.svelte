@@ -55,16 +55,38 @@
     return !q || `${p.name} ${modelName(p)} ${model}`.toLowerCase().includes(q);
   };
   const modelTitle = (g: PresetGroup) => (g.entry ? g.model : displayName(g.model));
-  let own = $derived(store.presets.map((g) => ({ title: modelTitle(g), ref: g.presets[0]?.settings.model_ref ?? g.model, presets: g.presets.filter((p) => fits(p, modelTitle(g))) })).filter((g) => g.presets.length));
+  type ModelCard = { title: string; ref: string | null; presets: ServerPreset[] };
+  // Gruppiert die gefilterten Modellkarten nach Engine; eine Karte mit Presets mehrerer
+  // Engines wird je Engine aufgeteilt. Reihenfolge wie bei store.engines, Unbekannte zuletzt.
+  const byEngine = (cards: ModelCard[]): Array<{ engine: string; cards: ModelCard[] }> =>
+    [...store.engines.map((e) => e.id), ...cards.flatMap((c) => c.presets.map((p) => p.engine_id))]
+      .filter((id, i, ids) => ids.indexOf(id) === i)
+      .flatMap((engine) => {
+        const cs = cards.flatMap((c) => {
+          const presets = c.presets.filter((p) => p.engine_id === engine);
+          return presets.length ? [{ title: c.title, ref: c.ref, presets }] : [];
+        });
+        return cs.length ? [{ engine, cards: cs }] : [];
+      });
+  let own = $derived(
+    byEngine(
+      store.presets
+        .map((g) => ({ title: modelTitle(g), ref: g.presets[0]?.settings.model_ref ?? g.model, presets: g.presets.filter((p) => fits(p, modelTitle(g))) }))
+        .filter((g) => g.presets.length),
+    ),
+  );
   let standards = $derived(
-    groupStandards(store.standards)
-      .map((g) => ({ title: g.model, ref: g.ref, presets: g.standards.map((s) => s.preset).filter((p) => fits(p, g.model)) }))
-      .filter((g) => g.presets.length),
+    byEngine(
+      groupStandards(store.standards)
+        .map((g) => ({ title: g.model, ref: g.ref, presets: g.standards.map((s) => s.preset).filter((p) => fits(p, g.model)) }))
+        .filter((g) => g.presets.length),
+    ),
   );
   const FEW = 3;
   const engineName = (id: string) => store.engines.find((e) => e.id === id)?.name ?? '';
-  let ownTotal = $derived(own.reduce((n, g) => n + g.presets.length, 0));
-  let standardTotal = $derived(standards.reduce((n, g) => n + g.presets.length, 0));
+  let ownTotal = $derived(own.reduce((n, g) => n + g.cards.reduce((m, c) => m + c.presets.length, 0), 0));
+  let standardTotal = $derived(standards.reduce((n, g) => n + g.cards.reduce((m, c) => m + c.presets.length, 0), 0));
+  let standardCards = $derived(standards.reduce((n, g) => n + g.cards.length, 0));
   let cardOpen = $state<Record<string, boolean>>({});
   let lastSelectedId = $state<string | null>(store.selectedPresetId);
 
@@ -73,12 +95,8 @@
     if (id === lastSelectedId) return;
     lastSelectedId = id;
     if (!id) return;
-    for (const g of own) {
-      if (g.presets.some((p) => p.id === id)) cardOpen[`own:${g.ref}`] = true;
-    }
-    for (const g of standards) {
-      if (g.presets.some((p) => p.id === id)) cardOpen[`std:${g.title}:${g.ref}`] = true;
-    }
+    for (const eg of own) for (const c of eg.cards) if (c.presets.some((p) => p.id === id)) cardOpen[`own:${eg.engine}:${c.ref}`] = true;
+    for (const eg of standards) for (const c of eg.cards) if (c.presets.some((p) => p.id === id)) cardOpen[`std:${eg.engine}:${c.title}:${c.ref}`] = true;
   });
 
   function isOwnOpen(key: string): boolean {
@@ -90,7 +108,7 @@
   function isStandardOpen(key: string, presets: ServerPreset[]): boolean {
     if (query.trim()) return true;
     if (key in cardOpen) return cardOpen[key];
-    return standards.length <= FEW || presets.some((p) => p.id === store.selectedPresetId);
+    return standardCards <= FEW || presets.some((p) => p.id === store.selectedPresetId);
   }
 
   function toggleCard(key: string, currentlyOpen: boolean) {
@@ -210,9 +228,16 @@
             {/if}
             {#if own.length}
               <div class="card-stack">
-                {#each own as g (g.ref)}
-                  {@const key = `own:${g.ref}`}
-                  {@render modelCard(key, g.title, g.ref, g.presets, false, isOwnOpen(key))}
+                {#each own as eg (eg.engine)}
+                  <div class="engine-group" data-testid="engine-group">
+                    <div class="engine-head"><span class="engine-label">{engineName(eg.engine)}</span></div>
+                    <div class="card-stack">
+                      {#each eg.cards as c (c.ref)}
+                        {@const key = `own:${eg.engine}:${c.ref}`}
+                        {@render modelCard(key, c.title, c.ref, c.presets, false, isOwnOpen(key))}
+                      {/each}
+                    </div>
+                  </div>
                 {/each}
               </div>
             {/if}
@@ -227,9 +252,16 @@
             </div>
             <p class="muted section-hint">Fertige Einstellungen je Modell. „Speichern unter …“ macht daraus dein eigenes.</p>
             <div class="card-stack">
-              {#each standards as g (`${g.title} ${g.ref}`)}
-                {@const key = `std:${g.title}:${g.ref}`}
-                {@render modelCard(key, g.title, g.ref, g.presets, true, isStandardOpen(key, g.presets))}
+              {#each standards as eg (eg.engine)}
+                <div class="engine-group" data-testid="engine-group">
+                  <div class="engine-head"><span class="engine-label">{engineName(eg.engine)}</span></div>
+                  <div class="card-stack">
+                    {#each eg.cards as c (`${c.title} ${c.ref}`)}
+                      {@const key = `std:${eg.engine}:${c.title}:${c.ref}`}
+                      {@render modelCard(key, c.title, c.ref, c.presets, true, isStandardOpen(key, c.presets))}
+                    {/each}
+                  </div>
+                </div>
               {/each}
             </div>
           </section>
@@ -479,6 +511,25 @@
   .card-stack {
     display: grid;
     gap: 10px;
+  }
+  .engine-group {
+    display: grid;
+    gap: 8px;
+  }
+  .engine-group + .engine-group {
+    border-top: 1px solid var(--line);
+    margin-top: 4px;
+    padding-top: 12px;
+  }
+  .engine-head {
+    padding: 0 2px;
+  }
+  .engine-label {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
   }
   .draft-card {
     border: 1px dashed var(--field-border);
