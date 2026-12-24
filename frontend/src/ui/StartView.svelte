@@ -94,7 +94,7 @@
       <section class="card today" aria-label="Heute" data-testid="today-stats">
         <div class="today-head">
           <h2>Heute</h2>
-          <button class="ghost link" onclick={() => document.getElementById('statistik')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>Alle Statistiken</button>
+          <button class="ghost link" onclick={() => document.getElementById('statistik')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })}>Alle Statistiken</button>
         </div>
         <dl class="lined">
           <div><dt>Anfragen (24 h)</dt><dd>{today ? formatCompact(today.overview.requests) : '–'}</dd></div>
