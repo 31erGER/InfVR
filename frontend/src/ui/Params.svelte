@@ -357,7 +357,7 @@
   .nav-section-title {
     margin: 0 0 4px;
     padding: 0 10px;
-    font-size: 11.5px;
+    font-size: 16px;
     font-weight: 800;
     letter-spacing: 0.06em;
     text-transform: uppercase;
