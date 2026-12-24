@@ -6,6 +6,7 @@
   import { store } from '../lib/store.svelte';
   import { transport } from '../lib/transport';
   import type { AnalyticsSummary } from '../lib/types';
+  import AnalyticsView from './AnalyticsView.svelte';
   import Bars from './Bars.svelte';
   import History from './History.svelte';
   import Icon from './Icon.svelte';
@@ -44,6 +45,7 @@
 {#if assistant}
   <SetupView />
 {:else}
+  <div class="startpage">
   <div class="start" data-testid="start">
     <div class="main">
       <div class="top">
@@ -92,7 +94,7 @@
       <section class="card today" aria-label="Heute" data-testid="today-stats">
         <div class="today-head">
           <h2>Heute</h2>
-          <button class="ghost link" onclick={() => ui.go('analytics')}>Alle Statistiken</button>
+          <button class="ghost link" onclick={() => document.getElementById('statistik')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>Alle Statistiken</button>
         </div>
         <dl class="lined">
           <div><dt>Anfragen (24 h)</dt><dd>{today ? formatCompact(today.overview.requests) : '–'}</dd></div>
@@ -104,9 +106,20 @@
       <Bars />
     </aside>
   </div>
+
+  <section id="statistik" data-testid="statistics-section">
+    <h2>Statistik</h2>
+    <AnalyticsView />
+  </section>
+  </div>
 {/if}
 
 <style>
+  .startpage {
+    display: grid;
+    gap: var(--gap);
+    align-content: start;
+  }
   .start {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 300px;
