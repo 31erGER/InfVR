@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Ansicht „Statistik“, Tagesüberblick auf Start und Statistik-Einstellungen (STAT-004/AK1, AK2).
+// Start und Statistik auf einer Seite (SOF-213): Tagesüberblick auf Start und Statistik-Einstellungen (STAT-004/AK1, AK2).
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { installBackend } from '../test/backend';
@@ -58,14 +58,15 @@ beforeEach(() => {
   ui.toast = null;
 });
 
-describe('Statistik', () => {
+describe('Start und Statistik', () => {
   it('STAT-004/AK1: zeigt Kennzahlen, SVG-Diagramme, Modell-Tabelle, letzte Anfragen, Filter, Export und Zurücksetzen', async () => {
     const createUrl = vi.fn(() => 'blob:infvr-export');
     const revokeUrl = vi.fn();
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: createUrl, revokeObjectURL: revokeUrl }));
 
     await open();
-    await go('Statistik');
+    // Merged page (SOF-213): Start shows today's card and statistics on the same page.
+    await waitFor(() => expect(screen.getByTestId('today-stats')).toBeTruthy());
     await waitFor(() => expect(screen.getByTestId('analytics-view')).toBeTruthy());
     await waitFor(() => expect(screen.getByTestId('kpi-requests').textContent).toBe('12'));
 
@@ -98,7 +99,7 @@ describe('Statistik', () => {
     // STAT-001/AK1: Reasoning-Stufe, Absender und Anfrageart der Anfrage werden mitangezeigt
     expect(screen.getByTestId('analytics-recent').textContent).toContain('high');
     expect(screen.getByTestId('analytics-recent').textContent).toContain('Paperclip');
-    expect(screen.getByTestId('analytics-recent').textContent).toContain('Chat · Werkzeuge');
+    expect(screen.getByTestId('analytics-recent').textContent).toContain('Chat · 12 Werkzeuge');
     // Draft-Akzeptanz (MTP/DFlash) wird je Anfrage und in der Übersicht gezeigt
     expect(screen.getByTestId('analytics-recent').textContent).toContain('80,0 %');
     expect(screen.getByTestId('analytics-kpis').textContent).toContain('75,0 %');
@@ -135,9 +136,10 @@ describe('Statistik', () => {
     await waitFor(() => expect(today.textContent).toContain('12'));
     expect(today.textContent).toContain('185,5 Wh');
 
-    // Sprung in die Ansicht Statistik
+    // Sprung zu den Statistiken weiter unten auf derselben Seite (SOF-213)
     await fireEvent.click(within(today).getByRole('button', { name: 'Alle Statistiken' }));
     await waitFor(() => expect(screen.getByTestId('analytics-view')).toBeTruthy());
+    expect(screen.getByTestId('today-stats')).toBeTruthy();
 
     // Neue Einstellungen unter Verlauf und Protokolle
     await go('Einstellungen');
@@ -173,5 +175,21 @@ describe('Statistik', () => {
     expect(panel.textContent).toContain('Qwen3-8B.rad');
     expect(panel.textContent).toContain('server.yaml');
     expect(screen.getByTestId('memory-explanation').textContent).toContain('InfVR selbst nutzt nur ca. 24 MiB RAM');
+  });
+
+  it('STAT-003/AK1: Tagesnavigation springt durch die Kalendertage des Zeitraums', async () => {
+    await open();
+    await waitFor(() => expect(screen.getByTestId('analytics-view')).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId('analytics-day-nav')).toBeTruthy());
+    expect(screen.getByTestId('analytics-day-nav').textContent).toContain('Übersicht');
+    await fireEvent.click(within(screen.getByTestId('analytics-day-nav')).getByRole('button', { name: 'Vorheriger Tag' }));
+    await waitFor(() =>
+      expect(calls('analytics.summary').some((c) => typeof c.params?.day === 'number')).toBe(true),
+    );
+    expect(screen.getByTestId('analytics-day-nav').textContent).toContain('Tag:');
+    await fireEvent.click(within(screen.getByTestId('analytics-day-nav')).getByRole('button', { name: 'Zur Übersicht' }));
+    await waitFor(() =>
+      expect(calls('analytics.summary').some((c) => c.params?.day === undefined)).toBe(true),
+    );
   });
 });
