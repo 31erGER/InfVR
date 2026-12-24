@@ -32,8 +32,8 @@ use hyper_util::rt::TokioIo;
 use infvr_adapters::files::now_rfc3339;
 use infvr_core::analytics::{
     MAX_NON_STREAM_SNIFF_BYTES, RequestOutcome, RequestRecord, SseUsageSniffer, SwitchEventRecord,
-    classify_request_kind, client_from_headers, compute_tokens_per_s, extract_reasoning_effort,
-    extract_usage_json, inject_stream_include_usage,
+    classify_request_kind, client_from_headers, compute_tokens_per_s, count_tools,
+    extract_reasoning_effort, extract_usage_json, inject_stream_include_usage,
 };
 use infvr_core::app_settings::AppSettings;
 use infvr_core::gateway::access::{AccessRules, RequestMeta};
@@ -78,7 +78,7 @@ pub(super) struct Gateway {
     sched: Mutex<Scheduler>,
     /// wartende Anfragen und ihr Bescheid
     waiting: Mutex<HashMap<u64, oneshot::Sender<Decision>>>,
-    /// Abbruch weitergegebener Anfragen (GW-006/AK2, GW-022/AK4)
+    /// Abbruch weitergegebener Anfragen bei Stillstand (GW-022/AK4)
     aborts: Mutex<HashMap<u64, oneshot::Sender<AbortKind>>>,
     /// offene Anfragen an die Engine: Zeitpunkt des letzten Bytes (GW-022)
     open: Mutex<HashMap<u64, Arc<AtomicU64>>>,
@@ -154,8 +154,6 @@ enum Decision {
 /// Grund, eine weitergegebene Anfrage abzubrechen.
 #[derive(Debug, Clone, Copy)]
 enum AbortKind {
-    /// Wechsel des Modells (GW-006/AK2)
-    Switch,
     /// Stillstand, der Server startet neu (GW-022/AK4)
     Stall,
 }
@@ -164,7 +162,6 @@ impl AbortKind {
     /// Kennung und Meldung nach GW-008
     fn text(self) -> (&'static str, &'static str) {
         match self {
-            AbortKind::Switch => ("model_switch", SWITCH_ABORT),
             AbortKind::Stall => ("engine_stalled", STALL_ABORT),
         }
     }
@@ -339,6 +336,7 @@ struct RequestTracker {
     path: String,
     client: Option<String>,
     request_kind: Option<String>,
+    tool_count: Option<u32>,
     stream: bool,
     status: u16,
     reasoning_effort: Option<String>,
@@ -420,6 +418,7 @@ impl RequestTracker {
             mean_acceptance_length: usage.mean_acceptance_length,
             client: self.client.take(),
             request_kind: self.request_kind.take(),
+            tool_count: self.tool_count.take(),
             reasoning_effort: self.reasoning_effort.take(),
             tokens_per_s,
         });
@@ -530,7 +529,7 @@ impl Body for Relay {
         if let Some(rx) = this.abort.as_mut() {
             match Pin::new(rx).poll(cx) {
                 Poll::Ready(Ok(kind)) => {
-                    // GW-006/AK2: Abbruch für einen Wechsel; GW-022/AK4: Stillstand
+                    // GW-022/AK4: Stillstand, der Server startet neu
                     let (code, message) = kind.text();
                     this.abort = None;
                     this.ended = true;
@@ -610,8 +609,6 @@ impl Body for Relay {
         }
     }
 }
-
-const SWITCH_ABORT: &str = "Abgebrochen für einen Wechsel des Modells: Die Abarbeitungsfrist ist abgelaufen, der Modell-Endpunkt lädt ein anderes Modell.";
 
 /// Liest den Körper bis zur Höchstgröße (GW-007/AK7); `None`, wenn er größer ist.
 async fn read_body(mut body: Incoming, max: u64) -> Result<Option<Bytes>, hyper::Error> {
@@ -1000,11 +997,6 @@ impl App {
                 Action::Reject(id, why) => {
                     if let Some(tx) = lock(&gw.waiting).remove(&id) {
                         let _ = tx.send(Decision::Reject(why));
-                    }
-                }
-                Action::Abort(id) => {
-                    if let Some(tx) = lock(&gw.aborts).remove(&id) {
-                        let _ = tx.send(AbortKind::Switch);
                     }
                 }
                 Action::Stalled(id) => {
@@ -1424,10 +1416,7 @@ impl App {
             )
         })?;
         let s = self.settings();
-        let wait = s
-            .gateway_drain_s
-            .saturating_add(s.gateway_load_s)
-            .saturating_add(120);
+        let wait = s.gateway_load_s.saturating_add(120);
         infvr_adapters::smoke::run_smoke(
             address.trim_end_matches("/v1"),
             Some(model),
@@ -1841,6 +1830,7 @@ impl App {
         );
         let req_stream = read_stream_flag(&body);
         let req_request_kind = classify_request_kind(&req_path, &body);
+        let req_tool_count = count_tools(&body);
         let req_reasoning_effort = extract_reasoning_effort(&body);
         let mut requested_model = String::new();
         let mut active = false;
@@ -1892,6 +1882,7 @@ impl App {
                             mean_acceptance_length: None,
                             client: req_client.clone(),
                             request_kind: req_request_kind.clone(),
+                            tool_count: req_tool_count,
                             reasoning_effort: req_reasoning_effort.clone(),
                             tokens_per_s: None,
                         });
@@ -1950,6 +1941,7 @@ impl App {
                             mean_acceptance_length: None,
                             client: req_client.clone(),
                             request_kind: req_request_kind.clone(),
+                            tool_count: req_tool_count,
                             reasoning_effort: req_reasoning_effort.clone(),
                             tokens_per_s: None,
                         });
@@ -2011,6 +2003,7 @@ impl App {
                     mean_acceptance_length: None,
                     client: req_client.clone(),
                     request_kind: req_request_kind.clone(),
+                    tool_count: req_tool_count,
                     reasoning_effort: req_reasoning_effort.clone(),
                     tokens_per_s: None,
                 });
@@ -2045,6 +2038,7 @@ impl App {
                     mean_acceptance_length: None,
                     client: req_client.clone(),
                     request_kind: req_request_kind.clone(),
+                    tool_count: req_tool_count,
                     reasoning_effort: req_reasoning_effort.clone(),
                     tokens_per_s: None,
                 });
@@ -2085,6 +2079,7 @@ impl App {
                 mean_acceptance_length: None,
                 client: req_client.clone(),
                 request_kind: req_request_kind.clone(),
+                tool_count: req_tool_count,
                 reasoning_effort: req_reasoning_effort.clone(),
                 tokens_per_s: None,
             });
@@ -2166,6 +2161,7 @@ impl App {
                     mean_acceptance_length: None,
                     client: req_client.clone(),
                     request_kind: req_request_kind.clone(),
+                    tool_count: req_tool_count,
                     reasoning_effort: req_reasoning_effort.clone(),
                     tokens_per_s: None,
                 });
@@ -2203,6 +2199,7 @@ impl App {
         // Körpers (Leitplanken können sie geändert oder entfernt haben).
         let reasoning_effort = extract_reasoning_effort(&body);
         let request_kind = classify_request_kind(&req_path, &body);
+        let tool_count = count_tools(&body);
         let (abort_tx, mut abort_rx) = oneshot::channel();
         lock(&gw.aborts).insert(id, abort_tx);
         // GW-022: ohne Antwort zählt der Zeitpunkt des Weiterreichens
@@ -2215,7 +2212,7 @@ impl App {
             res = &mut upstream => res,
             r = &mut abort_rx => {
                 if let Ok(kind) = r {
-                    // GW-006/AK2, GW-022/AK4: vor der ersten Antwort abgebrochen
+                    // GW-022/AK4: vor der ersten Antwort abgebrochen
                     let (code, message) = kind.text();
                     self.analytics_record_request(RequestRecord {
                         at_ms: req_at_ms,
@@ -2240,6 +2237,7 @@ impl App {
                             mean_acceptance_length: None,
                         client: req_client.clone(),
                         request_kind: request_kind.clone(),
+                        tool_count,
                         reasoning_effort: reasoning_effort.clone(),
                         tokens_per_s: None,
                     });
@@ -2277,6 +2275,7 @@ impl App {
                     path: req_path,
                     client: req_client,
                     request_kind,
+                    tool_count,
                     stream: req_stream || sse,
                     status,
                     reasoning_effort,
@@ -2327,6 +2326,7 @@ impl App {
                     mean_acceptance_length: None,
                     client: req_client.clone(),
                     request_kind: request_kind.clone(),
+                    tool_count,
                     reasoning_effort: reasoning_effort.clone(),
                     tokens_per_s: None,
                 });

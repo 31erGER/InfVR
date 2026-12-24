@@ -910,11 +910,11 @@ async fn gw_004_ak2_ak6_nie_zwei_prozesse() {
     assert_eq!(s["waiting"], 0);
 }
 
-/// GW-006/AK2: Läuft eine Anfrage bei Ablauf der Abarbeitungsfrist noch, erhält ihr Client
-/// einen Fehler, der den Wechsel nennt, und es wird gewechselt.
+/// GW-006/AK2: Läuft eine Anfrage, wenn eine für ein anderes Modell eintrifft, wartet die
+/// zweite, bis die erste zu Ende ist; die erste wird nicht abgebrochen.
 #[tokio::test]
-async fn gw_006_ak2_frist_ueberschritten() {
-    let mut env = Env::new("frist");
+async fn gw_006_ak2_warten_bis_zum_ende() {
+    let mut env = Env::new("warten");
     let mut c = env.client().await;
     let engine = register(&mut c, "mock").await;
     save(
@@ -924,27 +924,37 @@ async fn gw_006_ak2_frist_ueberschritten() {
     .await;
     save(&mut c, &standard(&env, engine, "flink", &[])).await;
     let port = enable(&mut c).await;
-    set(&mut c, "gateway_drain_s", json!(1)).await;
-    // langsam laden und eine Anfrage laufen lassen
+    // flink laden und eine langsame Anfrage laufen lassen
     let first = ask(port, "flink").await;
     assert_eq!(first.status, 200);
     let slow = tokio::spawn(async move { ask(port, "langsam").await });
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(15);
     while status(&mut c).await["running"] != 1 {
         assert!(Instant::now() < deadline, "langsame Anfrage läuft nicht");
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
+    // während der langsamen Anfrage eine schnelle: sie muss warten
     let started = Instant::now();
-    let fast = ask(port, "flink").await;
+    let fast = tokio::spawn(async move { ask(port, "flink").await });
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while status(&mut c).await["waiting"] != 1 {
+        assert!(Instant::now() < deadline, "schnelle Anfrage wartet nicht");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    // die langsame Anfrage läuft ungestört zu Ende
+    let slow = slow.await.unwrap();
+    assert_eq!(slow.status, 200, "{}", slow.text());
+    assert!(!slow.text().contains("Wechsel"), "{}", slow.text());
+    assert_eq!(tokens(&slow).1, vec!["langsam".to_string()]);
+    // die schnelle kommt erst nach dem Wechsel, nie vor dem Ende der langsamen
+    let fast = fast.await.unwrap();
     assert_eq!(fast.status, 200, "{}", fast.text());
+    assert_eq!(tokens(&fast).1, vec!["flink".to_string()]);
     assert!(
-        started.elapsed() < Duration::from_secs(6),
+        started.elapsed() >= Duration::from_millis(6_000),
         "{:?}",
         started.elapsed()
     );
-    let slow = slow.await.unwrap();
-    assert_eq!(slow.status, 503, "{}", slow.text());
-    assert!(slow.text().contains("Wechsel"), "{}", slow.text());
 }
 
 /// GW-007/AK1, AK3: Körper Byte für Byte, Methode, Pfad samt Abfrage, Status und
