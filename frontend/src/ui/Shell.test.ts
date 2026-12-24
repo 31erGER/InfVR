@@ -7,7 +7,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { tick } from 'svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { installBackend } from '../test/backend';
-import { handlerFor, makeWorld } from '../test/world';
+import { handlerFor, makeWorld, preset } from '../test/world';
 
 let world = makeWorld();
 const backend = installBackend(handlerFor(() => world), undefined, 'new');
@@ -451,22 +451,76 @@ describe('Templates', () => {
     const ownSection = within(sidebar.getByTestId('own-templates'));
     const stdSection = within(sidebar.getByTestId('standards'));
 
-    const ownModelToggle = ownSection.getByRole('button', { name: /Qwen3-8B/ });
+    // Qwen3-8B trägt je Engine eine eigene Karte; jede zeigt nur die Templates ihrer Engine
+    const ownGroups = ownSection.getAllByTestId('engine-group');
+    expect(ownGroups).toHaveLength(2);
+    const firstEngine = within(ownGroups[0]);
+    const ownModelToggle = firstEngine.getByRole('button', { name: /Qwen3-8B/ });
     expect(ownModelToggle.getAttribute('aria-expanded')).toBe('true');
-    expect(ownSection.getByRole('button', { name: /Langer Kontext/ })).toBeTruthy();
+    expect(firstEngine.getByRole('button', { name: /Langer Kontext/ })).toBeTruthy();
+    expect(within(ownGroups[1]).getByRole('button', { name: /Viele Anfragen/ })).toBeTruthy();
 
-    // Modellkarte einklappen blendet ihre Templates aus und lässt sich wieder öffnen
+    // Modellkarte einklappen blendet nur die Templates dieser Karte aus und lässt sich wieder öffnen
     await fireEvent.click(ownModelToggle);
     expect(ownModelToggle.getAttribute('aria-expanded')).toBe('false');
-    expect(ownSection.queryByRole('button', { name: /Langer Kontext/ })).toBeNull();
+    expect(firstEngine.queryByRole('button', { name: /Langer Kontext/ })).toBeNull();
+    expect(within(ownGroups[1]).getByRole('button', { name: /Viele Anfragen/ })).toBeTruthy();
     await fireEvent.click(ownModelToggle);
-    expect(ownSection.getByRole('button', { name: /Langer Kontext/ })).toBeTruthy();
+    expect(firstEngine.getByRole('button', { name: /Langer Kontext/ })).toBeTruthy();
 
     // Standard-Templates stehen getrennt in eigenen einklappbaren Karten
     const stdModelToggle = stdSection.getByRole('button', { name: /Qwen3-8B/ });
     expect(stdModelToggle.getAttribute('aria-expanded')).toBe('true');
     await fireEvent.click(stdModelToggle);
     expect(stdModelToggle.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('Templates-Seitenleiste fasst die Modellkarten zusätzlich nach Engine zusammen', async () => {
+    // Ein zweites Standard-Template auf der zweiten Engine, bevor die Ansicht lädt
+    world.standards.push({
+      preset: preset('s2', 'Qwen schnell', 'qwen-fast', { engine_id: 'e2' }),
+      model: 'Qwen3-8B',
+      model_name: 'qwen-fast',
+      taken_by: null,
+      purpose: 'Für schnelle Antworten.',
+      checked: false,
+      source: 'Vorlage',
+      notes: [],
+    });
+    await openTemplates();
+    const sidebar = within(screen.getByRole('complementary', { name: 'Templates' }));
+    const ownSection = within(sidebar.getByTestId('own-templates'));
+    const stdSection = within(sidebar.getByTestId('standards'));
+
+    // Eine Gruppe je Engine, beschriftet, in der Reihenfolge der Engines
+    const ownGroups = ownSection.getAllByTestId('engine-group');
+    expect(ownGroups.map((g) => g.querySelector('.engine-head')?.textContent)).toEqual(['vLLM stabil', 'vLLM Nightly']);
+
+    // Die Gruppe ist nur Kennzeichnung: kein Einklapp-Steuerungsbutton, keine aria-expanded
+    for (const g of ownGroups) {
+      const head = g.querySelector('.engine-head');
+      expect(head?.tagName).toBe('DIV');
+      expect(head?.querySelector('button')).toBeNull();
+      expect(head?.hasAttribute('aria-expanded')).toBe(false);
+    }
+
+    // Ein Standard-Template der zweiten Engine steht in ihrer eigenen Engine-Gruppe
+    const stdGroups = stdSection.getAllByTestId('engine-group');
+    expect(stdGroups).toHaveLength(2);
+    expect(stdGroups.map((g) => g.querySelector('.engine-head')?.textContent)).toEqual(['vLLM stabil', 'vLLM Nightly']);
+    expect(within(stdGroups[0]).getByRole('button', { name: /Qwen ausgewogen/ })).toBeTruthy();
+    expect(within(stdGroups[0]).queryByRole('button', { name: /Qwen schnell/ })).toBeNull();
+    expect(within(stdGroups[1]).getByRole('button', { name: /Qwen schnell/ })).toBeTruthy();
+    expect(within(stdGroups[1]).queryByRole('button', { name: /Qwen ausgewogen/ })).toBeNull();
+
+    // Die Suche filtert vor dem Gruppieren: ohne Treffer fällt die Engine-Gruppe weg
+    const search = sidebar.getByRole('searchbox', { name: 'Templates suchen' });
+    await fireEvent.input(search, { target: { value: 'Langer Kontext' } });
+    await waitFor(() => expect(ownSection.queryAllByTestId('engine-group')).toHaveLength(1));
+    expect(ownSection.queryByText('vLLM Nightly')).toBeNull();
+    expect(ownSection.getByRole('button', { name: /Langer Kontext/ })).toBeTruthy();
+    await fireEvent.input(search, { target: { value: '' } });
+    await waitFor(() => expect(ownSection.getAllByTestId('engine-group')).toHaveLength(2));
   });
 
   it('CMD-010/AK3: ein Standard-Template lässt sich nur unter neuem Namen speichern', async () => {
