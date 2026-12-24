@@ -7,7 +7,6 @@
   import { store } from '../lib/store.svelte';
   import ConnectClient from '../views/ConnectClient.svelte';
   import Address from './Address.svelte';
-  import AnalyticsView from './AnalyticsView.svelte';
   import Confirm from './Confirm.svelte';
   import EnginesView from './EnginesView.svelte';
   import Icon from './Icon.svelte';
@@ -129,7 +128,6 @@
       {:else if ui.view === 'templates'}<TemplatesView />
       {:else if ui.view === 'models'}<ModelsView />
       {:else if ui.view === 'engines'}<EnginesView />
-      {:else if ui.view === 'analytics'}<AnalyticsView />
       {:else}<SettingsView />{/if}
     </main>
   </div>

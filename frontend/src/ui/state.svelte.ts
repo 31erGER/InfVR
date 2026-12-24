@@ -11,7 +11,6 @@ export const VIEWS: Array<{ id: Tab; label: string; icon: 'start' | 'server' | '
   { id: 'templates', label: 'Templates', icon: 'templates' },
   { id: 'models', label: 'Modelle', icon: 'models' },
   { id: 'engines', label: 'Engines', icon: 'engines' },
-  { id: 'analytics', label: 'Statistik', icon: 'chart' },
   { id: 'settings', label: 'Einstellungen', icon: 'settings' },
 ];
 
