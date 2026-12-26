@@ -15,7 +15,9 @@ use infvr_core::gateway::ModelNames;
 use infvr_core::schema::{ParamDef, ParamSchema, SchemaSource, SectionDef, ValueType};
 use infvr_core::settings::{LaunchSettings, ParamPath};
 
-use super::{DetectError, Detection, EngineAdapter, KvCacheMetric, SchemaReadError, ThroughputMetric};
+use super::{
+    DetectError, Detection, EngineAdapter, KvCacheMetric, SchemaReadError, ThroughputMetric,
+};
 use crate::run::Fingerprint;
 use crate::runner::Runner;
 
