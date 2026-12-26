@@ -40,6 +40,9 @@
   ];
 
   let range = $state<AnalyticsRange>('7d');
+  // Tagesansicht der Zeitverläufe: Start (lokal, 00:00) des gewählten Tages in ms,
+  // null = Übersicht über den gewählten Zeitraum.
+  let selectedDay = $state<number | null>(null);
   let model = $state<string>('');
   let summary = $state<AnalyticsSummary | null>(null);
   let recent = $state<RequestRecord[]>([]);
@@ -137,7 +140,11 @@
     try {
       const filter = model || null;
       const [sum, rec] = await Promise.all([
-        transport.invoke<AnalyticsSummary>('analytics.summary', { range, model: filter }),
+        transport.invoke<AnalyticsSummary>('analytics.summary', {
+          range,
+          model: filter,
+          ...(selectedDay !== null ? { day: selectedDay } : {}),
+        }),
         transport.invoke<RequestRecord[]>('analytics.recent', { limit: 50, model: filter }),
       ]);
       if (seq !== loadSeq) return;
@@ -156,8 +163,41 @@
   $effect(() => {
     void range;
     void model;
+    void selectedDay;
     if (store.connected) void refresh();
   });
+
+  // Tagesnavigation: nur Kalendertage innerhalb des gewählten Zeitraums.
+  const DAY_MS = 86_400_000;
+  function startOfDay(ms: number): number {
+    const d = new Date(ms);
+    d.setHours(0, 0, 0, 0);
+    return d.getTime();
+  }
+  // dayOffset zählt Tage zurück ab heute: 0 = heute, größer = älter.
+  function dayOffsetBounds(): { min: number; max: number } {
+    const spanDays = range === '24h' ? 1 : range === '7d' ? 6 : range === '30d' ? 29 : range === '90d' ? 89 : 364;
+    return { min: 0, max: spanDays };
+  }
+  let dayOffset = $derived(selectedDay === null ? 0 : Math.round((startOfDay(Date.now()) - selectedDay) / DAY_MS));
+  let canPrevDay = $derived(dayOffset < dayOffsetBounds().max);
+  let canNextDay = $derived(selectedDay !== null && dayOffset > 0);
+  function stepDay(delta: number) {
+    const today = startOfDay(Date.now());
+    const target = startOfDay(selectedDay ?? today) + delta * DAY_MS;
+    const bounds = dayOffsetBounds();
+    const offset = Math.round((today - target) / DAY_MS);
+    if (offset < bounds.min || offset > bounds.max) return;
+    selectedDay = target;
+  }
+  function showOverview() {
+    selectedDay = null;
+  }
+  // In der Tagesansicht sind die Eimer Stunden, sonst die des Zeitraums.
+  let chartRange = $derived<AnalyticsRange>(selectedDay === null ? range : '24h');
+  function dayLabel(ms: number): string {
+    return new Date(ms).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
+  }
 
   async function doExport(format: ExportFormat) {
     exporting = format;
@@ -263,7 +303,13 @@
   <div class="toolbar card">
     <div class="seg" role="group" aria-label="Zeitraum">
       {#each RANGES as r (r.id)}
-        <button aria-pressed={range === r.id} onclick={() => (range = r.id)}>{r.label}</button>
+        <button
+          aria-pressed={range === r.id}
+          onclick={() => {
+            range = r.id;
+            selectedDay = null;
+          }}
+        >{r.label}</button>
       {/each}
     </div>
 
@@ -364,6 +410,19 @@
       </article>
     </section>
 
+    <div class="day-nav" data-testid="analytics-day-nav">
+      <button onclick={() => stepDay(-1)} disabled={!canPrevDay} aria-label="Vorheriger Tag">‹</button>
+      <span>
+        {selectedDay === null
+          ? `Übersicht: ${RANGES.find((r) => r.id === range)?.label ?? range}`
+          : `Tag: ${dayLabel(selectedDay)}`}
+      </span>
+      <button onclick={() => stepDay(1)} disabled={!canNextDay} aria-label="Nächster Tag">›</button>
+      {#if selectedDay !== null}
+        <button onclick={showOverview}>Zur Übersicht</button>
+      {/if}
+    </div>
+
     <section class="charts" aria-label="Zeitverlauf">
       <article class="card chart-card" data-testid="chart-activity">
         <div class="chart-head">
@@ -371,7 +430,7 @@
             <h2>Nutzung im Zeitverlauf</h2>
             <p class="readout muted">
               {#if hoveredActBucket}
-                <strong>{formatBucketTime(hoveredActBucket.bucket_ms, range)}</strong> ·
+                <strong>{formatBucketTime(hoveredActBucket.bucket_ms, chartRange)}</strong> ·
                 {formatInt(hoveredActBucket.requests)} Anfragen ·
                 {formatCompact(hoveredActBucket.prompt_tokens)} rein / {formatCompact(hoveredActBucket.completion_tokens)} raus
                 {#if hoveredActBucket.errors > 0} · {formatInt(hoveredActBucket.errors)} Fehler{/if}
@@ -464,7 +523,7 @@
                 y={SVG_H - 2}
                 text-anchor={idx === 0 ? 'start' : idx === buckets.length - 1 ? 'end' : 'middle'}
               >
-                {formatBucketTime(buckets[idx].bucket_ms, range)}
+                {formatBucketTime(buckets[idx].bucket_ms, chartRange)}
               </text>
             {/each}
           </svg>
@@ -479,7 +538,7 @@
             <h2>Tempo &amp; Hardware</h2>
             <p class="readout muted">
               {#if hoveredPerfBucket}
-                <strong>{formatBucketTime(hoveredPerfBucket.bucket_ms, range)}</strong> ·
+                <strong>{formatBucketTime(hoveredPerfBucket.bucket_ms, chartRange)}</strong> ·
                 {#if perfMode === 'tps'}
                   {formatTps(hoveredPerfBucket.tps_avg)}
                 {:else if perfMode === 'energy'}
@@ -548,7 +607,7 @@
                 y={SVG_H - 2}
                 text-anchor={idx === 0 ? 'start' : idx === buckets.length - 1 ? 'end' : 'middle'}
               >
-                {formatBucketTime(buckets[idx].bucket_ms, range)}
+                {formatBucketTime(buckets[idx].bucket_ms, chartRange)}
               </text>
             {/each}
           </svg>
@@ -685,7 +744,7 @@
                     {#if visibleColumns.model}<td>{r.preset_name || r.model_alias || '–'}</td>{/if}
                     {#if visibleColumns.client}<td>{clientLabel(r.client)}</td>{/if}
                     {#if visibleColumns.path}<td class="mono small muted">{r.path}</td>{/if}
-                    {#if visibleColumns.kind}<td>{requestKindLabel(r.request_kind)}</td>{/if}
+                    {#if visibleColumns.kind}<td>{requestKindLabel(r.request_kind, r.tool_count)}</td>{/if}
                     {#if visibleColumns.mode}<td><span class="badge">{r.stream ? 'Stream' : 'JSON'}</span></td>{/if}
                     {#if visibleColumns.outcome}
                       <td>

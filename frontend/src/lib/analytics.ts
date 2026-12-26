@@ -105,13 +105,22 @@ export function clientLabel(client: string | null | undefined): string {
   }
 }
 
-/** Anzeige für die protokollierte Anfrageart (`RequestRecord.request_kind`, STAT-001/AK1). */
-export function requestKindLabel(kind: string | null | undefined): string {
+/** Anzeige für die protokollierte Anfrageart (`RequestRecord.request_kind`, STAT-001/AK1).
+ * Bei Werkzeug-Anfragen nennt sie zusätzlich die Anzahl der Werkzeuge und ob die
+ * Anfrage eine Fortsetzung nach einem Werkzeug-Ergebnis ist. */
+export function requestKindLabel(
+  kind: string | null | undefined,
+  toolCount?: number | null,
+): string {
+  const toolsSuffix =
+    toolCount !== null && toolCount !== undefined ? ` · ${toolCount} Werkzeuge` : ' · Werkzeuge';
   switch (kind) {
     case 'chat':
       return 'Chat';
     case 'chat_tools':
-      return 'Chat · Werkzeuge';
+      return `Chat${toolsSuffix}`;
+    case 'chat_tools_followup':
+      return `Chat${toolsSuffix} · Fortsetzung`;
     case 'structured':
       return 'Strukturiert';
     case 'completion':
@@ -119,11 +128,13 @@ export function requestKindLabel(kind: string | null | undefined): string {
     case 'responses':
       return 'Antworten';
     case 'responses_tools':
-      return 'Antworten · Werkzeuge';
+      return `Antworten${toolsSuffix}`;
+    case 'responses_tools_followup':
+      return `Antworten${toolsSuffix} · Fortsetzung`;
     case 'messages':
       return 'Nachrichten';
     case 'messages_tools':
-      return 'Nachrichten · Werkzeuge';
+      return `Nachrichten${toolsSuffix}`;
     case 'embeddings':
       return 'Einbettung';
     default:

@@ -162,6 +162,7 @@ export function makeWorld() {
         path: '/v1/chat/completions',
         client: 'paperclip',
         request_kind: 'chat_tools',
+        tool_count: 12,
         stream: true,
         status: 200,
         outcome: 'ok',
