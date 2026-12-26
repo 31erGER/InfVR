@@ -4,6 +4,17 @@ Alle wesentlichen Änderungen an InfVR werden in dieser Datei dokumentiert. Das 
 
 Neue Version setzen: `bash tools/version.sh patch|minor|major|<X.Y.Z>` (hält `Cargo.toml`, `Cargo.lock`, `crates/app-tauri/tauri.conf.json`, `frontend/package.json` und `frontend/package-lock.json` synchron).
 
+## [0.10.0] — 2026-12-26
+
+### Neu
+- **Statistik auf der Startseite der neuen Oberfläche (`STAT-004`, `E-060`, `SOF-223`/`SOF-224`):** Die Statistik liegt unter der Live-Zone auf „Start“; der eigene Eintrag in der Leiste entfällt, in der bisherigen Oberfläche bleibt die eigene Ansicht bestehen.
+- **Anfrageart genauer und Tagesnavigation (`STAT-001/AK1`, `STAT-003/AK1`, `E-059`):** Werkzeug-Anfragen unterscheiden Fortsetzungen nach einem Werkzeug-Ergebnis (`*_tools_followup`) und nennen die Anzahl der Werkzeuge (`tool_count`, nur die Länge des `tools`-Arrays); die Auswertung akzeptiert optional `day` und liefert dann nur den gewählten Kalendertag in 24 Stunden-Eimern, die Ansicht führt eine Tagesnavigation unter den Diagrammen.
+- **Templates-Seitenleiste nach Engine gegliedert (`SOF-228`):** Die Modellkarten werden zusätzlich nach Engine gruppiert.
+- **Wechsel wartet auf laufende Anfragen (`GW-006/AK2`, `SOF-215`, `E-061`):** Der Dienst beendet den laufenden Server erst, wenn die laufenden Anfragen zu Ende sind, statt nach einer Abarbeitungsfrist abzubrechen; der Abbruch bleibt nur für den Stillstand.
+
+### Geändert
+- **`gateway_drain_s` entfernt (`E-061`, `GW-006/AK3`):** Die veraltete Einstellung erscheint in keiner Einstellungsansicht mehr.
+
 ## [0.9.2] — 2026-12-23
 
 ### Behoben
