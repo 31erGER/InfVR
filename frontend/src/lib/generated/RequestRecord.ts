@@ -14,7 +14,12 @@ client: string | null,
  * Anfrageart aus Pfad und Strukturfeldern, z. B. `chat_tools` oder `structured`
  * (`STAT-001/AK1`). `None` bei alten Einträgen ohne dieses Feld.
  */
-request_kind: string | null, stream: boolean, status: number, outcome: RequestOutcome, queue_wait_ms: number, ttft_ms: number | null, duration_ms: number, prompt_tokens: number | null, completion_tokens: number | null, cached_tokens: number | null, reasoning_tokens: number | null, 
+request_kind: string | null, 
+/**
+ * Anzahl der Werkzeuge im `tools`-Array der Anfrage, soweit vorhanden
+ * (`STAT-001/AK1`). Nur die Länge, keine Namen oder Inhalte.
+ */
+tool_count: number | null, stream: boolean, status: number, outcome: RequestOutcome, queue_wait_ms: number, ttft_ms: number | null, duration_ms: number, prompt_tokens: number | null, completion_tokens: number | null, cached_tokens: number | null, reasoning_tokens: number | null, 
 /**
  * Reasoning-Stufe der Anfrage (`reasoning_effort` bzw. `reasoning.effort` /
  * `output_config.effort`), soweit angegeben und an die Engine weitergereicht

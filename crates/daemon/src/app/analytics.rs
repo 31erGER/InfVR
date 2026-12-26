@@ -546,10 +546,11 @@ impl App {
         &self,
         range: AnalyticsRange,
         model: Option<&str>,
+        day: Option<u64>,
     ) -> AnalyticsSummary {
         let now = now_ms();
         let records = self.analytics_snapshot_records(now);
-        aggregate(&records, range, now, model)
+        aggregate(&records, range, now, model, day)
     }
 
     fn analytics_recent(&self, limit: usize, model: Option<&str>) -> Vec<RequestRecord> {
@@ -592,7 +593,7 @@ impl App {
                 content: export_csv(&records, range, now, filter),
             }),
             ExportFormat::Json => {
-                let summary = aggregate(&records, range, now, filter);
+                let summary = aggregate(&records, range, now, filter, None);
                 let since_ms = range.window_ms().map_or(0, |w| now.saturating_sub(w));
                 let requests: Vec<&RequestRecord> = records
                     .iter()
@@ -647,15 +648,20 @@ impl App {
                     range: AnalyticsRange,
                     #[serde(default)]
                     model: Option<String>,
+                    /// Tagesansicht: Start des gewählten Kalendertags in Millisekunden.
+                    #[serde(default)]
+                    day: Option<u64>,
                 }
-                let P { range, model } = if p.is_null() {
+                let P { range, model, day } = if p.is_null() {
                     P::default()
                 } else {
                     params(p)?
                 };
                 let app = self.clone();
-                super::blocking(move || to_value(app.analytics_summary(range, model.as_deref())))
-                    .await
+                super::blocking(move || {
+                    to_value(app.analytics_summary(range, model.as_deref(), day))
+                })
+                .await
             }
             "analytics.recent" => {
                 #[derive(Deserialize, Default)]

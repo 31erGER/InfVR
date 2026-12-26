@@ -11,7 +11,7 @@ use std::collections::VecDeque;
 use infvr_core::analytics::{
     AnalyticsRange, AnalyticsRecord, GuardEventRecord, HardwareAccumulator, RequestOutcome,
     RequestRecord, RunEndReason, RunRecord, SseUsageSniffer, SwitchEventRecord, aggregate,
-    classify_request_kind, client_from_headers, compute_tokens_per_s, export_csv,
+    classify_request_kind, client_from_headers, compute_tokens_per_s, count_tools, export_csv,
     extract_reasoning_effort, extract_usage_json, inject_stream_include_usage, prune_records,
 };
 use infvr_core::telemetry::{GpuSample, GpuVendor};
@@ -204,6 +204,85 @@ fn stat_001_ak1_client_und_anfrageart_klassifikation() {
         classify_request_kind("/v1/chat/completions", b"[1,2]"),
         Some("chat".to_string())
     );
+    // Fortsetzung nach Werkzeug-Ergebnis (nur Rollen/Typen, keine Inhalte)
+    assert_eq!(
+        classify_request_kind(
+            "/v1/chat/completions",
+            br#"{"tools":[1],"messages":[{"role":"user"},{"role":"tool"}]}"#
+        ),
+        Some("chat_tools_followup".to_string())
+    );
+    assert_eq!(
+        classify_request_kind(
+            "/v1/chat/completions",
+            br#"{"tools":[1],"messages":[{"role":"user"},{"role":"assistant"}]}"#
+        ),
+        Some("chat_tools".to_string())
+    );
+    assert_eq!(
+        classify_request_kind(
+            "/v1/responses",
+            br#"{"tools":[1],"input":[{"type":"function_call_output"}]}"#
+        ),
+        Some("responses_tools_followup".to_string())
+    );
+    assert_eq!(count_tools(br#"{"tools":[1,2,3]}"#), Some(3));
+    assert_eq!(count_tools(br#"{"tools":[]}"#), Some(0));
+    assert_eq!(count_tools(br#"{"model":"q"}"#), None);
+    assert_eq!(count_tools(br#"{"tools":"x"}"#), None);
+}
+
+/// STAT-003/AK1: Tagesansicht — mit `day` zeigt die Aggregation nur den gewählten
+/// Kalendertag in Stunden-Eimern, unabhängig vom sonst gewählten Zeitraum.
+#[test]
+fn stat_003_ak1_tagesansicht() {
+    let day = 86_400_000u64;
+    let today = 1_766_304_000_000u64 - 8 * 3_600_000; // 2025-12-21T00:00:00Z
+    let now = today + 10 * 3_600_000;
+    let mk = |at_ms: u64| {
+        AnalyticsRecord::Request(RequestRecord {
+            at_ms,
+            model_alias: "qwen".into(),
+            preset_id: None,
+            preset_name: "Qwen".into(),
+            engine_kind: "radiance".into(),
+            path: "/v1/chat/completions".into(),
+            stream: true,
+            status: 200,
+            outcome: RequestOutcome::Ok,
+            queue_wait_ms: 0,
+            ttft_ms: Some(100),
+            duration_ms: 1000,
+            prompt_tokens: Some(10),
+            completion_tokens: Some(5),
+            cached_tokens: None,
+            reasoning_tokens: None,
+            reasoning_effort: None,
+            draft_accepted: None,
+            draft_proposed: None,
+            draft_acceptance_rate: None,
+            mean_acceptance_length: None,
+            tool_count: None,
+            client: None,
+            request_kind: None,
+            tokens_per_s: Some(50.0),
+        })
+    };
+    let records = vec![
+        mk(today + 3 * 3_600_000),
+        mk(today + 5 * 3_600_000),
+        mk(today.saturating_sub(day) + 3 * 3_600_000),
+    ];
+    let summary = aggregate(&records, AnalyticsRange::Days7, now, None, Some(today));
+    assert_eq!(summary.overview.requests, 2);
+    assert_eq!(summary.buckets.len(), 24);
+    assert_eq!(summary.buckets[3].requests, 1);
+    assert_eq!(summary.buckets[5].requests, 1);
+    assert_eq!(summary.buckets[0].bucket_ms, today);
+    // Ohne Tagesangabe zählt der 7-Tage-Zeitraum alle drei Anfragen
+    let all = aggregate(&records, AnalyticsRange::Days7, now, None, None);
+    assert_eq!(all.overview.requests, 3);
+    assert_eq!(all.buckets.len(), 7);
 }
 
 /// STAT-001/AK1: Draft-Akzeptanz passiv aus llama.cpp-`timings` (`draft_n` /
@@ -352,6 +431,7 @@ fn stat_002_ak2_ak3_stat_003_ak1_aggregation_aufbewahrung_und_csv() {
             cached_tokens: Some(cache),
             client: Some("pi".to_string()),
             request_kind: Some("chat_tools".to_string()),
+            tool_count: Some(12),
             reasoning_tokens: Some(10),
             draft_accepted: Some(80),
             draft_proposed: Some(100),
@@ -441,7 +521,7 @@ fn stat_002_ak2_ak3_stat_003_ak1_aggregation_aufbewahrung_und_csv() {
     assert_eq!(records.len(), 6);
 
     let slice: Vec<AnalyticsRecord> = records.iter().cloned().collect();
-    let summary = aggregate(&slice, AnalyticsRange::Hours24, now, None);
+    let summary = aggregate(&slice, AnalyticsRange::Hours24, now, None, None);
     assert_eq!(summary.overview.requests, 3);
     assert_eq!(summary.overview.ok_requests, 2);
     assert_eq!(summary.overview.error_requests, 1);
@@ -466,7 +546,7 @@ fn stat_002_ak2_ak3_stat_003_ak1_aggregation_aufbewahrung_und_csv() {
     assert_eq!(summary.available_models, vec!["Muse", "Qwen3.8"]);
 
     // Modellfilter belässt available_models vollständig, filtert aber Kennzahlen
-    let filtered = aggregate(&slice, AnalyticsRange::Hours24, now, Some("Qwen3.8"));
+    let filtered = aggregate(&slice, AnalyticsRange::Hours24, now, Some("Qwen3.8"), None);
     assert_eq!(filtered.overview.requests, 2);
     assert_eq!(filtered.available_models, vec!["Muse", "Qwen3.8"]);
 

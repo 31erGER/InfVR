@@ -154,6 +154,10 @@ pub struct RequestRecord {
     /// (`STAT-001/AK1`). `None` bei alten Einträgen ohne dieses Feld.
     #[serde(default)]
     pub request_kind: Option<String>,
+    /// Anzahl der Werkzeuge im `tools`-Array der Anfrage, soweit vorhanden
+    /// (`STAT-001/AK1`). Nur die Länge, keine Namen oder Inhalte.
+    #[serde(default)]
+    pub tool_count: Option<u32>,
     pub stream: bool,
     pub status: u16,
     pub outcome: RequestOutcome,
@@ -528,7 +532,33 @@ pub fn classify_request_kind(path: &str, body: &[u8]) -> Option<String> {
         .and_then(Value::as_array)
         .is_some_and(|a| !a.is_empty());
     if has_tools && base != "embeddings" && base != "other" {
-        return Some(format!("{base}_tools"));
+        // Fortsetzung nach Werkzeug-Ergebnis: nur Rollen bzw. Typen der
+        // Nachrichten werden geprüft, niemals deren Inhalte.
+        let followup = match base {
+            "chat" => obj
+                .get("messages")
+                .and_then(Value::as_array)
+                .is_some_and(|msgs| {
+                    msgs.iter().any(|m| {
+                        m.get("role").and_then(Value::as_str) == Some("tool")
+                            || m.get("tool_call_id").is_some()
+                    })
+                }),
+            "responses" => obj
+                .get("input")
+                .and_then(Value::as_array)
+                .is_some_and(|items| {
+                    items.iter().any(|i| {
+                        i.get("type").and_then(Value::as_str) == Some("function_call_output")
+                    })
+                }),
+            _ => false,
+        };
+        return Some(if followup {
+            format!("{base}_tools_followup")
+        } else {
+            format!("{base}_tools")
+        });
     }
     if base == "chat"
         && (obj.contains_key("response_format")
@@ -537,6 +567,18 @@ pub fn classify_request_kind(path: &str, body: &[u8]) -> Option<String> {
         return Some("structured".to_string());
     }
     Some(base.to_string())
+}
+
+/// Länge des `tools`-Arrays einer Anfrage (`STAT-001/AK1`) — nur die Anzahl,
+/// keine Namen oder Inhalte. `None`, wenn kein `tools`-Array im Körper liegt.
+pub fn count_tools(body: &[u8]) -> Option<u32> {
+    let val: Value = serde_json::from_slice(body).ok()?;
+    val.as_object()?
+        .get("tools")?
+        .as_array()?
+        .len()
+        .try_into()
+        .ok()
 }
 
 /// Zustandsautomat zum passiven Lesen von TTFT-Signal und `usage`/`timings` aus SSE-Blöcken.
@@ -973,13 +1015,17 @@ pub fn aggregate(
     range: AnalyticsRange,
     now_ms: u64,
     model_filter: Option<&str>,
+    day: Option<u64>,
 ) -> AnalyticsSummary {
     let filter = model_filter.map(str::trim).filter(|s| !s.is_empty());
-    let since_ms = range.window_ms().map_or(0, |w| now_ms.saturating_sub(w));
+    // Tagesansicht: nur der gewählte Kalendertag in Stunden-Eimern, unabhängig
+    // vom sonst gewählten Zeitraum.
+    let until_ms = day.map(|d| d.saturating_add(DAY_MS));
+    let since_ms = day.unwrap_or_else(|| range.window_ms().map_or(0, |w| now_ms.saturating_sub(w)));
 
     let mut available = BTreeSet::new();
     for r in records {
-        if r.timestamp_ms() < since_ms {
+        if r.timestamp_ms() < since_ms || until_ms.is_some_and(|u| r.timestamp_ms() >= u) {
             continue;
         }
         if let Some(m) = r.display_model() {
@@ -987,10 +1033,18 @@ pub fn aggregate(
         }
     }
 
-    let width = range.bucket_width_ms();
+    let width = if day.is_some() {
+        HOUR_MS
+    } else {
+        range.bucket_width_ms()
+    };
     let mut bucket_map: BTreeMap<u64, BucketAcc> = BTreeMap::new();
     // Bei festen Zeitfenstern alle Eimer lückenlos vorbesetzen, damit Diagramme eine gleichmäßige Zeitachse haben.
-    if let Some(win) = range.window_ms() {
+    if let Some(day_start) = day {
+        for h in 0..24u64 {
+            bucket_map.entry(day_start + h * HOUR_MS).or_default();
+        }
+    } else if let Some(win) = range.window_ms() {
         let count = win / width;
         let end_bucket = (now_ms / width) * width;
         for i in (0..count).rev() {
@@ -1022,7 +1076,7 @@ pub fn aggregate(
 
     for r in records {
         let ts = r.timestamp_ms();
-        if ts < since_ms {
+        if ts < since_ms || until_ms.is_some_and(|u| ts >= u) {
             continue;
         }
         if let Some(f) = filter
@@ -1251,7 +1305,14 @@ pub fn aggregate(
         .into_iter()
         .map(|(bucket_ms, acc)| TimeBucket {
             bucket_ms,
-            label: format_bucket_label(bucket_ms, range),
+            label: format_bucket_label(
+                bucket_ms,
+                if day.is_some() {
+                    AnalyticsRange::Hours24
+                } else {
+                    range
+                },
+            ),
             requests: acc.requests,
             errors: acc.errors,
             prompt_tokens: acc.prompt_tokens,
